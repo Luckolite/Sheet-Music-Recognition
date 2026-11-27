@@ -597,10 +597,8 @@ public final class PortableOcr {
         int mh = map.length, mw = map[0].length;
         if ((long) mw * mh > 5_000_000)
             throw new IllegalArgumentException("Oversize detection map");
-        boolean[] mask = new boolean[mw * mh];
+        long[] mask = new long[(mw * mh + 63) >>> 6];
         int foreground = 0;
-        int first = mask.length;
-        int scanEnd = 0;
         for (int y = 0; y < mh; y++) {
             if (Thread.currentThread().isInterrupted())
                 throw new java.util.concurrent.CancellationException();
@@ -608,66 +606,70 @@ public final class PortableOcr {
             if (row == null || row.length != mw)
                 throw new IllegalArgumentException("Ragged detection map");
             int offset = y * mw;
-            int previousForeground = foreground;
             for (int x = 0; x < mw; x++) {
                 // CPU sigmoid kernels can overshoot an endpoint by one ULP.
                 float probability = row[x];
                 if (!(probability >= -0.000001f && probability <= 1.000001f))
                     throw new IllegalArgumentException("Invalid detector probability");
                 if (probability > .3f) {
-                    int index = offset + x;
-                    mask[index] = true;
-                    if (foreground == 0) first = index;
+                    int at = offset + x;
+                    mask[at >>> 6] |= 1L << at;
                     foreground++;
                 }
             }
-            if (foreground != previousForeground) scanEnd = offset + mw;
         }
         var result = new ArrayList<OcrText.Box>();
         if (foreground < 3) return result;
         // Each queued pixel is marked when added, so no component can exceed this count.
         int[] queue = new int[Math.min(INITIAL_COMPONENT_QUEUE, foreground)];
-        for (int start = first; start < scanEnd; start++)
-            if (mask[start]) {
-                int head = 0, tail = 1;
-                queue[0] = start;
-                mask[start] = false;
-                int l = mw, r = 0, t = mh, b = 0;
-                double score = 0;
-                while (head < tail) {
-                    int at = queue[head++], x = at % mw, y = at / mw;
-                    l = Math.min(l, x);
-                    r = Math.max(r, x);
-                    t = Math.min(t, y);
-                    b = Math.max(b, y);
-                    score += map[y][x];
-                    for (int yy = Math.max(0, y - 1); yy <= Math.min(mh - 1, y + 1); yy++)
-                        for (int xx = Math.max(0, x - 1); xx <= Math.min(mw - 1, x + 1); xx++) {
-                            int next = yy * mw + xx;
-                            if (mask[next]) {
-                                mask[next] = false;
-                                if (tail == queue.length) {
-                                    int capacity =
-                                            tail >= DENSE_COMPONENT_QUEUE
-                                                    ? foreground
-                                                    : Math.min(foreground, tail * 2);
-                                    queue = Arrays.copyOf(queue, capacity);
-                                }
-                                queue[tail++] = next;
-                            }
-                        }
-                }
-                if (tail < 3 || r - l < 2 || b - t < 2 || score / tail < .5) continue;
-                double margin = (r - l + 1.0) * (b - t + 1) * 1.5 / (2 * (r - l + b - t + 2));
-                int left = Math.max(0, (int) Math.floor((l - margin) * width / mw));
-                int right = Math.min(width, (int) Math.ceil((r + 1 + margin) * width / mw));
-                int top = Math.max(0, (int) Math.floor((t - margin) * height / mh));
-                int bottom = Math.min(height, (int) Math.ceil((b + 1 + margin) * height / mh));
-                if (right > left && bottom > top)
-                    result.add(new OcrText.Box(left, top, right, bottom));
-                if (result.size() > 1000)
-                    throw new IllegalArgumentException("Too many OCR regions");
+        for (int word = 0; word < mask.length;) {
+            long bits = mask[word];
+            if (bits == 0) {
+                word++;
+                continue;
             }
+            int start = (word << 6) + Long.numberOfTrailingZeros(bits);
+            int head = 0, tail = 1;
+            queue[0] = start;
+            mask[word] = bits & (bits - 1);
+            int l = mw, r = 0, t = mh, b = 0;
+            double score = 0;
+            while (head < tail) {
+                int at = queue[head++], x = at % mw, y = at / mw;
+                l = Math.min(l, x);
+                r = Math.max(r, x);
+                t = Math.min(t, y);
+                b = Math.max(b, y);
+                score += map[y][x];
+                for (int yy = Math.max(0, y - 1); yy <= Math.min(mh - 1, y + 1); yy++)
+                    for (int xx = Math.max(0, x - 1); xx <= Math.min(mw - 1, x + 1); xx++) {
+                        int next = yy * mw + xx;
+                        int bucket = next >>> 6;
+                            long bit = 1L << next;
+                            if ((mask[bucket] & bit) != 0) {
+                            mask[bucket] ^= bit;
+                            if (tail == queue.length) {
+                                int capacity =
+                                        tail >= DENSE_COMPONENT_QUEUE
+                                                ? foreground
+                                                : Math.min(foreground, tail * 2);
+                                queue = Arrays.copyOf(queue, capacity);
+                            }
+                            queue[tail++] = next;
+                        }
+                    }
+            }
+            if (tail < 3 || r - l < 2 || b - t < 2 || score / tail < .5) continue;
+            double margin = (r - l + 1.0) * (b - t + 1) * 1.5 / (2 * (r - l + b - t + 2));
+            int left = Math.max(0, (int) Math.floor((l - margin) * width / mw));
+            int right = Math.min(width, (int) Math.ceil((r + 1 + margin) * width / mw));
+            int top = Math.max(0, (int) Math.floor((t - margin) * height / mh));
+            int bottom = Math.min(height, (int) Math.ceil((b + 1 + margin) * height / mh));
+            if (right > left && bottom > top)
+                result.add(new OcrText.Box(left, top, right, bottom));
+            if (result.size() > 1000)
+                throw new IllegalArgumentException("Too many OCR regions");
+        }
         return result;
     }
 

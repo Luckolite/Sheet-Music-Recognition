@@ -98,6 +98,16 @@ public class PortableOcrTest {
     }
 
     @Test
+    public void detectorRegionsCrossPackedWordsWithoutWrappingRows() {
+        float[][] map = new float[8][69];
+        for (int y = 0; y < 3; y++) for (int x = 63; x < 69; x++) map[y][x] = .9f;
+        for (int y = 3; y < 6; y++) for (int x = 0; x < 3; x++) map[y][x] = .9f;
+        assertEquals(
+                List.of(new OcrText.Box(61, 0, 69, 5), new OcrText.Box(0, 1, 5, 8)),
+                PortableOcr.regions(map, 69, 8));
+    }
+
+    @Test
     public void emptyDetectorProducesNoInventedText() throws Exception {
         var engine =
                 new PortableOcr(
