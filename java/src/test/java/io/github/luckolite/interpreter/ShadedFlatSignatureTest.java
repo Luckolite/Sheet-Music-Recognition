@@ -36,6 +36,19 @@ public class ShadedFlatSignatureTest {
     }
 
     @Test
+    public void brightWindowKeepsTheInclusivePaperPercentileBoundary() {
+        byte[] pixels = new byte[20];
+        Arrays.fill(pixels, (byte) 184);
+        pixels[0] = (byte) 185;
+        pixels[1] = (byte) 185;
+        pixels[4] = 25;
+        assertEquals(112, ShadedInkWindow.limit(pixels, 10, 2, 0, 0, 9, 1, 170));
+
+        pixels[2] = (byte) 185;
+        assertEquals(170, ShadedInkWindow.limit(pixels, 10, 2, 0, 0, 9, 1, 170));
+    }
+
+    @Test
     public void darkHeaderRecoversItsThirdFragmentedFlat() {
         assertEquals(List.of(-3), page(false, 130).keys());
     }

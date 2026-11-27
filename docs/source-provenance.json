@@ -19985,5 +19985,20 @@
     },
     "validation": "37 focused Java tests covered page and label ownership, nested scopes, and distinct slur verification policy. Two saved pages produced exact paired full outputs on standalone, native desktop, and Android x86 at the existing thread settings.",
     "boundary": "Scoped source review. Existing full-file extraction hashes remain visible. No changes to models, serialized layouts, or detector threads. Private fixtures remain outside Git."
+  },
+  "bright_paper_percentile_early_proof_review": {
+    "reviewed_app_commit": "eb9da2a2ec2c6776b7d9b15c8c675d8d5bc06155",
+    "license": "Apache-2.0",
+    "sources": [
+      {
+        "app": "app/src/main/java/com/musicsheets/app/pdf/ShadedInkWindow.java",
+        "standalone": "java/src/main/java/io/github/luckolite/interpreter/ShadedInkWindow.java",
+        "app_lf_sha256": "4b18570471cef46d47f06d89f3ee9b0553e3dc9e3e4e0922956d3864d0d5788d",
+        "standalone_lf_sha256": "3c8578b026655188b33ed2346d18bb437a10998acf11650b14a9122f859cd3ac"
+      }
+    ],
+    "scope": "A bounded bright-pixel count proves when the paper percentile cannot be below the original bright cutoff. All uncertain windows use the existing histogram. Budgeted scans retain their original allocation and work accounting.",
+    "validation": "54,000 generated window and percentile cutoff comparisons. Twenty focused Java tests across app and standalone. Exact paired native full guides on two complex inputs and an uncorrected shaded control.",
+    "boundary": "Scoped review without replacing existing full-file extraction hashes. No models, formats, or detector thread changes. Private fixtures are excluded."
   }
 }

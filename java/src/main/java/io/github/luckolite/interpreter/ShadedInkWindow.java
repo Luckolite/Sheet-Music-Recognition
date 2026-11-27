@@ -58,6 +58,8 @@ final class ShadedInkWindow {
         if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
         if (gray == null) return normal;
+        if (quarterBudget == null && paperKnownBright(gray, w, h, left, top, right, bottom))
+            return normal;
         int[] histogram =
                 (quarterBudget == null
                                 || quarterBudget.allocate(
@@ -113,5 +115,26 @@ final class ShadedInkWindow {
 
         if (paper >= 185 || paper < 60 || ink >= maxInk || paper - ink < contrast) return normal;
         return Math.min(paper - 12, Math.round(ink + (paper - ink) * .55f));
+    }
+
+    private static boolean paperKnownBright(
+            byte[] gray, int w, int h, int left, int top, int right, int bottom) {
+        if (gray == null || w <= 0 || h <= 0 || (long) w * h != gray.length) return false;
+        int x0 = Math.max(0, left), x1 = Math.min(w - 1, right);
+        int y0 = Math.max(0, top), y1 = Math.min(h - 1, bottom);
+        if (x1 < x0 || y1 < y0) return false;
+        int area = (x1 - x0 + 1) * (y1 - y0 + 1);
+        // The 90th percentile cannot fall below 185 once too few darker pixels remain.
+        int needBright = area - (int) Math.ceil(area * .9) + 1;
+        // Bound extra scanning when the normal histogram is still needed.
+        int checks = Math.max(needBright, area / 4);
+        for (int y = y0; y <= y1 && checks > 0; y++) {
+            int first = y * w + x0;
+            int count = Math.min(checks, x1 - x0 + 1);
+            for (int x = first, end = first + count; x < end; x++)
+                if ((gray[x] & 255) >= 185 && --needBright == 0) return true;
+            checks -= count;
+        }
+        return false;
     }
 }
