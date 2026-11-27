@@ -19957,5 +19957,33 @@
     "scope": "Reject one unsupported candidate divider in a tall system when adjacent printed headers and all other raw separators agree.",
     "validation": "Original generated divider and retained true-ink tests. Exact saved-source native and standalone stage replay retains all 449 written pitches and values.",
     "boundary": "Scoped Java parity and generated fixtures. Standalone navigation adds a versioned decoded-data bridge. Existing guide wire, user scores, and full-file provenance retained."
+  },
+  "prepared_page_staff_tracking_cache_review": {
+    "reviewed_app_commit": "72ea9013ad2978b65c4a24f53c7365cbca179b25",
+    "license": "Apache-2.0",
+    "sources": [
+      {
+        "app": "app/src/main/java/com/musicsheets/app/pdf/RegionalStaffSeeds.java",
+        "standalone": "java/src/main/java/io/github/luckolite/interpreter/RegionalStaffSeeds.java",
+        "app_lf_sha256": "7fc9322962c3b391e3d9b1ee60daf06e41ca03895fc52719345e542b4df03a9b",
+        "standalone_lf_sha256": "70984dd5d258cfd65edecdb8307203ff549e2e380f56eac14a7ede674cb8d8f5"
+      },
+      {
+        "app": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchTrack.java",
+        "standalone": "java/src/main/java/io/github/luckolite/interpreter/StaffPitchTrack.java",
+        "app_lf_sha256": "4247a866d71f0aca52c7ad5b9cfca4ad006ebc8f5b99affe3a72b3566ff6fcb4",
+        "standalone_lf_sha256": "caae10c49bd20d78bcd10ba8e06d76519e62e07e0a0beb6a7d6cfadb28f3b5ef"
+      }
+    ],
+    "scope": "Reuse regional seed evidence and pitch tracks only for the read-only prepared raster in the current decoder scope. Reset regional results when labels change and reset all results when grayscale or dimensions change. Preserve ordinary track verification when slur proof reuses its samples.",
+    "callers": {
+      "app": [
+        "app/src/main/java/com/musicsheets/app/pdf/OmrMeasureAnalyzer.java",
+        "tools/native-worker/NativePageGuide.java"
+      ],
+      "standalone": "java/src/main/java/io/github/luckolite/interpreter/SheetInterpreter.java"
+    },
+    "validation": "37 focused Java tests covered page and label ownership, nested scopes, and distinct slur verification policy. Two saved pages produced exact paired full outputs on standalone, native desktop, and Android x86 at the existing thread settings.",
+    "boundary": "Scoped source review. Existing full-file extraction hashes remain visible. No changes to models, serialized layouts, or detector threads. Private fixtures remain outside Git."
   }
 }

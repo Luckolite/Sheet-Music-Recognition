@@ -51,6 +51,30 @@ public class PrintedSlurStaffProofTest {
     }
 
     @Test
+    public void cachedSymbolTrackKeepsItsVerificationPolicyAfterSlurProof() {
+        var gray = page(5, 255, 35, 0);
+        var labels = new byte[gray.length];
+        try (var scope = RegionalStaffSeeds.memoizePage()) {
+            RegionalStaffSeeds.bindPreparedRasters(labels, gray, W, H);
+            var ordinary = StaffPitchTrack.detectForSymbols(gray, W, H, 170, 210, 10);
+            var arc = StaffPitchTrack.forPrintedSlurs(gray, W, H, 170, 210, 10);
+            assertNotNull(ordinary);
+            assertNotNull(arc);
+            assertTrue(arc.verified());
+            assertFalse(ordinary.verified());
+            assertSame(ordinary, StaffPitchTrack.detectForSymbols(gray, W, H, 170, 210, 10));
+            assertArrayEquals(ordinary.at(W / 2), arc.at(W / 2), 0);
+
+            RegionalStaffSeeds.bindPreparedRasters(labels.clone(), gray, W, H);
+            assertSame(ordinary, StaffPitchTrack.detectForSymbols(gray, W, H, 170, 210, 10));
+            var blank = page(0, 255, 35, 0);
+            RegionalStaffSeeds.bindPreparedRasters(labels, blank, W, H);
+            assertNull(StaffPitchTrack.detectForSymbols(blank, W, H, 170, 210, 10));
+            assertNotSame(ordinary, StaffPitchTrack.detectForSymbols(gray, W, H, 170, 210, 10));
+        }
+    }
+
+    @Test
     public void sublineTiltUsesTheActualFiveRawRules() {
         var t = StaffPitchTrack.forPrintedSlurs(page(5, 255, 35, .007f), W, H, 170, 210, 10);
         assertNotNull(t);

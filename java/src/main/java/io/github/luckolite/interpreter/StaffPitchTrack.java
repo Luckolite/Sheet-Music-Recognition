@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 
 /** Follows complete printed five-line groups across a curved page. */
 final class StaffPitchTrack {
@@ -218,7 +219,7 @@ final class StaffPitchTrack {
     }
 
     private final float[][] points;
-    private boolean verified;
+    private final boolean verified;
 
     boolean verified() {
         return verified;
@@ -235,7 +236,16 @@ final class StaffPitchTrack {
             tailGap;
 
     private StaffPitchTrack(List<float[]> points) {
-        this.points = points.toArray(new float[0][]);
+        this(points, false);
+    }
+
+    private StaffPitchTrack(List<float[]> points, boolean verified) {
+        this(points.toArray(new float[0][]), verified);
+    }
+
+    private StaffPitchTrack(float[][] points, boolean verified) {
+        this.points = points;
+        this.verified = verified;
     }
 
     /** Copies bounded, ordered samples after their caller has verified all five printed rules. */
@@ -255,9 +265,7 @@ final class StaffPitchTrack {
             copy.add(sample.clone());
             previous = sample[0];
         }
-        StaffPitchTrack result = new StaffPitchTrack(copy);
-        result.verified = true;
-        return result;
+        return new StaffPitchTrack(copy, true);
     }
 
     /** Carry an already established straight staff slope into column rectification. */
@@ -316,8 +324,7 @@ final class StaffPitchTrack {
                                             new float[] {width - 1, flat[0], flat[1]}));
             }
         }
-        if (result != null) result.verified = true;
-        return result;
+        return result == null ? null : new StaffPitchTrack(result.points, true);
     }
 
     /** Measure geometry permits a single pixel of projection quantization; pitch tracking stays strict. */
@@ -338,6 +345,29 @@ final class StaffPitchTrack {
     }
 
     private static StaffPitchTrack detect(
+            byte[] gray,
+            int width,
+            int height,
+            float top,
+            float bottom,
+            float gap,
+            boolean subtle,
+            boolean measures) {
+        var memo = RegionalStaffSeeds.boundGray(gray, width, height);
+        if (memo == null || !Float.isFinite(top) || !Float.isFinite(bottom) || !Float.isFinite(gap))
+            return detectUncached(gray, width, height, top, bottom, gap, subtle, measures);
+        var query = new Query(top, bottom, gap, subtle, measures);
+        var cached = memo.pitchTracks.get(query);
+        if (cached != null) return cached.orElse(null);
+        var result = detectUncached(gray, width, height, top, bottom, gap, subtle, measures);
+        if (memo.pitchTracks.size() < RegionalStaffSeeds.PageMemo.MAX_PITCH_TRACKS)
+            memo.pitchTracks.put(query, Optional.ofNullable(result));
+        return result;
+    }
+
+    record Query(float top, float bottom, float gap, boolean subtle, boolean measures) {}
+
+    private static StaffPitchTrack detectUncached(
             byte[] gray,
             int width,
             int height,

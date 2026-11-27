@@ -5,10 +5,75 @@ package io.github.luckolite.interpreter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /** Recovers row-local staff seeds without changing the source coordinate frame. */
 final class RegionalStaffSeeds {
+    private static final ThreadLocal<PageMemo> ACTIVE_PAGE = new ThreadLocal<>();
+
+    static PageMemo memoizePage() {
+        var memo = new PageMemo(ACTIVE_PAGE.get());
+        ACTIVE_PAGE.set(memo);
+        return memo;
+    }
+
+    static void bindPreparedRasters(byte[] labels, byte[] gray, int width, int height) {
+        var memo = ACTIVE_PAGE.get();
+        if (memo != null) memo.bind(labels, gray, width, height);
+    }
+
+    static PageMemo boundGray(byte[] gray, int width, int height) {
+        var memo = ACTIVE_PAGE.get();
+        return memo != null && gray != null && memo.gray == gray
+                && memo.width == width && memo.height == height ? memo : null;
+    }
+
+    private static PageMemo boundRasters(byte[] labels, byte[] gray, int width, int height) {
+        var memo = boundGray(gray, width, height);
+        return memo != null && labels != null && memo.labels == labels ? memo : null;
+    }
+
+    /** Holds results only for the read-only prepared page planes on the decoder thread. */
+    static final class PageMemo implements AutoCloseable {
+        private static final int MAX_REGIONAL_TRACKS = 128;
+        static final int MAX_PITCH_TRACKS = 1024;
+
+        private final PageMemo previous;
+        final Map<StaffPitchTrack.Query, Optional<StaffPitchTrack>> pitchTracks = new HashMap<>();
+        private final Map<Seed, Optional<StaffPitchTrack>> regionalTracks = new HashMap<>();
+        private List<Evidence> evidence;
+        private byte[] gray;
+        private byte[] labels;
+        private int width;
+        private int height;
+
+        private PageMemo(PageMemo previous) {
+            this.previous = previous;
+        }
+
+        private void bind(byte[] labels, byte[] gray, int width, int height) {
+            boolean newGray = this.gray != gray || this.width != width || this.height != height;
+            if (newGray) pitchTracks.clear();
+            if (newGray || this.labels != labels) {
+                regionalTracks.clear();
+                evidence = null;
+            }
+            this.gray = gray;
+            this.labels = labels;
+            this.width = width;
+            this.height = height;
+        }
+
+        @Override
+        public void close() {
+            if (previous == null) ACTIVE_PAGE.remove();
+            else ACTIVE_PAGE.set(previous);
+        }
+    }
+
     record Seed(float top, float bottom, float gap, float slope) {}
 
     /** Exact quantized producer rows; no reconstruction from the fitted seed. */
@@ -25,6 +90,18 @@ final class RegionalStaffSeeds {
 
     /** Follows a proved staff's changing printed spacing in the original source coordinates. */
     static StaffPitchTrack track(byte[] labels, byte[] gray, int width, int height, Seed seed) {
+        var memo = boundRasters(labels, gray, width, height);
+        if (memo == null || seed == null) return trackUncached(labels, gray, width, height, seed);
+        var cached = memo.regionalTracks.get(seed);
+        if (cached != null) return cached.orElse(null);
+        var result = trackUncached(labels, gray, width, height, seed);
+        if (memo.regionalTracks.size() < PageMemo.MAX_REGIONAL_TRACKS)
+            memo.regionalTracks.put(seed, Optional.ofNullable(result));
+        return result;
+    }
+
+    private static StaffPitchTrack trackUncached(
+            byte[] labels, byte[] gray, int width, int height, Seed seed) {
         if (labels == null
                 || gray == null
                 || width <= 0
@@ -276,6 +353,15 @@ final class RegionalStaffSeeds {
     }
 
     static List<Evidence> detectEvidence(byte[] labels, byte[] gray, int width, int height) {
+        var memo = boundRasters(labels, gray, width, height);
+        if (memo == null) return detectEvidenceUncached(labels, gray, width, height);
+        if (memo.evidence == null)
+            memo.evidence = detectEvidenceUncached(labels, gray, width, height);
+        return memo.evidence;
+    }
+
+    private static List<Evidence> detectEvidenceUncached(
+            byte[] labels, byte[] gray, int width, int height) {
         if (labels == null
                 || gray == null
                 || width <= 0

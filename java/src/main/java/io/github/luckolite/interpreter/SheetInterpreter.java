@@ -230,7 +230,8 @@ public final class SheetInterpreter {
             Integer initialKeyFifths,
             boolean standardViolin)
             throws Exception {
-        try (var tupletRetries = TupletNumeralInk.memoizeRetries()) {
+        try (var tupletRetries = TupletNumeralInk.memoizeRetries();
+                var staffTracks = RegionalStaffSeeds.memoizePage()) {
             return analyzePage(labels, gray, width, height, annotations, ocr, physicalPage,
                     decoderGray, preparedTabs, inheritedMeter, initialKeyFifths, standardViolin);
         }
@@ -305,10 +306,12 @@ public final class SheetInterpreter {
         boolean reuseGeometry = prefetched != null
                 && prefetched.labels() == labels && prefetched.geometryGray() == gray;
         var selectedOrigins = reuseGeometry ? prefetched.origins() : new SelectedMeasureOrigins();
+        RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
         var geometry = reuseGeometry ? prefetched.geometry()
                 : NativeDecoderStages.geometry(labels, gray, width, height, selectedOrigins);
         var measures = geometry.measures();
         labels = geometry.labels();
+        RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
         measures = TablatureDecoder.reconcileMeasures(measures, tabs, width, height);
         var numbers = new java.util.ArrayList<>(sourceNumbers);
         if (MeasureNumberReconciler.firstMeasureNumber(measures, numbers) == 0 && ocr != null)
@@ -345,6 +348,7 @@ public final class SheetInterpreter {
                         rawMeasures, measures, labels, gray, width, height);
         measures = recoveredCadence.measures();
         labels = recoveredCadence.labels();
+        RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
         measures =
                 InlineSixteenthQuarterCadence.recover(
                         measures, labels, gray, annotationGray, width, height);

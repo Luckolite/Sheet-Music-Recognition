@@ -49,6 +49,29 @@ public final class RegionalStaffSeedsTest {
     }
 
     @Test
+    public void evidenceReuseIsScopedToTheBoundLabelsAndPage() {
+        Page p = page(520, 350, 185);
+        rule(p, 105, 9, .045f, 0, 5, true, true);
+        var otherLabels = p.labels.clone();
+        try (var outer = RegionalStaffSeeds.memoizePage()) {
+            RegionalStaffSeeds.bindPreparedRasters(p.labels, p.gray, p.width, p.height);
+            var first = RegionalStaffSeeds.detectEvidence(p.labels, p.gray, p.width, p.height);
+            assertFalse(first.isEmpty());
+            assertSame(first, RegionalStaffSeeds.detectEvidence(p.labels, p.gray, p.width, p.height));
+            try (var inner = RegionalStaffSeeds.memoizePage()) {
+                RegionalStaffSeeds.bindPreparedRasters(otherLabels, p.gray, p.width, p.height);
+                assertNotSame(first, RegionalStaffSeeds.detectEvidence(
+                        otherLabels, p.gray, p.width, p.height));
+            }
+            assertSame(first, RegionalStaffSeeds.detectEvidence(p.labels, p.gray, p.width, p.height));
+
+            RegionalStaffSeeds.bindPreparedRasters(otherLabels, p.gray, p.width, p.height);
+            assertNotSame(first, RegionalStaffSeeds.detectEvidence(
+                    otherLabels, p.gray, p.width, p.height));
+        }
+    }
+
+    @Test
     public void positivePerspectiveRowsKeepTheirIndependentSlopeOnDarkPaper() {
         assertNine(new float[] {.018f, .024f, .031f, .038f, .045f, .052f, .058f, .064f, .07f});
     }
