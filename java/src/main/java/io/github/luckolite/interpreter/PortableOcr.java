@@ -427,6 +427,8 @@ public final class PortableOcr {
         int planeStride = direct == null ? paddedWidth * outHeight : paddedWidth;
         int[] xs0 = new int[outWidth], xs1 = new int[outWidth];
         float[] fractions = new float[outWidth];
+        // Some integer-expanded OCR bands collapse back to one source column per output column.
+        boolean aligned = true;
         for (int x = 0; x < outWidth; x++) {
             double sx =
                     Math.max(
@@ -436,6 +438,7 @@ public final class PortableOcr {
             xs0[x] = x0 / scale;
             xs1[x] = Math.min(right - 1, x0 + 1) / scale;
             fractions[x] = (float) (sx - x0);
+            aligned &= xs0[x] == x && xs1[x] == x;
         }
         for (int y = 0; y < outHeight; y++) {
             if (Thread.currentThread().isInterrupted())
@@ -450,11 +453,18 @@ public final class PortableOcr {
             int row1 = offset + (y1 / scale) * stride;
             int destination = direct == null ? y * paddedWidth : 0;
             for (int x = 0; x < outWidth; x++) {
-                int x0 = xs0[x], x1 = xs1[x];
-                float fx = fractions[x];
-                float a = pixels[row0 + x0] & 255, b = pixels[row0 + x1] & 255;
-                float d = pixels[row1 + x0] & 255, e = pixels[row1 + x1] & 255;
-                int rounded = Math.round((a + (b - a) * fx) * (1 - fy) + (d + (e - d) * fx) * fy);
+                int rounded;
+                if (aligned) {
+                    float upper = pixels[row0 + x] & 255;
+                    float lower = pixels[row1 + x] & 255;
+                    rounded = Math.round(upper * (1 - fy) + lower * fy);
+                } else {
+                    int x0 = xs0[x], x1 = xs1[x];
+                    float fx = fractions[x];
+                    float a = pixels[row0 + x0] & 255, b = pixels[row0 + x1] & 255;
+                    float d = pixels[row1 + x0] & 255, e = pixels[row1 + x1] & 255;
+                    rounded = Math.round((a + (b - a) * fx) * (1 - fy) + (d + (e - d) * fx) * fy);
+                }
                 if (detector) {
                     for (int c = 0; c < 3; c++)
                         output[c * planeStride + destination + x] =
