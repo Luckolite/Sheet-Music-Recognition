@@ -6464,56 +6464,22 @@ final class NoteArticulationDetector {
             GlyphFloodScratch scratch,
             int threshold,
             int darkThreshold) {
-        int[] queue = scratch.queue;
-        boolean[] seen = scratch.clearSeen(gray.length);
+        var components = new BoundedPaperComponents(gray, width, height, threshold, scratch);
         List<Glyph> result = new ArrayList<>();
-        float maxWidth = width * .025f, maxHeight = height * .018f;
-        boolean packedTones = threshold >= 128 && threshold <= 255;
-        long bias = SeedToneWords.BYTE_ONES * (threshold - 128L);
-        for (int p = 0; p < gray.length; p++) {
-            if (packedTones && (p & (Long.BYTES - 1)) == 0
-                    && p <= gray.length - Long.BYTES && (gray[p] & 255) >= threshold) {
-                long word = (long) SeedToneWords.GRAY.get(gray, p);
-                long bright = ((word | SeedToneWords.HIGH_BITS) - bias)
-                        & word & SeedToneWords.HIGH_BITS;
-                if (bright == SeedToneWords.HIGH_BITS) {
-                    p += Long.BYTES - 1;
-                    continue;
-                }
+        int count;
+        while ((count = components.next(8)) != 0) {
+            int[] queue = scratch.queue;
+            // A proved pair can lose one dark edge pixel to antialiasing.
+            int requiredDark = Math.max(3, Math.round(count * .18f) - 1);
+            int dark = 0;
+            for (int i = 0; i < count && dark < requiredDark; i++) {
+                if ((gray[queue[i]] & 255) < darkThreshold) dark++;
             }
-            if (seen[p] || (gray[p] & 255) >= threshold) continue;
-            int start = 0, end = 1;
-            queue[0] = p;
-            seen[p] = true;
-            int left = p % width, right = left, top = p / width, bottom = top, dark = 0;
-            boolean oversized = false;
-            while (start < end) {
-                int point = queue[start++], y = point / width, x = point - y * width;
-                if (!oversized) {
-                    if ((gray[point] & 255) < darkThreshold) dark++;
-                    left = Math.min(left, x);
-                    right = Math.max(right, x);
-                    bottom = Math.max(bottom, y);
-                    oversized = right - left > maxWidth || bottom - top > maxHeight;
-                }
-                int firstX = Math.max(0, x - 1), lastX = Math.min(width - 1, x + 1);
-                int firstY = Math.max(0, y - 1), lastY = Math.min(height - 1, y + 1);
-                for (int ny = firstY, row = firstY * width; ny <= lastY; ny++, row += width)
-                    for (int next = row + firstX, last = row + lastX; next <= last; next++) {
-                        if (!seen[next] && (gray[next] & 255) < threshold) {
-                            seen[next] = true;
-                            if (end == queue.length) queue = scratch.grow(end);
-                            queue[end++] = next;
-                        }
-                    }
-            }
-            // A complete independently proved pair can lose one dark edge pixel
-            // to antialiasing. Round its core budget to actual pixels; retain the
-            // absolute dark seed and every chevron, size, ownership and notation guard.
-            if (oversized || end < 8 || dark < Math.max(3, Math.round(end * .18f) - 1)) continue;
-            if (OpenChevron.matches(queue, width, left, top, right, bottom, end)) {
-                int[] pixels = java.util.Arrays.copyOf(queue, end);
-                result.add(new Glyph(left, top, right, bottom, end, pixels));
+            if (dark < requiredDark) continue;
+            int left = components.left, top = components.top;
+            int right = components.right, bottom = components.bottom;
+            if (OpenChevron.matches(queue, width, left, top, right, bottom, count)) {
+                result.add(new Glyph(left, top, right, bottom, count, Arrays.copyOf(queue, count)));
             }
         }
         return result;
