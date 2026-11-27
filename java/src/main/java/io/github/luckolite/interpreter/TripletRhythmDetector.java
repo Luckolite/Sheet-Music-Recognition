@@ -4841,18 +4841,10 @@ final class TripletRhythmDetector {
                 // attached stroke cannot be rediscovered as a detached lower glyph.
                 seedY = lowerGuard;
             }
-            int row = seedY * localWidth, raster = rasterStart + seedY * width;
             for (int seedX = seedY == firstSeedRow ? firstSeedColumn : 0;
                     seedX < localWidth; seedX++) {
-                int origin = row + seedX;
-                if (flood.visited[origin]) continue;
-                if (origin != firstOrigin && (gray[raster + seedX] & 255) > NUMERAL_INK_LIMIT) {
-                    // Only ink can seed a flood. Bright neighbors are checked when reached.
-                    int next = nextNumeralInk(gray, raster + seedX + 1, raster + localWidth);
-                    if (next < 0) break;
-                    seedX = next - raster - 1;
-                    continue;
-                }
+                seedX = flood.ink.next(seedY, seedX, localWidth - 1);
+                if (seedX < 0) break;
                 flood.collect(seedX, seedY, usesComponentShape ? shapeLimit : 0);
                 int count = flood.count, minX = flood.minX, maxX = flood.maxX, maxY = flood.maxY;
                 int[] component = flood.component;
@@ -4961,21 +4953,17 @@ final class TripletRhythmDetector {
     }
 
     private static final class NumeralRuns {
-        private final byte[] gray;
-        private final int rasterStart, stride, width, height;
-        private final boolean[] visited;
+        private final int width, height, cells;
+        private final NumeralInk ink;
         private int[] starts, ends, component;
         private int pending, count, minX, maxX, maxY;
 
         NumeralRuns(byte[] gray, int rasterStart, int stride, int width, int height, int first) {
-            this.gray = gray;
-            this.rasterStart = rasterStart;
-            this.stride = stride;
             this.width = width;
             this.height = height;
-            visited = new boolean[width * height];
-            java.util.Arrays.fill(visited, Math.max(0, first - width - 1), first, true);
-            starts = new int[Math.min(64, visited.length)];
+            cells = width * height;
+            ink = new NumeralInk(gray, stride, rasterStart % stride, rasterStart / stride, width, height, first);
+            starts = new int[Math.min(64, cells)];
             ends = new int[starts.length];
         }
 
@@ -4984,7 +4972,7 @@ final class TripletRhythmDetector {
             minX = maxX = x;
             maxY = y;
             boolean keepShape = shapeLimit > 0 && y > 0;
-            push(x, y * width, rasterStart + y * stride);
+            push(x, y);
             while (pending > 0) {
                 int start = starts[--pending], end = ends[pending];
                 int row = start / width, base = row * width;
@@ -5002,33 +4990,76 @@ final class TripletRhythmDetector {
                 }
                 count += size;
                 int from = Math.max(0, left - 1), to = Math.min(width - 1, right + 1);
-                if (row > 0) visit(from, to, base - width, rasterStart + (row - 1) * stride);
-                if (row + 1 < height) visit(from, to, base + width, rasterStart + (row + 1) * stride);
+                if (row > 0) visit(from, to, row - 1);
+                if (row + 1 < height) visit(from, to, row + 1);
             }
         }
 
-        private void visit(int from, int to, int row, int raster) {
-            for (int x = from; x <= to; x++) {
-                if (visited[row + x]) continue;
-                if ((gray[raster + x] & 255) <= NUMERAL_INK_LIMIT) x = push(x, row, raster);
-                else visited[row + x] = true;
-            }
+        private void visit(int from, int to, int row) {
+            int x = from;
+            while ((x = ink.next(row, x, to)) >= 0) x = push(x, row) + 1;
         }
 
-        private int push(int x, int row, int raster) {
-            int left = x, right = x;
-            while (left > 0 && !visited[row + left - 1]
-                    && (gray[raster + left - 1] & 255) <= NUMERAL_INK_LIMIT) left--;
-            while (right + 1 < width && !visited[row + right + 1]
-                    && (gray[raster + right + 1] & 255) <= NUMERAL_INK_LIMIT) right++;
-            java.util.Arrays.fill(visited, row + left, row + right + 1, true);
+        private int push(int x, int row) {
+            long run = ink.claim(row, x);
+            int right = (int) (run >>> Integer.SIZE);
             if (pending == starts.length) {
-                starts = growNumeralScratch(starts, visited.length);
-                ends = growNumeralScratch(ends, visited.length);
+                starts = growNumeralScratch(starts, cells);
+                ends = growNumeralScratch(ends, cells);
             }
-            starts[pending] = row + left;
-            ends[pending++] = row + right;
+            starts[pending] = (int) run;
+            ends[pending++] = row * width + right;
             return right;
+        }
+    }
+
+    /** Unclaimed ink for one numeral crop. Each row has its own packed words. */
+    private static final class NumeralInk {
+        private final long[] rows;
+        private final int width, stride;
+
+        NumeralInk(byte[] gray, int pageWidth, int left, int top, int width, int height,
+                int firstOrigin) {
+            this.width = width;
+            stride = (width - 1) / Long.SIZE + 1;
+            rows = new long[stride * height];
+            // The rows before the first origin contain no ink.
+            for (int y = firstOrigin / width; y < height; y++)
+                PackedGrayInk.fill(gray, (top + y) * pageWidth + left, width,
+                        NUMERAL_INK_LIMIT + 1, rows, y * stride);
+        }
+
+        int next(int row, int from, int to) {
+            if (from > to) return -1;
+            int base = row * stride, last = to >>> 6;
+            for (int block = from >>> 6; block <= last; block++) {
+                long bits = rows[base + block];
+                if (block == (from >>> 6)) bits &= -1L << from;
+                if (block == last) bits &= -1L >>> (63 - (to & 63));
+                if (bits != 0) return (block << 6) + Long.numberOfTrailingZeros(bits);
+            }
+            return -1;
+        }
+
+        long claim(int row, int x) {
+            int base = row * stride, block = x >>> 6;
+            int low = block, high = block;
+            long clear = ~rows[base + low] & (-1L >>> (63 - (x & 63)));
+            while (clear == 0 && low > 0) clear = ~rows[base + --low];
+            int first = (low << 6) + 64 - Long.numberOfLeadingZeros(clear);
+            clear = ~rows[base + high] & (-1L << x);
+            while (clear == 0 && high + 1 < stride) clear = ~rows[base + ++high];
+            int last = (high << 6) + Long.numberOfTrailingZeros(clear) - 1;
+            low = first >>> 6;
+            high = last >>> 6;
+            long leftMask = -1L << first, rightMask = -1L >>> (63 - (last & 63));
+            if (low == high) rows[base + low] &= ~(leftMask & rightMask);
+            else {
+                rows[base + low] &= ~leftMask;
+                java.util.Arrays.fill(rows, base + low + 1, base + high, 0L);
+                rows[base + high] &= ~rightMask;
+            }
+            return ((long) last << Integer.SIZE) | (row * width + first);
         }
     }
 
@@ -6386,15 +6417,20 @@ final class TripletRhythmDetector {
                 (int) Math.floor(Math.min(firstY - 1, top + gap * 2.3f)) + margin);
         long cells = (long) (right - left + 1) * (denseBottom - denseTop + 1);
         byte[] dense = cells > 0 && cells <= 65_536 ? new byte[(int) cells] : null;
+        int firstCenter = Math.round(top + gap * .7f);
+        float lastCenter = Math.min(firstY - 1, top + gap * 2.3f);
+        // Bound the optional replay index. Oversize inputs keep the ordinary scan.
+        java.util.BitSet admitted = lastCenter - firstCenter < 3_000
+                ? new java.util.BitSet(0) : null;
         Glyph plain =
                 bracketedCurveThreePass(
                         gray, width, height, left, right, top, firstX, lastX, firstY, gap,
-                        ownership, false, probes, dense, denseTop);
-        return plain != null
+                        ownership, false, probes, dense, denseTop, admitted);
+        return plain != null || (admitted != null && admitted.isEmpty())
                 ? plain
                 : bracketedCurveThreePass(
                         gray, width, height, left, right, top, firstX, lastX, firstY, gap,
-                        ownership, true, probes, dense, denseTop);
+                        ownership, true, probes, dense, denseTop, admitted);
     }
 
     private static int curveProbe(byte[] gray, int width, int height, int x, int y,
@@ -6422,47 +6458,53 @@ final class TripletRhythmDetector {
             float gap,
             java.util.function.Predicate<Glyph> ownership,
             boolean occluded,
-            int[] probes, byte[] dense, int denseTop) {
+            int[] probes, byte[] dense, int denseTop, java.util.BitSet admitted) {
         int center = (left + right) / 2, span = right - left + 1;
         int radius = Math.round(gap * .4f);
         float maximumInk = Math.max(3, gap * .35f);
         float requiredHits = span * .94f, requiredThin = span * .90f;
         BracketPrefix prefix = null;
+        int ordinal = 0;
         for (int cy = Math.round(top + gap * .7f);
                 cy <= Math.min(firstY - 1, top + gap * 2.3f);
                 cy++) {
             slopeCandidate:
-            for (int angle = -10; angle <= 10; angle++) {
+            for (int angle = -10; angle <= 10; angle++, ordinal++) {
                 float slope = angle * .05f;
-                int hits = 0, thin = 0;
-                for (int x = left; x <= right; x++) {
-                    int y = Math.round(cy + slope * (x - center));
-                    if (y >= 2 && y < height - 2) {
-                        int cell = (y - denseTop) * span + x - left;
-                        int probe;
-                        if (dense != null && cell >= 0 && cell < dense.length) {
-                            probe = dense[cell];
-                            if (probe == 0) {
-                                probe = 4 | curveProbe(gray, width, height, x, y, radius, maximumInk);
-                                dense[cell] = (byte) probe;
+                if (occluded && admitted != null) {
+                    if (!admitted.get(ordinal)) continue;
+                } else {
+                    int hits = 0, thin = 0;
+                    for (int x = left; x <= right; x++) {
+                        int y = Math.round(cy + slope * (x - center));
+                        if (y >= 2 && y < height - 2) {
+                            int cell = (y - denseTop) * span + x - left;
+                            int probe;
+                            if (dense != null && cell >= 0 && cell < dense.length) {
+                                probe = dense[cell];
+                                if (probe == 0) {
+                                    probe = 4 | curveProbe(gray, width, height, x, y, radius, maximumInk);
+                                    dense[cell] = (byte) probe;
+                                }
+                            } else {
+                                int pixel = y * width + x;
+                                int key = (pixel + 1) << 2;
+                                int slot = (pixel ^ (pixel >>> 9)) & (probes.length - 1);
+                                probe = probes[slot];
+                                if ((probe & ~3) != key) {
+                                    probe = key | curveProbe(gray, width, height, x, y, radius, maximumInk);
+                                    probes[slot] = probe;
+                                }
                             }
-                        } else {
-                            int pixel = y * width + x;
-                            int key = (pixel + 1) << 2;
-                            int slot = (pixel ^ (pixel >>> 9)) & (probes.length - 1);
-                            probe = probes[slot];
-                            if ((probe & ~3) != key) {
-                                probe = key | curveProbe(gray, width, height, x, y, radius, maximumInk);
-                                probes[slot] = probe;
-                            }
+                            hits += probe & 1;
+                            thin += (probe >>> 1) & 1;
                         }
-                        hits += probe & 1;
-                        thin += (probe >>> 1) & 1;
+                        // A later column can contribute at most one vote to either threshold.
+                        int remaining = right - x;
+                        if (hits + remaining < requiredHits || thin + remaining < requiredThin)
+                            continue slopeCandidate;
                     }
-                    // A later column can contribute at most one vote to either threshold.
-                    int remaining = right - x;
-                    if (hits + remaining < requiredHits || thin + remaining < requiredThin)
-                        continue slopeCandidate;
+                    if (admitted != null) admitted.set(ordinal);
                 }
                 int cut =
                         (int)
