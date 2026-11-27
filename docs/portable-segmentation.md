@@ -81,9 +81,10 @@ To opt in to cropped inference on complex pages, add
 `--crop-output /models/cropped-core.onnx` when generating the guard. Put the
 generated crop beside the stock model. The crop keeps the original weights and
 only evaluates the final decoder layers over eligible tile windows. Its SHA-256
-is `6d88aeb6d47bdfd43071b222bb55323585d1c20ecce995ad60759df11a76ffc1`.
-The worker can hold both GPU graphs on large pages. Small pages, ineligible
-tiles and runtime crop failures use full-tile inference.
+is `7cad41c135dfeb88db14465cae8c5b6e15476aff8f9da9b068f44280efc562ba`.
+The cropped decoder uses one GPU graph on eligible large pages and splits
+wide tile windows when needed. Small pages and runtime crop failures switch
+the worker to the full-tile graph.
 
 Hosts can also start `directml_worker.py --segmentation-service MODEL ROOT
 --adapter INDEX` to reuse the session for up to two pages. Create one private

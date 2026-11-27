@@ -50,9 +50,11 @@ def _open_session(ort, model, threads, adapter=None, *, cpu_arena=True, crop=Non
         expected_types.append("tensor(bool)")
     expected_inputs = [([1, 3, WINDOW, WINDOW], "tensor(float)")]
     if crop is not None:
-        expected_inputs.extend([([crop + 4], "tensor(int64)")] * 2)
+        extent = crop + 4
+        expected_inputs.extend([([extent], "tensor(int64)")] * 2)
+        expected_inputs.append(([1, 1, extent, extent], "tensor(bool)"))
         names = [port.name for port in inputs[1:]]
-        if names != ["crop.y", "crop.x"]:
+        if names != ["crop.y", "crop.x", "crop.inside"]:
             raise ValueError("Unexpected ONNX crop inputs")
     if (
         [(port.shape, port.type) for port in inputs] != expected_inputs
@@ -73,7 +75,8 @@ def _label_plane(prediction):
 class OnnxTileSegmentation:
     """Keep the stock input, output and ownership rules for an optional ONNX runtime."""
 
-    def __init__(self, model_path, threads=2, *, directml_adapter=None, guarded_model=None):
+    def __init__(self, model_path, threads=2, *, directml_adapter=None, guarded_model=None,
+                 _defer_guarded=False):
         import onnxruntime as ort
 
         if threads < 1:
@@ -82,6 +85,8 @@ class OnnxTileSegmentation:
         self._stock_model = _read_model(model_path, MODEL_SHA256)
         self._threads = threads
         self._gpu = None
+        self._adapter = directml_adapter
+        self._guarded_model = guarded_model
         self._cpu = None
         self._lock = Lock()
         if directml_adapter is not None:
@@ -89,17 +94,22 @@ class OnnxTileSegmentation:
                 raise ValueError("DirectML requires an explicit adapter and the checked guard model")
             if ort.__version__ != "1.23.0" or _DML_PROVIDER not in ort.get_available_providers():
                 raise RuntimeError("DirectML segmentation requires the isolated ONNX Runtime 1.23.0 provider")
-            model = _read_model(guarded_model, GUARDED_MODEL_SHA256)
-            self._gpu = _open_session(ort, model, threads, directml_adapter)
+            if not _defer_guarded:
+                self._load_gpu()
         else:
             self._load_cpu()
+
+    def _load_gpu(self):
+        if self._gpu is None:
+            model = _read_model(self._guarded_model, GUARDED_MODEL_SHA256)
+            self._gpu = _open_session(self._ort, model, self._threads, self._adapter)
 
     def _load_cpu(self):
         if self._cpu is None:
             # Guarded GPU runs use CPU inference only for individual ambiguous tiles.
             # Release those work buffers before the rest of the page is decoded.
             self._cpu = _open_session(
-                self._ort, self._stock_model, self._threads, cpu_arena=self._gpu is None
+                self._ort, self._stock_model, self._threads, cpu_arena=self._adapter is None
             )
             self._stock_model = None
         return self._cpu
@@ -118,6 +128,8 @@ class OnnxTileSegmentation:
             return self._predict(gray)
 
     def _predict(self, gray):
+        if self._adapter is not None:
+            self._load_gpu()
         height, width = gray.shape
         rows = [slice(at, min(height, at + WINDOW)) for at in tile_starts(height)]
         columns = [slice(at, min(width, at + WINDOW)) for at in tile_starts(width)]

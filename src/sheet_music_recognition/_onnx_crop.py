@@ -8,7 +8,7 @@ from ._onnx_segmentation import WINDOW, OnnxTileSegmentation, _open_session, _re
 from .reader import _tile_edges, _tile_windows, tile_starts
 
 
-CROP_MODEL_SHA256 = "6d88aeb6d47bdfd43071b222bb55323585d1c20ecce995ad60759df11a76ffc1"
+CROP_MODEL_SHA256 = "7cad41c135dfeb88db14465cae8c5b6e15476aff8f9da9b068f44280efc562ba"
 CORE = 192
 HALO = 2
 MIN_CROP_TILES = 32
@@ -33,10 +33,11 @@ def _affected(plane):
                  for first, end in (rows, columns))
 
 
-def _crop_start(first, end):
-    start = max(HALO, end - CORE)
-    return start if start <= first and start + CORE + HALO <= WINDOW else None
-
+def _windows(first, end):
+    if end - first <= CORE:
+        start = max(0, end - CORE)
+        return ((start, slice(first, end)),)
+    return ((0, slice(first, CORE)), (WINDOW - CORE, slice(CORE, end)))
 
 def _tile_plan(gray):
     height, width = gray.shape
@@ -59,77 +60,93 @@ def _tile_plan(gray):
         xs = _span(owned.any(axis=0))
         ys = tuple(v + affected[0].start for v in ys)
         xs = tuple(v + affected[1].start for v in xs)
-        y, x = _crop_start(*ys), _crop_start(*xs)
-        offsets = (y, x) if y is not None and x is not None else None
-        jobs.append((index, tile, affected, offsets))
+        jobs.append((index, tile, affected, _windows(*ys), _windows(*xs)))
     return owners, jobs
 
 
 class CroppedDirectMlSegmentation(OnnxTileSegmentation):
-    """Use the checked crop for large pages and retain the stock DirectML decoder."""
+    """Use one cropped GPU graph on large pages, with a stock fallback."""
 
     def __init__(self, model_path, *, directml_adapter, guarded_model, crop_model):
-        super().__init__(model_path, directml_adapter=directml_adapter, guarded_model=guarded_model)
+        super().__init__(model_path, directml_adapter=directml_adapter, guarded_model=guarded_model,
+                         _defer_guarded=True)
         self._crop_path = crop_model
-        self._adapter = directml_adapter
         self._crop = None
+        self._indices = np.arange(-HALO, CORE + HALO, dtype=np.int64)
 
     def _predict(self, gray):
         if self._crop_path is not None and min(gray.shape) >= WINDOW:
-            if len(tile_starts(gray.shape[0])) * len(tile_starts(gray.shape[1])) >= MIN_CROP_TILES:
+            rows, columns = (tile_starts(length) for length in gray.shape)
+            if len(rows) * len(columns) >= MIN_CROP_TILES:
                 owners, jobs = _tile_plan(gray)
-                if sum(job[3] is not None for job in jobs) >= MIN_CROP_TILES:
+                if sum(len(ys) == len(xs) == 1 for _, _, _, ys, xs in jobs) >= MIN_CROP_TILES:
                     cropped = self._try_crop(gray, owners, jobs)
                     if cropped is not None:
                         return cropped
+        # A short page or runtime failure retires the crop for this worker.
+        # The stock GPU session is only opened after dropping the cropped one.
+        self._crop_path = None
+        self._crop = None
         return super()._predict(gray)
 
     def _try_crop(self, gray, owners, jobs):
-        # GPU memory pressure, unavailable crop artifacts, and runtime shape failures
-        # leave the existing full-tile path available for this worker.
         try:
             if self._crop is None:
                 model = _read_model(self._crop_path, CROP_MODEL_SHA256)
-                tensor = np.full((1, 3, WINDOW, WINDOW), 255, dtype=np.float32)
-                full, name = self._gpu
-                white, flags = full.run(None, {name: tensor})
-                if white.any() or flags.any() or self._cpu_prediction(tensor).any():
-                    raise ValueError("Stock white tile is not provably background")
                 self._crop = _open_session(self._ort, model, self._threads, self._adapter, crop=CORE)
+                white = np.full((1, 3, WINDOW, WINDOW), 255, dtype=np.float32)
+                if self._cpu_prediction(white).any():
+                    return None
+                for y in (0, WINDOW - CORE):
+                    for x in (0, WINDOW - CORE):
+                        labels, flags = self._run_crop(white, y, x)
+                        if labels.any() or flags.any():
+                            return None
             return self._predict_crop(gray, owners, jobs)
         except Exception:
-            self._crop_path = None
-            self._crop = None
+            # Unsupported GPU operations or an absent/corrupt crop asset may
+            # be recovered by reprocessing the whole page with the full graph.
             return None
+
+    def _run_crop(self, tensor, y, x):
+        core, name = self._crop
+        ys, xs = self._indices + y, self._indices + x
+        inside = ((ys[:, None] >= 0) & (ys[:, None] < WINDOW)
+                  & (xs[None, :] >= 0) & (xs[None, :] < WINDOW))
+        raw, flags = core.run(None, {
+            name: tensor,
+            "crop.y": ys.clip(0, WINDOW - 1),
+            "crop.x": xs.clip(0, WINDOW - 1),
+            "crop.inside": inside[None, None],
+        })
+        if raw.shape != (1, CORE, CORE) or raw.dtype != np.int64 or raw.min() < 0 or raw.max() > 5:
+            raise ValueError("Unexpected ONNX segmentation labels")
+        if flags.shape != (1, 1, CORE, CORE) or flags.dtype != np.bool_:
+            raise ValueError("Unexpected ONNX segmentation ambiguity flags")
+        return raw[0], flags[0, 0]
+
+    def _paint_tile(self, tensor, labels, owned, windows_y, windows_x):
+        for y, rows in windows_y:
+            for x, columns in windows_x:
+                area = rows, columns
+                mask = owned[area]
+                if not mask.any():
+                    continue
+                local = (slice(rows.start - y, rows.stop - y),
+                         slice(columns.start - x, columns.stop - x))
+                result, flags = self._run_crop(tensor, y, x)
+                if np.any(flags[local], where=mask):
+                    return False
+                np.copyto(labels[area], result[local], where=mask, casting="unsafe")
+        return True
 
     def _predict_crop(self, gray, owners, jobs):
         labels = np.zeros_like(gray)
-        tensor = np.full((1, 3, WINDOW, WINDOW), 255, dtype=np.float32)
-        full, name = self._gpu
-        core, core_name = self._crop
-        indices = np.arange(-HALO, CORE + HALO, dtype=np.int64)
-        for index, tile, affected, offsets in jobs:
+        tensor = np.empty((1, 3, WINDOW, WINDOW), dtype=np.float32)
+        for index, tile, affected, windows_y, windows_x in jobs:
             tensor[0] = gray[tile]
-            if offsets is None:
-                model, feed = full, {name: tensor}
-                area = (slice(None), slice(None))
-                size = WINDOW
-            else:
-                y, x = offsets
-                model = core
-                feed = {core_name: tensor, "crop.y": indices + y, "crop.x": indices + x}
-                area = (slice(y, y + CORE), slice(x, x + CORE))
-                size = CORE
-            local = np.zeros((WINDOW, WINDOW), dtype=np.bool_)
-            local[affected] = owners[tile][affected] == index
-            owned = local[area]
-            raw, flags = model.run(None, feed)
-            if raw.shape != (1, size, size) or raw.dtype != np.int64 or raw.min() < 0 or raw.max() > 5:
-                raise ValueError("Unexpected ONNX segmentation labels")
-            if flags.shape != (1, 1, size, size) or flags.dtype != np.bool_:
-                raise ValueError("Unexpected ONNX segmentation ambiguity flags")
-            prediction = raw[0]
-            if np.any(flags[0, 0], where=owned):
-                prediction = self._cpu_prediction(tensor)[area]
-            np.copyto(labels[tile][area], prediction, where=owned, casting="unsafe")
+            owned = np.zeros((WINDOW, WINDOW), dtype=np.bool_)
+            owned[affected] = owners[tile][affected] == index
+            if not self._paint_tile(tensor, labels[tile], owned, windows_y, windows_x):
+                np.copyto(labels[tile], self._cpu_prediction(tensor), where=owned, casting="unsafe")
         return labels

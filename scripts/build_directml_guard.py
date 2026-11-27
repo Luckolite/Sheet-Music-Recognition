@@ -8,7 +8,7 @@ from pathlib import Path
 
 STOCK_SHA256 = "e436efe12ddc598add9540378d6772622a2ad9d7bdb1f9d4c0ab87e3144402a7"
 GUARDED_SHA256 = "fbd4c8a767538ff53eca8c10507d68ab81e60bd584a54cb2321f60101b3ba282"
-CROPPED_SHA256 = "6d88aeb6d47bdfd43071b222bb55323585d1c20ecce995ad60759df11a76ffc1"
+CROPPED_SHA256 = "7cad41c135dfeb88db14465cae8c5b6e15476aff8f9da9b068f44280efc562ba"
 
 
 def build(stock):
@@ -89,6 +89,25 @@ def build_crop(guarded):
         for dim in dimensions[-2:]:
             assert dim.dim_value == 320
             dim.dim_value = width
+    onnx.checker.check_model(model, full_check=True)
+    nodes = list(graph.node)
+    merge, first_conv, first_relu, second_conv = nodes[39:43]
+    graph.input.append(h.make_tensor_value_info(
+        "crop.inside", Type.BOOL, [1, 1, width + 2 * halo, width + 2 * halo]
+    ))
+    graph.initializer.append(h.make_tensor("crop.zero", Type.FLOAT, [], [0]))
+    for name, source, consumer in (
+        ("crop.valid_features", merge, first_conv),
+        ("crop.valid_activation", first_relu, second_conv),
+    ):
+        previous = source.output[0]
+        assert consumer.input[0] == previous
+        position = next(i for i, node in enumerate(nodes) if node is consumer)
+        # The stock convolution pads intermediate activations as well as input features.
+        nodes.insert(position, h.make_node("Where", ["crop.inside", previous, "crop.zero"], [name]))
+        consumer.input[0] = name
+    del graph.node[:]
+    graph.node.extend(nodes)
     onnx.checker.check_model(model, full_check=True)
     cropped = model.SerializeToString()
     if hashlib.sha256(cropped).hexdigest() != CROPPED_SHA256:
