@@ -45154,7 +45154,7 @@ final class OmrScoreInterpreter {
             if (!tied
                     && previousIndex >= 0
                     && !systemBreakTieCandidate(result.get(previousIndex), current, width)
-                    && hasTieArc(
+                    && retryWiderTieShoulders(
                             labels,
                             gray,
                             width,
@@ -45168,8 +45168,7 @@ final class OmrScoreInterpreter {
                                     height,
                                     staffs,
                                     result.get(previousIndex),
-                                    current),
-                            true)) tied = true;
+                                    current))) tied = true;
             if (tied && previousIndex >= 0) {
                 var previous = result.get(previousIndex);
                 float gap = (previous.staffGap + current.staffGap) * .5f;
@@ -46185,6 +46184,33 @@ final class OmrScoreInterpreter {
                         Math.round(centerY + gap * .12f),
                         Math.round(centerY + gap * 3f));
         return plausibleArc(above, left, right, gap) || plausibleArc(below, left, right, gap);
+    }
+
+    /** The normal route already failed for this pair. Only the shoulder bounds change. */
+    private static boolean retryWiderTieShoulders(
+            byte[] labels, byte[] gray, int width, int height,
+            DetectedNote previous, DetectedNote current, TieFrame frame) {
+        if (gray == null || gray.length != labels.length
+                || systemBreakTieCandidate(previous, current, width)) return false;
+        int left = Math.max(0, previous.head.maxX + 1);
+        int right = Math.min(width - 1, current.head.minX - 1);
+        float gap = Math.max(2f, (previous.staffGap + current.staffGap) * .5f);
+        if (right <= left
+                || right - left + 1 < gap * 1.3f
+                        && current.head.centerX - previous.head.centerX + 1 < gap * 1.8f) return false;
+        int previousCenter = Math.round(previous.head.centerX);
+        int currentCenter = Math.round(current.head.centerX);
+        int normalOverlap = Math.round(gap * .6f);
+        int widerOverlap = Math.round(gap * .85f);
+        int arcLeft = Math.max(previousCenter, left - widerOverlap);
+        int arcRight = Math.min(currentCenter, right + widerOverlap);
+        if (arcLeft == Math.max(previousCenter, left - normalOverlap)
+                && arcRight == Math.min(currentCenter, right + normalOverlap)) return false;
+        float centerY = (previous.head.centerY + current.head.centerY) * .5f;
+        return hasPrintedTieArc(labels, gray, width, height, arcLeft, arcRight, centerY, gap, false, frame)
+                || ScoreNoteTiming.hasIndependentSustain(previous.event)
+                        && ScoreNoteTiming.hasIndependentSustain(current.event)
+                        && hasFlattenedTieArc(labels, gray, width, height, arcLeft, arcRight, centerY, gap);
     }
 
     /** A complete homologous physical system frame owns a wide returning endpoint. */
