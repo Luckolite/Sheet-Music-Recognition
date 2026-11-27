@@ -228,6 +228,78 @@ final class CompactQuarterRestContour {
         int firstRow = Math.max(0, minY), lastRow = Math.min(height - 1, maxY);
         int paperLeft = Math.max(0, left - surround), paperRight = Math.min(width - 1, right + surround);
         int paperWidth = paperLeft <= paperRight ? paperRight - paperLeft + 1 : 0;
+        int threshold = quarterBudget == null
+                        && paperAtLeast215(gray, width, paperLeft, paperWidth, firstRow, lastRow, staffLines, lineTop)
+                ? 170 : contrastThreshold(
+                        gray, width, paperLeft, paperWidth, firstRow, lastRow, staffLines, lineTop, quarterBudget);
+        if (threshold < 0) return false;
+        int supported = 0, rows = 0;
+        int inkLeft = Math.max(0, left), inkRight = Math.min(width - 1, right);
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int y = firstRow, row = firstRow * width; y <= lastRow; y++, row += width) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                if (y - lineTop < 0 || y - lineTop >= staffLines.length || staffLines[y - lineTop])
+                    continue;
+                rows++;
+                boolean dark = false;
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int x = inkLeft, at = row + inkLeft; x <= inkRight; x++, at++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        if ((gray[at] & 255) <= threshold) {
+                            dark = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (dark) supported++;
+            }
+        }
+
+        return rows >= Math.max(1, Math.round(gap)) && supported >= rows * .75f;
+    }
+
+    private static boolean paperAtLeast215(
+            byte[] gray,
+            int width,
+            int paperLeft,
+            int paperWidth,
+            int firstRow,
+            int lastRow,
+            boolean[] staffLines,
+            int lineTop) {
+        long samples = Math.max(0L, (long) lastRow - firstRow + 1) * paperWidth;
+        if (samples < 1 || samples > (Integer.MAX_VALUE - 3) / 3) return false;
+        // Paper at least 215 already clamps the ink threshold to 170.
+        // The bound includes excluded rows, so the proof remains valid for the sampled rows.
+        int brightNeeded = (int) (samples / 4) + 1;
+        int checks = Math.max(brightNeeded, (int) (samples / 2));
+        for (int y = firstRow, row = firstRow * width; y <= lastRow && checks > 0; y++, row += width) {
+            int line = y - lineTop;
+            if (line < 0 || line >= staffLines.length || staffLines[line]) continue;
+            int start = row + paperLeft;
+            int count = Math.min(checks, paperWidth);
+            for (int at = start, end = start + count; at < end; at++) {
+                if ((gray[at] & 255) >= 215 && --brightNeeded == 0) return true;
+            }
+            checks -= count;
+        }
+        return false;
+    }
+
+    private static int contrastThreshold(
+            byte[] gray,
+            int width,
+            int paperLeft,
+            int paperWidth,
+            int firstRow,
+            int lastRow,
+            boolean[] staffLines,
+            int lineTop,
+            FaintQuarterRestInk.Budget quarterBudget) {
         int[] tones =
                 (quarterBudget == null
                                 || quarterBudget.allocate(
@@ -267,7 +339,7 @@ final class CompactQuarterRestContour {
             }
         }
 
-        if (count == 0) return false;
+        if (count == 0) return -1;
         int paper = 0, target = (count * 3 + 3) / 4;
         if (quarterBudget != null && quarterBudget.canPrepayLocal(256)) {
             if (target > 0 && (gray[firstRow * width + paperLeft] & 255) >= 128) {
@@ -290,33 +362,7 @@ final class CompactQuarterRestContour {
             }
         }
 
-        int threshold = Math.min(170, Math.max(0, paper - 45)), supported = 0, rows = 0;
-        int inkLeft = Math.max(0, left), inkRight = Math.min(width - 1, right);
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = firstRow, row = firstRow * width; y <= lastRow; y++, row += width) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                if (y - lineTop < 0 || y - lineTop >= staffLines.length || staffLines[y - lineTop])
-                    continue;
-                rows++;
-                boolean dark = false;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int x = inkLeft, at = row + inkLeft; x <= inkRight; x++, at++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if ((gray[at] & 255) <= threshold) {
-                            dark = true;
-                            break;
-                        }
-                    }
-                }
-
-                if (dark) supported++;
-            }
-        }
-
-        return rows >= Math.max(1, Math.round(gap)) && supported >= rows * .75f;
+        return Math.min(170, Math.max(0, paper - 45));
     }
 
     static boolean matches(double[] rows, float gap) {
