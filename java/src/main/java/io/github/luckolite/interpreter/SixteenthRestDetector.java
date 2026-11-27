@@ -26,6 +26,48 @@ final class SixteenthRestDetector {
     record InkDot(float x, float y) {}
 
     /** Optional accepted proposal bounds for one rectified view; recognition is unchanged. */
+    private static final ThreadLocal<IsolationMemo> ISOLATION_MEMO = new ThreadLocal<>();
+
+    static IsolationMemo memoizeRestIsolation() {
+        var scope = new IsolationMemo(ISOLATION_MEMO.get());
+        ISOLATION_MEMO.set(scope);
+        return scope;
+    }
+
+    /** One reusable isolation plane per page and thread. */
+    static final class IsolationMemo implements AutoCloseable {
+        private static final int MAX_BYTES = 12 * 1024 * 1024;
+        private final IsolationMemo previous;
+        private byte[] idleIsolation;
+
+        private IsolationMemo(IsolationMemo previous) {
+            this.previous = previous;
+        }
+
+        private byte[] borrowIsolation(byte[] source) {
+            byte[] buffer = idleIsolation;
+            if (buffer == null || buffer.length != source.length) return source.clone();
+            idleIsolation = null;
+            // The same backing array may be written between detector passes.
+            System.arraycopy(source, 0, buffer, 0, source.length);
+            return buffer;
+        }
+
+        private void recycleIsolation(byte[] buffer) {
+            if (buffer != null && buffer.length <= MAX_BYTES
+                    && (idleIsolation == null || idleIsolation.length < buffer.length)) {
+                idleIsolation = buffer;
+            }
+        }
+
+        @Override
+        public void close() {
+            idleIsolation = null;
+            if (previous == null) ISOLATION_MEMO.remove();
+            else ISOLATION_MEMO.set(previous);
+        }
+    }
+
     private static final class ContourRests extends ArrayList<ScoreRestEvent> {
         final java.util.Map<ScoreRestEvent, int[]> bounds;
 
@@ -2012,6 +2054,7 @@ final class SixteenthRestDetector {
         List<RestDot> restDots = new ArrayList<>();
         List<Runnable> componentReads = new ArrayList<>();
         final byte[][] isolatedInk = new byte[1][];
+        IsolationMemo isolationMemo = ISOLATION_MEMO.get();
         List<Placement> placements = new ArrayList<>();
         for (Staff s : staffs) placements.add(new Placement(s, (s.top() + s.bottom()) * .5f));
         // In polyphonic engraving rests for the upper voice move one space above their
@@ -2242,7 +2285,8 @@ final class SixteenthRestDetector {
                                                     body, staff, measures, result, width,
                                                     height)) return;
                                             if (isolatedInk[0] == null)
-                                                isolatedInk[0] = gray.clone();
+                                                isolatedInk[0] = isolationMemo == null
+                                                        ? gray.clone() : isolationMemo.borrowIsolation(gray);
                                             try {
                                                 inspectOwnedCounter(
                                                         body.owned(
@@ -2324,7 +2368,11 @@ final class SixteenthRestDetector {
         result.addAll(standard.rests());
         restDots.clear();
         restDots.addAll(standard.dots());
-        for (Runnable read : componentReads) read.run();
+        try {
+            for (Runnable read : componentReads) read.run();
+        } finally {
+            if (isolationMemo != null) isolationMemo.recycleIsolation(isolatedInk[0]);
+        }
         return collected(result, restDots);
     }
 

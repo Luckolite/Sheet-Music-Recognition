@@ -231,6 +231,7 @@ public final class SheetInterpreter {
             boolean standardViolin)
             throws Exception {
         try (var tupletRetries = TupletNumeralInk.memoizeRetries();
+                var restIsolation = SixteenthRestDetector.memoizeRestIsolation();
                 var staffTracks = RegionalStaffSeeds.memoizePage()) {
             return analyzePage(labels, gray, width, height, annotations, ocr, physicalPage,
                     decoderGray, preparedTabs, inheritedMeter, initialKeyFifths, standardViolin);
