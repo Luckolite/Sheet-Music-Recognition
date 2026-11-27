@@ -77,6 +77,14 @@ The companion artifact SHA-256 is
 The retry threshold is empirical. Qualify a device and workload against the
 stock Java segmentation before enabling this provider in a host application.
 
+To opt in to cropped inference on complex pages, add
+`--crop-output /models/cropped-core.onnx` when generating the guard. Put the
+generated crop beside the stock model. The crop keeps the original weights and
+only evaluates the final decoder layers over eligible tile windows. Its SHA-256
+is `6d88aeb6d47bdfd43071b222bb55323585d1c20ecce995ad60759df11a76ffc1`.
+The worker can hold both GPU graphs on large pages. Small pages, ineligible
+tiles and runtime crop failures use full-tile inference.
+
 Hosts can also start `directml_worker.py --segmentation-service MODEL ROOT
 --adapter INDEX` to reuse the session for up to two pages. Create one private
 subdirectory per request under `ROOT`, save its input as `page.npy`, and

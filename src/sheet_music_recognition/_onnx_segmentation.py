@@ -26,7 +26,7 @@ def _read_model(path, digest):
     return model
 
 
-def _open_session(ort, model, threads, adapter=None, *, cpu_arena=True):
+def _open_session(ort, model, threads, adapter=None, *, cpu_arena=True, crop=None):
     options = ort.SessionOptions()
     options.intra_op_num_threads = threads
     options.log_severity_level = 3
@@ -48,9 +48,15 @@ def _open_session(ort, model, threads, adapter=None, *, cpu_arena=True):
     expected_types = ["tensor(int64)"]
     if adapter is not None:
         expected_types.append("tensor(bool)")
+    expected_inputs = [([1, 3, WINDOW, WINDOW], "tensor(float)")]
+    if crop is not None:
+        expected_inputs.extend([([crop + 4], "tensor(int64)")] * 2)
+        names = [port.name for port in inputs[1:]]
+        if names != ["crop.y", "crop.x"]:
+            raise ValueError("Unexpected ONNX crop inputs")
     if (
-        len(inputs) != 1 or inputs[0].shape != [1, 3, WINDOW, WINDOW]
-        or inputs[0].type != "tensor(float)" or [output.type for output in outputs] != expected_types
+        [(port.shape, port.type) for port in inputs] != expected_inputs
+        or [port.type for port in outputs] != expected_types
     ):
         raise ValueError("Unexpected ONNX segmentation tensor contract")
     return session, inputs[0].name

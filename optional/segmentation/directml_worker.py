@@ -9,7 +9,18 @@ import sys
 
 import numpy as np
 
+from sheet_music_recognition._onnx_crop import CroppedDirectMlSegmentation
 from sheet_music_recognition._onnx_segmentation import OnnxTileSegmentation
+
+
+def _segmenter(stock_model, adapter):
+    guarded = stock_model.with_name("guarded-margin.onnx")
+    crop = stock_model.with_name("cropped-core.onnx")
+    if crop.is_file():
+        return CroppedDirectMlSegmentation(
+            stock_model, directml_adapter=adapter, guarded_model=guarded, crop_model=crop
+        )
+    return OnnxTileSegmentation(stock_model, directml_adapter=adapter, guarded_model=guarded)
 
 
 def segment_service(argv):
@@ -35,10 +46,7 @@ def segment_service(argv):
         if any(path.is_symlink() for path in (source, staging, destination)) or destination.exists():
             raise ValueError("Invalid page files")
         if segmenter is None:
-            segmenter = OnnxTileSegmentation(
-                args.stock_model, directml_adapter=args.adapter,
-                guarded_model=args.stock_model.with_name("guarded-margin.onnx"),
-            )
+            segmenter = _segmenter(args.stock_model, args.adapter)
         labels = segmenter.predict(np.load(source, mmap_mode="r", allow_pickle=False))
         with staging.open("xb") as output:
             np.save(output, labels, allow_pickle=False)
@@ -61,11 +69,7 @@ def main():
     parser.add_argument("--adapter", type=int, required=True)
     args = parser.parse_args()
 
-    segmenter = OnnxTileSegmentation(
-        args.stock_model,
-        directml_adapter=args.adapter,
-        guarded_model=args.stock_model.with_name("guarded-margin.onnx"),
-    )
+    segmenter = _segmenter(args.stock_model, args.adapter)
     labels = segmenter.predict(np.load(args.source, mmap_mode="r", allow_pickle=False))
     with args.destination.open("xb") as target:
         np.save(target, labels, allow_pickle=False)
