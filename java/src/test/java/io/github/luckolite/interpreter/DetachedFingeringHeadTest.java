@@ -76,4 +76,54 @@ public class DetachedFingeringHeadTest {
     public void offsetLowNoteIsPreserved() throws Exception {
         assertEquals(0, rejected(true, false, 119));
     }
+
+    private List<?> tallFingering(boolean bowl, boolean ledger, boolean originalAgrees) throws Exception {
+        byte[] raster = new byte[W * H];
+        Arrays.fill(raster, (byte) 255);
+        for (int y = 80; y <= 144; y += 16)
+            for (int x = 15; x < 235; x++) raster[y * W + x] = 0;
+        fillOval(raster, 112, 98, 11, 8);
+        for (int y = 98; y <= 151; y++) raster[y * W + 102] = 0;
+        fillOval(raster, 110, 169, 7, 5);
+        if (bowl) {
+            fillOval(raster, 118, 186, 15, 22);
+            for (int y = 176; y <= 183; y++)
+                Arrays.fill(raster, y * W + 100, y * W + 119, (byte) 255);
+            for (int y = 174; y <= 198; y++)
+                for (int x = 112; x <= 124; x++)
+                    if (Math.pow((x - 118) / 7d, 2) + Math.pow((y - 186) / 12d, 2) <= 1)
+                        raster[y * W + x] = (byte) 255;
+        }
+        if (ledger) for (int x = 95; x <= 127; x++) raster[160 * W + x] = 0;
+        byte[] original = raster.clone();
+        if (!originalAgrees)
+            Arrays.fill(original, 180 * W, 210 * W, (byte) 255);
+        var shape = Class.forName(OmrScoreInterpreter.class.getName() + "$Component");
+        var component = shape.getDeclaredConstructors()[0];
+        component.setAccessible(true);
+        var note = component.newInstance(330, 101, 123, 90, 106, 112f, 98f);
+        var alias = component.newInstance(100, 103, 117, 164, 174, 110f, 169f);
+        var staff = Class.forName(OmrScoreInterpreter.class.getName() + "$Staff");
+        var staffCtor = staff.getDeclaredConstructors()[0];
+        staffCtor.setAccessible(true);
+        var line = staffCtor.newInstance(80f, 144f, 16f);
+        var detect = OmrScoreInterpreter.class.getDeclaredMethod("detachedTallFingeringHeads",
+                byte[].class, byte[].class, int.class, int.class, List.class, List.class);
+        detect.setAccessible(true);
+        return (List<?>) detect.invoke(null, raster, original, W, H, List.of(note, alias), List.of(line));
+    }
+
+    private static void fillOval(byte[] raster, int x, int y, int rx, int ry) {
+        for (int row = y - ry; row <= y + ry; row++)
+            for (int col = x - rx; col <= x + rx; col++)
+                if (Math.pow((col - x) / (double) rx, 2) + Math.pow((row - y) / (double) ry, 2) <= 1)
+                    raster[row * W + col] = 0;
+    }
+
+    @Test public void tallHandwrittenBowlOwnsItsTopLobe() throws Exception {
+        assertEquals(1, tallFingering(true, false, true).size());
+        assertTrue(tallFingering(false, false, true).isEmpty());
+        assertTrue(tallFingering(true, true, true).isEmpty());
+        assertTrue(tallFingering(true, false, false).isEmpty());
+    }
 }

@@ -1270,6 +1270,8 @@ final class OmrScoreInterpreter {
         heads.removeAll(trailingGraceFlagHeads(heads, staffs));
         heads.removeAll(inclinedFlagTipHeads(gray, width, height, heads, staffs));
         heads.removeAll(detachedFingeringHeads(gray, width, height, heads, staffs));
+        heads.removeAll(detachedTallFingeringHeads(
+                gray, annotationGray, width, height, heads, staffs));
         byte[] beamLabels = withoutBeamHeadIslands(labels, width, rejectedBeamHeads);
         heads.removeAll(ownedDyadRailMasks(gray, width, height, heads, staffs));
         var curvedEntranceOwners = new java.util.HashSet<Component>();
@@ -20124,6 +20126,88 @@ final class OmrScoreInterpreter {
                     gap)) owned.put(fragment, owner);
         }
         return owned;
+    }
+
+    /** A tall detached handwritten loop can lend only its top lobe to the notehead mask. */
+    private static List<Component> detachedTallFingeringHeads(
+            byte[] gray, byte[] original, int width, int height,
+            List<Component> heads, List<Staff> staffs) {
+        if (gray == null || original == null || original.length != gray.length) return List.of();
+        var rejected = new ArrayList<Component>();
+        for (Component lobe : heads) {
+            Staff staff = nearestHeadStaff(staffs, lobe.centerY);
+            if (staff == null || staff.count != 1 || staff.gap < 10 || staff.gap > 26) continue;
+            float gap = staff.gap;
+            float below = (lobe.centerY - staff.bottom) / gap;
+            if (below < 1.32f || below > 1.9f || lobe.area > gap * gap * .60f
+                    || lobe.maxX - lobe.minX + 1 > gap * 1.04f
+                    || lobe.maxY - lobe.minY + 1 > gap * .92f
+                    || attachedRawStem(gray, width, height, lobe, gap * .65f) != null
+                    || attachedRawStem(original, width, height, lobe, gap * .65f) != null
+                    || Float.isFinite(printedLedgerLine(gray, width, height, lobe, staff.bottom + gap, gap, true))
+                    || Float.isFinite(printedLedgerLine(original, width, height, lobe, staff.bottom + gap, gap, true)))
+                continue;
+            for (Component note : heads) {
+                float above = (lobe.centerY - note.centerY) / gap;
+                if (above < 4.0f || above > 5.1f
+                        || Math.abs(note.centerX - lobe.centerX) > gap * .25f
+                        || nearestHeadStaff(staffs, note.centerY) != staff
+                        || note.area < gap * gap || note.area < lobe.area * 2f) continue;
+                int[] shaft = attachedRawStem(gray, width, height, note, gap);
+                int[] rawShaft = attachedRawStem(original, width, height, note, gap);
+                if (shaft == null || shaft[2] != 1 || !java.util.Arrays.equals(shaft, rawShaft)
+                        || lobe.minY - shaft[1] < gap * .50f || lobe.minY - shaft[1] > gap * 1.45f)
+                    continue;
+                if (detachedFingeringBowl(gray, width, height, lobe, gap)
+                        && detachedFingeringBowl(original, width, height, lobe, gap)) {
+                    rejected.add(lobe);
+                    break;
+                }
+            }
+        }
+        return rejected;
+    }
+
+    private static boolean detachedFingeringBowl(
+            byte[] gray, int width, int height, Component lobe, float gap) {
+        int left = Math.max(0, Math.round(lobe.centerX - gap * .70f));
+        int right = Math.min(width - 1, Math.round(lobe.centerX + gap * 2.25f));
+        int top = Math.max(0, Math.round(lobe.centerY - gap * .70f));
+        int bottom = Math.min(height - 1, Math.round(lobe.centerY + gap * 3));
+        var ink = RawNumeralComponents.capture(gray, width, height, left, top, right, bottom,
+                165, () -> {}, () -> {});
+        for (var glyph : ink.components()) {
+            int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
+            if (glyph.left <= left || glyph.right >= right || glyph.top <= top || glyph.bottom >= bottom
+                    || h < gap * 2.35f || h > gap * 3.15f || w < gap * 1.42f || w > gap * 2.15f
+                    || lobe.centerY - glyph.top < 0 || lobe.centerY - glyph.top > gap * .49f
+                    || glyph.right - lobe.centerX < gap * 1.1f
+                    || glyph.left > lobe.minX + 1 || glyph.top > lobe.minY + 1
+                    || glyph.right < lobe.maxX - 1 || glyph.bottom < lobe.maxY)
+                continue;
+            int overlap = 0;
+            for (int i = 0; i < glyph.size(); i++) {
+                int pixel = glyph.pixel(i);
+                int x = pixel % width, y = pixel / width;
+                if (x >= lobe.minX && x <= lobe.maxX && y >= lobe.minY && y <= lobe.maxY) overlap++;
+            }
+            if (overlap < lobe.area * .8f) continue;
+            int innerLeft = glyph.left + Math.round(w * .37f);
+            int innerRight = glyph.left + Math.round(w * .78f);
+            int center = glyph.left + Math.round(w * .56f);
+            int opened = 0;
+            for (int y = glyph.top + Math.round(h * .55f); y <= glyph.top + Math.round(h * .78f); y++) {
+                if (grayInk(gray, width, glyph.left, innerLeft, y, y, 165) > 0
+                        && (gray[y * width + center] & 255) >= 210
+                        && grayInk(gray, width, innerRight, glyph.right, y, y, 165) > 0) opened++;
+            }
+            if (opened < h * .14f) continue;
+            for (int y = glyph.top + Math.round(h * .83f); y <= glyph.top + Math.round(h * .95f); y++) {
+                if (grayInk(gray, width, innerLeft, innerRight, y, y, 165)
+                        >= (innerRight - innerLeft + 1) * .92f) return true;
+            }
+        }
+        return false;
     }
 
     /**
