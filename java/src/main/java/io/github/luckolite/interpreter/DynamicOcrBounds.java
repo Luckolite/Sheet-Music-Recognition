@@ -17,6 +17,43 @@ final class DynamicOcrBounds {
                 ? staff.bottom() + staff.gap() * 5.5f : staff.top() - staff.gap() * .25f));
     }
 
+    static void recoverIsolatedGlyphs(
+            List<PlayingTechniqueDetector.Word> literalWords,
+            List<PlayingTechniqueDetector.Word> cleanedWords,
+            byte[] gray, int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
+            java.util.function.BiPredicate<PlayingTechniqueDetector.Word, DynamicBarlineCrop.Candidate> matcher) {
+        for (var word : literalWords) {
+            var candidate = DynamicBarlineCrop.crop(word, gray, width, height, staffs);
+            if (candidate == null || !matcher.test(word, candidate)) {
+                candidate = DynamicStemCrop.crop(word, gray, width, height, staffs);
+                if (candidate == null || !matcher.test(word, candidate)) continue;
+            }
+            var box = candidate.word();
+            cleanedWords.removeIf(old -> old.text().equals(box.text())
+                    && CompoundDynamicEvidence.overlaps(old, box));
+            cleanedWords.add(box);
+        }
+    }
+
+    static boolean acceptsIsolatedGlyph(PlayingTechniqueDetector.Word word, boolean accepted,
+            String text, float score, float margin) {
+        return accepted && !(score < .55f || margin < .08f)
+                && text.equals(ScoreDynamicsDetector.glyphLevelText(word.text()));
+    }
+
+    static List<PlayingTechniqueDetector.Word> glyphBoxes(
+            List<PlayingTechniqueDetector.Word> words, byte[] gray, int width, int height,
+            List<PlayingTechniqueDetector.Staff> staffs) {
+        var boxes = new ArrayList<>(ScoreDynamicsDetector.symbolBoxes(gray, staffs, width, height));
+        for (var word : words)
+            if (Float.isFinite(ScoreDynamicsDetector.level(word.text()))
+                    && boxes.stream().noneMatch(box -> box.left() == word.left()
+                            && box.top() == word.top() && box.right() == word.right()
+                            && box.bottom() == word.bottom()))
+                boxes.add(word);
+        return boxes;
+    }
+
     static List<PlayingTechniqueDetector.Word> clean(
             List<PlayingTechniqueDetector.Word> words,
             byte[] gray,

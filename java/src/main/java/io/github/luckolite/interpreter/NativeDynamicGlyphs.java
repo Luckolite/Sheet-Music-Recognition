@@ -51,38 +51,13 @@ final class NativeDynamicGlyphs {
             List<PlayingTechniqueDetector.Word> ocrWords) {
         var cleanedWords =
                 new ArrayList<>(DynamicOcrBounds.clean(ocrWords, gray, width, height, staffs));
-        for (var word : ocrWords) {
-            for (var candidate :
-                    new DynamicBarlineCrop.Candidate[] {
-                        DynamicBarlineCrop.crop(word, gray, width, height, staffs),
-                        DynamicStemCrop.crop(word, gray, width, height, staffs)
-                    }) {
-                if (candidate == null) continue;
-                var match =
-                        match(
-                                candidate.gray(),
-                                candidate.width(),
-                                0,
-                                0,
-                                candidate.width(),
-                                candidate.height());
-                if (!match.accepted()
-                        || match.score() < .55f
-                        || match.margin() < .08f
-                        || !match.text().equals(ScoreDynamicsDetector.glyphLevelText(word.text())))
-                    continue;
-                var box = candidate.word();
-                cleanedWords.removeIf(
-                        old ->
-                                old.text().equals(box.text())
-                                        && old.left() < box.right()
-                                        && old.right() > box.left()
-                                        && old.top() < box.bottom()
-                                        && old.bottom() > box.top());
-                cleanedWords.add(box);
-                break;
-            }
-        }
+        DynamicOcrBounds.recoverIsolatedGlyphs(ocrWords, cleanedWords, gray, width, height, staffs,
+                (word, candidate) -> {
+                    var match = match(candidate.gray(), candidate.width(), 0, 0,
+                            candidate.width(), candidate.height());
+                    return DynamicOcrBounds.acceptsIsolatedGlyph(word, match.accepted(),
+                            match.text(), match.score(), match.margin());
+                });
         cleanedWords =
                 new ArrayList<>(
                         DynamicOcrBounds.refineComponents(
@@ -114,19 +89,7 @@ final class NativeDynamicGlyphs {
         var qualifiedFp = cleanedWords.stream().filter(CompoundDynamicEvidence::qualified).toList();
         var compounds = new CompoundDynamicEvidence(cleanedWords);
         var result = new ArrayList<PlayingTechniqueDetector.Word>(cleanedWords);
-        var boxes = new ArrayList<>(ScoreDynamicsDetector.symbolBoxes(gray, staffs, width, height));
-        // Generic OCR often pads a short italic mark beyond the staff-local size limit.
-        // Its independently read word supplies a bounded, ink-tight shape candidate.
-        for (var word : cleanedWords)
-            if (Float.isFinite(ScoreDynamicsDetector.level(word.text()))
-                    && boxes.stream()
-                            .noneMatch(
-                                    box ->
-                                            box.left() == word.left()
-                                                    && box.top() == word.top()
-                                                    && box.right() == word.right()
-                                                    && box.bottom() == word.bottom()))
-                boxes.add(word);
+        var boxes = DynamicOcrBounds.glyphBoxes(cleanedWords, gray, width, height, staffs);
         if (TRACE) System.err.println("dynamic glyph boxes=" + boxes.size());
         for (var box : boxes) {
             int left = Math.max(0, Math.round(box.left() * width));

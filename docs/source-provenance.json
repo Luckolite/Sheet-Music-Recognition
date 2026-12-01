@@ -3690,16 +3690,16 @@
     },
     "DynamicOcrBounds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicOcrBounds.java",
-      "source_sha256": "2f9973baedaeced93f776b4842a9ea00909c3e0bb830938a25c1538ce21c9342",
-      "reviewed_app_commit": "3185abecce6c9b8b8c482deee039f2261de6b230",
-      "source_normalized_sha256": "2f9973baedaeced93f776b4842a9ea00909c3e0bb830938a25c1538ce21c9342",
+      "source_sha256": "f423ba2c5bb1cece1a11632ad1705ecc4b5f6c31cb45fd9296323f721a8993ab",
+      "reviewed_app_commit": "5892775643aab31deaf730acd9b5e32605624985",
+      "source_normalized_sha256": "f423ba2c5bb1cece1a11632ad1705ecc4b5f6c31cb45fd9296323f721a8993ab",
       "scoped_reviewed_app_commit": "458a5970892cf497b2e259abafe19847c27a5106",
-      "standalone_sha256": "66dc226640d7433084ff69e6e0d6c53a56ffdea4f15564f7eb21578db90a5874",
+      "standalone_sha256": "be08c9ee46735409272a0606739edaed1ef61911c8f46fc768ad3394e05bc829",
       "review_note": "Refine an existing compound literal only to one complete connected component independently accepted as the same full text by the ordinary matcher. Preserve contrast, continuing-stem, ambiguity and bounded-work guards.",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DynamicOcrBounds.java",
-      "standalone_normalized_sha256": "66dc226640d7433084ff69e6e0d6c53a56ffdea4f15564f7eb21578db90a5874",
+      "standalone_normalized_sha256": "be08c9ee46735409272a0606739edaed1ef61911c8f46fc768ad3394e05bc829",
       "staff_strip_bounds_review": {
         "prior_review": {
           "source_sha256": "9e28acf6e027d43f8a893a98f27bd8bca09a63c8b5319940d9f49a2afbedeb7b",
@@ -3707,6 +3707,14 @@
           "reviewed_app_commit": "1ffb379bed8c76861854ce72e295893868136eb6"
         },
         "scope": "Android, the Windows worker, and standalone share the same rounded vertical crop bounds with their respective OCR scaling behavior preserved. Exact parity checked on 8,192 strips per target. Existing native caller drift remains unreviewed outside this extraction."
+      },
+      "dynamic_glyph_recovery_review": {
+        "prior_review": {
+          "reviewed_app_commit": "3185abecce6c9b8b8c482deee039f2261de6b230",
+          "source_sha256": "2f9973baedaeced93f776b4842a9ea00909c3e0bb830938a25c1538ce21c9342",
+          "standalone_sha256": "66dc226640d7433084ff69e6e0d6c53a56ffdea4f15564f7eb21578db90a5874"
+        },
+        "scope": "Shared glyph crop order, acceptance thresholds, overlap replacement and candidate bounds. Only calculate the stem crop after barline rejection. The callers keep their own matching backends and subsequent recognition behavior."
       }
     },
     "DynamicStemCrop.java": {
@@ -5757,17 +5765,25 @@
     },
     "NativeDynamicGlyphs.java": {
       "source_path": "tools/native-worker/NativeDynamicGlyphs.java",
-      "source_sha256": "a04b75629bd772a3b6a38a6cbfb54b5ad267d9b23f84513e011d8674452aa6cd",
-      "reviewed_app_commit": "b43fa3d33c551b78ece6c36649f77229f0f52047",
-      "source_normalized_sha256": "a04b75629bd772a3b6a38a6cbfb54b5ad267d9b23f84513e011d8674452aa6cd",
+      "source_sha256": "1635743173d7ba33030b6530a20c7a61fd7aa151036606a261d3242ef47583e3",
+      "reviewed_app_commit": "5892775643aab31deaf730acd9b5e32605624985",
+      "source_normalized_sha256": "1635743173d7ba33030b6530a20c7a61fd7aa151036606a261d3242ef47583e3",
       "review_note": "Retain complete visually supported compound literals and reconcile qualified fp contributors. Existing standalone GlyphResources access, verified-literal handling and ordinary match thresholds are preserved.",
-      "standalone_sha256": "108fd9156ea89268bb05e4e4fca10d7f9f62f89a147d1b123df0cb864e36ea75",
+      "standalone_sha256": "dfb8fb3ef665b498a94e2f277f8b42a4f70d660e8831b865f7d025dc5385466d",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NativeDynamicGlyphs.java",
-      "standalone_normalized_sha256": "108fd9156ea89268bb05e4e4fca10d7f9f62f89a147d1b123df0cb864e36ea75",
+      "standalone_normalized_sha256": "dfb8fb3ef665b498a94e2f277f8b42a4f70d660e8831b865f7d025dc5385466d",
       "current_source_review": "Shared dynamic classification and all 13 PNG masks match. Desktop loads its templates from packaged asset files, standalone from classpath glyph resources.",
-      "optimization_port_review": "Reuses the exact candidate mask across level and fp proofs. Worker retains its file-backed template settings and error behavior."
+      "optimization_port_review": "Reuses the exact candidate mask across level and fp proofs. Worker retains its file-backed template settings and error behavior.",
+      "dynamic_glyph_recovery_review": {
+        "prior_review": {
+          "reviewed_app_commit": "b43fa3d33c551b78ece6c36649f77229f0f52047",
+          "source_sha256": "a04b75629bd772a3b6a38a6cbfb54b5ad267d9b23f84513e011d8674452aa6cd",
+          "standalone_sha256": "108fd9156ea89268bb05e4e4fca10d7f9f62f89a147d1b123df0cb864e36ea75"
+        },
+        "scope": "Shared glyph crop order, acceptance thresholds, overlap replacement and candidate bounds. Only calculate the stem crop after barline rejection. The callers keep their own matching backends and subsequent recognition behavior."
+      }
     },
     "NativeEnglishDirectionEvidence.java": {
       "source_path": "tools/native-worker/NativeEnglishDirectionEvidence.java",
