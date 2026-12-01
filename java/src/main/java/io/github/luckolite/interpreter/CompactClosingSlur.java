@@ -14,29 +14,38 @@ final class CompactClosingSlur {
             int page, ScorePageInterpretation score, byte[] gray, int w, int h,
             List<PlayingTechniqueDetector.Staff> staffs, List<T> heads, Set<Integer> unbound,
             PrintedSlurPageCapture.Result captured, Set<PrintedSlurOwners.Tie> ties, boolean geometryOnly) {
+        if (captured.limitReached() || unbound.size() < 2 || heads.size() < 2)
+            return captured;
         var measures = score.measures();
         int firstIndex = measures.size() - 2;
-        if (captured.limitReached() || unbound.isEmpty() || firstIndex < 0) return captured;
+        if (firstIndex < 0) return captured;
         var first = measures.get(firstIndex);
         var last = measures.get(firstIndex + 1);
         if (!sameRow(first, last) || first.right() > last.left()
                 || last.right() - first.left() >= .25f
                 || firstIndex > 0 && sameRow(first, measures.get(firstIndex - 1))) return captured;
-        List<ScoreSlurPages.Span> spans = new ArrayList<>(captured.source().spans());
-        List<ScoreSlurPages.Span> candidates = new ArrayList<>(captured.source().candidates());
-        var statuses = new EnumMap<PrintedSlurOwners.Status, Integer>(PrintedSlurOwners.Status.class);
-        statuses.putAll(captured.statuses());
+        List<ScoreSlurPages.Span> additions = null;
+        EnumMap<PrintedSlurOwners.Status, Integer> statuses = null;
+        var notes = score.notes();
         for (var staff : staffs) {
             float center = (staff.top() + staff.bottom()) * .5f / h;
             if (center < first.top() || center > first.bottom()) continue;
-            var local = heads.stream().filter(head -> head.staffIndex() == staff.index()
-                    && head.staffCount() == staff.count()
-                    && score.notes().get(head.owner()).measureIndex() >= firstIndex).toList();
-            if (local.size() != 2 || !unbound.contains(local.get(0).owner())
-                    || !unbound.contains(local.get(1).owner())) continue;
-            T a = local.get(0), b = local.get(1);
-            var na = score.notes().get(a.owner());
-            var nb = score.notes().get(b.owner());
+            T a = null, b = null;
+            for (T head : heads) {
+                if (head.staffIndex() != staff.index() || head.staffCount() != staff.count()
+                        || notes.get(head.owner()).measureIndex() < firstIndex) continue;
+                if (a == null) {
+                    a = head;
+                } else if (b == null) {
+                    b = head;
+                } else {
+                    b = null;
+                    break;
+                }
+            }
+            if (b == null || !unbound.contains(a.owner()) || !unbound.contains(b.owner())) continue;
+            var na = notes.get(a.owner());
+            var nb = notes.get(b.owner());
             if (na.measureIndex() != firstIndex || nb.measureIndex() != firstIndex + 1
                     || na.staffStep() == nb.staffStep()
                     || na.clefBottomDiatonic() != nb.clefBottomDiatonic()
@@ -59,27 +68,36 @@ final class CompactClosingSlur {
                     || divider.get(0).left() <= left + gap || divider.get(0).right() >= right - gap)
                 continue;
             var strong = contour(gray, w, h, track, a, b, left, right, divider.get(0), 115);
+            if (strong == null) continue;
             var edge = contour(gray, w, h, track, a, b, left, right, divider.get(0), 140);
-            if (strong == null || edge == null || !sameTip(strong.start(), edge.start())
+            if (edge == null || !sameTip(strong.start(), edge.start())
                     || !sameTip(strong.end(), edge.end())) continue;
             var binding = PrintedSlurOwners.bindPixelCells("compact-close-" + page + "-" + a.owner(),
-                    page, edge, local, gray, w, h, track);
-            if (binding.span().isEmpty()) continue;
-            if (geometryOnly) {
-                candidates.add(binding.span().orElseThrow());
-                statuses.merge(binding.status(), 1, Integer::sum);
-            } else {
+                    page, edge, List.of(a, b), gray, w, h, track);
+            var accepted = binding.span();
+            if (accepted.isEmpty()) continue;
+            var status = binding.status();
+            if (!geometryOnly) {
                 var resolved = PrintedSlurOwners.resolveBinding(binding,
                         List.of((PrintedSlurOwners.Head) a, (PrintedSlurOwners.Head) b), ties);
-                if (resolved.span().isEmpty()) continue;
-                spans.add(resolved.span().orElseThrow());
-                statuses.merge(resolved.status(), 1, Integer::sum);
+                accepted = resolved.span();
+                if (accepted.isEmpty()) continue;
+                status = resolved.status();
             }
+            if (additions == null) {
+                additions = new ArrayList<>(geometryOnly
+                        ? captured.source().candidates() : captured.source().spans());
+                statuses = new EnumMap<>(PrintedSlurOwners.Status.class);
+                statuses.putAll(captured.statuses());
+            }
+            additions.add(accepted.orElseThrow());
+            statuses.merge(status, 1, Integer::sum);
         }
-        if (spans.size() == captured.source().spans().size()
-                && candidates.size() == captured.source().candidates().size()) return captured;
-        var source = ScoreSlurSource.capture(spans, candidates,
-                List.of(new ScoreSlurPages.Page(page, score.notes().size())));
+        if (additions == null) return captured;
+        var source = ScoreSlurSource.capture(
+                geometryOnly ? captured.source().spans() : additions,
+                geometryOnly ? additions : captured.source().candidates(),
+                List.of(new ScoreSlurPages.Page(page, notes.size())));
         return new PrintedSlurPageCapture.Result(source, statuses, false, captured.declined(),
                 captured.pageEdges());
     }

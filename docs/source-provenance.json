@@ -3982,13 +3982,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintDirectionRails.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FaintDirectionRails.java",
       "license": "Apache-2.0",
-      "source_sha256": "a0fc3d8762f69e61e87b3dce477623147fcc7d163d98423d619f21023653334a",
-      "source_normalized_sha256": "903d201e58799b3114f6b0d85e8285f4cc72a397c69077d34e7cccaad7113ab7",
-      "reviewed_app_commit": "2028a9a086b31c152688918309600aa1f2e8bb41",
+      "source_sha256": "aef9235b3ef88d22dbfbe1501576e3ded74428680ab2b786976ad39342fe76bd",
+      "source_normalized_sha256": "aef9235b3ef88d22dbfbe1501576e3ded74428680ab2b786976ad39342fe76bd",
+      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
       "scoped_reviewed_app_commit": "2028a9a086b31c152688918309600aa1f2e8bb41",
-      "standalone_sha256": "697252d7e5f2db270a0c6c79d80ff3d95b9daa441efdeb70077cdc770a43059f",
+      "standalone_sha256": "bfe6823dcb40d55742a8a79f0c360f32d3f1bd63457c175056940dab7dbdead4",
       "review_note": "Reviewed exposure-invariant bilateral five-rule contrast and exact nonempty printed-column membership; original synthetic regressions contain no private score material.",
-      "reviewed_source_state": "Committed app source;236app and224standalone focused tests;actualfive-page native source acceptance. Clocks/modifier bindings and cumulative installed/Hub gates remain open."
+      "reviewed_source_state": "Committed app source;236app and224standalone focused tests;actualfive-page native source acceptance. Clocks/modifier bindings and cumulative installed/Hub gates remain open.",
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
     },
     "FaintDynamicGlyphComponents.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintDynamicGlyphComponents.java",
@@ -7565,15 +7566,16 @@
     },
     "PrintedDirectionStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionStaff.java",
-      "source_sha256": "2f6abfd68345ac4f06590cc3b128f77f3852fd72243decca447092d0a03239ce",
-      "source_normalized_sha256": "1bc20dfab56c892e98e8cc0f92b7aab5d71f3a150893f974dde4f4f8606baf2e",
+      "source_sha256": "9d7e77951539f45b7ec4530e74e73644b853e870121a96f6f2b937345c948622",
+      "source_normalized_sha256": "9d7e77951539f45b7ec4530e74e73644b853e870121a96f6f2b937345c948622",
       "reviewed_source_state": "working-tree; paired reviewed patch; grouped checks/publication pending",
       "review_note": "Preserve strict local staff proof, then permit independently supported faint five-rail evidence with bounded geometry and agreement across crop widths. When the original owner-required rail fit fails at the unique final written measure, a full-width strict window shifted inside that domain must retain the original query frame, all five query/link rails, unchanged bilateral contrast support and phase agreement. Legacy/interior rail APIs are unchanged.",
-      "reviewed_app_commit": "2cf83668224d470b01967776edce607194258a56",
+      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
       "reviewed_app_base_commit": "51fcc1c40fdaee203d09be6ac848665267f8cec9",
-      "standalone_sha256": "67f37bce1248cb6bd003a56e1a9c7b2a2dd8cceb8a7ce32d56943766ef2ee04e",
+      "standalone_sha256": "9914384a4bced68b537f8983e3bcbb05d7dd05255ec0133abfea8bcc358d1841",
       "scoped_reviewed_app_commit": "2cf83668224d470b01967776edce607194258a56",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionStaff.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionStaff.java",
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
     },
     "PrintedDirectionWordStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionWordStaff.java",
@@ -8164,20 +8166,21 @@
     },
     "PrintedSlurRecognition.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSlurRecognition.java",
-      "source_sha256": "0a8ab602298d89f5d6a0b95a2c57e5cba4cf2572a26257bfdc85ad47a395ef74",
-      "source_normalized_sha256": "723c8076cbf48b2dd1e976a3601af8cb960c4d5013c71b0a6d218a415f633a4f",
-      "reviewed_app_commit": "5d7dba1aad17d58d558cef9be40df4ab133096eb",
+      "source_sha256": "11055f59a999e72f9bbb532fbc733fee1a2de9d7446f3b9f1ccac8a9892264f2",
+      "source_normalized_sha256": "11055f59a999e72f9bbb532fbc733fee1a2de9d7446f3b9f1ccac8a9892264f2",
+      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
       "scoped_reviewed_app_commit": "cbd253e8e60cb082e9dd3a4ec59da1c6965260f2",
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
-      "standalone_sha256": "47ce0dc6a79c8dba47f3945038b861097b9be04ce9974a2752172be19a2471ed",
+      "standalone_sha256": "7d3a52c3f87968b1fc23634a3f64d88ddc205761336f7facaafa0ca6928b3201",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSlurRecognition.java",
       "release130_review_note": "Namespace-normalized executable tokens or Python AST are equivalent after existing flat-module/package imports.",
       "license": "Apache-2.0",
-      "standalone_normalized_sha256": "47ce0dc6a79c8dba47f3945038b861097b9be04ce9974a2752172be19a2471ed",
+      "standalone_normalized_sha256": "7d3a52c3f87968b1fc23634a3f64d88ddc205761336f7facaafa0ca6928b3201",
       "whole_staff_slur_review": "Slur-only supplemental capture after complete legacy capture uses unique raw whole-width five-rule/no-sixth proof on failed staff slots. Source-sealed, independently bounded, atomic refusal and valid larger-page legacy preservation. Default frame consumers and existing source IDs remain unchanged; existing broad head-row tolerance confers no new pitch/clock authority.",
       "closed_phrase_clock_review": "Same-pass complete printed beam ownership resolves remote/shared-stem phrase caps and cross-staff written clock. Asymmetric arches have independent IDs preserving old arcs. Literal unique opposed-stem single-beam partners sustain independently of faster bass attacks. Optional bounded proofs preserve legacy on refusal. One existing clock capture follows final value projection. Original procedural regressions only; no score data, observers, weights or layouts.",
-      "recognition139_review_note": "Reviewed namespace-equivalent source port."
+      "recognition139_review_note": "Reviewed namespace-equivalent source port.",
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
     },
     "PrintedStaffAdmission.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffAdmission.java",
@@ -11001,7 +11004,12 @@
       "license": "Apache-2.0",
       "standalone_normalized_sha256": "981e3336eabe8976946702c24ea9726da3288f0f12d0de09364030a24666f338",
       "whole_staff_slur_review": "Slur-only supplemental capture after complete legacy capture uses unique raw whole-width five-rule/no-sixth proof on failed staff slots. Source-sealed, independently bounded, atomic refusal and valid larger-page legacy preservation. Default frame consumers and existing source IDs remain unchanged; existing broad head-row tolerance confers no new pitch/clock authority.",
-      "app_optimization_port_review": "Uses the portable packed contrast mask and preserves source thresholds, staff phase and edge checks."
+      "app_optimization_port_review": "Uses the portable packed contrast mask and preserves source thresholds, staff phase and edge checks.",
+      "shared_rail_row_support_review": {
+        "normalized_scope_sha256": "4dea4768aa64865740a5d2189313822f46debad24f03ffdd3346c1d60b6d3c87",
+        "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
+        "review_note": "Exact broadStraightPitch method family; other staff tracking differences remain separately flagged."
+      }
     },
     "StemEndBranchOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StemEndBranchOwnership.java",
@@ -14018,15 +14026,16 @@
       "recognition140_review_note": "Reviewed decoder-only illumination correction and namespace twins; original segmentation/OCR/annotation authority retained. Recognition140 cache invalidation, guide299/audio102 record layouts unchanged. Original synthetic regressions and model lineage only."
     },
     "CompactClosingSlur.java": {
-      "reviewed_app_commit": "1563aecce9da2ab409d06207ab2f62f5f729553c",
+      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
       "license": "Apache-2.0",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CompactClosingSlur.java",
-      "source_sha256": "517e0604de8841ec44687f0b85927bfadf96aed266476e07a7a4425b8bea96df",
-      "source_normalized_sha256": "517e0604de8841ec44687f0b85927bfadf96aed266476e07a7a4425b8bea96df",
+      "source_sha256": "5caa9f4a6f43a0b8e196cf7f63ce21d4754f93a5d7e63d0f5b7f5f16ad838a04",
+      "source_normalized_sha256": "5caa9f4a6f43a0b8e196cf7f63ce21d4754f93a5d7e63d0f5b7f5f16ad838a04",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CompactClosingSlur.java",
-      "standalone_sha256": "78301e2fbe51c0c15001d09e87d6cfd097eddfa6ea6abf5bad9ae21e2be25f81",
-      "standalone_normalized_sha256": "78301e2fbe51c0c15001d09e87d6cfd097eddfa6ea6abf5bad9ae21e2be25f81",
-      "current_source_review": "Verified entire production implementation after Java namespace adaptation."
+      "standalone_sha256": "6e161e3d24287af2d18ebd20f2ad8fb484fe716341224555c56a1a0ee2e8d4b6",
+      "standalone_normalized_sha256": "6e161e3d24287af2d18ebd20f2ad8fb484fe716341224555c56a1a0ee2e8d4b6",
+      "current_source_review": "Verified entire production implementation after Java namespace adaptation.",
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
     }
   },
   "finite_curved_approach_review": {

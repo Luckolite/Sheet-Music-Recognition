@@ -258,6 +258,10 @@ final class PrintedSlurRecognition {
                         Float.floatToIntBits(d.positionInMeasure()), d.staffIndex(), d.staffCount()),
                         i, (a, b) -> -1);
         }
+        if (levels.isEmpty()) {
+            return source.spans().isEmpty() && source.candidates().isEmpty()
+                    ? score : score.withSlurSource(source);
+        }
         var candidates = new ArrayList<>(source.candidates());
         for (var frame : frames) {
             var heads = frame.heads().stream()
