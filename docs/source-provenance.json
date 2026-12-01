@@ -6787,12 +6787,23 @@
     },
     "PaperDynamicWord.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PaperDynamicWord.java",
-      "source_sha256": "cffe4e3be1711337011044ea785706cc266eb29222cda4a53ba4e939cac3d036",
-      "source_normalized_sha256": "cffe4e3be1711337011044ea785706cc266eb29222cda4a53ba4e939cac3d036",
+      "source_sha256": "908eec8e619bc1ef24398c070721689956b1634fbebb1167eaf1e885f0e596fe",
+      "source_normalized_sha256": "908eec8e619bc1ef24398c070721689956b1634fbebb1167eaf1e885f0e596fe",
       "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
       "review_note": "Whole-file executable token parity; package and optional diagnostics adapter only. Original generated positive/rejection controls; JDK only; no private score, model or dependency change. Private held global PaperDynamicWord fixed pattern reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PaperDynamicWord.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PaperDynamicWord.java",
+      "standalone_sha256": "ba24a39a5779c2744640f752470ce3476a5eca91fe44a2233c03a0135d8b4799",
+      "standalone_normalized_sha256": "ba24a39a5779c2744640f752470ce3476a5eca91fe44a2233c03a0135d8b4799",
+      "reviewed_app_commit": "88546e0ef59e20cd74d51147385176617c59e2d3",
+      "two_scale_word_recovery_review": {
+        "prior_review": {
+          "source_sha256": "cffe4e3be1711337011044ea785706cc266eb29222cda4a53ba4e939cac3d036",
+          "source_normalized_sha256": "cffe4e3be1711337011044ea785706cc266eb29222cda4a53ba4e939cac3d036",
+          "standalone_lf_sha256": "7701fa72dc3fa028995a0b4e6f75baad9904e70aa1f5ff8a32dcb5653beaa0d3"
+        },
+        "scope": "Share ordered paper proposal recovery, 2x then 3x OCR, literal ownership and ink acceptance. Android logs and resumes after a failed proposal; desktop and standalone propagate the same exception. Different raster readers remain available through the same small callback contract."
+      }
     },
     "ParallelBeamTip.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParallelBeamTip.java",

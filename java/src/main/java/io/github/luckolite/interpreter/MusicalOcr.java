@@ -895,37 +895,10 @@ public final class MusicalOcr {
             List<PlayingTechniqueDetector.Word> accepted)
             throws Exception {
         var words = new ArrayList<>(accepted);
-        for (var proposal :
-                ScoreDynamicsDetector.paperSymbolBoxes(
-                        gray, staffs, measures, notes, width, height)) {
-            if (!PaperDynamicWord.unclaimed(proposal, words)) continue;
-            var crop = PaperDynamicWord.crop(proposal, width, height);
-            if (crop == null) continue;
-            var twice =
-                    contextualCrop(
-                            gray,
-                            width,
-                            height,
-                            crop.left(),
-                            crop.top(),
-                            crop.right(),
-                            crop.bottom(),
-                            2);
-            var thrice =
-                    contextualCrop(
-                            gray,
-                            width,
-                            height,
-                            crop.left(),
-                            crop.top(),
-                            crop.right(),
-                            crop.bottom(),
-                            3);
-            var agreed =
-                    PaperDynamicWord.agree(proposal, twice, thrice, crop, width, height, words);
-            if (agreed != null && ScoreDynamicsDetector.containsInk(agreed, gray, width, height))
-                words.add(agreed);
-        }
+        PaperDynamicWord.supplement(words, gray, width, height, staffs, measures, notes,
+                (crop, scale) -> contextualCrop(gray, width, height,
+                        crop.left(), crop.top(), crop.right(), crop.bottom(), scale),
+                error -> { throw error; });
         return List.copyOf(words);
     }
 

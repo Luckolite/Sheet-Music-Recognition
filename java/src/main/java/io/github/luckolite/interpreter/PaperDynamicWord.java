@@ -16,6 +16,37 @@ final class PaperDynamicWord {
 
     record Crop(int left, int top, int right, int bottom) {}
 
+    @FunctionalInterface
+    interface Reader {
+        OcrText read(Crop crop, int scale) throws Exception;
+    }
+
+    @FunctionalInterface
+    interface ReadFailure<E extends Exception> {
+        void handle(Exception error) throws E;
+    }
+
+    static <E extends Exception> void supplement(
+            List<PlayingTechniqueDetector.Word> words,
+            byte[] gray, int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, Reader read,
+            ReadFailure<E> onFailure) throws E {
+        for (var proposal : ScoreDynamicsDetector.paperSymbolBoxes(gray, staffs, measures, notes, width, height)) {
+            if (!unclaimed(proposal, words)) continue;
+            var crop = crop(proposal, width, height);
+            if (crop == null) continue;
+            try {
+                var twice = read.read(crop, 2);
+                var thrice = read.read(crop, 3);
+                var agreed = agree(proposal, twice, thrice, crop, width, height, words);
+                if (agreed != null && ScoreDynamicsDetector.containsInk(agreed, gray, width, height))
+                    words.add(agreed);
+            } catch (Exception error) {
+                onFailure.handle(error);
+            }
+        }
+    }
+
     static Crop crop(PlayingTechniqueDetector.Word box, int width, int height) {
         if (width <= 0 || height <= 0 || !valid(box)) return null;
         int pad = Math.max(3, Math.round((box.bottom() - box.top()) * height * .25f));
