@@ -7,6 +7,16 @@ import java.util.List;
 
 /** Tighten literal dynamic OCR to its printed ink; reject a clipped continuing note stem. */
 final class DynamicOcrBounds {
+    static int staffStripTop(PlayingTechniqueDetector.Staff staff, boolean below) {
+        return Math.max(0, Math.round(below
+                ? staff.bottom() + staff.gap() * .25f : staff.top() - staff.gap() * 5.5f));
+    }
+
+    static int staffStripBottom(PlayingTechniqueDetector.Staff staff, boolean below, int height) {
+        return Math.min(height, Math.round(below
+                ? staff.bottom() + staff.gap() * 5.5f : staff.top() - staff.gap() * .25f));
+    }
+
     static List<PlayingTechniqueDetector.Word> clean(
             List<PlayingTechniqueDetector.Word> words,
             byte[] gray,

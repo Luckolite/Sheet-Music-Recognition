@@ -3690,16 +3690,24 @@
     },
     "DynamicOcrBounds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicOcrBounds.java",
-      "source_sha256": "9e28acf6e027d43f8a893a98f27bd8bca09a63c8b5319940d9f49a2afbedeb7b",
-      "reviewed_app_commit": "1ffb379bed8c76861854ce72e295893868136eb6",
-      "source_normalized_sha256": "9e28acf6e027d43f8a893a98f27bd8bca09a63c8b5319940d9f49a2afbedeb7b",
+      "source_sha256": "2f9973baedaeced93f776b4842a9ea00909c3e0bb830938a25c1538ce21c9342",
+      "reviewed_app_commit": "3185abecce6c9b8b8c482deee039f2261de6b230",
+      "source_normalized_sha256": "2f9973baedaeced93f776b4842a9ea00909c3e0bb830938a25c1538ce21c9342",
       "scoped_reviewed_app_commit": "458a5970892cf497b2e259abafe19847c27a5106",
-      "standalone_sha256": "06ad32376d94fc09bd8363920eacdf3c043b883e6d9d56352ac63d0c54f56d9e",
+      "standalone_sha256": "66dc226640d7433084ff69e6e0d6c53a56ffdea4f15564f7eb21578db90a5874",
       "review_note": "Refine an existing compound literal only to one complete connected component independently accepted as the same full text by the ordinary matcher. Preserve contrast, continuing-stem, ambiguity and bounded-work guards.",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DynamicOcrBounds.java",
-      "standalone_normalized_sha256": "06ad32376d94fc09bd8363920eacdf3c043b883e6d9d56352ac63d0c54f56d9e"
+      "standalone_normalized_sha256": "66dc226640d7433084ff69e6e0d6c53a56ffdea4f15564f7eb21578db90a5874",
+      "staff_strip_bounds_review": {
+        "prior_review": {
+          "source_sha256": "9e28acf6e027d43f8a893a98f27bd8bca09a63c8b5319940d9f49a2afbedeb7b",
+          "standalone_sha256": "06ad32376d94fc09bd8363920eacdf3c043b883e6d9d56352ac63d0c54f56d9e",
+          "reviewed_app_commit": "1ffb379bed8c76861854ce72e295893868136eb6"
+        },
+        "scope": "Android, the Windows worker, and standalone share the same rounded vertical crop bounds with their respective OCR scaling behavior preserved. Exact parity checked on 8,192 strips per target. Existing native caller drift remains unreviewed outside this extraction."
+      }
     },
     "DynamicStemCrop.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicStemCrop.java",

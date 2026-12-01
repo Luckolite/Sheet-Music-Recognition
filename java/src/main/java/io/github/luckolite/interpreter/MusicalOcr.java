@@ -607,20 +607,8 @@ public final class MusicalOcr {
         var words = new ArrayList<PlayingTechniqueDetector.Word>();
         for (var staff : staffs)
             for (boolean below : new boolean[] {true, false}) {
-                int top =
-                        Math.max(
-                                0,
-                                Math.round(
-                                        below
-                                                ? staff.bottom() + staff.gap() * .25f
-                                                : staff.top() - staff.gap() * 5.5f));
-                int bottom =
-                        Math.min(
-                                height,
-                                Math.round(
-                                        below
-                                                ? staff.bottom() + staff.gap() * 5.5f
-                                                : staff.top() - staff.gap() * .25f));
+                int top = DynamicOcrBounds.staffStripTop(staff, below);
+                int bottom = DynamicOcrBounds.staffStripBottom(staff, below, height);
                 if (bottom <= top) continue;
                 int scale = Math.max(2, Math.min(3, Math.round(30f / staff.gap())));
                 OcrText text = readCrop(gray, width, height, 0, top, width, bottom, scale);
