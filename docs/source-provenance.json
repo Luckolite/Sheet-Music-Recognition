@@ -5763,21 +5763,21 @@
     },
     "NativeSegmentation.java": {
       "source_path": "tools/native-worker/NativeSegmentation.java",
-      "source_sha256": "7079d7b2c3d71801319b378f32868fff757b5e4a1b4f943a6fe5d34b37979392",
-      "source_normalized_sha256": "7079d7b2c3d71801319b378f32868fff757b5e4a1b4f943a6fe5d34b37979392",
-      "reviewed_app_commit": "8aad1573fb1607f272a803192d082a3d8c018621",
+      "source_sha256": "d6b62628703dddbf54d7edfcb336a839c60ffb573fc8d2616ef195d160d27043",
+      "source_normalized_sha256": "d6b62628703dddbf54d7edfcb336a839c60ffb573fc8d2616ef195d160d27043",
+      "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
       "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/NativeSegmentation.java",
-      "standalone_sha256": "670bd8f4de8f683150989d9db37248b1b8480044f2dd0c3b71c6ccc38a68a4ba",
-      "review_note": "Reviewed stock tile geometry extraction. Both ONNX adapters keep their original session, prediction cache and stitch loops. Window, stride, edge scores, overlap order and model are identical."
+      "standalone_sha256": "31a88d8c91503a2d6298f95ce3dcd65771f277ac6ac142054d8033de8dc344ce",
+      "review_note": "Shared stock overlap stitch retains the original Android loop. ONNX class validation runs in the adapter with a winning-label fallback for an invalid model prediction."
     },
     "SegmentationTiles.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SegmentationTiles.java",
-      "source_sha256": "64361e4f89fc2d733362d3285d616e19e0f2692999ac690078c05f6a35a61fe5",
-      "source_normalized_sha256": "64361e4f89fc2d733362d3285d616e19e0f2692999ac690078c05f6a35a61fe5",
-      "reviewed_app_commit": "8aad1573fb1607f272a803192d082a3d8c018621",
+      "source_sha256": "a4c5ed639c36d54027157e1941b25f2045d1378b79344c80e7523a323cd74f96",
+      "source_normalized_sha256": "a4c5ed639c36d54027157e1941b25f2045d1378b79344c80e7523a323cd74f96",
+      "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
       "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/SegmentationTiles.java",
-      "standalone_sha256": "2ea0fea368e7aeecf22700e49354459d6c717d9973759a9fbea726aa9cb9ff23",
-      "review_note": "Package-name-only copy of the shared stock tile geometry. The optional ONNX adapter and Android use the same 320-pixel window, 192-pixel stride, clamped starts and unsigned edge scores."
+      "standalone_sha256": "718afd4fdca947e4e5000309e7c1a86d8fec8372705c19b2b4e6a4f9c32f8588",
+      "review_note": "Package-name-only copy of shared stock geometry and stitching. Keeps the 320-pixel window, 192-pixel stride, unsigned weights and later-tile tie rule."
     },
     "NaturalHarmonicRingProof.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NaturalHarmonicRingProof.java",
