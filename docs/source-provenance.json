@@ -8805,14 +8805,15 @@
     },
     "RestComponentRuleDomain.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestComponentRuleDomain.java",
-      "source_sha256": "4f3fe10323f785be0e30f7fbedce44c57a1e67071cb0c4f3c2a6bbb44abe853a",
-      "source_normalized_sha256": "4f3fe10323f785be0e30f7fbedce44c57a1e67071cb0c4f3c2a6bbb44abe853a",
-      "standalone_sha256": "a25e2bfa47cbf0c1589b9edcabc190c915f630ce0924130b5a97a3a68a52e3db",
+      "source_sha256": "4b47c0615558ad3cd8829e1edc49e2c33063cbbfe4a13a70b155a68ecce57717",
+      "source_normalized_sha256": "4b47c0615558ad3cd8829e1edc49e2c33063cbbfe4a13a70b155a68ecce57717",
+      "standalone_sha256": "18d5cddbef5cd72977ddcc06787047f5966e8acf79fb59144447d7966293cf43",
       "license": "Apache-2.0",
       "reviewed_source_state": "committed",
       "review_note": "Preserve invocation-local physical OCR identity; classify literal mf from bounded complete raw core and independently source-bound notation context without erasing unknown pixels; require actual original/current local five-rule support before separating rest ink. Preserve existing owner/timing and record layouts. Original generated regressions only; no private score pixels, logs, library data, model or signing material. Recognition73 invalidates derived caches; guide290/audio96 layouts unchanged. Portable SHA hex avoids Android API34 dependency.",
-      "reviewed_app_commit": "3dee3d0a706befde2fbabeae9cead49621cf00ab",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestComponentRuleDomain.java"
+      "reviewed_app_commit": "8559245905fb2180b92209b14dd910c0d6bb4e57",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestComponentRuleDomain.java",
+      "paired_rest_domain_review": "All production source matches after namespace adaptation. Exact domain and line-mask identity on 1,536 probes per runtime. Faster across both mixed role workloads on Windows JVM and Android ART. Twenty focused Java recognition tests passed."
     },
     "RestDiagonalContinuation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestDiagonalContinuation.java",
