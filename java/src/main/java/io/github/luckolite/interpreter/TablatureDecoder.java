@@ -8,6 +8,8 @@ import java.util.regex.Pattern;
 /** Six- and seven-string numeric tablature. Frets are absolute semitone offsets, never key-signature steps. */
 public final class TablatureDecoder {
     private static final int[] ROW_THRESHOLDS = {180, 200, 220, 235, 245, 248};
+    private static final int[] IDENTICAL_INK_THRESHOLD = {ROW_THRESHOLDS[0]};
+    private static final float LOW_COVERAGE = .06f;
     private static final java.lang.invoke.VarHandle GRAY_WORDS =
             java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
                     long[].class, java.nio.ByteOrder.nativeOrder());
@@ -139,13 +141,25 @@ public final class TablatureDecoder {
         if (gray == null || w < 64 || h < 64 || gray.length != (long) w * h) return List.of();
         // Imported screenshots often use pale rules or enlarged string spacing.
         // Keep the darkest complete geometry first, then fill in missing systems.
-        var found = new ArrayList<Staff>();
         int[][] rowCounts = countRowProjections(gray, w, h);
+        // Even the lightest, lowest-coverage pass needs at least six distinct string rows.
+        int stringRows = 0;
+        for (int count : rowCounts[ROW_THRESHOLDS[ROW_THRESHOLDS.length - 1]])
+            if (count > w * LOW_COVERAGE && ++stringRows == 6) break;
+        if (stringRows < 6) return List.of();
+        // Counts only increase with threshold. Equal endpoint counts on every row
+        // prove that all thresholds see the same ink pixels.
+        int[] thresholds = Arrays.equals(rowCounts[ROW_THRESHOLDS[0]],
+                rowCounts[ROW_THRESHOLDS[ROW_THRESHOLDS.length - 1]])
+                ? IDENTICAL_INK_THRESHOLD : ROW_THRESHOLDS;
+        var found = new ArrayList<Staff>();
         var barlines = new HashMap<StaffBand, List<Float>>();
-        for (float coverage : new float[] {.55f, .06f})
-            for (int threshold : ROW_THRESHOLDS)
+        int maxBands = (h + 1) / 2;
+        var bands = new LineBands(new int[maxBands], new int[maxBands], new int[maxBands]);
+        for (float coverage : new float[] {.55f, LOW_COVERAGE})
+            for (int threshold : thresholds)
                 for (var staff :
-                        detectAtThreshold(gray, w, h, threshold, coverage, rowCounts[threshold], barlines)) {
+                        detectAtThreshold(gray, w, h, threshold, coverage, rowCounts[threshold], bands, barlines)) {
                     int match = -1;
                     for (int i = 0; i < found.size(); i++)
                         if (Math.abs(found.get(i).top - staff.top)
@@ -249,74 +263,77 @@ public final class TablatureDecoder {
         return (((word | HIGH_BITS) - PAPER_BIAS) & word & HIGH_BITS) == HIGH_BITS;
     }
 
+    private record LineBands(int[] lines, int[] thickness, int[] strength) {}
+
     private record StaffBand(float top, float gap, int strings, int threshold) {}
 
     private static List<Staff> detectAtThreshold(
-            byte[] gray, int w, int h, int threshold, float coverage, int[] rowCounts,
+            byte[] gray, int w, int h, int threshold, float coverage, int[] rowCounts, LineBands bands,
             Map<StaffBand, List<Float>> barlines) {
-        var lines = new ArrayList<Integer>();
-        var thickness = new ArrayList<Integer>();
-        var strength = new ArrayList<Integer>();
-        int start = -1, peak = 0;
+        int[] lines = bands.lines(), thickness = bands.thickness(), strength = bands.strength();
+        int lineCount = 0, start = -1, peak = 0;
+        float minInkForLine = w * coverage;
+        int maxLineThickness = Math.max(6, w / 120);
         for (int y = 0; y <= h; y++) {
             int ink = y < h ? rowCounts[y] : 0;
-            if (ink > w * coverage) {
+            if (ink > minInkForLine) {
                 if (start < 0) {
                     start = y;
                     peak = 0;
                 }
                 peak = Math.max(peak, ink);
             } else if (start >= 0) {
-                if (y - start < Math.max(6, w / 120)) {
-                    lines.add((start + y - 1) / 2);
-                    thickness.add(y - start);
-                    strength.add(peak);
+                if (y - start < maxLineThickness) {
+                    lines[lineCount] = (start + y - 1) / 2;
+                    thickness[lineCount] = y - start;
+                    strength[lineCount++] = peak;
                 }
                 start = -1;
             }
         }
+        if (lineCount < 6) return List.of();
         var result = new ArrayList<Staff>();
-        for (int i = 0; i + 5 < lines.size(); i++) {
-            float gap = (lines.get(i + 5) - lines.get(i)) / 5f;
+        for (int i = 0; i + 5 < lineCount; i++) {
+            float gap = (lines[i + 5] - lines[i]) / 5f;
             if (gap < 6 || gap > w * .15) continue;
             boolean regular = true;
             for (int n = 1; n < 6; n++)
-                if (Math.abs(lines.get(i + n) - lines.get(i) - n * gap) > gap * .16f)
+                if (Math.abs(lines[i + n] - lines[i] - n * gap) > gap * .16f)
                     regular = false;
             int strings = 6;
-            if (i + 6 < lines.size()
-                    && Math.abs(lines.get(i + 6) - lines.get(i + 5) - gap) < gap * .16f)
+            if (i + 6 < lineCount
+                    && Math.abs(lines[i + 6] - lines[i + 5] - gap) < gap * .16f)
                 strings = 7;
             int minThickness = Integer.MAX_VALUE, maxThickness = 0, minInk = w, maxInk = 0;
             for (int n = 0; n < strings; n++) {
-                minThickness = Math.min(minThickness, thickness.get(i + n));
-                maxThickness = Math.max(maxThickness, thickness.get(i + n));
-                minInk = Math.min(minInk, strength.get(i + n));
-                maxInk = Math.max(maxInk, strength.get(i + n));
+                minThickness = Math.min(minThickness, thickness[i + n]);
+                maxThickness = Math.max(maxThickness, thickness[i + n]);
+                minInk = Math.min(minInk, strength[i + n]);
+                maxInk = Math.max(maxInk, strength[i + n]);
             }
             if (!regular || maxThickness > minThickness * 2 + 1 || minInk < maxInk * .55f) continue;
-            if (i > 0 && Math.abs(lines.get(i) - lines.get(i - 1) - gap) < gap * .16f) continue;
-            if (i + strings < lines.size()
-                    && Math.abs(lines.get(i + strings) - lines.get(i + strings - 1) - gap)
+            if (i > 0 && Math.abs(lines[i] - lines[i - 1] - gap) < gap * .16f) continue;
+            if (i + strings < lineCount
+                    && Math.abs(lines[i + strings] - lines[i + strings - 1] - gap)
                             < gap * .16f) continue;
             boolean interrupted = minInk < maxInk * .88f || coverage < .5f;
             // Interrupted rules need matching extents and enclosing barlines.
             if (interrupted && !matchingExtents(gray, w, threshold, lines, i, strings, gap))
                 continue;
-            float top = lines.get(i);
+            float top = lines[i];
             List<Fret> frets = List.of();
             float standard = -1;
             if (i >= 5
                     && (result.isEmpty()
-                            || lines.get(i - 1)
+                            || lines[i - 1]
                                     > result.get(result.size() - 1).bottom()
                                             + result.get(result.size() - 1).gap)) {
-                float sg = (lines.get(i - 1) - lines.get(i - 5)) / 4f;
-                boolean five = sg >= 4 && top - lines.get(i - 1) < gap * 15;
+                float sg = (lines[i - 1] - lines[i - 5]) / 4f;
+                boolean five = sg >= 4 && top - lines[i - 1] < gap * 15;
                 for (int n = 1; n < 5; n++)
-                    if (Math.abs(lines.get(i - 5 + n) - lines.get(i - 5) - n * sg) > sg * .16f)
+                    if (Math.abs(lines[i - 5 + n] - lines[i - 5] - n * sg) > sg * .16f)
                         five = false;
-                if (five) standard = lines.get(i - 5);
+                if (five) standard = lines[i - 5];
             }
             // The two coverage passes can propose the same staff at this ink threshold.
             var band = new StaffBand(top, gap, strings, threshold);
@@ -375,11 +392,11 @@ public final class TablatureDecoder {
     }
 
     private static boolean matchingExtents(
-            byte[] gray, int w, int threshold, List<Integer> lines, int first, int strings,
+            byte[] gray, int w, int threshold, int[] lines, int first, int strings,
             float gap) {
         int minLeft = w, maxLeft = 0, minRight = w, maxRight = 0;
         for (int n = 0; n < strings; n++) {
-            int offset = lines.get(first + n) * w;
+            int offset = lines[first + n] * w;
             int left = 0, right = w - 1;
             while (left < w && (gray[offset + left] & 255) >= threshold) left++;
             while (right >= left && (gray[offset + right] & 255) >= threshold) right--;
@@ -393,11 +410,11 @@ public final class TablatureDecoder {
     }
 
     private static boolean sameRailExtents(byte[] gray, int width, int threshold,
-            List<Integer> lines, int first, int count, float gap) {
+            int[] lines, int first, int count, float gap) {
         int minLeft = width, maxLeft = 0, minRight = width, maxRight = 0;
         int bridge = Math.round(gap * 1.8f);
         for (int n = 0; n < count; n++) {
-            int row = lines.get(first + n) * width;
+            int row = lines[first + n] * width;
             int left = -1, previous = -1, support = 0;
             int bestLeft = -1, bestRight = -1, bestSupport = 0;
             for (int x = 0; x < width; x++) {

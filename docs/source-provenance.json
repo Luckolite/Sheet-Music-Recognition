@@ -11249,12 +11249,12 @@
     },
     "TablatureDecoder.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TablatureDecoder.java",
-      "source_sha256": "8b26d75d1544dc6bbd05fd0e8847892fd67d9d43d8e750f5aa5ba505bbc083d6",
-      "source_normalized_sha256": "71f26f2a5dbf13e691a61bd3a1a2f3963cca829902618c799ba76af19b37d8bb",
-      "reviewed_app_state": "Reviewed scoped TAB row projection reuse. The prior standalone whole-file pin is retained.",
+      "source_sha256": "4ddf567ed23d3ab9ed58717dce551a5b1d4a78d1555cdd27dfacc6277b3ca402",
+      "source_normalized_sha256": "a1ea93893a985cf2af7f35cd12ab20f66de6de1ce04052a95ef3f5dccb2a2b95",
+      "reviewed_app_state": "Reviewed shared TAB threshold, row projection and barline scan. The historical standalone whole-file pin is retained.",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
       "standalone_sha256": "676b97d17307c92905808aa5cc8edc9d6c120114574d7c9714aa4aa586cdeccb",
-      "reviewed_app_commit": "838e890117610408892c9b9b490a7eb4e65e6171",
+      "reviewed_app_commit": "bdb53b696e769e8856ae27bd2c55a0afd9f0b49e",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TablatureDecoder.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
@@ -11269,6 +11269,17 @@
         "standalone_projection_source_normalized_sha256": "1b4b92b4d3ed04230994784f19c05acadc163ef75ae8d88e5c7a6ecf060ad52c",
         "scope": "The six thresholds and histogram row projection are shared. Android and the paired Windows worker use an eight-byte mask compatible with Android API 26. Standalone keeps its existing word load. The reviewed scope excludes other TAB detection and caller differences.",
         "validation": "324 exact row projection comparisons on Windows and Android ART. The exact paired Windows decoder matched 96 complete TAB detections, including 72 with detected staffs."
+      },
+      "tab_barline_scan_reuse_review": {
+        "base_standalone_commit": "3f5299d196f7b6a58425dbb9849c7429ad1bcb95",
+        "standalone_candidate_normalized_sha256": "ca98d80426f70345d6525f5a0babdf264649bc9701868980aee5c0d88cf3fec3",
+        "identical_shared_sections_sha256": {
+          "minimum_line_coverage": "006c229fea1cf6344532890021bb412e22576e273187624229e64b8f086e7173",
+          "threshold_and_barline_scan": "78b1f4b8ee27fd8982b300a8fbb19a765a5b6c91634f89c855820b35666abfa3",
+          "extent_scan": "0733e039a292b917743839046d816ced3041ff328724863df7fc1a41a808463d"
+        },
+        "scope": "Low-coverage rejection, threshold detection and reusable row-major barline scans share source. The standalone extent recovery and post-scan alias policy are retained separately.",
+        "validation": "192 exact complete TAB detections on each paired target, 121 with detected staffs and 110 with barlines. Thirty focused standalone assertions passed."
       }
     },
     "TechniqueClockBoundaryOriginalTest.java": {
