@@ -81,8 +81,8 @@ score-reader score.musicxml --sheet-pdf score.pdf --layout guitar
 | Layout | What it does |
 | --- | --- |
 | `original` (default) | Preserves the MusicXML parts, staves, and voices. LilyPond engraves new spacing and page breaks. |
-| `guitar` | Engraves pitched music in standard six-string guitar tab. |
-| `single-staff` | Combines parts with matching measure numbers, divisions, key, meter, and transposition while retaining separate voices. |
+| `guitar` | Engraves pitched music in standard six-string guitar tab with automatic string and fret placement. |
+| `single-staff` | Combines parts with matching measure numbers and matching divisions, key, meter, and transposition changes at the same score positions. Keeps separate voices. |
 
 Layout changes apply only to the engraved PDF. The separate `[pdf]` extra
 enables scanned PDF input. Runtime wheels target Windows x86-64,

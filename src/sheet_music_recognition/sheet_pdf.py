@@ -25,19 +25,17 @@ def write_sheet_pdf(document, path, *, musicxml=None, layout='original'):
     archive = require_runtime()
     path = Path(path).resolve()
     path.parent.mkdir(parents=True, exist_ok=True)
-    with TemporaryDirectory(prefix='score-reader-lilypond-') as runtime, TemporaryDirectory(
-            prefix='.score-reader-sheet-', dir=path.parent) as output:
+    with TemporaryDirectory(prefix='.score-reader-sheet-', dir=path.parent) as output:
         from score_reader_lilypond import unpack_runtime
+        from score_reader_lilypond.layouts import prepare
 
-        binary = unpack_runtime(archive, Path(runtime))
         work = Path(output)
         if musicxml is None:
             musicxml = work / 'score.musicxml'
             write_musicxml(document, musicxml)
         source = Path(musicxml).resolve()
-        if layout != 'original':
-            from score_reader_lilypond.layouts import prepare
-            source = prepare(source, work / 'layout.musicxml', layout)
+        source = prepare(source, work / 'layout.musicxml', layout)
+        binary = unpack_runtime(archive, work / 'runtime')
         lily_file = work / 'score.ly'
         if sys.platform == 'win32':
             converter = [binary / 'python.exe', binary / 'musicxml2ly.py']

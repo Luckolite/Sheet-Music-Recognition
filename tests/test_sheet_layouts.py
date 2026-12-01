@@ -66,6 +66,73 @@ class SheetLayoutTests(unittest.TestCase):
             self.assertEqual(['TAB', 'TAB'], [n.text for n in tab.findall('.//clef/sign')])
             self.assertEqual(before, source.read_bytes())
 
+    def test_original_normalizes_compressed_musicxml_with_an_xml_extension(self):
+        with TemporaryDirectory() as folder:
+            source, out = Path(folder) / 'input.xml', Path(folder) / 'layout.musicxml'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('META-INF/container.xml',
+                                 '<container><rootfiles><rootfile full-path="score.xml"/>'
+                                 '</rootfiles></container>')
+                archive.writestr('score.xml', '<score-partwise><part><measure/></part></score-partwise>')
+            original = source.read_bytes()
+            self.assertEqual(out, layouts.prepare(source, out, 'original'))
+            self.assertEqual('score-partwise', ET.parse(out).getroot().tag)
+            self.assertEqual(original, source.read_bytes())
+
+    def test_all_layouts_reject_empty_or_non_score_xml(self):
+        with TemporaryDirectory() as folder:
+            source, out = Path(folder) / 'input.xml', Path(folder) / 'layout.musicxml'
+            for data, message in (('<score-partwise/>', 'no score measures'),
+                                  ('<unrelated/>', 'score-partwise')):
+                source.write_text(data, encoding='utf-8')
+                for layout in layouts.LAYOUTS:
+                    with self.subTest(layout=layout, data=data):
+                        with self.assertRaisesRegex(ValueError, message):
+                            layouts.prepare(source, out, layout)
+                        self.assertFalse(out.exists())
+
+    def test_single_staff_checks_positions_of_shared_changes(self):
+        note = '<note><rest/><duration>2</duration></note>'
+        attrs = '<attributes><key><fifths>1</fifths></key></attributes>'
+        part = '<part><measure number="1">{}</measure></part>'
+        for secondary, matches in ((note + attrs + note, True), (attrs + note + note, False)):
+            root = ET.fromstring('<score-partwise>' + part.format(note + attrs + note)
+                                 + part.format(secondary) + '</score-partwise>')
+            if matches:
+                layouts._single_staff(root)
+                self.assertEqual(1, len(root.findall('part/measure/attributes/key')))
+            else:
+                with self.assertRaisesRegex(ValueError, 'same score positions'):
+                    layouts._single_staff(root)
+
+    def test_single_staff_keeps_secondary_instrument_definitions(self):
+        root = ET.fromstring('''<score-partwise><part-list>
+          <score-part id="P1"><part-name>One</part-name><score-instrument id="I1"/>
+          <midi-instrument id="I1"/></score-part>
+          <score-part id="P2"><part-name>Two</part-name><score-instrument id="I2"/>
+          <midi-instrument id="I2"/></score-part></part-list>
+          <part id="P1"><measure number="1"><note><rest/><duration>4</duration></note></measure></part>
+          <part id="P2"><measure number="1"><note><rest/><duration>4</duration>
+          <instrument id="I2"/></note></measure></part></score-partwise>''')
+        layouts._single_staff(root)
+        definition = root.find('part-list/score-part')
+        self.assertEqual(['part-name', 'score-instrument', 'score-instrument', 'midi-instrument',
+                          'midi-instrument'], [child.tag for child in definition])
+        self.assertEqual('I2', definition.findall('score-instrument')[1].get('id'))
+        self.assertEqual('I2', root.find('.//note/instrument').get('id'))
+
+    def test_guitar_regenerates_tab_settings_without_removing_other_techniques(self):
+        root = ET.fromstring('''<score-partwise><part><measure>
+          <attributes><staff-details><staff-lines>4</staff-lines></staff-details></attributes>
+          <note><pitch><step>B</step><octave>3</octave></pitch><duration>1</duration>
+            <notations><technical><hammer-on type="start"/><string>1</string>
+            <fret>12</fret></technical></notations></note>
+          <attributes><staff-details><staff-lines>4</staff-lines></staff-details></attributes>
+          </measure></part></score-partwise>''')
+        layouts._guitar(root)
+        self.assertEqual(['6'], [node.text for node in root.findall('.//staff-details/staff-lines')])
+        self.assertEqual(['hammer-on'], [node.tag for node in root.find('.//technical')])
+
     def test_original_guitar_and_single_staff_preserve_input(self):
         part = '''<part id="{id}"><measure number="1">
           <attributes><divisions>1</divisions></attributes>

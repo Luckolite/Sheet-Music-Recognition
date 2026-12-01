@@ -10,27 +10,30 @@ LAYOUTS = ('original', 'guitar', 'single-staff')
 
 
 def prepare(source, destination, layout):
-    if layout == 'original':
-        return source
     if layout not in LAYOUTS:
         raise ValueError(f'Unknown sheet layout: {layout}')
+    compressed = source.suffix.lower() == '.mxl' or is_zipfile(source)
     try:
-        tree = _read_score(source)
+        tree = _read_score(source, compressed)
     except (BadZipFile, ET.ParseError, KeyError) as error:
         raise ValueError('Could not read the MusicXML score') from error
     root = tree.getroot()
     if root.tag != 'score-partwise':
-        raise ValueError('Layout changes require score-partwise MusicXML')
+        raise ValueError('Sheet PDF export requires score-partwise MusicXML')
+    if not root.findall('part/measure'):
+        raise ValueError('MusicXML contains no score measures')
+    if layout == 'original' and not compressed:
+        return source
     if layout == 'guitar':
         _guitar(root)
-    else:
+    elif layout == 'single-staff':
         _single_staff(root)
     tree.write(destination, encoding='utf-8', xml_declaration=True)
     return destination
 
 
-def _read_score(source):
-    if source.suffix.lower() != '.mxl' and not is_zipfile(source):
+def _read_score(source, compressed):
+    if not compressed:
         return ET.parse(source)
     with ZipFile(source) as archive:
         with archive.open('META-INF/container.xml') as stream:
@@ -55,8 +58,13 @@ def _guitar(root):
             first.insert(0, attributes)
         count = int(attributes.findtext('staves', '1'))
         for group in part.findall('measure/attributes'):
-            for clef in group.findall('clef'):
-                group.remove(clef)
+            for child in list(group):
+                if child.tag in ('clef', 'staff-details'):
+                    group.remove(child)
+        for technical in part.findall('.//note/notations/technical'):
+            for child in list(technical):
+                if child.tag in ('string', 'fret'):
+                    technical.remove(child)
         for staff in range(1, count + 1):
             number = {'number': str(staff)} if count > 1 else {}
             clef = ET.Element('clef', number)
@@ -66,9 +74,6 @@ def _guitar(root):
                              if node.tag in ('staff-details', 'transpose', 'measure-style')),
                             len(attributes))
             attributes.insert(boundary, clef)
-            for details in attributes.findall('staff-details'):
-                if details.get('number', '1') == str(staff):
-                    attributes.remove(details)
             details = ET.Element('staff-details', number)
             ET.SubElement(details, 'staff-lines').text = '6'
             for line, (step, octave) in enumerate(zip('EADGBE', (2, 2, 3, 3, 3, 4)), 1):
@@ -181,8 +186,13 @@ def _single_staff(root):
         raise ValueError('Single-staff layout requires matching measure numbers across parts')
     tied_voices = [_tied_voices(sequence) for sequence in measures]
     voices = {}
-    state = defaultdict(dict)
+    shared_state = [{} for _ in parts]
     for group in zip(*measures):
+        if len(parts) > 1:
+            changes = [_shared_changes(measure, state) for measure, state in zip(group, shared_state)]
+            if any(change != changes[0] for change in changes[1:]):
+                raise ValueError('Single-staff layout requires matching divisions, key, meter and '
+                                 'transposition changes at the same score positions')
         primary = group[0]
         _merge_repeat_barlines(primary, group[1:])
         closing = [node for node in primary.findall('barline') if node.get('location', 'right') == 'right']
@@ -197,11 +207,10 @@ def _single_staff(root):
             chord_voice = None
             for node in list(measure):
                 if node.tag == 'attributes':
-                    for child in list(node):
-                        if child.tag in ('divisions', 'key', 'time', 'transpose'):
-                            state[part_index][child.tag] = ET.canonicalize(ET.tostring(child), strip_text=True)
-                        if child.tag in ('clef', 'staves', 'staff-details', 'part-symbol'):
-                            node.remove(child)
+                    if part_index == 0:
+                        for child in list(node):
+                            if child.tag in ('clef', 'staves', 'staff-details', 'part-symbol'):
+                                node.remove(child)
                     continue
                 if node.tag in ('backup', 'forward') or (
                         node.tag == 'note' and node.find('chord') is None):
@@ -229,13 +238,52 @@ def _single_staff(root):
                     node.remove(staff)
                 if part_index and node.tag not in ('print', 'barline'):
                     primary.append(node)
-        if any(state[i] != state[0] for i in range(1, len(parts))):
-            raise ValueError('Single-staff layout requires matching divisions, key, meter and transposition')
         primary.extend(closing)
     for part in parts[1:]:
         root.remove(part)
     part_list = root.find('part-list')
     if part_list is not None:
+        primary_definition = part_list.find(f"score-part[@id='{parts[0].get('id')}']")
+        metadata_order = ('score-instrument', 'player', 'midi-device', 'midi-instrument')
         for item in list(part_list):
-            if item.get('id') != parts[0].get('id'):
-                part_list.remove(item)
+            if item is primary_definition:
+                continue
+            if primary_definition is not None and item.tag == 'score-part':
+                for child in item:
+                    if child.tag not in metadata_order:
+                        continue
+                    if child.tag in ('score-instrument', 'player'):
+                        later = metadata_order[metadata_order.index(child.tag) + 1:]
+                        index = next((index for index, existing in enumerate(primary_definition)
+                                      if existing.tag in later), len(primary_definition))
+                        primary_definition.insert(index, child)
+                    else:
+                        primary_definition.append(child)
+            part_list.remove(item)
+
+
+def _shared_changes(measure, state):
+    """Track effective changes before the secondary parts are flattened."""
+    cursor = Fraction(0)
+    divisions = int(state.get(('divisions', None), 1))
+    changes = defaultdict(dict)
+    for node in measure:
+        if node.tag == 'attributes':
+            for child in node:
+                if child.tag not in ('divisions', 'key', 'time', 'transpose'):
+                    continue
+                key = child.tag, child.get('number')
+                if child.tag == 'divisions':
+                    value = int(child.text)
+                    if value != divisions and cursor:
+                        raise ValueError('Single-staff layout cannot merge mid-measure divisions changes')
+                    divisions = value
+                else:
+                    value = ET.canonicalize(ET.tostring(child), strip_text=True)
+                if state.get(key) != value:
+                    changes[cursor][key] = state[key] = value
+        if node.tag in ('backup', 'forward') or (
+                node.tag == 'note' and node.find('chord') is None):
+            duration = Fraction(int(node.findtext('duration', '0')), divisions)
+            cursor += -duration if node.tag == 'backup' else duration
+    return changes
