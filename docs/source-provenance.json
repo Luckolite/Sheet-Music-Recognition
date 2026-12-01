@@ -5443,14 +5443,19 @@
     },
     "MeterCropRaster.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCropRaster.java",
-      "source_sha256": "b98e6c0953f3e23ea66cbb36418ba473944454198d37fda399a57147794115a5",
-      "reviewed_app_commit": "21815e0e7f8fc53e0cc41b9667eae3f9be85d4f7",
-      "source_normalized_sha256": "b98e6c0953f3e23ea66cbb36418ba473944454198d37fda399a57147794115a5",
+      "source_sha256": "3626ac534ac293e6f10c7387f101485ba95f81885c6df2609aad93786411c982",
+      "reviewed_app_commit": "5219bc54a09d4466ead98f32434424b99317a850",
+      "source_normalized_sha256": "7d8b41f9cafa0503a099795e898b13ff5b441f3118217ae3ecd19b2ef6ad2857",
       "scoped_reviewed_app_commit": "21815e0e7f8fc53e0cc41b9667eae3f9be85d4f7",
       "standalone_sha256": "1d35d6bd4ff7c3be87e7a85a57788504dcbd3a2f1cc551324d9e66c153dc34bf",
       "review_note": "Skip rule bands wholly outside the crop before neighbor probing; no out-of-bounds indexing or changed in-crop pixels.",
       "reviewed_source_state": "Committed paired recognition47/guide286/audio80 sources; final cumulative package, deployment and runtime verification remain pending.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCropRaster.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCropRaster.java",
+      "opaque_gray_meter_crop_review": {
+        "normalized_shared_section_sha256": "ecb3b4e2c6d253e5508b743bb45a8ef1b2d944bb2342ddc7eac24e6658d9f92f",
+        "scope": "Android, Windows and standalone use the same opaque grayscale crop copy. Platform-specific font reading and the historical standalone whole-file pin are retained.",
+        "validation": "Windows and Android each matched 1,024 raw and prepared rasters. Twenty-nine focused standalone tests passed."
+      }
     },
     "MeterCropStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCropStaff.java",

@@ -8,7 +8,7 @@ public final class MeterCropRaster {
 
     static int[] copyGray(byte[] gray, int width, int left, int top, int cropWidth, int cropHeight) {
         int[] pixels = new int[cropWidth * cropHeight];
-        for (int row = top * width + left, dest = 0; dest < pixels.length; row += width) {
+        for (int y = 0, row = top * width + left, dest = 0; y < cropHeight; y++, row += width) {
             for (int x = 0; x < cropWidth; x++)
                 pixels[dest++] = 0xff000000 | (gray[row + x] & 255) * 0x10101;
         }
