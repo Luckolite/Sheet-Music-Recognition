@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Prepare temporary MusicXML for the requested engraving layout."""
 from collections import defaultdict
+from fractions import Fraction
 from xml.etree import ElementTree as ET
 from zipfile import BadZipFile, ZipFile, is_zipfile
 
@@ -79,6 +80,97 @@ def _guitar(root):
             attributes.insert(boundary, details)
 
 
+def _tied_voices(measures):
+    """Keep a tied continuation with its attack across a staff change."""
+    groups = defaultdict(list)
+    divisions = 1
+    measure_start = Fraction(0)
+    for measure in measures:
+        cursor = onset = extent = measure_start
+        chord = []
+        for node in measure:
+            if node.tag == 'attributes':
+                divisions = int(node.findtext('divisions', str(divisions)))
+            duration = Fraction(int(node.findtext('duration', '0')), divisions)
+            if node.tag in ('backup', 'forward'):
+                cursor += -duration if node.tag == 'backup' else duration
+            if node.tag == 'note':
+                if node.find('chord') is None:
+                    onset = cursor
+                    cursor += duration
+                    chord = []
+                    groups[onset].append(chord)
+                elif not chord:
+                    raise ValueError('MusicXML chord has no initial note')
+                chord.append((node, duration))
+            extent = max(extent, cursor)
+        measure_start = extent
+
+    pending = defaultdict(list)
+    assigned = {}
+    for onset, chords in sorted(groups.items()):
+        for chord in chords:
+            head = chord[0][0]
+            voice = head.findtext('voice', '1')
+            staff = int(head.findtext('staff', '1'))
+            starts, inherited = [], set()
+            for node, duration in chord:
+                pitch = node.find('pitch')
+                if pitch is None:
+                    continue
+                identity = (voice, pitch.findtext('step'), pitch.findtext('octave'),
+                            Fraction(pitch.findtext('alter', '0')))
+                if node.find('tie[@type="stop"]') is not None or node.find('notations/tied[@type="stop"]') is not None:
+                    matches = pending[onset, identity]
+                    same_staff = [entry for entry in matches if entry[0] == staff]
+                    candidates = same_staff or matches
+                    if len(candidates) == 1:
+                        match = candidates[0]
+                        matches.remove(match)
+                        inherited.add(match[1])
+                if duration and (node.find('tie[@type="start"]') is not None
+                                 or node.find('notations/tied[@type="start"]') is not None):
+                    starts.append((onset + duration, identity))
+            if len(inherited) > 1:
+                raise ValueError('Single-staff layout cannot combine chord ties from different voices')
+            lane = next(iter(inherited), (staff, voice))
+            assigned[head] = lane
+            for key in starts:
+                pending[key].append((staff, lane))
+    return assigned
+
+
+def _merge_repeat_barlines(primary, secondary):
+    for measure in secondary:
+        for barline in measure.findall('barline'):
+            marks = [child for child in barline if child.tag in ('ending', 'repeat')]
+            if not marks:
+                continue
+            location = barline.get('location', 'right')
+            matches = [node for node in primary.findall('barline')
+                       if node.get('location', 'right') == location]
+            if location == 'middle':
+                raise ValueError('Single-staff layout cannot merge a mid-measure repeat from another part')
+            target = matches[0] if matches else ET.Element('barline', location=location)
+            for mark in marks:
+                existing = target.find(mark.tag)
+                keys = ('direction', 'times') if mark.tag == 'repeat' else ('type', 'number')
+                if existing is not None:
+                    if any(existing.get(key, '2') != mark.get(key, '2') if key == 'times'
+                           else existing.get(key) != mark.get(key) for key in keys):
+                        raise ValueError('Single-staff layout requires compatible repeats and endings')
+                else:
+                    repeat = target.find('repeat')
+                    target.insert(list(target).index(repeat) if repeat is not None else len(target), mark)
+            if not matches:
+                if location == 'left':
+                    index = next((i for i, node in enumerate(primary)
+                                  if node.tag not in ('print', 'attributes')), len(primary))
+                    primary.insert(index, target)
+                else:
+                    primary.append(target)
+
+
 def _single_staff(root):
     parts = root.findall('part')
     if not parts:
@@ -87,10 +179,12 @@ def _single_staff(root):
     numbering = [m.get('number') for m in measures[0]]
     if any([m.get('number') for m in sequence] != numbering for sequence in measures[1:]):
         raise ValueError('Single-staff layout requires matching measure numbers across parts')
+    tied_voices = [_tied_voices(sequence) for sequence in measures]
     voices = {}
     state = defaultdict(dict)
     for group in zip(*measures):
         primary = group[0]
+        _merge_repeat_barlines(primary, group[1:])
         closing = [node for node in primary.findall('barline') if node.get('location', 'right') == 'right']
         for node in closing:
             primary.remove(node)
@@ -125,7 +219,8 @@ def _single_staff(root):
                     if node.tag == 'note' and node.find('chord') is not None and chord_voice is not None:
                         voice.text = chord_voice
                     else:
-                        key = part_index, int(staff_number), voice.text
+                        lane = tied_voices[part_index].get(node, (int(staff_number), voice.text))
+                        key = part_index, lane
                         voice.text = voices.setdefault(key, str(len(voices) + 1))
                     if node.tag == 'note':
                         chord_voice = voice.text

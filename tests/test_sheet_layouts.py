@@ -15,6 +15,34 @@ spec.loader.exec_module(layouts)
 
 
 class SheetLayoutTests(unittest.TestCase):
+    def test_single_staff_retains_cross_staff_tie_without_merging_untied_voices(self):
+        root = ET.fromstring('''<score-partwise><part id="P1"><measure number="1">
+          <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration>
+            <tie type="start"/><voice>1</voice><staff>1</staff></note>
+          <note><pitch><step>C</step><octave>4</octave></pitch><duration>2</duration>
+            <tie type="stop"/><voice>1</voice><staff>2</staff></note>
+          <backup><duration>4</duration></backup>
+          <note><pitch><step>E</step><octave>4</octave></pitch><duration>2</duration>
+            <voice>1</voice><staff>2</staff></note>
+          </measure></part></score-partwise>''')
+        layouts._single_staff(root)
+        self.assertEqual(['1', '1', '2'], [n.text for n in root.findall('.//note/voice')])
+
+    def test_single_staff_preserves_repeats_from_a_secondary_part(self):
+        root = ET.fromstring('''<score-partwise>
+          <part id="P1"><measure number="1"><note><rest/><duration>4</duration></note>
+            <barline><bar-style>light-heavy</bar-style></barline></measure></part>
+          <part id="P2"><measure number="1"><barline location="left"><repeat direction="forward"/></barline>
+            <note><rest/><duration>4</duration></note>
+            <barline><ending number="1" type="stop"/><repeat direction="backward" times="3"/></barline>
+          </measure></part></score-partwise>''')
+        layouts._single_staff(root)
+        measure = root.find('part/measure')
+        self.assertEqual('barline', measure[0].tag)
+        self.assertEqual('forward', measure[0].find('repeat').get('direction'))
+        self.assertEqual(['bar-style', 'ending', 'repeat'], [n.tag for n in measure[-1]])
+        self.assertEqual('3', measure[-1].find('repeat').get('times'))
+
     def test_compressed_grand_staff_keeps_reused_voice_numbers_separate(self):
         data = '''<score-partwise><part id="P1"><measure number="1">
           <attributes><divisions>1</divisions><staves>2</staves></attributes>
