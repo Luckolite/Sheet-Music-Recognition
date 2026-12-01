@@ -16,6 +16,20 @@ python scripts/build_java.py
 python -m pip install ".[pdf,audio]"
 ```
 
+## Share interpreter changes across platforms
+
+When a feature, fix, or optimization applies to Music Sheets, reuse or port
+the same portable algorithm for standalone and the shared Android and
+Windows implementation. Trace both app and worker callers and review any
+new dependencies in the app's decoder source manifest. Keep platform
+requirements in the adapters. Document any platform-specific fast path
+with measurements and keep the portable behavior aligned.
+
+Compare outputs for the same representative inputs on the affected
+runtimes. For hot-path changes, record paired baseline and candidate
+timings on Android and Windows before adopting the shared implementation.
+Use the source provenance and drift checks below for app and worker ports.
+
 ## Run the checks
 
 While iterating, select exact Java test class names with repeatable `--test`
