@@ -508,6 +508,11 @@ final class ParentheticalFingerings {
         for (var group : groups.groups()) {
             if (group.placement() != above) continue;
             int owner = group.startNoteIndex();
+            var existingTwo = new PrintedFingeringDigits.Mark(owner, 2, above);
+            if (retained.contains(existingTwo)) {
+                result.add(existingTwo);
+                continue;
+            }
             var head = notes.get(owner);
             int measure = head.measureIndex();
             if (head.stemDirection() != -1 || head.beamCount() != 2

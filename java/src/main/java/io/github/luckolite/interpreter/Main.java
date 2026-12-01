@@ -643,7 +643,9 @@ public final class Main {
                     parenthetical, fingerings, score, gray, decoderGray == null ? gray : decoderGray,
                     width, height);
             var retained = new ArrayList<>(fingerings);
-            retained.addAll(extraTwos);
+            for (var two : extraTwos) {
+                if (!fingerings.contains(two)) retained.add(two);
+            }
             ClosedDottedSixteenths.includeDottedPairTerminalDigits(retained, score,
                     new ScoreMeterMap(initialMeter.quarterBeats(), score.meterChanges()),
                     gray, decoderGray == null ? gray : decoderGray, width, height);

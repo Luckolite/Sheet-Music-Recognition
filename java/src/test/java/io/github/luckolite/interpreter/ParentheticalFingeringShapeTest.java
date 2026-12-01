@@ -7,6 +7,7 @@ import static org.junit.Assert.assertEquals;
 import java.lang.reflect.Method;
 import java.util.Arrays;
 import java.util.BitSet;
+import java.util.List;
 import org.junit.Test;
 
 public class ParentheticalFingeringShapeTest {
@@ -48,6 +49,24 @@ public class ParentheticalFingeringShapeTest {
         for (int row = 23; row < 34; row++)
             Arrays.fill(ink, row * WIDTH, (row + 1) * WIDTH, (byte) 255);
         assertEquals(false, tracesRuledCurve(ink, true));
+    }
+
+    @Test
+    public void aRetainedCrossedTwoStillBelongsToTheGroupOpening() {
+        var side = PrintedFingeringDigits.Placement.ABOVE;
+        var two = new PrintedFingeringDigits.Mark(0, 2, side);
+        var group = new ParentheticalFingerings.Group(0, 1, side);
+        var groups = new ParentheticalFingerings.Result(List.of(two), List.of(group));
+        var opening = new ScoreNoteEvent(0, .25f, 6, 0, 1, .5f, false).withBeamAndStem(2, -1);
+        var closing = new ScoreNoteEvent(0, .75f, 6, 0, 1, .5f, false);
+        var score = new ScorePageInterpretation(
+                List.of(new MeasureRegion(0, 1, .2f, .8f)),
+                List.of(opening, closing), 1, List.of(), List.of());
+        var ink = paper();
+        assertEquals(List.of(two), ParentheticalFingerings.staffCrossedTwos(
+                groups, List.of(two), score, ink, ink, WIDTH, HEIGHT));
+        assertEquals(List.of(), ParentheticalFingerings.staffCrossedTwos(
+                groups, List.of(), score, ink, ink, WIDTH, HEIGHT));
     }
 
     private static byte[] ruledCurve(boolean opening) {

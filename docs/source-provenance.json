@@ -10210,14 +10210,14 @@
     "ParentheticalFingerings.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalFingerings.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalFingerings.java",
-      "source_sha256": "d87c53ed4b94237e2809a4ac86bc914c5fb72ea07c44184f771c8059c1a8537c",
-      "source_normalized_sha256": "d87c53ed4b94237e2809a4ac86bc914c5fb72ea07c44184f771c8059c1a8537c",
-      "standalone_normalized_sha256": "69e464c344a86ef37ae1fd56477206ac52f137fad4bc6e2591a3088ff02c4ee6",
-      "reviewed_app_commit": "2bdb8536b043182f1898ef53e00749b7a50d1748",
+      "source_sha256": "bcd4261def28ae34e18f9f228a2cd806fac0646de706e72f530f40647d17e142",
+      "source_normalized_sha256": "bcd4261def28ae34e18f9f228a2cd806fac0646de706e72f530f40647d17e142",
+      "standalone_normalized_sha256": "4eb4722976a378906882b05e553c0b17269086c68c92ecc243fd149cc07257f9",
+      "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
       "license": "Apache-2.0",
-      "review_note": "Both runtimes project the same verified pairs and reuse two already retained same-line samples to support the weaker detached upper 2 in both image planes.",
+      "review_note": "Reuse the app helper for identifying previously retained upper twos while preserving standalone fingering and group output.",
       "supplemental_fingering_review": "Explicit two-plane shaft and parenthesis proofs bind the pair on either side. The additional ordinary two uses the independently witnessed staff rule and at least three detached same-font references across distinct measures.",
-      "standalone_sha256": "69e464c344a86ef37ae1fd56477206ac52f137fad4bc6e2591a3088ff02c4ee6",
+      "standalone_sha256": "4eb4722976a378906882b05e553c0b17269086c68c92ecc243fd149cc07257f9",
       "stemless_quartet_alias_review": {
         "app_commit": "a8eb5da3200abfd89f36181bff789e4b520a6972",
         "scope": "Both runtimes use independently verified closing double rails and detached parenthetical fingering pairs to reject stemless false attacks. The literal parenthetical digits remain attached to their printed note owners, and the retained clock and expression evidence follows the original owner mapping.",
@@ -10245,6 +10245,15 @@
           "java/src/main/java/io/github/luckolite/interpreter/ClosedMonophonicSixteenths.java": "3ad59e7337bd968c2d82e04792d9c3c4f94b4846bae1e4fc9a90ea83bc92aa85",
           "java/src/main/java/io/github/luckolite/interpreter/Main.java": "979271e289614625d6607f329faacd002dc63fe71c69d6d877baec73f80ce98f"
         }
+      },
+      "december_retained_fingering_review": {
+        "prior_review": {
+          "reviewed_app_commit": "2bdb8536b043182f1898ef53e00749b7a50d1748",
+          "source_sha256": "d87c53ed4b94237e2809a4ac86bc914c5fb72ea07c44184f771c8059c1a8537c",
+          "standalone_sha256": "69e464c344a86ef37ae1fd56477206ac52f137fad4bc6e2591a3088ff02c4ee6",
+          "review_note": "Both runtimes project the same verified pairs and reuse two already retained same-line samples to support the weaker detached upper 2 in both image planes."
+        },
+        "scope": "The helper matches after adapting its Java package and OCR word type. The standalone caller emits a previously retained upper two once and still treats it as evidence for the parenthetical group opening."
       }
     },
     "IncompleteDownstemQuartets.java": {
