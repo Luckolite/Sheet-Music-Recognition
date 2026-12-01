@@ -3,6 +3,7 @@
 """Prepare temporary MusicXML for the requested engraving layout."""
 from collections import defaultdict
 from xml.etree import ElementTree as ET
+from zipfile import BadZipFile, ZipFile, is_zipfile
 
 LAYOUTS = ('original', 'guitar', 'single-staff')
 
@@ -13,18 +14,31 @@ def prepare(source, destination, layout):
     if layout not in LAYOUTS:
         raise ValueError(f'Unknown sheet layout: {layout}')
     try:
-        tree = ET.parse(source)
-    except ET.ParseError as error:
-        raise ValueError('Layout changes require uncompressed score-partwise MusicXML') from error
+        tree = _read_score(source)
+    except (BadZipFile, ET.ParseError, KeyError) as error:
+        raise ValueError('Could not read the MusicXML score') from error
     root = tree.getroot()
     if root.tag != 'score-partwise':
-        raise ValueError('Layout changes require uncompressed score-partwise MusicXML')
+        raise ValueError('Layout changes require score-partwise MusicXML')
     if layout == 'guitar':
         _guitar(root)
     else:
         _single_staff(root)
     tree.write(destination, encoding='utf-8', xml_declaration=True)
     return destination
+
+
+def _read_score(source):
+    if source.suffix.lower() != '.mxl' and not is_zipfile(source):
+        return ET.parse(source)
+    with ZipFile(source) as archive:
+        with archive.open('META-INF/container.xml') as stream:
+            container = ET.parse(stream)
+        for entry in container.findall('{*}rootfiles/{*}rootfile'):
+            if entry.get('media-type', 'application/vnd.recordare.musicxml+xml') == 'application/vnd.recordare.musicxml+xml':
+                with archive.open(entry.attrib['full-path']) as stream:
+                    return ET.parse(stream)
+    raise ValueError('Compressed MusicXML contains no score rootfile')
 
 
 def _guitar(root):
@@ -86,6 +100,7 @@ def _single_staff(root):
                 backup = ET.SubElement(primary, 'backup')
                 ET.SubElement(backup, 'duration').text = str(cursor)
             cursor = 0
+            chord_voice = None
             for node in list(measure):
                 if node.tag == 'attributes':
                     for child in list(node):
@@ -106,8 +121,14 @@ def _single_staff(root):
                     index = next((i for i, child in enumerate(node) if child.tag not in after), len(node))
                     node.insert(index, voice)
                 if voice is not None:
-                    key = part_index, voice.text
-                    voice.text = voices.setdefault(key, str(len(voices) + 1))
+                    staff_number = node.findtext('staff', '1')
+                    if node.tag == 'note' and node.find('chord') is not None and chord_voice is not None:
+                        voice.text = chord_voice
+                    else:
+                        key = part_index, int(staff_number), voice.text
+                        voice.text = voices.setdefault(key, str(len(voices) + 1))
+                    if node.tag == 'note':
+                        chord_voice = voice.text
                 staff = node.find('staff')
                 if staff is not None:
                     node.remove(staff)

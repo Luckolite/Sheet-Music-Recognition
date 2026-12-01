@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Offline PDF engraving with the optional bundled LilyPond runtime."""
 from pathlib import Path
+import os
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -45,7 +46,15 @@ def write_sheet_pdf(document, path, *, musicxml=None, layout='original'):
             converter = [binary / 'musicxml2ly']
             engraver = binary / 'lilypond'
         _run([*converter, '-o', lily_file, source], work)
-        _run([engraver, '-o', work / 'score', lily_file], work)
+        command = [engraver, '-o', work / 'score', lily_file]
+        if layout == 'guitar':
+            # LilyPond can report unplayable notes as localized warnings and exit zero.
+            engraving = _run(command, work, env=dict(os.environ, LC_ALL='C', LANGUAGE='C'))
+            for line in (engraving.stderr + '\n' + engraving.stdout).splitlines():
+                if 'no string for pitch' in line.casefold():
+                    raise RuntimeError(f'Guitar tab cannot represent every note: {line.strip()}')
+        else:
+            _run(command, work)
         result = work / 'score.pdf'
         if not result.is_file():
             raise RuntimeError('LilyPond did not produce a sheet PDF')
@@ -55,9 +64,10 @@ def write_sheet_pdf(document, path, *, musicxml=None, layout='original'):
         result.replace(path)
 
 
-def _run(command, directory):
+def _run(command, directory, *, env=None):
     completed = subprocess.run(command, cwd=directory, capture_output=True, text=True,
-                               encoding='utf-8', errors='replace', check=False)
+                               encoding='utf-8', errors='replace', check=False, env=env)
     if completed.returncode:
         details = (completed.stderr or completed.stdout).strip()
         raise RuntimeError(f'LilyPond failed with exit code {completed.returncode}: {details}')
+    return completed

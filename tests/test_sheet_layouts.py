@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from xml.etree import ElementTree as ET
+from zipfile import ZipFile
 
 module_path = (Path(__file__).resolve().parents[1] / 'packaging' / 'lilypond'
                / 'score_reader_lilypond' / 'layouts.py')
@@ -14,6 +15,29 @@ spec.loader.exec_module(layouts)
 
 
 class SheetLayoutTests(unittest.TestCase):
+    def test_compressed_grand_staff_keeps_reused_voice_numbers_separate(self):
+        data = '''<score-partwise><part id="P1"><measure number="1">
+          <attributes><divisions>1</divisions><staves>2</staves></attributes>
+          <note><rest/><duration>4</duration><voice>1</voice><staff>1</staff></note>
+          <backup><duration>4</duration></backup>
+          <note><rest/><duration>4</duration><voice>1</voice><staff>2</staff></note>
+          </measure></part></score-partwise>'''
+        with TemporaryDirectory() as folder:
+            source, out = Path(folder) / 'input.mxl', Path(folder) / 'layout.musicxml'
+            with ZipFile(source, 'w') as archive:
+                archive.writestr('META-INF/container.xml',
+                                 '<container xmlns="urn:oasis:names:tc:opendocument:xmlns:container">'
+                                 '<rootfiles><rootfile full-path="scores/score.xml"/>'
+                                 '</rootfiles></container>')
+                archive.writestr('scores/score.xml', data)
+            before = source.read_bytes()
+            single = ET.parse(layouts.prepare(source, out, 'single-staff'))
+            self.assertEqual(['1', '2'], [n.text for n in single.findall('.//note/voice')])
+            self.assertEqual([], single.findall('.//note/staff'))
+            tab = ET.parse(layouts.prepare(source, out, 'guitar'))
+            self.assertEqual(['TAB', 'TAB'], [n.text for n in tab.findall('.//clef/sign')])
+            self.assertEqual(before, source.read_bytes())
+
     def test_original_guitar_and_single_staff_preserve_input(self):
         part = '''<part id="{id}"><measure number="1">
           <attributes><divisions>1</divisions></attributes>
