@@ -76,7 +76,7 @@ public final class PrintedOctaveFingeringTest {
         byte[] source = new byte[WIDTH * HEIGHT];
         Arrays.fill(source, (byte) 255);
         System.arraycopy(original, 74 * WIDTH, source, 261 * WIDTH, 50 * WIDTH);
-        var word = new SheetInterpreter.Word(
+        var word = new PlayingTechniqueDetector.Word(
                 "31", (X - 16f) / WIDTH, 261f / HEIGHT, (X + 16f) / WIDTH, 311f / HEIGHT);
         var following = new MeasureRegion(.15f, .85f, followingTop / (float) HEIGHT, 514f / HEIGHT);
         var next = new ScoreNoteEvent(
@@ -94,7 +94,7 @@ public final class PrintedOctaveFingeringTest {
 
     private List<PrintedFingeringDigits.Mark> capture(
             byte[] normalized, String text, int upperStep, double upperOnset) {
-        var word = new SheetInterpreter.Word(
+        var word = new PlayingTechniqueDetector.Word(
                 text, (X - 16f) / WIDTH, 74f / HEIGHT, (X + 16f) / WIDTH, 124f / HEIGHT);
         var score = new ScorePageInterpretation(
                 List.of(MEASURE), List.of(note(213, 0), note(150, upperStep)));

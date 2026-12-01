@@ -79,8 +79,8 @@ public final class SlurredThirdFingeringTest {
         return Map.of("x", x, "y", y, "startBeat", onset);
     }
 
-    private static SheetInterpreter.Word word(String text, int l, int t, int r, int b) {
-        return new SheetInterpreter.Word(text, l / (float) WIDTH, t / (float) HEIGHT,
+    private static PlayingTechniqueDetector.Word word(String text, int l, int t, int r, int b) {
+        return new PlayingTechniqueDetector.Word(text, l / (float) WIDTH, t / (float) HEIGHT,
                 r / (float) WIDTH, b / (float) HEIGHT);
     }
 
