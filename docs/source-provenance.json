@@ -10384,10 +10384,10 @@
     "PrintedFingeringDigits.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedFingeringDigits.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedFingeringDigits.java",
-      "source_sha256": "2d25bff86c161dee67bc340e42a85eb78785471c346c8ee646b88be7412aacb8",
-      "notes": "Shared detached numeral sequence proof. Standalone uses SheetInterpreter OCR words and playback events; the app uses PlayingTechniqueDetector words and guide heads. Both use original glyph templates and bounded two-raster optical checks.",
-      "source_normalized_sha256": "2d25bff86c161dee67bc340e42a85eb78785471c346c8ee646b88be7412aacb8",
-      "standalone_sha256": "45842c07ca02ad6cbe261877e2ed08d4c5520baaba5cc866c77b43cb5e061a60",
+      "source_sha256": "af65c7616a1282d23a15c69c5704b282e6fe38d4e9481a60950f5925c865dbb3",
+      "notes": "Both runtimes use PlayingTechniqueDetector OCR words directly and supply their own continuation membership. Standalone preserves its optional slender dotted-third glyph template. The shared detector otherwise matches after package adaptation.",
+      "source_normalized_sha256": "af65c7616a1282d23a15c69c5704b282e6fe38d4e9481a60950f5925c865dbb3",
+      "standalone_sha256": "7354fe4a3a056ee8cdd4d6883d75e6dd06b6ad1ae118723e1dfc087432e9956a",
       "staff_rule_review": "Both runtimes independently witness the staff rule and shaft, then verify the digit shape. The opposed quartet uses score order even when note columns on multiple systems share the same x coordinate.",
       "detached_reference_review": "Both decoders compare a partly hidden upper digit against independently retained printed examples. A verified four-note double beam with three existing marks can support the fourth detached digit.",
       "ledger_fingering_review": "The app and standalone require verified high ledger note shafts and detached numeral ink. Established upper fingerings supply independent examples when the generic templates have a close rival.",
@@ -10484,7 +10484,7 @@
           "java/src/main/java/io/github/luckolite/interpreter/PrintedFingeringDigits.java": "a9cf27c058d3548c4e132b967d17575351bf861e959b8ac5a908fede0c7cd8e5"
         }
       },
-      "standalone_normalized_sha256": "45842c07ca02ad6cbe261877e2ed08d4c5520baaba5cc866c77b43cb5e061a60",
+      "standalone_normalized_sha256": "7354fe4a3a056ee8cdd4d6883d75e6dd06b6ad1ae118723e1dfc087432e9956a",
       "recovered_downstem_engraving_review": {
         "app_commit": "96effc6baad9befcc80861503ed5758867a11efb",
         "scope": "Both runtimes independently check the clean above and below engraving windows of optically recovered downstem triplets. Bracket or numeral evidence in either raster vetoes hiding. An existing engraving decision still counts toward the high-ledger four-group context while retaining its earlier mark.",
@@ -10498,7 +10498,9 @@
           "java/src/main/java/io/github/luckolite/interpreter/PrintedFingeringDigits.java": "45842c07ca02ad6cbe261877e2ed08d4c5520baaba5cc866c77b43cb5e061a60",
           "java/src/main/java/io/github/luckolite/interpreter/WrappedEighthTriplets.java": "b4f46e08b67c8488a29d30114a8f4e95a8a1d4ec4f52b1043eeadb8e183bd0c1"
         }
-      }
+      },
+      "reviewed_app_commit": "7d88c00d85f411db4bb074041f0d8278602c0fac",
+      "shared_word_projection_review": "Preserved all nine original fingering fixtures on Android ART and Windows with and without word copies. Both timed detector probes improved. The standalone CLI reuses one word projection across eleven consumers and passes it into fingering detection. The 46 focused standalone tests passed."
     },
     "PrintedAccidentalSpineRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedAccidentalSpineRecovery.java",

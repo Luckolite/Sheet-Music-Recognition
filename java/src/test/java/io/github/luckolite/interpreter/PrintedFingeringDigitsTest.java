@@ -115,7 +115,7 @@ public final class PrintedFingeringDigitsTest {
         rectangle(147, 82, 150, 133);
         rectangle(107, 82, 150, 86);
         rectangle(107, 91, 150, 95);
-        var words = List.of(new SheetInterpreter.Word("1 1", 93f / WIDTH, 50f / HEIGHT,
+        var words = List.of(new PlayingTechniqueDetector.Word("1 1", 93f / WIDTH, 50f / HEIGHT,
                 150f / WIDTH, 79f / HEIGHT));
         var notes = List.of(note(101, 133).withBeamAndStem(2, 1), note(141, 133).withBeamAndStem(2, 1));
         var score = new ScorePageInterpretation(List.of(MEASURE), notes);
@@ -142,7 +142,7 @@ public final class PrintedFingeringDigitsTest {
         rectangle(187, 104, 190, 174);
         rectangle(107, 115, 190, 119);
         rectangle(147, 96, 190, 99);
-        var words = List.of(new SheetInterpreter.Word("11", 131f / WIDTH, 68f / HEIGHT,
+        var words = List.of(new PlayingTechniqueDetector.Word("11", 131f / WIDTH, 68f / HEIGHT,
                 192f / WIDTH, 95f / HEIGHT));
         var notes = Arrays.stream(positions).mapToObj(x -> note(x, 174).withBeamAndStem(2, 1)).toList();
         var score = new ScorePageInterpretation(List.of(MEASURE), notes);
@@ -174,7 +174,7 @@ public final class PrintedFingeringDigitsTest {
         one(141, 198);
         one(181, 198);
         one(221, 198);
-        var words = List.of(new SheetInterpreter.Word("111", 131f / WIDTH, 68f / HEIGHT,
+        var words = List.of(new PlayingTechniqueDetector.Word("111", 131f / WIDTH, 68f / HEIGHT,
                 232f / WIDTH, 95f / HEIGHT), word("1", 221, 198));
         var other = new MeasureRegion(.20f, .90f, .66f, .99f);
         var notes = List.of(note(101, 174).withBeamAndStem(2, 1), note(141, 174).withBeamAndStem(2, 1),
@@ -198,7 +198,7 @@ public final class PrintedFingeringDigitsTest {
     }
 
     private List<PrintedFingeringDigits.Mark> capture(
-            List<SheetInterpreter.Word> words,
+            List<PlayingTechniqueDetector.Word> words,
             List<ScoreNoteEvent> notes,
             List<Map<String, Object>> events) {
         return PrintedFingeringDigits.capture(
@@ -211,8 +211,8 @@ public final class PrintedFingeringDigitsTest {
                 5, 0, 1, y / (float) HEIGHT, false);
     }
 
-    private static SheetInterpreter.Word word(String text, int x, int y) {
-        return new SheetInterpreter.Word(
+    private static PlayingTechniqueDetector.Word word(String text, int x, int y) {
+        return new PlayingTechniqueDetector.Word(
                 text, (x - 13f) / WIDTH, (y - 14f) / HEIGHT, (x + 13f) / WIDTH, (y + 14f) / HEIGHT);
     }
 

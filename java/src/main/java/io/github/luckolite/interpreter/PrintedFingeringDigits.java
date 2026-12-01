@@ -33,14 +33,14 @@ final class PrintedFingeringDigits {
     private PrintedFingeringDigits() {}
 
     static List<Mark> capture(
-            byte[] gray, int width, int height, List<SheetInterpreter.Word> words,
+            byte[] gray, int width, int height, List<PlayingTechniqueDetector.Word> words,
             ScorePageInterpretation score, List<Map<String, Object>> events) {
         return capture(gray, gray, width, height, words, score, events);
     }
 
     static List<Mark> capture(
             byte[] gray, byte[] normalized, int width, int height,
-            List<SheetInterpreter.Word> words, ScorePageInterpretation score,
+            List<PlayingTechniqueDetector.Word> words, ScorePageInterpretation score,
             List<Map<String, Object>> events) {
         if (score.notes().size() != events.size()
                 || words.isEmpty() && score.beamSource().groups().isEmpty()) return List.of();
@@ -61,9 +61,9 @@ final class PrintedFingeringDigits {
             widestGap = Math.max(widestGap, gap);
         }
         heads.sort(Comparator.comparingDouble(Head::x));
-        var boxes = words.stream()
-                .map(word -> toPixels(word, width, height))
-                .sorted(Comparator.comparingDouble(WordBox::x)).toList();
+        var boxes = new ArrayList<WordBox>(words.size());
+        for (var word : words) boxes.add(toPixels(word, width, height));
+        boxes.sort(Comparator.comparingDouble(WordBox::x));
         Mark[] candidates = new Mark[score.notes().size()];
         boolean[] ambiguous = new boolean[candidates.length];
         for (var box : boxes) {
@@ -110,7 +110,7 @@ final class PrintedFingeringDigits {
         assignHighStraightDyadFingerings(gray, normalized, width, height, words, score, heads,
                 candidates, ambiguous);
         for (var mark : FingeringAnnotationFilter.captureChordFingeringThrees(
-                words.stream().map(SheetInterpreter.Word::internal).toList(), score, gray, normalized,
+                words, score, gray, normalized,
                 width, height)) {
             if (candidates[mark.noteIndex()] == null && !ambiguous[mark.noteIndex()])
                 candidates[mark.noteIndex()] = mark;
@@ -1310,7 +1310,7 @@ final class PrintedFingeringDigits {
         }
     }
 
-    private static void includeWordSequences(List<Mark> marks, List<SheetInterpreter.Word> words,
+    private static void includeWordSequences(List<Mark> marks, List<PlayingTechniqueDetector.Word> words,
             List<Head> heads, byte[] raw, byte[] gray, int width, int height) {
         if (raw == null || gray == null || raw.length != (long) width * height || gray.length != raw.length)
             return;
@@ -1556,7 +1556,7 @@ final class PrintedFingeringDigits {
 
     private record ObservedFingering(int digit, RuledFingerInk raw, RuledFingerInk normalized) {}
 
-    private static List<ObservedFingering> observedFingeringSamples(List<SheetInterpreter.Word> words,
+    private static List<ObservedFingering> observedFingeringSamples(List<PlayingTechniqueDetector.Word> words,
             List<Head> heads, List<Mark> marks, byte[] raw, byte[] normalized, int width, int height) {
         if (raw == null || normalized == null || raw.length != (long) width * height
                 || normalized.length != raw.length) return List.of();
@@ -2193,7 +2193,8 @@ final class PrintedFingeringDigits {
 
     /** Keeps the source's unnumbered engraving on a complete four-beat high-ledger run. */
     static ScorePageInterpretation retainUnnumberedHighLedgerRuns(ScorePageInterpretation score,
-            List<Mark> marks, byte[] raw, byte[] normalized, int width, int height, java.util.Set<Integer> continuationSeconds) {
+            List<Mark> marks, byte[] raw, byte[] normalized, int width, int height,
+            java.util.function.IntPredicate continuationAdjacent) {
         if (raw == null || normalized == null || raw.length != (long) width * height
                 || raw.length != normalized.length || score.meterChanges().isEmpty()) return score;
         var notes = score.notes();
@@ -2227,7 +2228,7 @@ final class PrintedFingeringDigits {
             if (groups.size() != 4 || measure < 0 || measure >= bars.size()
                     || bars.get(measure).cadenceQuarterBeats() != 0
                     || score.rests().stream().anyMatch(r -> r.measureIndex() == measure)
-                    || continuationSeconds.contains(measure) || continuationSeconds.contains(measure + 1)
+                    || continuationAdjacent.test(measure)
                     || notes.stream().filter(n -> n.measureIndex() == measure).count() != 12
                     || groups.stream().flatMap(g -> g.columns().stream())
                             .map(c -> c.owners().get(0)).distinct().count() != 12) continue;
@@ -2299,7 +2300,7 @@ final class PrintedFingeringDigits {
     }
 
     private static void includeTripletTerminalFingerings(List<Mark> marks, List<Head> heads,
-            List<SheetInterpreter.Word> words, ScorePageInterpretation score,
+            List<PlayingTechniqueDetector.Word> words, ScorePageInterpretation score,
             byte[] raw, byte[] normalized, int width, int height) {
         if (raw == null || normalized == null || raw.length != (long) width * height
                 || normalized.length != raw.length) return;
@@ -2353,7 +2354,7 @@ final class PrintedFingeringDigits {
     }
 
     private static void appendTripletLowerFingerings(List<Mark> marks, List<Head> terminals,
-            List<SheetInterpreter.Word> words, byte[] raw, byte[] normalized, int width, int height) {
+            List<PlayingTechniqueDetector.Word> words, byte[] raw, byte[] normalized, int width, int height) {
         var upper = new HashSet<Integer>();
         var lower = new HashSet<Integer>();
         for (var mark : marks)
@@ -2523,7 +2524,7 @@ final class PrintedFingeringDigits {
     }
 
     private static void assignHighStraightDyadFingerings(byte[] raw, byte[] normalized, int width, int height,
-            List<SheetInterpreter.Word> words, ScorePageInterpretation score, List<Head> heads,
+            List<PlayingTechniqueDetector.Word> words, ScorePageInterpretation score, List<Head> heads,
             Mark[] marks, boolean[] ambiguous) {
         var hints = words.stream().filter(word -> switch (word.text()) {
             case "2", "3", "2 2" -> true;
@@ -3291,11 +3292,9 @@ final class PrintedFingeringDigits {
     }
 
     private static void assignStaffCrossedTripletThrees(
-            byte[] raw, byte[] normalized, int width, int height, List<SheetInterpreter.Word> words,
+            byte[] raw, byte[] normalized, int width, int height, List<PlayingTechniqueDetector.Word> words,
             ScorePageInterpretation score, List<Head> heads, Mark[] candidates) {
-        var tokens = words.stream().map(word -> new PlayingTechniqueDetector.Word(
-                word.text(), word.left(), word.top(), word.right(), word.bottom())).toList();
-        for (var token : tokens) {
+        for (var token : words) {
             if (!token.text().equals("8") && !token.text().equals("9")) continue;
             float x = (token.left() + token.right()) * width * .5f;
             float y = (token.top() + token.bottom()) * height * .5f;
@@ -3312,7 +3311,7 @@ final class PrintedFingeringDigits {
             if (nearby.size() != 1) continue;
             var head = nearby.get(0);
             var bar = score.measures().get(head.note().measureIndex());
-            if (!FingeringAnnotationFilter.crossedFingeringThreeInk(tokens, bar, raw, normalized,
+            if (!FingeringAnnotationFilter.crossedFingeringThreeInk(words, bar, raw, normalized,
                     width, height, x, y)) continue;
 
             // Both planes must preserve the real downstem and a clear gap from its beam to the numeral.
@@ -4186,7 +4185,7 @@ final class PrintedFingeringDigits {
         return true;
     }
 
-    private static WordBox toPixels(SheetInterpreter.Word word, int width, int height) {
+    private static WordBox toPixels(PlayingTechniqueDetector.Word word, int width, int height) {
         int digit = switch (word.text()) {
             case "0" -> 0;
             case "1" -> 1;

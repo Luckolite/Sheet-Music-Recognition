@@ -203,6 +203,7 @@ public final class Main {
         int[] keys = measureKeys(beats.length, initialKey, score.keyChanges());
         score = ClosedDottedSixteenths.removeClosedSixthRibbonAliases(
                 score, initialMeter, rhythmRaster, gray, width, height);
+        var opticalWords = annotations.words().stream().map(SheetInterpreter.Word::internal).toList();
         var wrapped =
                 WrappedTripletMeasure.capture(
                         score,
@@ -214,7 +215,7 @@ public final class Main {
                         beats,
                         labels,
                         keys,
-                        annotations.words().stream().map(SheetInterpreter.Word::internal).toList());
+                        opticalWords);
 
         wrapped = WrappedSixteenthMeasure.capture(
                 wrapped, initialMeter, decoderGray == null ? gray : decoderGray,
@@ -388,11 +389,11 @@ public final class Main {
                     decoderGray == null ? gray : decoderGray, width, height, beats, keys);
             score = ClosedMixedHarmonicQuarters.apply(score, events, mixed, starts, width, height);
             score = ClosedOpenAndStoppedHarmonicQuarters.recover(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     labels, gray, decoderGray == null ? gray : decoderGray,
                     width, height, beats, keys, starts);
             score = UpstemCompoundHarmonicQuarters.retain(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys);
             ClosedUpstemHarmonicChange.retainRoles(score, events, starts, keys);
             ClosedDownstemCompoundQuarters.retainRoles(score, events, starts);
@@ -421,17 +422,17 @@ public final class Main {
             }
             score = appendOpenStringHarmonics(score, events, recovered, height);
             score = UpstemCompoundHarmonicQuarters.recoverOpeningTouchAlias(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys);
             score = UpstemCompoundHarmonicQuarters.recoverClosingTouchAlias(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys);
             score = OpeningHarmonicQuarters.recover(score, events, labels, gray,
                     decoderGray == null ? gray : decoderGray, width, height, beats, keys, starts);
         }
         var hollow = tabs.isEmpty() ? TerminalOpenHarmonicHeads.capture(score, labels,
                 decoderGray == null ? gray : decoderGray, gray, width, height, beats,
-                annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                opticalWords,
                 initialKey, standardViolin) : List.<TerminalOpenHarmonicHeads.Chord>of();
         if (standardViolin && !hollow.isEmpty()) {
             var notes = new ArrayList<>(score.notes());
@@ -478,11 +479,11 @@ public final class Main {
         var beamedHarmonicAccidentals = new ArrayList<SourceLocalAccidental.PrintedMark>();
         if (standardViolin) {
             ClosedDoubleHarmonicQuarters.retainHeaderedStackRoles(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     labels, gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys,
                     beamedHarmonicAccidentals);
             ClosedDoubleHarmonicQuarters.retainMixedStemStackRoles(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     labels, gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys);
             score = ClosedDoubleHarmonicQuarters.retainClosingDownstemRoles(score, events, labels,
                     gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys,
@@ -496,7 +497,7 @@ public final class Main {
                     score, events, labels, gray, decoderGray == null ? gray : decoderGray,
                     width, height, beats, starts, keys);
             score = ClosedDoubleHarmonicQuarters.retainUpstemRoles(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys);
         }
         if (standardViolin)
@@ -508,7 +509,7 @@ public final class Main {
             score = BeamedArtificialFourths.retainClosedTripletFourths(score, events, labels, gray,
                     decoderGray == null ? gray : decoderGray, width, height, starts, keys, physicalPage,
                     decoded.printedOctaveSpans(),
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList());
+                    opticalWords);
         if (standardViolin)
             score = BeamedArtificialFourths.retainPairedTouches(score, events, labels, gray,
                     decoderGray == null ? gray : decoderGray, width, height, keys, decoded.beamedTouches());
@@ -527,7 +528,7 @@ public final class Main {
                 width, height, physicalPage, beats, starts);
         if (standardViolin)
             score = ClosedDoubleHarmonicQuarters.retainReverseTerminalStackRoles(score, events,
-                    annotations.words().stream().map(SheetInterpreter.Word::internal).toList(),
+                    opticalWords,
                     gray, decoderGray == null ? gray : decoderGray, width, height, beats, starts, keys);
         ClosedDoubleHarmonicQuarters.retainOpposedThirdRoles(score, events, width, height, beats, starts, keys);
         var result = new LinkedHashMap<String, Object>();
@@ -618,7 +619,7 @@ public final class Main {
             result.put("score", score);
             var fingerings = PrintedFingeringDigits.capture(
                     gray, decoderGray == null ? gray : decoderGray, width, height,
-                    annotations.words(), score, events);
+                    opticalWords, score, events);
             fingerings = StaffOverlaidBeamFingering.include(
                     fingerings, gray, decoderGray == null ? gray : decoderGray, width, height,
                     annotations.words(), score);
@@ -655,9 +656,10 @@ public final class Main {
                         width, height);
                 var withTerminalFingers = WrappedEighthTriplets.retainTerminalFingerTriplets(
                         score, fingerings, gray, decoderGray == null ? gray : decoderGray, width, height);
+                var continuationSeconds = Set.copyOf(wrapped.continuations());
                 result.put("score", PrintedFingeringDigits.retainUnnumberedHighLedgerRuns(
                         withTerminalFingers, fingerings, gray, decoderGray == null ? gray : decoderGray, width, height,
-                        java.util.Set.copyOf(wrapped.continuations())));
+                        measure -> continuationSeconds.contains(measure) || continuationSeconds.contains(measure + 1)));
             }
             var floorMeter = new ScoreMeterMap(initialMeter.quarterBeats(), score.meterChanges());
             ClosedDottedSixteenths.includeDottedPairFloorDigits(retained, score, floorMeter,
