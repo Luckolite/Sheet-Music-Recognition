@@ -1,4 +1,8 @@
 {
+  "repeated_rhythm_and_detached_fingering_review": {
+    "reviewed_app_source": "b3686e2898dbaf1e2d24f7a2d5df76e896f7eb9e",
+    "scope": "Contextual single-staff playback timing and detached fingering rejection ported to the standalone decoder. Original generated regressions cover matching and diverging rhythm copies and detached fingering geometry. Model weights and guide layouts retain their existing values."
+  },
   "standalone_fixed_thread_ocr_review": {
     "reviewed_app_commit": "872547cbc6d69919caa9cbb33ffcd959f5c8f9f3",
     "standalone_base": "8b971923277a402f0de4af3f00924c5fb304046b",
