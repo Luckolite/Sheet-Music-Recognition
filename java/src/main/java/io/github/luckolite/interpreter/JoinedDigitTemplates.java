@@ -456,35 +456,31 @@ final class JoinedDigitTemplates {
                 || l > r
                 || t > b
                 || (long) (r - l + 1) * (b - t + 1) > 16384) return null;
-        boolean[] visible = new boolean[384], ink = new boolean[384];
+        int cropWidth = r - l + 1, cropHeight = b - t + 1;
+        long[] visibleWords = new long[6], inkWords = new long[6];
         int independent = 0, observed = 0;
-        for (int y = 0; y < 24; y++)
-            for (int x = 0; x < 16; x++) {
+        for (int y = 0, sample = 0; y < 24; y++) {
+            int row = (t + y * cropHeight / 24) * width + l;
+            for (int x = 0; x < 16; x++, sample++) {
                 work.tick();
-                int xx = l + Math.min(r - l, x * (r - l + 1) / 16),
-                        yy = t + Math.min(b - t, y * (b - t + 1) / 24),
-                        p = yy * width + xx,
-                        k = y * 16 + x;
-                // All original samples remain in the caller. Only likelihood terms at independently
-                // observed curve samples are uninformative about the overlaid digit; no paper is
-                // invented.
-                ink[k] = (raw[p] & 255) <= 165;
-                visible[k] = !curve.get(p) || !ink[k];
-                if (visible[k]) {
+                int p = row + x * cropWidth / 16;
+                boolean ink = (raw[p] & 255) <= 165;
+                long bit = 1L << (sample & 63);
+                int word = sample >>> 6;
+                if (ink) inkWords[word] |= bit;
+                if (!curve.get(p) || !ink) {
+                    visibleWords[word] |= bit;
                     observed++;
-                    if (ink[k]) independent++;
+                    if (ink) independent++;
                 }
             }
+        }
+        // Keep the original packing budget and callback order after the raster reads.
+        for (int sample = 0; sample < 384; sample++) work.tick();
         float[] scores = new float[10];
         int[] models = new int[10];
         Arrays.fill(models, -1);
-        float aspect = (r - l + 1) / (float) (b - t + 1);
-        long[] visibleWords = new long[6], inkWords = new long[6];
-        for (int k = 0; k < 384; k++) {
-            work.tick();
-            if (visible[k]) visibleWords[k / 64] |= 1L << (k % 64);
-            if (ink[k]) inkWords[k / 64] |= 1L << (k % 64);
-        }
+        float aspect = cropWidth / (float) cropHeight;
         for (int n = 0; n < NUMERALS.length; n++) {
             var template = NUMERALS[n];
             float ratio = Math.abs((float) Math.log(aspect / template.aspect));

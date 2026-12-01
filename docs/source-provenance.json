@@ -5016,18 +5016,19 @@
     },
     "JoinedDigitTemplates.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/JoinedDigitTemplates.java",
-      "source_sha256": "31c88868051a962b961527f03b305c913fe591d2bc15f4ba17fbd678dbf3c043",
-      "source_normalized_sha256": "31c88868051a962b961527f03b305c913fe591d2bc15f4ba17fbd678dbf3c043",
+      "source_sha256": "005a30afc9cd82e067477fef3552e14541a705ea8e0bd78161189453b1ced489",
+      "source_normalized_sha256": "005a30afc9cd82e067477fef3552e14541a705ea8e0bd78161189453b1ced489",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/JoinedDigitTemplates.java",
-      "standalone_sha256": "186fd8aea4f94ae8dc4b9dcecabc306b8aa370a5cb5f6b154cb72a7eb90665e4",
+      "standalone_sha256": "2bfd5913a29ad2770c8eef2bd6489abd141060169d597d84fe1cbdaa703f1b2b",
       "license": "Apache-2.0",
       "review_note": "Track each numeral shape over the visible samples for lower one versus four discrimination.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
         "scope": "Shared portable source evidence with namespace and source-wire adaptation."
       },
-      "standalone_normalized_sha256": "89ea44e2f3a0d460b44c1e934ccda2d5e2ae8f285b10a190216faef6a58f41bb",
-      "reviewed_app_commit": "2e62510143e22e854aa8e6e0de2453f008798838"
+      "standalone_normalized_sha256": "2bfd5913a29ad2770c8eef2bd6489abd141060169d597d84fe1cbdaa703f1b2b",
+      "reviewed_app_commit": "b5b0af81243bf6766a40bb9f927eda2dc6d1a89f",
+      "shared_sampler_review": "Package-only source adaptation. Strict and existing slender template modes retain identical readings and ordered budget callbacks. Both runtimes matched 896 synthetic comparisons and improved all four timed modes. Fifty-two focused standalone tests passed."
     },
     "JoinedLaneWorkBudget.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/JoinedLaneWorkBudget.java",
