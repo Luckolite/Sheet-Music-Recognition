@@ -68,7 +68,7 @@ final class RawNumeralComponents {
             ObservedFringeContinuation.Charge charge,
             Runnable newComponent) {
         return capture(gray, width, height, left, top, right, bottom,
-                threshold, charge, newComponent, 16_384);
+                threshold, charge, newComponent, 16_384, true);
     }
 
     static RawNumeralComponents captureLongWindow(
@@ -80,13 +80,13 @@ final class RawNumeralComponents {
             byte[] gray, int width, int height, int left, int top, int right, int bottom,
             int threshold) {
         return capture(gray, width, height, left, top, right, bottom, threshold,
-                () -> {}, () -> {}, 650_000);
+                null, () -> {}, 650_000, false);
     }
 
     private static RawNumeralComponents capture(
             byte[] gray, int width, int height, int left, int top, int right, int bottom,
             int threshold, ObservedFringeContinuation.Charge charge, Runnable newComponent,
-            int maxCells) {
+            int maxCells, boolean chargeWork) {
         if (left > right || top > bottom)
             throw new IllegalArgumentException("raw core graph bounds");
         int w = right - left + 1, h = bottom - top + 1;
@@ -103,13 +103,15 @@ final class RawNumeralComponents {
                 || (long) w * h > maxCells)
             throw new IllegalArgumentException("raw core graph bounds");
         int cells = w * h;
+        int fullQueueAt = Math.min(chargeWork ? 8192 : 4096, cells / 4);
+        int growthFactor = chargeWork ? 2 : 4;
         BitSet seen = null;
         int[] queue = null;
         var components = new ArrayList<Component>();
         for (int y = top, seed = 0; y <= bottom; y++) {
             int position = y * width + left;
             for (int x = left; x <= right; x++, position++, seed++) {
-                charge.tick();
+                if (chargeWork) charge.tick();
                 if ((gray[position] & 255) > threshold || seen != null && seen.get(seed)) continue;
                 newComponent.run();
                 if (seen == null) {
@@ -120,7 +122,7 @@ final class RawNumeralComponents {
                 queue[0] = position;
                 seen.set(seed);
                 while (take < size) {
-                    charge.tick();
+                    if (chargeWork) charge.tick();
                     int pixel = queue[take++], yy = pixel / width, xx = pixel - yy * width;
                     l = Math.min(l, xx);
                     r = Math.max(r, xx);
@@ -132,11 +134,11 @@ final class RawNumeralComponents {
                         int next = (ny - top) * w + minX - left;
                         int neighbor = ny * width + minX;
                         for (int nx = minX; nx <= maxX; nx++, next++, neighbor++) {
-                            charge.tick();
+                            if (chargeWork) charge.tick();
                             if (!seen.get(next) && (gray[neighbor] & 255) <= threshold) {
                                 seen.set(next);
                                 if (size == queue.length) {
-                                    int capacity = size >= Math.min(8192, cells / 4) ? cells : size * 2;
+                                    int capacity = size >= fullQueueAt ? cells : size * growthFactor;
                                     queue = Arrays.copyOf(queue, capacity);
                                 }
                                 queue[size++] = neighbor;
@@ -145,7 +147,7 @@ final class RawNumeralComponents {
                     }
                 }
                 // Keep the coordinate-freezing budget even though the queue already holds raw coordinates.
-                for (int i = 0; i < size; i++) charge.tick();
+                if (chargeWork) for (int i = 0; i < size; i++) charge.tick();
                 components.add(new Component(queue, size, l, t, r, b));
             }
         }
