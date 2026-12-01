@@ -7011,9 +7011,9 @@
     },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
-      "source_sha256": "8d949d1581bfc31ef2e20b8f72a0dec73d7b6bbdf105cffffaf99906438b48e4",
-      "reviewed_app_commit": "5953b5ffd6d663f1b19e03bf2e45396a7c91648f",
-      "source_normalized_sha256": "8d949d1581bfc31ef2e20b8f72a0dec73d7b6bbdf105cffffaf99906438b48e4",
+      "source_sha256": "7f4ac86a6fca9b4eefacb6e767db9ba0b5589d4f5f614d1171dd99db6ca255b6",
+      "reviewed_app_commit": "f5791d1eba6a0f6f4270df379b03ecace225e050",
+      "source_normalized_sha256": "7f4ac86a6fca9b4eefacb6e767db9ba0b5589d4f5f614d1171dd99db6ca255b6",
       "reviewed_source_state": "working-tree",
       "review_note": "Upper-ledger fallback requires a complete filled or hollow body, a finite complete ledger chain and no overlap with another admitted local staff core. English character directions require actual grouped full-page context, a unique current written owner, independent strict dynamic-glyph or indexed two-scale literal proof and a local prose veto. Cache only raw OCR and failures, revalidate all current ordinary competitors and geometry; legacy flat records remain unclassified. Original generated geometry/text and existing licensed templates only; no private score fixtures, models, dependencies or record-layout changes.",
       "standalone_sha256": "44c186036d74cfe955c8ef5713153a1435900f0c03d8fa7444d811861b6454d0",
@@ -7027,6 +7027,14 @@
           "review_note": "Upper-ledger fallback requires a complete filled or hollow body, a finite complete ledger chain and no overlap with another admitted local staff core. English character directions require actual grouped full-page context, a unique current written owner, independent strict dynamic-glyph or indexed two-scale literal proof and a local prose veto. Cache only raw OCR and failures, revalidate all current ordinary competitors and geometry; legacy flat records remain unclassified. Original generated geometry/text and existing licensed templates only; no private score fixtures, models, dependencies or record-layout changes."
         },
         "scope": "App and worker adopt the standalone PortableOcr implementation. The files are identical after package substitution and removing the existing Android materialization helper, which serves Bitmap and remote OCR adapters. The worker uses the same original-byte crop view as standalone. NativeMusicalOcr changes outside its crop path still require review."
+      },
+      "adapter_materialization_review": {
+        "prior_review": {
+          "source_sha256": "8d949d1581bfc31ef2e20b8f72a0dec73d7b6bbdf105cffffaf99906438b48e4",
+          "source_normalized_sha256": "8d949d1581bfc31ef2e20b8f72a0dec73d7b6bbdf105cffffaf99906438b48e4",
+          "reviewed_app_commit": "5953b5ffd6d663f1b19e03bf2e45396a7c91648f"
+        },
+        "scope": "Move the existing Android-only grayscale crop materialization to its adapter, keeping its body identical. PortableOcr source is byte-identical after Java package substitution."
       }
     },
     "PortableOcrProbe.java": {
