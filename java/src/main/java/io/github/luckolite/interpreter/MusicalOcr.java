@@ -114,15 +114,8 @@ public final class MusicalOcr {
         var ineligibleFontMeasures = new HashSet<Integer>();
         var page = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, notes);
         for (var change : page.readings()) {
-            clockMeterObservations.add(
-                    new ScoreMeterProducerSource.Observation(
-                            clockMeterSource,
-                            clockMeterObservations.size(),
-                            change.measureIndex(),
-                            null,
-                            change.numerator() + "/" + change.denominator(),
-                            1,
-                            "RASTER_READING_WITHOUT_RETAINED_BOUNDS"));
+            ScoreMeterProducerSource.recordRasterReading(
+                    clockMeterSource, clockMeterObservations, change);
             readings.computeIfAbsent(change.measureIndex(), ignored -> new HashMap<>())
                     .merge(change.numerator() + "/" + change.denominator(), 1, Integer::sum);
             decisive.add(change.measureIndex());
@@ -135,19 +128,8 @@ public final class MusicalOcr {
             if (measure < 0
                     || !MeterChangeDetector.precedesNotes(
                             crop, labels, gray, width, height, measure, measures, notes)) {
-                clockMeterObservations.add(
-                        new ScoreMeterProducerSource.Observation(
-                                clockMeterSource,
-                                clockMeterObservations.size(),
-                                measure,
-                                crop,
-                                "",
-                                0,
-                                "UNREAD_INELIGIBLE_CANDIDATE"));
-                var excluded =
-                        ScoreMeterProducerSource.headerExclusion(
-                                clockMeterSource, clockMeterObservations.size(), measure, crop);
-                if (excluded != null) clockMeterObservations.add(excluded);
+                ScoreMeterProducerSource.recordIneligibleHeader(
+                        clockMeterSource, clockMeterObservations, measure, crop);
                 continue;
             }
             var bound = meterWithBounds(gray, width, height, crop);

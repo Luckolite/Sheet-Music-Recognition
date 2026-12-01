@@ -9315,12 +9315,21 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreMeterProducerSource.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreMeterProducerSource.java",
       "license": "Apache-2.0",
-      "source_sha256": "5720c60e94027413f9fae4739d4694a1e656bb075f1298e76d750ac534a163e1",
-      "source_normalized_sha256": "39e3f1cd431fc1c374277b3fbe5a9f2c4c312f97ce03e1d93d5cc1fbfa1bab2a",
-      "standalone_sha256": "32da953e03fee6208bb18907248806916d3b21e625cf05a6ecd9a0a0a7ad03f3",
+      "source_sha256": "9827bb565f61949d75c7053f527883ee395cd73cbfc66ce4c861a09a10f31e0d",
+      "source_normalized_sha256": "9827bb565f61949d75c7053f527883ee395cd73cbfc66ce4c861a09a10f31e0d",
+      "standalone_sha256": "d7be6c033ff812f14d76f504a4a22e501b4d3126218fa900460d26bfd7fc8f01",
       "review_note": "Reviewed source-bound observation/endpoint provenance and typed context transport. Partial, missing and contrary requirements remain explicit; observations or geometric models do not select clock policy. Original procedural regressions only; no private score fixtures or model change.",
-      "standalone_normalized_sha256": "32da953e03fee6208bb18907248806916d3b21e625cf05a6ecd9a0a0a7ad03f3",
-      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority."
+      "standalone_normalized_sha256": "d7be6c033ff812f14d76f504a4a22e501b4d3126218fa900460d26bfd7fc8f01",
+      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
+      "reviewed_app_commit": "77125b58557cd5da43afae2a032e3a9e0075fe92",
+      "shared_meter_observation_review": {
+        "prior_review": {
+          "source_sha256": "5720c60e94027413f9fae4739d4694a1e656bb075f1298e76d750ac534a163e1",
+          "standalone_sha256": "32da953e03fee6208bb18907248806916d3b21e625cf05a6ecd9a0a0a7ad03f3",
+          "reviewed_app_commit": null
+        },
+        "scope": "Android, the desktop worker, and standalone share the exact raster-meter and ineligible-header observation methods. Existing acquisition, OCR, and meter acceptance paths retain their platform behavior. The NativeMusicalOcr.java mapping retains its earlier pin pending review of unrelated changes."
+      }
     },
     "ScoreMultiRestGroup.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreMultiRestGroup.java",
