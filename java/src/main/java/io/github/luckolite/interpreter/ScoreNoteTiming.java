@@ -612,6 +612,8 @@ public final class ScoreNoteTiming {
             return onset + (grace.index < 0 ? budget : budget * grace.index / grace.count);
         }
         double safeBeats = Math.max(.125, Math.min(128, beatsPerMeasure));
+        var repeated = repeatedRhythm(target, notes, safeBeats);
+        if (repeated != null) return repeated.onset();
         if (hasIndependentSustain(target)
                 && target.leadingRestBeats() == 0
                 && (target.positionInMeasure() <= MAX_LEARNABLE_MEASURE_INSET
@@ -1089,6 +1091,8 @@ public final class ScoreNoteTiming {
                             - budget * (grace.bothSides ? 2 : 1)
                     : budget / grace.count;
         }
+        var repeated = repeatedRhythm(target, notes, beatsPerMeasure);
+        if (repeated != null) return repeated.duration();
         if (target != null && notes != null && Float.isFinite(beatsPerMeasure)) {
             var parallelTriplets =
                     ParallelTripletClock.find(target, measureNotes(target, notes), beatsPerMeasure);
@@ -1465,22 +1469,81 @@ public final class ScoreNoteTiming {
         return Math.max(minimum, grid);
     }
 
+    private record RepeatedRhythm(double onset, double duration) {}
+
+    /** Two adjacent complete readings can repair a clipped secondary beam and opening rest. */
+    private static RepeatedRhythm repeatedRhythm(
+            ScoreNoteEvent target, List<ScoreNoteEvent> notes, double beats) {
+        if (target == null || notes == null || beats != 4 || target.staffCount() != 1) return null;
+        var bar = measureVoice(target, notes);
+        if (bar.size() < 5 || bar.size() > 16 || bar.get(0).leadingRestBeats() != 0
+                || !bar.get(bar.size() - 1).tiedFromPrevious()) return null;
+        int repairedIndex = -1;
+        for (int offset = 1; offset <= 2; offset++) {
+            var reference = measureVoice(target.measureIndex() + offset, target, notes);
+            if (reference.size() != bar.size() || reference.get(0).leadingRestBeats() != .25f
+                    || Math.abs(reference.get(0).positionInMeasure()
+                            - bar.get(0).positionInMeasure()) > .035f) return null;
+            double total = .25;
+            int missingBeam = -1;
+            for (int i = 0; i < bar.size(); i++) {
+                var actual = bar.get(i);
+                var model = reference.get(i);
+                if (!metricalNote(actual) || !metricalNote(model)
+                        || actual.tupletDivisor() != 1 || model.tupletDivisor() != 1
+                        || actual.augmentationDots() != model.augmentationDots()
+                        || actual.tiedFromPrevious() != model.tiedFromPrevious()
+                        || actual.followingRestBeats() != 0 || model.followingRestBeats() != 0
+                        || (i != 0 && (actual.leadingRestBeats() != 0 || model.leadingRestBeats() != 0)))
+                    return null;
+                double value = writtenDurationBeats(model);
+                if (actual.beamCount() != model.beamCount() || writtenDurationBeats(actual) != value) {
+                    if (missingBeam >= 0 || actual.beamCount() != 1 || model.beamCount() != 2
+                            || writtenDurationBeats(actual) != .5 || value != .25) return null;
+                    missingBeam = i;
+                }
+                if (i > 0) {
+                    float gap = actual.positionInMeasure() - bar.get(i - 1).positionInMeasure();
+                    float referenceGap = model.positionInMeasure() - reference.get(i - 1).positionInMeasure();
+                    if (gap < .04f || Math.abs(gap - referenceGap) > .015f) return null;
+                }
+                total += value;
+            }
+            if (missingBeam < 0 || Math.abs(total - beats) > .001
+                    || offset == 2 && repairedIndex != missingBeam) return null;
+            repairedIndex = missingBeam;
+        }
+        double onset = .25;
+        for (int i = 0; i < bar.size(); i++) {
+            var note = bar.get(i);
+            double duration = i == repairedIndex ? .25 : writtenDurationBeats(note);
+            if (note.equals(target)) return new RepeatedRhythm(onset, duration);
+            onset += duration;
+        }
+        return null;
+    }
+
     private static List<ScoreNoteEvent> measureVoice(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes) {
+        return measureVoice(target.measureIndex(), target, notes);
+    }
+
+    private static List<ScoreNoteEvent> measureVoice(
+            int measureIndex, ScoreNoteEvent target, List<ScoreNoteEvent> notes) {
         TimingSession session = SESSION.get();
         if (session != null)
             return session.index(notes)
                     .voices
                     .getOrDefault(
                             new MeasureStaffKey(
-                                    target.measureIndex(),
+                                    measureIndex,
                                     target.staffIndex(),
                                     target.staffCount()),
                             List.of());
         List<ScoreNoteEvent> voice = new ArrayList<>();
         for (ScoreNoteEvent note : notes)
             if (note != null
-                    && note.measureIndex() == target.measureIndex()
+                    && note.measureIndex() == measureIndex
                     && note.staffIndex() == target.staffIndex()
                     && note.staffCount() == target.staffCount()) voice.add(note);
         voice.sort(
