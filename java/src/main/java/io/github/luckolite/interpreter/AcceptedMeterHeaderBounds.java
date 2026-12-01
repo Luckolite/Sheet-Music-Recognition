@@ -75,10 +75,20 @@ final class AcceptedMeterHeaderBounds {
         return new Source(labels, gray, w, h, measures);
     }
 
+    static List<MeterChangeDetector.Crop> normalizeDistinct(Source source, List<Header> headers) {
+        if (headers != null && headers.size() == 2) {
+            var crop = headers.get(0).crop();
+            // Identical windows cannot gain a wider envelope from each other.
+            if (crop != null && crop.equals(headers.get(1).crop())) return List.of(crop);
+        }
+        var crops = normalize(source, headers);
+        return crops.size() < 2 ? crops : crops.stream().distinct().toList();
+    }
+
     static List<MeterChangeDetector.Crop> normalize(Source source, List<Header> headers) {
-        if (headers == null) return List.of();
+        if (headers == null || headers.isEmpty()) return List.of();
         var original = headers.stream().map(Header::crop).toList();
-        if (source == null || headers.size() > MAX_HEADERS) return original;
+        if (source == null || headers.size() < 2 || headers.size() > MAX_HEADERS) return original;
         var supports = new ArrayList<Support>();
         // Every retained competing reading stays visible; invalid provenance cannot manufacture a
         // pair.

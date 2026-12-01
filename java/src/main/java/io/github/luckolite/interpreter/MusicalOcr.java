@@ -288,9 +288,7 @@ public final class MusicalOcr {
                                 })
                         .toList();
         var headers =
-                AcceptedMeterHeaderBounds.normalize(headerSource, acceptedHeaderBounds).stream()
-                        .distinct()
-                        .toList();
+                AcceptedMeterHeaderBounds.normalizeDistinct(headerSource, acceptedHeaderBounds);
         return new MeterEvidence(
                 accepted,
                 headers,

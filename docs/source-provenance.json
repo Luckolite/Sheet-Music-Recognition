@@ -2190,17 +2190,25 @@
     },
     "AcceptedMeterHeaderBounds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AcceptedMeterHeaderBounds.java",
-      "source_sha256": "13078f0266ee8a1afd11560e0ff17c8ffe034e7edf1d05341aa93eb7d84a0046",
-      "source_normalized_sha256": "77702a727d2382aa3d79d5c9913c70f1465d99a08538bc474fc83b3c8723fb8e",
-      "standalone_sha256": "9975fadc7e49993c3efc94f3abfae71fab9782befa2d3cf59127b753e056a364",
+      "source_sha256": "913f313d37e61314ee1c9726ca9e4e25dd8f9d72323eb26abce27a84f283399d",
+      "source_normalized_sha256": "913f313d37e61314ee1c9726ca9e4e25dd8f9d72323eb26abce27a84f283399d",
+      "standalone_sha256": "bc2dce1fd2736bf8f918897c2372d85c7ab413eeab483daea6abd99f5971e0fe",
       "reviewed_app_base_commit": "4f88801feec926c413046f6524d47fb8fc185819",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "review_note": "Accepted same-value, same-owner meter readings normalize horizontal padding only when their nonempty sampled global SYMBOL pixel sets match exactly and the union adds none. Rival readings remain visible; no outside-component ink ownership, new OCR votes, models or private fixtures.",
       "scoped_reviewed_app_commit": "a27d30c45fee5b1c64c64a47bcb9277765c6f063",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/AcceptedMeterHeaderBounds.java",
-      "standalone_normalized_sha256": "9975fadc7e49993c3efc94f3abfae71fab9782befa2d3cf59127b753e056a364",
-      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority."
+      "standalone_normalized_sha256": "bc2dce1fd2736bf8f918897c2372d85c7ab413eeab483daea6abd99f5971e0fe",
+      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
+      "reviewed_app_commit": "6e081ec7349578384ba21b517f0f154645040d39",
+      "accepted_header_fast_path_review": {
+        "prior_review": {
+          "source_sha256": "13078f0266ee8a1afd11560e0ff17c8ffe034e7edf1d05341aa93eb7d84a0046",
+          "standalone_sha256": "9975fadc7e49993c3efc94f3abfae71fab9782befa2d3cf59127b753e056a364"
+        },
+        "scope": "Use the same ordered distinct normalized crop operation on each runtime. Zero and single header lists need no normalization; two identical crop windows cannot widen each other. Genuine multi-header support normalization is preserved."
+      }
     },
     "AccidentalDotInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AccidentalDotInk.java",
