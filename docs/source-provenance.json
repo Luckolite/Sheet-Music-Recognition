@@ -5377,11 +5377,11 @@
         "standalone_lf_sha256": "47f66703935a1da16c1195c672a2a359ce7b28403490ca80e23022fdf85b597b",
         "scope": "Opening two-over-four repair. The production patches match after path normalization. Broader source differences remain subject to review."
       },
-      "source_sha256": "efc76eff1959b37e35fe46590893d765e6c350b5644393ba2136e9ef730dced9",
+      "source_sha256": "cea36bf4b19806128600595bcaa1c05640b6a7575810843d8e0dbd94d07e1990",
       "review_note": "Append complete component seeds after existing projected crops; preserve existing crop order, caller eligibility and total 48-crop budget. No numeric meter value is inferred from semantic labels.",
-      "source_normalized_sha256": "efc76eff1959b37e35fe46590893d765e6c350b5644393ba2136e9ef730dced9",
+      "source_normalized_sha256": "2653acddeef4e5e84bd38f336affbb339e0692aa28690adb114ced680bcb6b27",
       "standalone_sha256": "4821d67e54e9ac0e1b2828cea0e9df5afb31adcf6d93b4356f0eac134945800a",
-      "reviewed_app_commit": "302f7e2aaccead9271edc67d6003f52c0adeafb6",
+      "reviewed_app_commit": "ad4d91dd31e8e57255d9a5f7bc04fef60213adfa",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterChangeDetector.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
@@ -5410,6 +5410,11 @@
         "standalone_reference_commit": "47822ff02dcc2e5128df2c029b14a1c71333033f",
         "standalone_reference_lf_sha256": "8a63d1859c927732d465681e346c3d29f2e1e415afd90fe02ddc173fbb0cf8f4",
         "scope": "Reuse staff geometry from recognized raster meter readings when finding numeric crops, as standalone already does. Independent crop entry points still compute staff geometry for their own inputs. This review changes only the app pin for the staff-geometry reuse and excludes unrelated crop and recognition behavior."
+      },
+      "accepted_meter_header_placement_review": {
+        "normalized_shared_section_sha256": "26fb4b093ecdabe4bdb3f2047eae9e67a1b7adbe12b462f947c7301b007660df",
+        "scope": "Shared accepted meter header placement reuses unchanged crop ownership and checks adjusted crops once. The unrelated standalone file differences and historical whole-file pin are retained.",
+        "validation": "Exact Windows and Android checks matched 9 retained and 36 adjusted placements. Seventy-eight focused standalone meter tests passed."
       }
     },
     "MeterComponentSeeds.java": {

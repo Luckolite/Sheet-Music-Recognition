@@ -143,24 +143,20 @@ public final class MusicalOcr {
                             reading.text(),
                             reading.votes(),
                             "PORTABLE_METER_READER"));
-            if (!reading.text().isBlank() && reading.votes() > 0) {
-                if (MeterChangeDetector.followingMeasure(bound.crop(), width, height, measures)
-                                != measure
-                        || !MeterChangeDetector.precedesNotes(
-                                bound.crop(),
-                                labels,
-                                gray,
-                                width,
-                                height,
-                                measure,
-                                measures,
-                                notes)) ineligibleFontMeasures.add(measure);
-                fontCopies.add(new MeterCopyFontEvidence.Copy(measure, bound.crop()));
+            boolean checkFont = !reading.text().isBlank() && reading.votes() > 0;
+            boolean checkHeader = reading.votes() >= 2;
+            if (checkFont || checkHeader) {
+                var placement = MeterChangeDetector.placeAcceptedHeader(
+                        crop, bound.crop(), labels, gray, width, height,
+                        measure, measures, notes, checkFont, checkHeader);
+                if (checkFont) {
+                    if (placement != MeterChangeDetector.HeaderPlacement.ELIGIBLE)
+                        ineligibleFontMeasures.add(measure);
+                    fontCopies.add(new MeterCopyFontEvidence.Copy(measure, bound.crop()));
+                }
+                if (checkHeader && placement.precedesNotes())
+                    headerReadings.add(new HeaderReading(measure, reading.text(), bound.crop()));
             }
-            if (reading.votes() >= 2
-                    && MeterChangeDetector.precedesNotes(
-                            bound.crop(), labels, gray, width, height, measure, measures, notes))
-                headerReadings.add(new HeaderReading(measure, reading.text(), bound.crop()));
             if (TRACE)
                 System.err.println(
                         "meter crop=" + crop + " measure=" + measure + " reading=" + reading);

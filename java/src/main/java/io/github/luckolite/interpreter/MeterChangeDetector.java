@@ -1153,6 +1153,30 @@ public final class MeterChangeDetector {
         return column >= 0 && column < opening.left() * width;
     }
 
+    enum HeaderPlacement {
+        ELIGIBLE, BEFORE_NOTES_IN_ANOTHER_MEASURE, INELIGIBLE;
+
+        boolean precedesNotes() {
+            return this != INELIGIBLE;
+        }
+    }
+
+    /**
+     * The proposed crop has already passed the same ownership checks. A reader that
+     * retains it can reuse that result. Check a changed crop at most once.
+     */
+    static HeaderPlacement placeAcceptedHeader(
+            Crop proposed, Crop accepted, byte[] labels, byte[] gray, int width, int height,
+            int measure, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            boolean checkFont, boolean checkHeader) {
+        if (accepted == proposed) return HeaderPlacement.ELIGIBLE;
+        boolean sameMeasure = !checkFont || followingMeasure(accepted, width, height, measures) == measure;
+        if ((sameMeasure || checkHeader)
+                && precedesNotes(accepted, labels, gray, width, height, measure, measures, notes))
+            return sameMeasure ? HeaderPlacement.ELIGIBLE : HeaderPlacement.BEFORE_NOTES_IN_ANOTHER_MEASURE;
+        return HeaderPlacement.INELIGIBLE;
+    }
+
     /** A decoded natural beside a chord owns its narrow glyph, even when OCR reads two digits. */
     public static boolean belongsToNoteAccidental(
             Crop crop,
