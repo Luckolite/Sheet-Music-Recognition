@@ -11249,12 +11249,12 @@
     },
     "TablatureDecoder.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TablatureDecoder.java",
-      "source_sha256": "1595366a5074c9ccf1ee4ba99de44e5ded098fda2a7a2b64fbbd38fc4f5e7562",
-      "source_normalized_sha256": "c495f8aacd6dd601c56e3bd8740ccf330e646976e2cd47f06be99bb466d1bb3f",
-      "reviewed_app_state": "Reviewed recognition109 source committed; cumulative matched rollout deferred during active goal.",
+      "source_sha256": "8b26d75d1544dc6bbd05fd0e8847892fd67d9d43d8e750f5aa5ba505bbc083d6",
+      "source_normalized_sha256": "71f26f2a5dbf13e691a61bd3a1a2f3963cca829902618c799ba76af19b37d8bb",
+      "reviewed_app_state": "Reviewed scoped TAB row projection reuse. The prior standalone whole-file pin is retained.",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
       "standalone_sha256": "676b97d17307c92905808aa5cc8edc9d6c120114574d7c9714aa4aa586cdeccb",
-      "reviewed_app_commit": "41c141abf1a0f1cbd701e5836fe5693519c8f4e0",
+      "reviewed_app_commit": "838e890117610408892c9b9b490a7eb4e65e6171",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TablatureDecoder.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
@@ -11263,6 +11263,12 @@
       "standalone_tab_fret_recovery_review": {
         "reviewed_app_commit": "dcf4b12de8c68354dadbe919a2cc6e3615a83bb1",
         "scope": "Standalone preparation applies the same crop recovery before the rhythm pass."
+      },
+      "tab_row_projection_reuse_review": {
+        "standalone_commit": "2bbe6ef4c7f429e20176d30b88c32a4d31dbdf28",
+        "standalone_projection_source_normalized_sha256": "1b4b92b4d3ed04230994784f19c05acadc163ef75ae8d88e5c7a6ecf060ad52c",
+        "scope": "The six thresholds and histogram row projection are shared. Android and the paired Windows worker use an eight-byte mask compatible with Android API 26. Standalone keeps its existing word load. The reviewed scope excludes other TAB detection and caller differences.",
+        "validation": "324 exact row projection comparisons on Windows and Android ART. The exact paired Windows decoder matched 96 complete TAB detections, including 72 with detected staffs."
       }
     },
     "TechniqueClockBoundaryOriginalTest.java": {
