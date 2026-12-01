@@ -4563,11 +4563,11 @@
     },
     "GuideCacheIdentity.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GuideCacheIdentity.java",
-      "source_sha256": "ca1d13debb8a1ec9f68bb9f60df705feac5698a4094073c8d8ba8062dc93fcd6",
-      "source_normalized_sha256": "ca1d13debb8a1ec9f68bb9f60df705feac5698a4094073c8d8ba8062dc93fcd6",
+      "source_sha256": "191aee43b68a6d63a89360aacf675df5e766c2eb6cdb8af6594e2c2b1c6b5aef",
+      "source_normalized_sha256": "191aee43b68a6d63a89360aacf675df5e766c2eb6cdb8af6594e2c2b1c6b5aef",
       "review_note": "App and desktop keep recognition 173. Standalone keeps recognition 197. Source is identical after the package declaration and local cache-epoch assertions are substituted.",
       "standalone_sha256": "a342f403f099528212e5cd68e0b91f066852eab3aec251af1424b7da859dbe5f",
-      "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
+      "reviewed_app_commit": "2f6aa294fbf3bfeaf1dbdb356b3cbb97e4d23530",
       "scoped_reviewed_app_commit": "5a83c7704ff14579edcf52af5c1ab8e8e719a4d7",
       "license": "Apache-2.0",
       "reviewed_app_base_commit": "e2831dddac0e6063be1b5b29316e48f9f0bb61bd",
@@ -4592,7 +4592,7 @@
       "recognition101_review_note": "Complete independently owned rehearsal frames retain bounded cap fringes and full capital-F topology without changing unboxed dynamic recognition. Missing printed system-number crops retain complete clipped components and require full numeric OCR text, one element and overlapping source boxes at two scales before supplementing existing tokens. Conflicting original tokens remain unchanged. General procedural regressions; no song-specific rule, private score image, model or record-layout change.",
       "recognition102_review_note": "Absolute dynamics snapped to exact source note columns use existing proved written/exported onsets. Compact lowercase dynamic reanchoring requires exactly one complete raw body covering one eligible note column; rival components abstain and existing exact anchors take precedence. Already-owned simultaneous same-pitch attacks merge only when both have positive finite equal written durations, preserving unequal original holds and source markings. Original constructed scalar/pixel regressions only; no song-specific rules, private score assets, models or record-layout changes.",
       "recognition103_review_note": "Recognition103 preserves accepted multi-rest origin identity when logical bars are inserted or removed. Reindexing runs after rhythm reconciliation and only relocates previously accepted identity; it adds no admission, rest count, timing, record, wire, Guide292, model, OCR, or dependency change. The 12 procedural originals are mirrored once in app and once in standalone, yielding 12 unique regressions and 24 invocations; 17 existing controls per namespace remain controls. No private score material.",
-      "standalone_normalized_sha256": "79bde606f8e822ff6232e6db5ec28ad1272dfdc78f167ad256ca520f840fa8c8",
+      "standalone_normalized_sha256": "a342f403f099528212e5cd68e0b91f066852eab3aec251af1424b7da859dbe5f",
       "current_source_review": "Recognition revisions are independent (Android/worker 159; standalone 157); existing guide encoding is retained.",
       "recognition116_reviewed_app_commit": "3b927b3504faa5b3d2f3c6a033124c2fca16190f",
       "recognition116_review_note": "Recognition116 invalidates derived recognition115 caches without changing Guide299 framing. Java adaptation remains namespace-only; original epoch regressions reject all earlier revisions.",
@@ -4650,7 +4650,8 @@
         },
         "standalone_base": "221a37c7972eb21ea61992b4557f481f2ada44d6",
         "scope": "Exact package and cache-epoch-only comparison; each runtime retains its own cache epoch and existing compatibility contract."
-      }
+      },
+      "rhythmic_feel_review": "App, Windows Hub, and worker validate recognition 174. Standalone retains its independent reviewed epoch 197. Source is identical after the namespace and local epoch substitution."
     },
     "GuideCacheIdentityTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/GuideCacheIdentityTest.java",
@@ -9769,14 +9770,15 @@
     },
     "ScoreRhythmicFeel.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmicFeel.java",
-      "source_sha256": "8b31e49bc9dc5693eb4851d2d9ef706f8c83ab85f674e1a697ddcf6221e54c40",
-      "source_normalized_sha256": "8b31e49bc9dc5693eb4851d2d9ef706f8c83ab85f674e1a697ddcf6221e54c40",
-      "reviewed_app_commit": "7b5928cf534a48b2ae97cb0ddd0650f84c233b8f",
+      "source_sha256": "15a771a98d66a8088aa95f52b404fb55ac6bcb74efe1e20ac2694e63774a279f",
+      "source_normalized_sha256": "15a771a98d66a8088aa95f52b404fb55ac6bcb74efe1e20ac2694e63774a279f",
+      "reviewed_app_commit": "2f6aa294fbf3bfeaf1dbdb356b3cbb97e4d23530",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreRhythmicFeel.java",
-      "standalone_sha256": "55bca9469c06320c62e94b4516306baa0ac959175cc7bab5599b3c80644d38aa",
-      "standalone_normalized_sha256": "55bca9469c06320c62e94b4516306baa0ac959175cc7bab5599b3c80644d38aa",
+      "standalone_sha256": "73c9636b3354a4e86fa0c8909b8a3cabc7acd135549fb2d20dc7efb6a2fb3a82",
+      "standalone_normalized_sha256": "73c9636b3354a4e86fa0c8909b8a3cabc7acd135549fb2d20dc7efb6a2fb3a82",
       "license": "Apache-2.0",
-      "review_note": "Package-only port of printed eighth-note feel capture and exact two-to-one playback pairing. Uses the established framed expressive direction payload."
+      "review_note": "Package-only port of printed eighth-note feel capture and exact two-to-one playback pairing. Uses the established framed expressive direction payload.",
+      "rhythmic_feel_review": "Whole-file parity after namespace adaptation. Printed commands use the existing guide expression frame. Paired Android and Windows controls retain ordinary timing and exact staff and note ownership."
     },
     "ScoreRhythmProjection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmProjection.java",

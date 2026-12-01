@@ -3,20 +3,28 @@
 package io.github.luckolite.interpreter;
 
 import java.util.*;
+import java.util.regex.Pattern;
 import static io.github.luckolite.interpreter.ScoreExpressiveEvent.*;
 
 /** OCR directions attached to proved written columns; optical fractions never become beats. */
 public final class ScoreExpressionDetector {
 
+    private static final Pattern CAPTION_SPACES = Pattern.compile("\\s+");
+    private static final Pattern PEDAL_PHRASE = Pattern.compile("(?:con|senza) ped(?:ale|\\.?)");
+    private static final Pattern VIBRATO_WORD = Pattern.compile("(?i)vib\\.?|vibrato");
+    private static final Pattern VIBRATO_PHRASE =
+            Pattern.compile("(?i)(?:vib\\.?|vibrato)\\s*\\(abrupt\\s+cut[- ]off\\)");
+
     private static boolean coveredPedalWord(
             PlayingTechniqueDetector.Word word, List<PlayingTechniqueDetector.Word> words) {
         String token = word.text().trim().toLowerCase(Locale.ROOT);
-        if (!token.matches("ped(?:ale|\\.?)")) return false;
+        if (!token.equals("ped") && !token.equals("ped.") && !token.equals("pedale")) return false;
         float height = word.bottom() - word.top();
         if (!(height > 0) || !(word.right() > word.left())) return false;
         for (var other : words) {
-            String phrase = other.text().trim().toLowerCase(Locale.ROOT).replaceAll("\\s+", " ");
-            if (!phrase.matches("(?:con|senza) ped(?:ale|\\.?)")) continue;
+            String phrase = CAPTION_SPACES.matcher(other.text().trim().toLowerCase(Locale.ROOT))
+                    .replaceAll(" ");
+            if (!PEDAL_PHRASE.matcher(phrase).matches()) continue;
             if (!phrase.endsWith(" " + token)) continue;
             float otherHeight = other.bottom() - other.top();
             float overlap =
@@ -377,12 +385,12 @@ public final class ScoreExpressionDetector {
                     || coveredTempoWord(word, words) || clippedLentoInVerse(word, words)) continue;
             var caption = PrintedTempoCaption.from(word, score);
             String directionText = caption == null ? word.text() : caption.text();
-            var directions = shortBowCaption
+            var parsed = shortBowCaption
                     ? List.of(new ExpressiveDirectionText.Direction(
                             Kind.UNRESOLVED_DIRECTION, Strength.UNSPECIFIED, word.text(), ""))
-                    : ExpressiveDirectionText.parse(directionText).stream()
-                            .filter(d -> KINDS.contains(d.kind()))
-                            .toList();
+                    : ExpressiveDirectionText.parse(directionText);
+            var directions = shortBowCaption || parsed.isEmpty() ? parsed
+                    : parsed.stream().filter(d -> KINDS.contains(d.kind())).toList();
             if (directions.isEmpty() && caption != null)
                 directions =
                         List.of(
@@ -838,11 +846,11 @@ public final class ScoreExpressionDetector {
     }
     private static boolean coveredVibratoWord(
             PlayingTechniqueDetector.Word word, List<PlayingTechniqueDetector.Word> words) {
-        if (!word.text().strip().matches("(?i)vib\\.?|vibrato")) return false;
+        if (!VIBRATO_WORD.matcher(word.text().strip()).matches()) return false;
         float height = word.bottom() - word.top();
         if (!(height > 0) || !(word.right() > word.left())) return false;
         for (var other : words) {
-            if (!other.text().strip().matches("(?i)(?:vib\\.?|vibrato)\\s*\\(abrupt\\s+cut[- ]off\\)")
+            if (!VIBRATO_PHRASE.matcher(other.text().strip()).matches()
                     || word.left() < other.left() || word.right() > other.right()) continue;
             float overlap = Math.min(word.bottom(), other.bottom()) - Math.max(word.top(), other.top());
             if (overlap >= .8f * height) return true;
