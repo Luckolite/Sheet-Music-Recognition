@@ -7011,13 +7011,23 @@
     },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
-      "source_sha256": "49f801abd4520a6953f94e0f9e9698d4134d8e184f4ba100e6609754819d4e8a",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "ea96ad262ac14b76568632c93be695a70e7d13e0316f199b0edf1f3be5b7809c",
+      "source_sha256": "8d949d1581bfc31ef2e20b8f72a0dec73d7b6bbdf105cffffaf99906438b48e4",
+      "reviewed_app_commit": "5953b5ffd6d663f1b19e03bf2e45396a7c91648f",
+      "source_normalized_sha256": "8d949d1581bfc31ef2e20b8f72a0dec73d7b6bbdf105cffffaf99906438b48e4",
       "reviewed_source_state": "working-tree",
       "review_note": "Upper-ledger fallback requires a complete filled or hollow body, a finite complete ledger chain and no overlap with another admitted local staff core. English character directions require actual grouped full-page context, a unique current written owner, independent strict dynamic-glyph or indexed two-scale literal proof and a local prose veto. Cache only raw OCR and failures, revalidate all current ordinary competitors and geometry; legacy flat records remain unclassified. Original generated geometry/text and existing licensed templates only; no private score fixtures, models, dependencies or record-layout changes.",
-      "standalone_sha256": "9e5f3f6a904dfd90072866742ab66f3b1a3e6fd2fc64847cf794b40e674a47fd",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableOcr.java"
+      "standalone_sha256": "44c186036d74cfe955c8ef5713153a1435900f0c03d8fa7444d811861b6454d0",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableOcr.java",
+      "standalone_normalized_sha256": "44c186036d74cfe955c8ef5713153a1435900f0c03d8fa7444d811861b6454d0",
+      "zero_copy_gray_ocr_review": {
+        "prior_review": {
+          "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
+          "source_sha256": "49f801abd4520a6953f94e0f9e9698d4134d8e184f4ba100e6609754819d4e8a",
+          "standalone_sha256": "9e5f3f6a904dfd90072866742ab66f3b1a3e6fd2fc64847cf794b40e674a47fd",
+          "review_note": "Upper-ledger fallback requires a complete filled or hollow body, a finite complete ledger chain and no overlap with another admitted local staff core. English character directions require actual grouped full-page context, a unique current written owner, independent strict dynamic-glyph or indexed two-scale literal proof and a local prose veto. Cache only raw OCR and failures, revalidate all current ordinary competitors and geometry; legacy flat records remain unclassified. Original generated geometry/text and existing licensed templates only; no private score fixtures, models, dependencies or record-layout changes."
+        },
+        "scope": "App and worker adopt the standalone PortableOcr implementation. The files are identical after package substitution and removing the existing Android materialization helper, which serves Bitmap and remote OCR adapters. The worker uses the same original-byte crop view as standalone. NativeMusicalOcr changes outside its crop path still require review."
+      }
     },
     "PortableOcrProbe.java": {
       "source_path": "tools/native-worker/PortableOcrProbe.java",
