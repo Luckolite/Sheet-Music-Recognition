@@ -124,6 +124,32 @@ public final class PortableOcr {
         return pixels;
     }
 
+    /** Materialize an in-bounds grayscale OCR crop with optional white padding. */
+    static byte[] copyGrayCrop(byte[] gray, int stride, int left, int top,
+            int cropWidth, int cropHeight, int scale, int border) {
+        int scaledWidth = cropWidth * scale;
+        int outWidth = scaledWidth + border * 2;
+        int outHeight = cropHeight * scale + border * 2;
+        byte[] pixels = new byte[outWidth * outHeight];
+        if (border != 0) Arrays.fill(pixels, (byte) 255);
+        int source = top * stride + left;
+        int target = border * outWidth + border;
+        for (int row = 0; row < cropHeight; row++, source += stride, target += scale * outWidth) {
+            if (scale == 1) {
+                System.arraycopy(gray, source, pixels, target, cropWidth);
+            } else {
+                int at = target;
+                for (int x = 0; x < cropWidth; x++) {
+                    byte value = gray[source + x];
+                    for (int copy = 0; copy < scale; copy++) pixels[at++] = value;
+                }
+                for (int copy = 1; copy < scale; copy++)
+                    System.arraycopy(pixels, target, pixels, target + copy * outWidth, scaledWidth);
+            }
+        }
+        return pixels;
+    }
+
     private OcrText readPixels(int[] argb, byte[] gray, int width, int height) throws Exception {
         return readRaster(argb, gray == null ? null : new GrayView(gray, width, 0, 1), width, height);
     }

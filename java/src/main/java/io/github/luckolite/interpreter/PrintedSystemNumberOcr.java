@@ -179,24 +179,8 @@ final class PrintedSystemNumberOcr {
         int outWidth = w * scale + border * 2, outHeight = h * scale + border * 2;
         if ((long) outWidth * outHeight > 2_000_000)
             throw new IllegalArgumentException("Number crop too large");
-        byte[] pixels = new byte[outWidth * outHeight];
-        Arrays.fill(pixels, (byte) 255);
-        int scaledWidth = w * scale;
-        int dest = border * outWidth + border;
-        for (int y = crop.top; y < crop.bottom; y++) {
-            int source = y * width + crop.left;
-            int rowEnd = source + w;
-            if (scale == 1) {
-                System.arraycopy(gray, source, pixels, dest, w);
-            } else {
-                for (int x = dest; source < rowEnd; source++, x += scale)
-                    Arrays.fill(pixels, x, x + scale, gray[source]);
-                for (int dy = 1; dy < scale; dy++) {
-                    System.arraycopy(pixels, dest, pixels, dest + dy * outWidth, scaledWidth);
-                }
-            }
-            dest += scale * outWidth;
-        }
+        byte[] pixels = PortableOcr.copyGrayCrop(
+                gray, width, crop.left, crop.top, w, h, scale, border);
         return new Raster(pixels, outWidth, outHeight);
     }
 

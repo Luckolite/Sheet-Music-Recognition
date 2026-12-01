@@ -7011,14 +7011,14 @@
     },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
-      "source_sha256": "7f4ac86a6fca9b4eefacb6e767db9ba0b5589d4f5f614d1171dd99db6ca255b6",
-      "reviewed_app_commit": "f5791d1eba6a0f6f4270df379b03ecace225e050",
-      "source_normalized_sha256": "7f4ac86a6fca9b4eefacb6e767db9ba0b5589d4f5f614d1171dd99db6ca255b6",
+      "source_sha256": "b6cad0961bccb96f6ead8d6cf9ed532412de0e915d1f02ae4b67933083e9b0f2",
+      "reviewed_app_commit": "6079736ee2bbca6a3c5e114b3bc7c6758199e2e3",
+      "source_normalized_sha256": "4ff5f938dbd41fbca955643fb8ebb1d474a9f5849b61c3344d1664a0729aae6e",
       "reviewed_source_state": "working-tree",
       "review_note": "Upper-ledger fallback requires a complete filled or hollow body, a finite complete ledger chain and no overlap with another admitted local staff core. English character directions require actual grouped full-page context, a unique current written owner, independent strict dynamic-glyph or indexed two-scale literal proof and a local prose veto. Cache only raw OCR and failures, revalidate all current ordinary competitors and geometry; legacy flat records remain unclassified. Original generated geometry/text and existing licensed templates only; no private score fixtures, models, dependencies or record-layout changes.",
-      "standalone_sha256": "44c186036d74cfe955c8ef5713153a1435900f0c03d8fa7444d811861b6454d0",
+      "standalone_sha256": "6f3df1a3c49a3f09bc244e0db5939df3fd3915f6f2ae0ceedca55a1d87c887f5",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableOcr.java",
-      "standalone_normalized_sha256": "44c186036d74cfe955c8ef5713153a1435900f0c03d8fa7444d811861b6454d0",
+      "standalone_normalized_sha256": "dfa8de22f884c054a98755d3b60c045a330715740c549a633114c2836baae0c2",
       "zero_copy_gray_ocr_review": {
         "prior_review": {
           "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
@@ -7035,6 +7035,10 @@
           "reviewed_app_commit": "5953b5ffd6d663f1b19e03bf2e45396a7c91648f"
         },
         "scope": "Move the existing Android-only grayscale crop materialization to its adapter, keeping its body identical. PortableOcr source is byte-identical after Java package substitution."
+      },
+      "shared_gray_crop_review": {
+        "scope": "Common grayscale crop materializer for padded system numbers and Android staff OCR.",
+        "validation": "On both Windows and x86 Android ART, 1024 padded and 1024 unpadded crops matched. Forty-two private and forty-four standalone focused tests passed."
       }
     },
     "PortableOcrProbe.java": {
@@ -8234,17 +8238,22 @@
     },
     "PrintedSystemNumberOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberOcr.java",
-      "reviewed_app_commit": "d993f7efd0ace0b3f4cbcb80dd89a3c6e1fbd861",
+      "reviewed_app_commit": "6079736ee2bbca6a3c5e114b3bc7c6758199e2e3",
       "review_note": "Bounded system-number crops follow independently verified printed five-rule groups and retain caller-owned OCR. Original Apache-2.0 procedural positive/rejection controls; exact package/diagnostics-adapter token parity and existing JDK/interpreter dependencies only. No private source fixtures, model weights or record layouts are added.",
-      "source_sha256": "168578d7a5b7bb673373fa39a60970c80a0f6800edfeefc253ef183745472e38",
-      "source_normalized_sha256": "72e01b2e4439a075d7ea7d6da33a3dfcd1eae3a853db2346336c71ac4d12ad65",
+      "source_sha256": "49dc30868a95ea36230a2af5df9e2cae914ae8fd7e1f0eb03443dd15b6d474bf",
+      "source_normalized_sha256": "fda82538fa082694517fb211054f4722e25284d524964b527816fa68be73630b",
       "scoped_reviewed_app_commit": "0a805317ca2c737cba57a2596680cadfabc0627f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSystemNumberOcr.java",
       "standalone_sha256": "9a6658b65fd8d65bf983f3e2dfe84657fc236fbc1c5d75b5d59c300908a65dce",
       "license": "Apache-2.0",
       "recognition101_review_note": "Complete independently owned rehearsal frames retain bounded cap fringes and full capital-F topology without changing unboxed dynamic recognition. Missing printed system-number crops retain complete clipped components and require full numeric OCR text, one element and overlapping source boxes at two scales before supplementing existing tokens. Conflicting original tokens remain unchanged. General procedural regressions; no song-specific rule, private score image, model or record-layout change.",
       "reviewed_app_state": "Reviewed recognition101 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "9a6658b65fd8d65bf983f3e2dfe84657fc236fbc1c5d75b5d59c300908a65dce"
+      "standalone_normalized_sha256": "9a6658b65fd8d65bf983f3e2dfe84657fc236fbc1c5d75b5d59c300908a65dce",
+      "shared_gray_crop_review": {
+        "scope": "The padded raster producer delegates to the shared gray materializer. The prior standalone whole-file pin remains historical.",
+        "validation": "On both Windows and x86 Android ART, 1024 padded and 1024 unpadded crops matched. Forty-two private and forty-four standalone focused tests passed.",
+        "standalone_raster_scope_sha256": "bb770b514450abdbde73db202539dc49be8c1a57f816decbf6e30ea6649f1996"
+      }
     },
     "PrintedSystemNumberOcrAnchorSupplementTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedSystemNumberOcrAnchorSupplementTest.java",
