@@ -65,4 +65,22 @@ with 334/596 notes matched exactly, 55.9% exact-note F1,
 and mean OMR-NED 0.5305. Audiveris retained a lower
 notation edit distance on this sample. Sheetly led on both metrics.
 
+## Controlled 72-case comparison
+
+The three suites below use frozen images and references. The two revisions
+used the same model, TensorFlow Lite and OCR dependencies, Java and Python
+versions, two inference threads, and the strict note scorer.
+
+| Suite | Cases | MusicXML exports | Exact matches | Exact-note F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Mixed engraved, camera and piano | 36 | 36 → 36 | 2,323 → 2,932 | 56.5% → 73.4% |
+| Matched first-system piano scans | 12 | 12 → 12 | 334 → 390 | 55.9% → 65.8% |
+| Independent first and interior piano systems | 24 | 23 → 24 | 696 → 781 | 51.0% → 55.8% |
+
+The newer revision exported all 72 inputs without a per-input exact-note
+regression. The mixed suite reached 92.5% for engraved pages and 48.2% for
+scanned piano systems. The independent scan suite includes works inspected
+while developing the fixes. Use a disjoint selection to measure generalization.
+Timing was collected while other work was running. [Baseline revision](https://github.com/Luckolite/Sheet-Music-Recognition/commit/5881dea8cc9064764b6e45556b665c7d1968e84c) · [Candidate revision](https://github.com/Luckolite/Sheet-Music-Recognition/commit/17a2b03a013186eb92d8096b938e564feb03059d)
+
 [Reproduce the benchmarks and scoring](README.md)
