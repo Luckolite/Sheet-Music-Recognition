@@ -65,6 +65,20 @@ python benchmarks/corpus/run.py build/matched/corpus/manifest.json build/matched
 python benchmarks/corpus/run.py build/matched/corpus/manifest.json build/matched-audiveris --predictions build/matched/audiveris --label "Audiveris 5.11.0"
 ```
 
+## Independent piano holdout
+
+The holdout selects 12 first systems and 12 interior systems from 24 distinct
+OLiMPiC test works outside both existing benchmarks. Selection uses sample IDs
+and a fixed seed. Use these systems to check whether fixes generalize after
+development and keep the two cohorts separate when reporting results.
+
+```sh
+python benchmarks/corpus/prepare_piano_holdout.py build/piano-holdout olimpic-1.0-scanned.2024-02-12.tar.gz
+python benchmarks/corpus/run.py build/piano-holdout/manifest.json build/piano-holdout-results --threads 2 --source-revision REV
+```
+
+Compare the generated manifest with the [frozen holdout](piano-holdout-manifest.json).
+
 ## Reading the scores
 
 Exact-note F1 requires matching physical staff order, measure ordinal, onset,
