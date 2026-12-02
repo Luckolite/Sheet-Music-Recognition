@@ -78,7 +78,7 @@ def _decoder_pipe(java, jar):
 
 
 def interpret_document(engine, source, *, pages=None, meter=(4, 4), bpm=120,
-                       key_fifths=0, width=2048, annotations=None, progress=None, instrument=None,
+                       key_fifths=0, width=None, annotations=None, progress=None, instrument=None,
                        _release_after_prediction=False):
     """Recognize a file. Call progress(completed, total, source_page) after each page."""
     source = Path(source)
@@ -116,6 +116,13 @@ def interpret_document(engine, source, *, pages=None, meter=(4, 4), bpm=120,
         if progress is not None:
             progress(len(results), selected_count, page_number)
 
+    if width is None:
+        from .reader import Interpreter
+
+        prepare_page = getattr(engine, "_prepare_page", None)
+        if (getattr(engine.interpret, "__func__", None) is not Interpreter.interpret
+                or getattr(prepare_page, "__func__", None) is not Interpreter._prepare_page):
+            width = 2048
     context = {} if instrument is None else {"instrument": instrument}
 
     release = {"_release_after_prediction": True} if _release_after_prediction else {}

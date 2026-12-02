@@ -53,7 +53,7 @@ def main():
     parser.add_argument("--key-fifths", type=int, default=0, help="Fallback key: sharps positive, flats negative")
     parser.add_argument("--instrument", choices=("violin",),
                         help="Use standard violin tuning to resolve printed open-string harmonics")
-    parser.add_argument("--width", type=int, default=2048)
+    parser.add_argument("--width", type=int, help="Use a fixed analysis width in pixels")
     parser.add_argument("--threads", type=int, default=2, help="Recognition worker threads (1..32, default: 2)")
     parser.add_argument("--model", type=Path, help="Custom TFLite model with the documented tensor contract")
     parser.add_argument("--pages", help="One-based comma-separated PDF pages, in reading order")

@@ -230,6 +230,17 @@ def grayscale(image, width=2048):
     return np.asarray(gray, dtype=np.uint8)
 
 
+def recognition_grayscale(image, width=None):
+    """Select a smaller analysis raster for an oversized short score."""
+    gray = grayscale(image, 2048 if width is None else width)
+    if width is None:
+        from ._staff_scale import has_oversized_staff_system
+
+        if has_oversized_staff_system(gray):
+            return grayscale(image, 960)
+    return gray
+
+
 def write_page(path, labels, gray, annotations=None):
     height, width = gray.shape
     if labels.shape != gray.shape or labels.dtype != np.uint8 or gray.dtype != np.uint8:
@@ -465,12 +476,13 @@ class Interpreter:
         return True
 
     def interpret_document(self, source, *, pages=None, meter=(4, 4), bpm=120,
-                           key_fifths=0, width=2048, annotations=None, progress=None):
+                           key_fifths=0, width=None, annotations=None, progress=None):
         """Recognize an image or PDF path and return the CLI's score document.
 
         PDF page numbers are one-based and strictly increasing. By default,
         all pages are read. If supplied, progress(completed, total, source_page)
-        runs synchronously after each selected page is recognized.
+        runs synchronously after each selected page is recognized. Pass width to
+        require a fixed analysis width.
         """
         from .document import interpret_document
 
@@ -669,9 +681,12 @@ class Interpreter:
             del prediction
         return labels
 
-    def interpret(self, image, *, meter=(4, 4), key_fifths=0, width=2048, annotations=None,
+    def interpret(self, image, *, meter=(4, 4), key_fifths=0, width=None, annotations=None,
                   page_index=None, instrument=None, _release_after_prediction=False):
-        """Recognize an image; optional page_index is its zero-based physical source page."""
+        """Recognize an image, using a fixed analysis width if supplied.
+
+        The optional page_index is the zero-based physical source page.
+        """
         self._validate_decode_context(meter, key_fifths, page_index, instrument)
         release = {"_release_after_prediction": True} if _release_after_prediction else {}
         if annotations is None and getattr(self, "_decoder_scope", None) is None:
@@ -842,7 +857,8 @@ class Interpreter:
 
     def _prepare_page(self, image, width, annotations, *, prepare_geometry=None, start_decoder=None,
                       _release_after_prediction=False, _document_has_later_pages=False):
-        gray = grayscale(image, width)
+        fixed_width = 2048 if width is None and annotations is not None else width
+        gray = recognition_grayscale(image, fixed_width)
         needs_ocr = annotations is None or ("tabWords" in annotations and "words" not in annotations)
         prediction_done = Event() if start_decoder is not None else None
 
