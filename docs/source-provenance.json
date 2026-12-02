@@ -5969,14 +5969,16 @@
       "standalone_sha256": "31a88d8c91503a2d6298f95ce3dcd65771f277ac6ac142054d8033de8dc344ce",
       "review_note": "Shared stock overlap stitch retains the original Android loop. ONNX class validation runs in the adapter with a winning-label fallback for an invalid model prediction."
     },
-    "SegmentationTiles.java": {
-      "source_path": "app/src/main/java/com/musicsheets/app/pdf/SegmentationTiles.java",
-      "source_sha256": "a4c5ed639c36d54027157e1941b25f2045d1378b79344c80e7523a323cd74f96",
-      "source_normalized_sha256": "a4c5ed639c36d54027157e1941b25f2045d1378b79344c80e7523a323cd74f96",
-      "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
-      "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/SegmentationTiles.java",
-      "standalone_sha256": "718afd4fdca947e4e5000309e7c1a86d8fec8372705c19b2b4e6a4f9c32f8588",
-      "review_note": "Package-name-only copy of shared stock geometry and stitching. Keeps the 320-pixel window, 192-pixel stride, unsigned weights and later-tile tie rule."
+    "SegmentationTileGeometry.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/SegmentationTileGeometry.java",
+      "source_sha256": "9a119540344ced2df21f09aa9a967a12268f8e0ad637a577671f34cb3879a6f1",
+      "source_normalized_sha256": "9a119540344ced2df21f09aa9a967a12268f8e0ad637a577671f34cb3879a6f1",
+      "reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
+      "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/SegmentationTileGeometry.java",
+      "standalone_sha256": "2804ef58910b7139b6078271556605ca3668538590479ed6ab07b6eb5127ad08",
+      "review_note": "The optional segmentation adapter uses the same 320-pixel window, 192-pixel stride, tile starts and edge weights as the app decoder. The original standalone stitch and winning-class verification methods retain identical instructions.",
+      "previous_source_path": "app/src/main/java/com/musicsheets/app/pdf/SegmentationTiles.java",
+      "previous_reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a"
     },
     "NaturalHarmonicRingProof.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NaturalHarmonicRingProof.java",

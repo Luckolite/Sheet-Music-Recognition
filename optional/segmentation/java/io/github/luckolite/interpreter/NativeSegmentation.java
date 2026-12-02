@@ -17,7 +17,7 @@ import java.util.Map;
 
 /** Windows segmentation candidate using the app model converted to ONNX. */
 public final class NativeSegmentation implements AutoCloseable {
-    private static final int WINDOW = SegmentationTiles.WINDOW;
+    private static final int WINDOW = SegmentationTileGeometry.WINDOW;
     public static final String MODEL_SHA256 =
             "e436efe12ddc598add9540378d6772622a2ad9d7bdb1f9d4c0ab87e3144402a7";
     private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
@@ -68,8 +68,8 @@ public final class NativeSegmentation implements AutoCloseable {
         long[] whitePrediction = cachedWhitePrediction.get();
         if (whitePrediction == closedWhitePrediction) whitePrediction = null;
         boolean verifiedWhite = whitePrediction != null;
-        List<Integer> yStarts = SegmentationTiles.tileStarts(height);
-        List<Integer> xStarts = SegmentationTiles.tileStarts(width);
+        List<Integer> yStarts = SegmentationTileGeometry.tileStarts(height);
+        List<Integer> xStarts = SegmentationTileGeometry.tileStarts(width);
         for (int top : yStarts) for (int left : xStarts) {
             boolean exactWhite = ExactWhiteTileInput.packReplicatedTile(
                     input, gray, width, height, left, top, WINDOW);
