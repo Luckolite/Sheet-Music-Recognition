@@ -5484,6 +5484,13 @@
           "window_glyph_support": "eb5c2bac82f533948786c719fbbc4800829ed6278af82290da78d3b20e59cfc1"
         },
         "scope": "Exact shared meter raster projections and bounded support scans. Existing admission and crop ownership policies remain specific to each caller. Whole-file drift remains open."
+      },
+      "shared_meter_header_placement_review": {
+        "app_commit": "545c1720befe9511e9ef0bd465f2d1f7a4432260",
+        "standalone_source_commit": "5984980852fcaf9dca999ff6b804dc9e3926bbd0",
+        "helper_lf_sha256": "26fb4b093ecdabe4bdb3f2047eae9e67a1b7adbe12b462f947c7301b007660df",
+        "desktop_call_block_lf_sha256": "dab0a51df8bd092e3301c948ee6a0178c8c601a12205625e03afa2a93da80b0e",
+        "scope": "Shared accepted crop ownership check. Desktop reader vote gates remain intact and Android uses the helper after syntax admission. Whole-file drift remains open."
       }
     },
     "MeterComponentSeeds.java": {
