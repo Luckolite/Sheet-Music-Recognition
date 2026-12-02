@@ -32,10 +32,21 @@ public final class GraceSlurContextOriginalTest {
     }
 
     @Test
+    public void clippedMeasurePreservesVisibleHeadProjection() {
+        var region = new MeasureRegion(-.01f, .9f, .2f, .7f);
+        var visible = new ScoreNoteEvent(0, .02f, 2, 0, 1, .4f, false);
+        var heads = PrintedSlurContext.geometryHeads(List.of(visible), List.of(region), 1000, 1000);
+        assertEquals(8.2f, heads.get(0).x(), .001f);
+        var outside = new ScoreNoteEvent(0, 0, 2, 0, 1, .4f, false);
+        assertThrows(IllegalArgumentException.class,
+                () -> PrintedSlurContext.geometryHeads(List.of(outside), List.of(region), 1000, 1000));
+    }
+
+    @Test
     public void ledgerContinuationDeclinesClippedGeometryWithoutDroppingNotes() {
         var note = new ScoreNoteEvent(0, .4f, 2, 0, 1, .4f, false);
         var page = new ScorePageInterpretation(
-                List.of(new MeasureRegion(-.01f, .9f, .2f, .7f)), List.of(note));
+                List.of(new MeasureRegion(.9f, .9f, .2f, .7f)), List.of(note));
         byte[] pixels = new byte[256 * 128];
         assertSame(page, PrintedLedgerSlurContinuations.apply(page, pixels, pixels, pixels, 256, 128, 0, 0));
     }

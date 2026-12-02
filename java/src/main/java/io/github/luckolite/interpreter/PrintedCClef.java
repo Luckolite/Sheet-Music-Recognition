@@ -25,7 +25,8 @@ final class PrintedCClef {
                 || maxX - minX > gap * 3.2f) return ScoreNoteEvent.CLEF_UNKNOWN;
         for (int line = 2; line <= 3; line++) {
             float center = bottom - line * gap;
-            if (minY > center - gap || maxY < center + gap) continue;
+            // Segmentation can split a bowl; the raw probes below still require the whole glyph.
+            if (minY > center - gap * .5f || maxY < center + gap * .5f) continue;
             for (float stretch : new float[] {.9f, 1f, 1.1f}) {
                 float horizontal = gap * stretch;
                 for (float x = Math.round(minX - gap * .9f); x <= minX + gap * .3f; x += .5f) {

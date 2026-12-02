@@ -4544,13 +4544,14 @@
     "GraceSlurContextOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/GraceSlurContextOriginalTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/GraceSlurContextOriginalTest.java",
-      "source_sha256": "36f4223ba4cb48f21943c665309591e7ef70c8daa027f1e80d5aa55413a1b561",
-      "source_normalized_sha256": "36f4223ba4cb48f21943c665309591e7ef70c8daa027f1e80d5aa55413a1b561",
-      "standalone_sha256": "d677d1c5220e55a395ebc32acbda75158317331d9393397c86702a1d84ce4d96",
+      "source_sha256": "1af8c795fa551bf1311f3bb4cae61e1357fef10a7685591bb8db41a932ef9f33",
+      "source_normalized_sha256": "47f15c33776d4ffc0596a8cdbc1f49e0d96b94cc46d551b276d2cc8b3d103256",
+      "standalone_sha256": "021f31fcd5159c051da85f1b96100354f72b4dfb58f40a0bb9ca585c5c681f79",
       "license": "Apache-2.0",
       "recognition100_review_note": "Photometric tuplet retries retain independently owned complete original-four contradiction; only contained retry ink from the same full component is refused as three. Typed grace-to-grace slur endpoint fallback requires ordinary end-owner absence, unique grace start, both unchanged strict raw body proofs and existing staff/side/vertical/order/pitch/tie guards. No new contour thresholds, model, audio or wire layout.",
-      "reviewed_app_commit": "2a877be06c1df81e5ecaad9da96abd9ac45486b5",
-      "reviewed_app_state": "Reviewed recognition100 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_commit": "a62a0ddd7ef9e10e1d09f13c5f4404e9c9ea99c4",
+      "reviewed_app_state": "Reviewed and committed in the benchmark fix app worktree.",
+      "review_note": "Shared synthetic regression preserves the physical coordinate of a visible head in a clipped measure and rejects an off-image head. Standalone also checks its optional ledger continuation refusal."
     },
     "GrandStaffDynamics.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GrandStaffDynamics.java",
@@ -7463,12 +7464,13 @@
     },
     "PrintedCClef.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedCClef.java",
-      "source_sha256": "c329b33a6a63b2db10dbf89307b92a1b853615e133933f0ff74aa1e923b759db",
-      "source_normalized_sha256": "8030e8f7c9267b7b7f7144b7edae42ccf74d8e0c15a5e64e21336f08fb11eb5e",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "reviewed_source_state": "Reviewed uncommitted 882 worktree based on the recorded app commit",
-      "review_note": "Reviewed uncommitted 882 worktree based on 650d1b3a312dcd7eb58f83945a6a3be321c9b4dd; full executable-token parity after package/diagnostics adaptation. Original synthetic geometry and framing controls; no private score, log, library, model, dependency or signing material.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedCClef.java"
+      "source_sha256": "8ea0d4c3249e940db774838b3e1bd63a1a6bcdcfeabbd80f1d50ae7345468ad2",
+      "source_normalized_sha256": "e9381770e61363b900cb65f007c5e9de47ecccb7a76bb17cb0dc3fb274a35434",
+      "reviewed_app_commit": "a62a0ddd7ef9e10e1d09f13c5f4404e9c9ea99c4",
+      "reviewed_source_state": "Reviewed and committed in the benchmark fix app worktree.",
+      "review_note": "C-clef proof tolerates a split segmentation component while requiring the full clef in raw pixels. App and standalone share the same admission rule and generated glyph controls.",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedCClef.java",
+      "standalone_sha256": "bf41d062859013ffa4f00c2c3e486c520f3e219ce0283716f25bdb09e0a3911d"
     },
     "PrintedCoverTitleEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/PrintedCoverTitleEvidence.java",
@@ -8063,17 +8065,17 @@
     },
     "PrintedSlurContext.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSlurContext.java",
-      "source_sha256": "1fab30b43b47329824fd3c9cca7ef6d18e11915eda5eeb1166bd0f4f80652d48",
-      "source_normalized_sha256": "21ed761f5c3833843ec5ee125ec592e35c20435e51cf8d432ef01158c3aa6fc7",
-      "source_state": "Reviewed preparatory app source; final functional adoption commit pending",
-      "reviewed_app_commit": "2a877be06c1df81e5ecaad9da96abd9ac45486b5",
+      "source_sha256": "04f3cd84275a7ced795c506e27f711c83cbac5a989a73e4175b6c5f7b7fb2ad0",
+      "source_normalized_sha256": "84b3ff7e8ea729d976d69d1767b4adbd3b424429191e00086ca1c8f6bf534810",
+      "source_state": "Reviewed and committed in the benchmark fix app worktree.",
+      "reviewed_app_commit": "a62a0ddd7ef9e10e1d09f13c5f4404e9c9ea99c4",
       "scoped_reviewed_app_commit": "48c63effa5905c396dde62b847e064573516f047",
-      "review_note": "Build geometry-only owners from retained note/measure coordinates when opening meter is absent. Timed heads retain explicit written-clock and pitch requirements. Original procedural controls only; no private scores, library records, masks, model weights or signing material are published.",
+      "review_note": "Projected measure bounds may extend beyond the page when the owned note remains inside its source pixels. Timed heads retain written-clock and pitch validation.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSlurContext.java",
-      "standalone_sha256": "8fe5a047e3089877516452f8fabc6785d7ecff43d5834abbab797b8e49005145",
+      "standalone_sha256": "0a2f8ff8f20fa1b6a73d3df2faab4ddd908a9ac7eca351ee11e9c3b805d3f3fb",
       "license": "Apache-2.0",
       "recognition100_review_note": "Photometric tuplet retries retain independently owned complete original-four contradiction; only contained retry ink from the same full component is refused as three. Typed grace-to-grace slur endpoint fallback requires ordinary end-owner absence, unique grace start, both unchanged strict raw body proofs and existing staff/side/vertical/order/pitch/tie guards. No new contour thresholds, model, audio or wire layout.",
-      "reviewed_app_state": "Reviewed recognition100 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_state": "Reviewed and committed in the benchmark fix app worktree."
     },
     "PrintedSlurContours.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSlurContours.java",

@@ -92,6 +92,15 @@ public class PrintedCClefTest {
     }
 
     @Test
+    public void fragmentedLabelsCanUseTheCompleteRawClef() throws Exception {
+        float gap = 17;
+        var full = glyph('\ue05c', gap, 2, 0, true);
+        int fragmentBottom = Math.round(full.staffBottom - 1.25f * gap);
+        assertEquals(ScoreNoteEvent.CLEF_ALTO, PrintedCClef.detect(
+                full.gray, W, H, full.left + 8, full.right, full.top, fragmentBottom, full.staffBottom, gap));
+    }
+
+    @Test
     public void cClefSemanticsSurviveCopies() {
         var note = new ScoreNoteEvent(0, .25f, 4, 2, 4, .5f, false);
         assertEquals(28, note.withClef(ScoreNoteEvent.CLEF_ALTO).diatonicPitchIdentity());

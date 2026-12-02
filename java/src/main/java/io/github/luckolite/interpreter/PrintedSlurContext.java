@@ -33,12 +33,9 @@ final class PrintedSlurContext {
             if (note.measureIndex() >= measures.size())
                 throw new IllegalArgumentException("Printed head has no retained measure");
             var region = measures.get(note.measureIndex());
+            // A projected bar may cross the crop edge while its note remains visible.
             if (!Float.isFinite(region.left() + region.right() + region.top() + region.bottom())
-                    || region.left() < 0
-                    || region.right() > 1
                     || region.right() <= region.left()
-                    || region.top() < 0
-                    || region.bottom() > 1
                     || region.bottom() <= region.top())
                 throw new IllegalArgumentException("Printed head has invalid measure geometry");
             float x =
@@ -89,11 +86,7 @@ final class PrintedSlurContext {
                 throw new IllegalArgumentException("Printed head has no retained measure");
             var region = measures.get(note.measureIndex());
             if (!Float.isFinite(region.left() + region.right() + region.top() + region.bottom())
-                    || region.left() < 0
-                    || region.right() > 1
                     || region.right() <= region.left()
-                    || region.top() < 0
-                    || region.bottom() > 1
                     || region.bottom() <= region.top())
                 throw new IllegalArgumentException("Printed head has invalid measure geometry");
             float x =
