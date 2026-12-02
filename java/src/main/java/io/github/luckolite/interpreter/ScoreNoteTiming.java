@@ -1401,6 +1401,7 @@ public final class ScoreNoteTiming {
             double beats) {
         if (target.staffCount() < 2 || !Double.isFinite(beats) || groups.isEmpty()) return false;
         double span = restBoundedSpan(groups);
+        if (Double.isNaN(span)) return sharedTerminalChordClock(target, notes, groups, beats);
         if (!Double.isFinite(span) || span <= 0 || span >= beats - .03125) return false;
         for (int staff = 0; staff < target.staffCount(); staff++)
             if (staff != target.staffIndex()) {
@@ -1414,6 +1415,64 @@ public final class ScoreNoteTiming {
                 if (!Double.isFinite(other) || Math.abs(other - span) >= .03125) return false;
             }
         return true;
+    }
+
+    /** A literal rest sequence and an adjacent attack sequence can prove the same chord clock.
+     * Allow a longer nominal meter when the two written timelines independently agree. */
+    private static boolean sharedTerminalChordClock(
+            ScoreNoteEvent target,
+            List<ScoreNoteEvent> notes,
+            List<RhythmGroup> groups,
+            double beats) {
+        if (target.staffCount() != 2 || !terminalClockLane(groups)) return false;
+        ScoreNoteEvent opposite = null;
+        for (ScoreNoteEvent note : measureNotes(target, notes)) {
+            if (note.staffIndex() != target.staffIndex() && !grace(note)) {
+                opposite = note;
+                break;
+            }
+        }
+        if (opposite == null) return false;
+        List<RhythmGroup> other = rhythmGroups(measureVoice(opposite, notes));
+        if (!terminalClockLane(other) || (groups.size() == 1) == (other.size() == 1)) return false;
+        List<RhythmGroup> rested = groups.size() == 1 ? groups : other;
+        List<RhythmGroup> moving = groups.size() == 1 ? other : groups;
+        RhythmGroup restAnchor = rested.get(0);
+        RhythmGroup terminal = moving.get(moving.size() - 1);
+        if (Math.abs(restAnchor.position - terminal.position) > CROSS_STAFF_ONSET_POSITION)
+            return false;
+        double anchorDuration = uniformLiteralDuration(restAnchor);
+        double terminalDuration = uniformLiteralDuration(terminal);
+        if (!Double.isFinite(anchorDuration)
+                || !Double.isFinite(terminalDuration)
+                || Math.abs(anchorDuration - terminalDuration) >= .001)
+            return false;
+        double arrival = 0;
+        for (int i = 0; i < moving.size() - 1; i++) arrival += uniformLiteralDuration(moving.get(i));
+        double span = arrival + terminalDuration;
+        return Double.isFinite(arrival)
+                && Math.abs(arrival - leadingRest(rested)) < .001
+                && span < beats - .03125
+                && completeWrittenRhythm(moving, span);
+    }
+
+    private static boolean terminalClockLane(List<RhythmGroup> groups) {
+        return groups.size() == 1
+                ? leadingRest(groups) > 0
+                : groups.size() >= 3 && groups.get(0).position <= MAX_ORDINARY_MEASURE_INSET
+                        && leadingRest(groups) == 0;
+    }
+
+    private static double uniformLiteralDuration(RhythmGroup group) {
+        double duration = group.writtenDuration();
+        if (!Double.isFinite(duration) || duration <= 0) return Double.NaN;
+        for (ScoreNoteEvent note : group.notes) {
+            double written = writtenDurationBeats(note);
+            if (grace(note) || note.crossStaffBeam() || note.followingRestBeats() != 0
+                    || !Double.isFinite(written) || Math.abs(written - duration) >= .001)
+                return Double.NaN;
+        }
+        return duration;
     }
 
     private static double restBoundedSpan(List<RhythmGroup> groups) {

@@ -10,6 +10,26 @@ import static org.junit.Assert.assertEquals;
 
 public final class ScoreNoteTimingTest {
     @Test
+    public void simultaneousChordsKeepTheirWrittenClockWhenMeterLeavesExtraRoom() {
+        var upper = new ScoreNoteEvent(0, .67f, 0, 0, 2, .3f, false, 1, 0,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, ScoreNoteEvent.DURATION_QUARTER)
+                .withLeadingRest(1.5f);
+        var first = new ScoreNoteEvent(0, .11f, 0, 1, 2, .7f, false, 0, 1);
+        var second = new ScoreNoteEvent(0, .29f, 1, 1, 2, .7f, false, 0, 1);
+        var third = new ScoreNoteEvent(0, .48f, 2, 1, 2, .7f, false, 0, 1);
+        var lower = new ScoreNoteEvent(0, .666f, 3, 1, 2, .7f, false, 1, 0,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, ScoreNoteEvent.DURATION_QUARTER);
+        var notes = List.of(upper, first, second, third, lower);
+
+        assertEquals(1.5, ScoreNoteTiming.beatInMeasure(upper, notes, 4), .0001);
+        assertEquals(1.5, ScoreNoteTiming.beatInMeasure(lower, notes, 4), .0001);
+        assertEquals(1.5, ScoreNoteTiming.resolvedWrittenDurationBeats(lower, notes, 4), .0001);
+
+        var conflicting = List.of(upper, first, second, lower);
+        assertEquals(2.75, ScoreNoteTiming.beatInMeasure(lower, conflicting, 4), .0001);
+    }
+
+    @Test
     public void doubleDottedEighthPushesThirtySecondToSevenEighthsOfBeat() {
         ScoreNoteEvent longNote = new ScoreNoteEvent(0, .25f, 0, 0, 1, .4f, false, 2, 1);
         ScoreNoteEvent fastNote = new ScoreNoteEvent(0, .42f, 1, 0, 1, .4f, false, 0, 3);
