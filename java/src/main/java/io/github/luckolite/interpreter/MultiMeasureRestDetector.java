@@ -1273,14 +1273,26 @@ final class MultiMeasureRestDetector {
                 || area > w * h * .70f) return false;
         int topSpan = 0, lowerSpan = 0, upperX = -1, lowerX = -1, rightSpine = 0;
         int[] columns = new int[w];
+        int startOfTail = -1, endOfTail = -1, rightwardDrift = 0;
+        boolean singleTail = true;
         for (int y = 0; y < h; y++) {
-            int first = w, last = -1;
+            int first = w, last = -1, ink = 0;
             for (int x = 0; x < w; x++)
                 if ((gray[(top + y) * width + left + x] & 255) <= 165) {
                     first = Math.min(first, x);
                     last = Math.max(last, x);
                     columns[x]++;
+                    ink++;
                 }
+            if (y >= h * .45f) {
+                if (ink == 0 || ink != last - first + 1 || ink > w * .62f) singleTail = false;
+                if (ink > 0) {
+                    int center = first + last;
+                    if (startOfTail < 0) startOfTail = center;
+                    else rightwardDrift += Math.max(0, center - endOfTail);
+                    endOfTail = center;
+                }
+            }
             if (last < first) continue;
             if (y < h * .20f) topSpan = Math.max(topSpan, last - first + 1);
             if (y > h * .65f) lowerSpan = Math.max(lowerSpan, last - first + 1);
@@ -1289,13 +1301,15 @@ final class MultiMeasureRestDetector {
         }
         for (int x = Math.round(w * .55f); x < w; x++)
             rightSpine = Math.max(rightSpine, columns[x]);
-        return topSpan >= w * .70f
-                && lowerSpan <= w * .65f
-                && upperX >= w
-                && lowerX >= 0
-                && lowerX < upperX - w * .25f
+        if (topSpan < w * .70f || lowerSpan > w * .65f) return false;
+        if (upperX >= w && lowerX >= 0 && lowerX < upperX - w * .25f
                 && (rightSpine < h * .67f
-                        || (lowerSpan <= w * .44f && upperX - lowerX >= w * .43f));
+                        || (lowerSpan <= w * .44f && upperX - lowerX >= w * .43f))) return true;
+        // A separate left serif can obscure the early diagonal. Use the lower stroke
+        // only when it stays single and descends substantially from the right.
+        return singleTail && startOfTail >= w * 1.30f && endOfTail < w * 1.10f
+                && startOfTail - endOfTail >= w * .38f && rightwardDrift <= w * .16f
+                && OctaveClefDigit.holes(gray, width, left, top, w, h) == 0;
     }
 
     /** Kept as a narrow compatibility seam for the original four-shape regression tests. */

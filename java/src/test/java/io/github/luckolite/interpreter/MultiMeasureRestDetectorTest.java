@@ -7,6 +7,7 @@ import org.junit.Test;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public final class MultiMeasureRestDetectorTest {
     @Test
@@ -288,6 +289,30 @@ public final class MultiMeasureRestDetectorTest {
         var candidate = new MultiMeasureRestDetector.RestBarCandidate(0, region);
 
         assertEquals(7, MultiMeasureRestDetector.standaloneCount(gray, width, height, candidate).value());
+    }
+
+    @Test
+    public void readsSerifSevenWithAFlaredDescendingStroke() {
+        int width = 220, height = 180;
+        byte[] gray = new byte[width * height];
+        java.util.Arrays.fill(gray, (byte) 255);
+        MeasureRegion region = new MeasureRegion(.32f, .68f, .37f, .84f);
+        addHorizontalBar(new byte[width * height], gray, width, 83, 137, 103, 108);
+        addHorizontalBar(new byte[width * height], gray, width, 97, 120, 34, 39);
+        for (int y = 40; y <= 48; y++)
+            for (int x = 97; x <= 100; x++) gray[y * width + x] = 0;
+        for (int y = 40; y <= 66; y++) {
+            int right = 120 - (y - 40) / 3;
+            int stroke = 6 + Math.max(0, y - 54) / 3;
+            for (int x = right - stroke + 1; x <= right; x++) gray[y * width + x] = 0;
+        }
+        var candidate = new MultiMeasureRestDetector.RestBarCandidate(0, region);
+        var count = MultiMeasureRestDetector.standaloneCount(gray, width, height, candidate);
+        assertTrue("the slanted lower stroke identifies the seven", count != null && count.value() == 7);
+
+        for (int x = 97; x <= 120; x++) gray[66 * width + x] = 0;
+        count = MultiMeasureRestDetector.standaloneCount(gray, width, height, candidate);
+        assertTrue("a full-width foot cannot support the seven reading", count == null || count.value() != 7);
     }
 
     @Test
