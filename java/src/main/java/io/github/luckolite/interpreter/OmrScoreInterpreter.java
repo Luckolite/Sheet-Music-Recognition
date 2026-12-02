@@ -1936,7 +1936,8 @@ final class OmrScoreInterpreter {
             if (semanticFlagPocketHead(labels, gray, width, height, head, staff, heads)) continue;
             if (interShaftDoubleBeamAlias(gray, annotationGray, width, height, head, staff, heads)
                     || interShaftStaffRailAlias(labels, gray, annotationGray, width, height, head, staff, heads,
-                            ownedDoubleBeamEnds))
+                            ownedDoubleBeamEnds)
+                    || inclinedBeamHeadAlias(labels, gray, annotationGray, width, height, head, staff, heads))
                 continue;
 
             Component crossHead =
@@ -44909,6 +44910,54 @@ final class OmrScoreInterpreter {
             if (ink >= (end - start + 1) * .90f) crossed++;
         }
         return crossed >= (candidate.maxY - candidate.minY + 1) * .8f;
+    }
+
+    /** The model can label part of a printed chord beam as a notehead. */
+    private static boolean inclinedBeamHeadAlias(byte[] labels, byte[] gray, byte[] original,
+            int width, int height, Component head, Staff staff, List<Component> heads) {
+        if (labels == null || gray == null || original == null || staff.count != 2 || staff.index != 0
+                || labels.length != (long) width * height || gray.length != labels.length
+                || original.length != labels.length) return false;
+        float gap = staff.gap;
+        if (gap < 10 || head.area > gap * gap * .90f || head.minX < 0 || head.maxX >= width
+                || head.minY < 0 || head.maxY >= height || head.maxX - head.minX + 1 > gap * 1.32f
+                || head.maxY - head.minY + 1 > gap * 1.18f
+                || head.centerY > staff.top + gap * 1.8f) return false;
+        List<int[]> before = new ArrayList<>(), after = new ArrayList<>();
+        for (Component note : heads) {
+            float distance = note.centerX - head.centerX;
+            if (Math.abs(distance) < gap * .43f || Math.abs(distance) > gap * 5
+                    || note.area < gap * gap * .97f || note.centerY < head.centerY + gap * 1.8f
+                    || note.centerY > staff.bottom + gap * 3.25f) continue;
+            int[] tip = attachedRawStem(gray, width, height, note, gap, 2, 170);
+            if (tip == null || tip[2] != -1) continue;
+            int[] rawTip = attachedRawStem(original, width, height, note, gap, 2, 170);
+            if (rawTip == null || rawTip[2] != -1 || Math.abs(rawTip[0] - tip[0]) > 2
+                    || Math.abs(rawTip[1] - tip[1]) > 3) continue;
+            List<int[]> side = tip[0] < head.centerX ? before : after;
+            if (side.stream().noneMatch(t -> Math.abs(t[0] - tip[0]) <= 1)) side.add(tip);
+        }
+        int[] own = attachedRawStem(gray, width, height, head, gap, 2, 170);
+        int[] rawOwn = attachedRawStem(original, width, height, head, gap, 2, 170);
+        for (var left : before) for (var right : after) {
+            if (head.minX < left[0] - 1 || head.maxX > right[0] + 1
+                    || (own != null && Math.min(Math.abs(own[0] - left[0]), Math.abs(own[0] - right[0])) > 2)
+                    || (rawOwn != null && Math.min(Math.abs(rawOwn[0] - left[0]), Math.abs(rawOwn[0] - right[0])) > 2)
+                    || !PrintedSingleBeamPath.thickChordBeam(gray, width, height, left, right, gap)
+                    || !PrintedSingleBeamPath.thickChordBeam(original, width, height, left, right, gap)) continue;
+            int ink = 0, owned = 0;
+            float span = right[0] - left[0];
+            for (int y = head.minY; y <= head.maxY; y++) for (int x = head.minX; x <= head.maxX; x++) {
+                int i = y * width + x;
+                if (labels[i] != OmrMeasurePostProcessor.NOTEHEAD || (gray[i] & 255) >= 170
+                        || (original[i] & 255) >= 170) continue;
+                ink++;
+                float top = left[1] + (right[1] - left[1]) * (x - left[0]) / span;
+                if (y >= top - gap * .20f && y <= top + gap * 1.10f) owned++;
+            }
+            if (ink >= gap * gap * .20f && owned >= ink * .95f) return true;
+        }
+        return false;
     }
 
     /** The staff rule can fill the paper between a joined pair of beam rails. */
