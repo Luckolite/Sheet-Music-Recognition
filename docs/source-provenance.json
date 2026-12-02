@@ -6847,19 +6847,20 @@
     },
     "PairedTremoloInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PairedTremoloInk.java",
-      "source_sha256": "f68733949e52ec7bbfed7f08150e13d9fe3e695d77171f4a0326ab2c8c35e35d",
-      "source_normalized_sha256": "f68733949e52ec7bbfed7f08150e13d9fe3e695d77171f4a0326ab2c8c35e35d",
-      "standalone_sha256": "27cf1785b137c516ea4c51079e089b0d02a37e2ad75f9cad2268420d9b688ee0",
+      "source_sha256": "64d41edb088baa7dd105dbbe4971853a1e1a2cb989721a6a9176fe305ab4bbb3",
+      "source_normalized_sha256": "64d41edb088baa7dd105dbbe4971853a1e1a2cb989721a6a9176fe305ab4bbb3",
+      "standalone_sha256": "7cd6d4e00eecd186f2237d320f04f221196e67069bbd3eeb7b4c09ed61560d75",
       "reviewed_source_state": "Committed source; 10458 Java and 584 Python tests passed (44 skipped). Paired deployment and whole-library accuracy acceptance pending.",
       "review_note": "Match flank continuity rejection to the minimum admitted stroke thickness, preventing thin staff rules from becoming floating tremolo rails. Original mirrored staff/beam and true floating-stroke fixtures.",
-      "reviewed_app_commit": "2ef00ff20cb5274a3fb2df122ffed457801909fa",
+      "reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PairedTremoloInk.java",
-      "standalone_normalized_sha256": "27cf1785b137c516ea4c51079e089b0d02a37e2ad75f9cad2268420d9b688ee0",
+      "standalone_normalized_sha256": "7cd6d4e00eecd186f2237d320f04f221196e67069bbd3eeb7b4c09ed61560d75",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
       "license": "Apache-2.0",
       "recognition133_review": "Reviewed global ordinary-beam proof, fixed existing interior ray and continuous shaft identity. Original procedural regressions only; standalone adapters retained, no private captures, models or record-layout changes.",
       "curve_performance_review": "Reviewed public decoder optimizations ported to the app and native worker. App-specific callers and processing contracts are preserved.",
-      "optimization_port_review": "Reuses packed labels and row extents in the same tremolo envelope."
+      "optimization_port_review": "Reuses packed labels and row extents in the same tremolo envelope.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PaleBeamRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PaleBeamRecovery.java",
@@ -8946,9 +8947,10 @@
       "license": "Apache-2.0",
       "reviewed_source_state": "committed",
       "review_note": "Preserve invocation-local physical OCR identity; classify literal mf from bounded complete raw core and independently source-bound notation context without erasing unknown pixels; require actual original/current local five-rule support before separating rest ink. Preserve existing owner/timing and record layouts. Original generated regressions only; no private score pixels, logs, library data, model or signing material. Recognition73 invalidates derived caches; guide290/audio96 layouts unchanged. Portable SHA hex avoids Android API34 dependency.",
-      "reviewed_app_commit": "8559245905fb2180b92209b14dd910c0d6bb4e57",
+      "reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestComponentRuleDomain.java",
-      "paired_rest_domain_review": "All production source matches after namespace adaptation. Exact domain and line-mask identity on 1,536 probes per runtime. Faster across both mixed role workloads on Windows JVM and Android ART. Twenty focused Java recognition tests passed."
+      "paired_rest_domain_review": "All production source matches after namespace adaptation. Exact domain and line-mask identity on 1,536 probes per runtime. Faster across both mixed role workloads on Windows JVM and Android ART. Twenty focused Java recognition tests passed.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "RestDiagonalContinuation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestDiagonalContinuation.java",
@@ -10290,18 +10292,19 @@
       }
     },
     "SeparatedRestInk.java": {
-      "standalone_sha256": "59c3cf8df392ad91e9fdd7ecb568fe5a0b1d6e4460a5b48d6ebd276ac3e9622c",
+      "standalone_sha256": "aa43cf354b38919b7227edd0df434e8530fa2cb866bcadca73526625ea9de7b2",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SeparatedRestInk.java",
-      "reviewed_app_commit": "b43fa3d33c551b78ece6c36649f77229f0f52047",
+      "reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
       "review_note": "Actual connected rest ink supplies contour evidence while untouched pixels retain printed beam, shaft, head, text and dot guards. Verified five-line spacing and a complete rest bracket own endpoint-aligned numerals. A complete explicit triplet lane with one opening rest preserves independent quarter attacks. Original generated controls and exhaustive parity differences reviewed; models, dependencies, public APIs and guide282 wire layout unchanged. Private source material excluded.",
-      "source_sha256": "ab2fc51cac4f7234027193840c3423eb5f590c2aca0295f3b923f04fad7ef001",
-      "source_normalized_sha256": "ab2fc51cac4f7234027193840c3423eb5f590c2aca0295f3b923f04fad7ef001",
-      "scoped_reviewed_app_commit": "6d966d3454cc212afe90acd4828ff476d78d98d4",
+      "source_sha256": "a7ade45c7eaf40386ac7f2b668f5b307bda29553939e1f7bc030a034fa995a1a",
+      "source_normalized_sha256": "a7ade45c7eaf40386ac7f2b668f5b307bda29553939e1f7bc030a034fa995a1a",
+      "scoped_reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
       "reviewed_source_state": "Committed recognition24 component-owned rest and explicit rest-first triplet repair; namespace-only Java port and existing writer adaptation reviewed.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/SeparatedRestInk.java",
-      "standalone_normalized_sha256": "59c3cf8df392ad91e9fdd7ecb568fe5a0b1d6e4460a5b48d6ebd276ac3e9622c",
+      "standalone_normalized_sha256": "aa43cf354b38919b7227edd0df434e8530fa2cb866bcadca73526625ea9de7b2",
       "app_optimization_port_review": "Shares work in separated rest recognition with the existing app budgets.",
-      "optimization_port_review": "Reuses read-only components locally using the same bounded domain and rule comparison."
+      "optimization_port_review": "Reuses read-only components locally using the same bounded domain and rule comparison.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "SeparatedRuleRunOriginalsTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/SeparatedRuleRunOriginalsTest.java",

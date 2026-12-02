@@ -248,6 +248,10 @@ final class SeparatedRestInk {
                 previous = row;
             }
         }
+        // With no ignored rows, the packed crossing map has the same adjacent
+        // rows and neighbor order as the scalar eight-connected walk.
+        boolean usePackedWalk = masked || (PackedRasterBytes.PREFER_PACKED_REST_WALK
+                && rowWords <= 2 && Float.isFinite(gap));
         for (int seedRow = 0; seedRow < rows; seedRow++) {
             if (rows - 1 - seedRow < minimumHeight) break;
             if (line[lineOffset + seedRow]) continue;
@@ -283,7 +287,7 @@ final class SeparatedRestInk {
                     wordColumn = scanColumn;
                     seeds = darkSeedWord(gray, rasterRow + scanColumn);
                     if (seeds != 0 && visited != null) {
-                        long seen = (long) SeedInkWords.WORDS.get(visited, seedBase + scanColumn);
+                        long seen = PackedRasterBytes.readLittleEndian(visited, seedBase + scanColumn);
                         seeds &= ~(seen << (Byte.SIZE - 1));
                     }
                     scanColumn += Long.BYTES;
@@ -296,11 +300,10 @@ final class SeparatedRestInk {
                 if (visited != null && visited[seed] != 0) continue;
                 if (queue == null) {
                     queue = scratch.queue(size);
-                    if (!masked) {
+                    if (!usePackedWalk) {
                         scratch.reset(size);
                         visited = scratch.visited;
-                    }
-                    if (masked) {
+                    } else {
                         if (scratch.crossingRows == null || scratch.crossingRows.length < rows * 2)
                             scratch.crossingRows = new int[rows * 2];
                         crossingRows = scratch.crossingRows;
@@ -533,15 +536,13 @@ final class SeparatedRestInk {
     }
 
     private static long darkSeedWord(byte[] gray, int offset) {
-        long word = (long) SeedInkWords.WORDS.get(gray, offset);
+        long word = PackedRasterBytes.readLittleEndian(gray, offset);
         long bright = ((word | SeedInkWords.HIGH_BITS) - SeedInkWords.CUTOFF)
                 & word & SeedInkWords.HIGH_BITS;
         return bright ^ SeedInkWords.HIGH_BITS;
     }
 
     private static final class SeedInkWords {
-        static final java.lang.invoke.VarHandle WORDS = java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
-                long[].class, java.nio.ByteOrder.LITTLE_ENDIAN);
         static final long HIGH_BITS = 0x8080808080808080L;
         static final long CUTOFF = 0x0101010101010101L * (170 - 128);
     }

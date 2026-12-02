@@ -9,6 +9,9 @@ import java.util.Arrays;
 
 /** Uses JVM array views for raster bytes used by the shared beam threshold. */
 final class PackedRasterBytes {
+    // Keep the narrow unmasked rest-component walk selected by this raster backend.
+    static final boolean PREFER_PACKED_REST_WALK = false;
+
     private static final VarHandle WORDS =
             MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
 
