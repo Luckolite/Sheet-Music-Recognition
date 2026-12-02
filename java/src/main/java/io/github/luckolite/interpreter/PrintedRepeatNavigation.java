@@ -187,7 +187,7 @@ final class PrintedRepeatNavigation {
                 return score.withPlaybackDirections(loops);
         }
         var endings = new ArrayList<>(PrintedEndingBrackets.detect(
-                gray, width, height, staffs, score.measures(), words));
+                gray, width, height, staffs, score.measures(), words, repeats));
         int pageIndex = Math.max(0, physicalPage);
         // Unnumbered first bars use zero. A known continuation still needs its printed repeat start.
         boolean scoreBeginning = physicalPage == 0 && score.firstMeasureNumber() <= 1;

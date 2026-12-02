@@ -15,6 +15,9 @@ final class PackedRasterBytes {
     private static final VarHandle WORDS =
             MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.LITTLE_ENDIAN);
 
+    // Keep the ending-bracket run scan on its measured raster backend.
+    static final boolean PREFER_PACKED_VOLTA_WALK = true;
+
     private PackedRasterBytes() {}
 
     static long readLittleEndian(byte[] raster, int offset) {

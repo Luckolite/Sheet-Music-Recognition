@@ -7762,12 +7762,12 @@
     },
     "PrintedEndingBrackets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedEndingBrackets.java",
-      "source_sha256": "75b0db91b72c389e61e281217fd8f632aea9d976e7294c0616479dc7dc254aa5",
-      "source_normalized_sha256": "fb8071311fc862fccfcabd5ba354beb0c02505b4898a69a145d45a51fee2499a",
-      "standalone_sha256": "5d9e26acdb8f70d28f7279b07dff0dbe2ee39acf60e94d90b5c7de5f8cc59989",
+      "source_sha256": "68153b19ce58bf4fb0af35df16800cbf993b11bbb0d426d5069bb1caabbfcb89",
+      "source_normalized_sha256": "68153b19ce58bf4fb0af35df16800cbf993b11bbb0d426d5069bb1caabbfcb89",
+      "standalone_sha256": "5ac6a3888c0c4c1822c7bad996122dd5ed2ad0c6f43d1fbab43b4fb914229372",
       "review_note": "Retains multi-pass bracket OCR only beside the proved hook or within a proved roof, and admits disjoint interior and terminal alternatives with complete pass coverage. Portable detection preserves its independently reviewed selector prefilter.",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "reviewed_app_commit": "649d26d6c1cc837a95a06ed34097ae4c11ee61ab",
+      "reviewed_app_commit": "538042fcd1a60243050cba8e05e0d0125f7d7d46",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedEndingBrackets.java",
       "plain_paired_ending_selector_review": {
         "reviewed_app_commit": "d162c3cd289a3152620fa0214e99786f349aff4c",
@@ -7784,7 +7784,8 @@
       "clef_opening_roof_review": {
         "reviewed_app_commit": "d060fc71949fcf5dc4da031987a66f2180cc80b8",
         "scope": "Ports the same extended opening roof reach, constrained to a roof that spans the first measure. Existing source differences remain tracked."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedExpressionGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedExpressionGlyphs.java",
@@ -8159,12 +8160,12 @@
     },
     "PrintedRepeatNavigation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatNavigation.java",
-      "source_sha256": "92db69b812d89484899270c8c812a4546f118d7ccc37d958e38c389e7f6ccd39",
-      "source_normalized_sha256": "92db69b812d89484899270c8c812a4546f118d7ccc37d958e38c389e7f6ccd39",
-      "standalone_sha256": "72ad55a24095f9724543e5994c62c089496a88bdb1fb9763cf6843e7957b1a83",
+      "source_sha256": "9c87f519007bf4cea8bc754a2a72052b1f753909f2bfb811209814df2a68e8af",
+      "source_normalized_sha256": "9c87f519007bf4cea8bc754a2a72052b1f753909f2bfb811209814df2a68e8af",
+      "standalone_sha256": "9d7ec65aab5117ab17b049ff697547a8c2acce61f2a90b34f6c52f09e2e51c44",
       "review_note": "Retains multi-pass bracket OCR only beside the proved hook or within a proved roof, and admits disjoint interior and terminal alternatives with complete pass coverage. Portable detection preserves its independently reviewed selector prefilter.",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "reviewed_app_commit": "538042fcd1a60243050cba8e05e0d0125f7d7d46",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatNavigation.java",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
