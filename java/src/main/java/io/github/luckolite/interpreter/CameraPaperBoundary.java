@@ -84,8 +84,36 @@ final class CameraPaperBoundary {
     CameraPaperBoundary recoveryBoundary(ScorePageInterpretation page) {
         if (hasExteriorNotes(page)) return this;
         for (int side = 0; side < edges.length; side++)
-            if (hasWholeExteriorMeasure(page, side)) return new CameraPaperBoundary(edges, side);
+            if (hasWholeExteriorMeasure(page, side))
+                return hasRepeatedMarginRegions(page, side) ? this : new CameraPaperBoundary(edges, side);
         return null;
+    }
+
+    private boolean hasRepeatedMarginRegions(ScorePageInterpretation page, int side) {
+        if (side < 2) return false;
+        var regions = page.measures();
+        boolean[] containsInterior = new boolean[regions.size()];
+        for (var note : page.notes()) {
+            var center = center(page, note);
+            if (!outsideSide(side, center.x() * GRID - .5, center.y() * GRID - .5, MARGIN))
+                containsInterior[note.measureIndex()] = true;
+        }
+        float first = Float.POSITIVE_INFINITY, last = Float.NEGATIVE_INFINITY;
+        for (int index = 0; index < regions.size(); index++) {
+            var region = regions.get(index);
+            float middle = (region.top() + region.bottom()) * .5f;
+            double y = middle * GRID - .5;
+            double edge = edges[side].at(y);
+            double near = (side == 2 ? region.left() : 1 - region.right()) * GRID - .5;
+            double far = (side == 2 ? region.right() : 1 - region.left()) * GRID - .5;
+            // A phantom from a table margin can straddle the paper with its empty inner tail.
+            // Require two distinct staff rows, with no assigned head in their retained paper.
+            if (containsInterior[index] || !sampledSide(side, 0, y) || near > 1 || far <= edge
+                    || edge - near < (far - near) * .4) continue;
+            first = Math.min(first, middle);
+            last = Math.max(last, middle);
+        }
+        return last - first >= STAFF_BAND_HEIGHT * 2;
     }
 
     private boolean hasWholeExteriorMeasure(ScorePageInterpretation page, int side) {

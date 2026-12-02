@@ -125,6 +125,42 @@ public class CameraPaperBoundaryTest {
     }
 
     @Test
+    public void repeatedPaperCrossingsKeepTheNormalMargin() {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 95);
+        drawPaper(gray, y -> 60, y -> 580);
+        var boundary = CameraPaperBoundary.detect(gray, WIDTH, HEIGHT);
+        assertNotNull(boundary);
+
+        var regions = new ArrayList<>(List.of(new MeasureRegion(.19f, .87f, .3f, .4f),
+                new MeasureRegion(.19f, .87f, .5f, .6f), new MeasureRegion(0, .16f, .3f, .4f)));
+        var inside = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 42; i++) {
+            int staffRow = i / 21;
+            inside.add(new ScoreNoteEvent(staffRow, .12f + (i % 21) * .034f,
+                    1, 0, 1, .35f + staffRow * .2f, false, 0));
+        }
+        var withTable = new ArrayList<>(inside);
+        for (float x : new float[]{.05f, .12f, .20f, .30f})
+            withTable.add(new ScoreNoteEvent(2, x, 1, 0, 1, .35f, false, 0));
+        var clean = new ScorePageInterpretation(regions.subList(0, 2), inside.subList(0, 41));
+        var oneMargin = new ScorePageInterpretation(regions, withTable);
+        var tight = boundary.recoveryBoundary(oneMargin);
+        assertNotNull(tight);
+        assertFalse(tight.preservesInterior(oneMargin, clean));
+
+        regions.add(new MeasureRegion(0, .16f, .5f, .6f));
+        var repeated = new ScorePageInterpretation(regions, withTable);
+        var normal = boundary.recoveryBoundary(repeated);
+        assertNotNull(normal);
+        assertTrue(normal.preservesInterior(repeated, clean));
+
+        withTable.add(new ScoreNoteEvent(3, .92f, 1, 0, 1, .55f, false, 0));
+        var crossingWithNote = new ScorePageInterpretation(regions, withTable);
+        assertFalse(boundary.recoveryBoundary(crossingWithNote).preservesInterior(crossingWithNote, clean));
+    }
+
+    @Test
     public void severeExteriorCanHideTwoOriginalPrintedRows() {
         byte[] gray = new byte[WIDTH * HEIGHT];
         byte[] labels = new byte[gray.length];
