@@ -88,16 +88,16 @@ public final class MeterChangeDetector {
                 readings, List.copyOf(retained.candidates()), Set.copyOf(retained.boundarySeeds()));
     }
 
-    /** Accept an engraved opening pair when only one staff retains the four's closed counter. */
-    private static boolean pairedOpeningThreeFour(
+    /** Independent printed copies can corroborate a weak or unusually engraved meter. */
+    private static int pairedOpeningEngravedMeter(
             List<Crop> candidates, byte[] labels, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
         if (measures.isEmpty() || candidates.size() < 2
                 || notes.stream().noneMatch(n -> n.staffCount() == 2 && n.staffIndex() == 0)
                 || notes.stream().noneMatch(n -> n.staffCount() == 2 && n.staffIndex() == 1))
-            return false;
+            return 0;
         float opening = measures.get(0).left() * width;
-        var copies = new ArrayList<Crop>();
+        var copies = new ArrayList<EngravedMeterCopy>();
         for (var candidate : candidates) {
             float gap = candidate.gap(), center = (candidate.left() + candidate.right()) * .5f;
             float span = candidate.right() - candidate.left();
@@ -120,23 +120,131 @@ public final class MeterChangeDetector {
                     || Math.abs(rules[1] - gap) > gap * .10f) continue;
             var crop = new Crop(candidate.left(), Math.max(0, first - pad), candidate.right(),
                     Math.min(height, Math.round(rules[0]) + pad + 1), first, rules[1]);
-            if (precedesNotes(crop, labels, gray, width, height, 0, measures, notes)) copies.add(crop);
+            if (precedesNotes(crop, labels, gray, width, height, 0, measures, notes))
+                copies.add(new EngravedMeterCopy(crop, hasThreeFourCounters(gray, width, height, crop),
+                        engravedTwoOverFour(labels, gray, width, height, crop)));
         }
+        int reading = 0;
         for (int i = 0; i < copies.size(); i++) {
-            var a = copies.get(i);
+            var firstCopy = copies.get(i);
+            var a = firstCopy.crop();
             for (int j = i + 1; j < copies.size(); j++) {
-                var b = copies.get(j);
+                var secondCopy = copies.get(j);
+                var b = secondCopy.crop();
                 float gap = (a.gap() + b.gap()) * .5f;
                 float separation = Math.abs(a.firstLine() - b.firstLine());
                 if (separation < gap * 6 || separation > gap * 15
                         || Math.abs(a.gap() - b.gap()) > gap * .11f
                         || Math.abs(a.left() + a.right() - b.left() - b.right()) > gap * 1.0f)
                     continue;
-                if ((hasThreeFourCounters(gray, width, height, a) || hasThreeFourCounters(gray, width, height, b))
-                        && samePrintedMeterPair(gray, width, height, a, b)) return true;
+                boolean two = firstCopy.twoFour() && secondCopy.twoFour();
+                boolean three = firstCopy.threeFour() || secondCopy.threeFour();
+                if ((!two && !three) || !samePrintedMeterPair(gray, width, height, a, b)) continue;
+                if (two && three) return 0;
+                int readingForPair = two ? 2 : 3;
+                if (reading != 0 && reading != readingForPair) return 0;
+                reading = readingForPair;
             }
         }
-        return false;
+        return reading;
+    }
+
+    private record EngravedMeterCopy(Crop crop, boolean threeFour, boolean twoFour) {}
+
+    /** Repeated bulb-topped twos and oblique fours can sit below the upright font matcher. */
+    static boolean engravedTwoOverFour(
+            byte[] labels, byte[] gray, int width, int height, Crop crop) {
+        float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
+        int left = Math.round(center - gap * .96f), right = Math.round(center + gap * .96f);
+        if (left < 0 || right >= width || crop.firstLine() < 0
+                || crop.firstLine() + 4 * gap >= height) return false;
+
+        int bowl = 0, diagonal = 0, foot = 0, pocket = 0, crossbar = 0, shaft = 0;
+        int armTop = 0, armBottom = 0, topRows = 0, bottomRows = 0;
+        int firstFoot = right, firstDiagonal = right;
+        for (int y = crop.firstLine(); y < crop.firstLine() + 4 * gap; y++) {
+            float phase = (y - crop.firstLine()) / gap;
+            if (Math.abs(phase - Math.round(phase)) < .14f) continue;
+            var row = engravedMeterRow(labels, gray, width, y, left, right);
+            if (row == null) continue;
+            if (phase > .14f && phase < .9f && row.inkRuns() == 2
+                    && row.leftWidth() >= gap * .27f && row.rightWidth() >= gap * .27f
+                    && row.space() >= gap * .15f && row.space() <= gap * .52f)
+                bowl++;
+            if (phase > 1.10f && phase < 1.41f && row.inkRuns() == 1
+                    && row.width() >= gap * .23f && row.width() <= gap * .64f
+                    && row.first() + row.width() * .5f >= center - gap * .04f) {
+                diagonal++;
+                firstDiagonal = Math.min(firstDiagonal, row.first());
+            }
+            if (phase > 1.43f && phase < 1.91f && row.inkRuns() == 1 && row.width() >= gap * .95f) {
+                foot++;
+                firstFoot = Math.min(firstFoot, row.first());
+            }
+            if (phase > 2.14f && phase < 2.90f && row.inkRuns() == 1
+                    && row.width() >= gap * .30f && row.width() <= gap * .90f) {
+                if (phase < 2.40f) {
+                    armTop += row.first();
+                    topRows++;
+                } else if (phase > 2.63f) {
+                    armBottom += row.first();
+                    bottomRows++;
+                }
+            }
+            if (phase > 3.22f && phase < 3.57f && row.inkRuns() == 2
+                    && row.leftWidth() >= gap * .12f && row.leftWidth() <= gap * .36f
+                    && row.rightWidth() >= gap * .42f && row.rightWidth() <= gap * .90f
+                    && row.space() >= gap * .09f && row.space() <= gap * .38f)
+                pocket++;
+            if (phase > 3.50f && phase < 3.73f && row.width() >= gap * 1.05f
+                    && engravedMeterCrossbar(gray, width, y, row, gap)) crossbar++;
+            if (phase > 3.72f && phase < 3.88f && row.inkRuns() == 1
+                    && row.width() >= gap * .43f && row.width() <= gap * .84f
+                    && row.first() >= center - gap * .28f) shaft++;
+        }
+        return bowl >= gap * .34f && diagonal >= Math.max(2, Math.round(gap * .12f)) && foot >= gap * .27f
+                && firstDiagonal - firstFoot >= gap * .25f
+                && topRows >= 2 && bottomRows >= 2
+                && armTop / (float) topRows - armBottom / (float) bottomRows >= gap * .12f
+                && pocket >= gap * .16f && crossbar >= gap * .10f && shaft > 0;
+    }
+
+    private static boolean engravedMeterCrossbar(byte[] gray, int width, int y, EngravedMeterRow row, float gap) {
+        if (row.inkRuns() == 1) return true;
+        if (row.space() > gap * .14f) return false;
+        for (int x = row.firstEnd() + 1; x < row.second(); x++)
+            if ((gray[y * width + x] & 255) >= 175) return false;
+        return true;
+    }
+
+    private record EngravedMeterRow(int first, int last, int firstEnd, int second, int inkRuns) {
+        int width() { return last - first + 1; }
+        int leftWidth() { return firstEnd - first + 1; }
+        int rightWidth() { return last - second + 1; }
+        int space() { return second - firstEnd - 1; }
+    }
+
+    private static EngravedMeterRow engravedMeterRow(
+            byte[] labels, byte[] gray, int width, int y, int left, int right) {
+        int first = -1, last = -1, firstEnd = -1, second = -1, runs = 0, ink = 0, symbols = 0;
+        for (int x = left; x <= right; x++) {
+            int at = y * width + x;
+            if ((gray[at] & 255) >= 155) continue;
+            if (x == left || x == right) return null;
+            if (first < 0) {
+                first = x;
+                runs = 1;
+            } else if (x > last + 1) {
+                if (++runs > 2) return null;
+                firstEnd = last;
+                second = x;
+            }
+            last = x;
+            ink++;
+            if (labels[at] == OmrMeasurePostProcessor.SYMBOL) symbols++;
+        }
+        return ink == 0 || symbols < ink * .65f ? null
+                : new EngravedMeterRow(first, last, firstEnd, second, runs);
     }
 
     private static boolean hasThreeFourCounters(byte[] gray, int width, int height, Crop crop) {
@@ -340,9 +448,10 @@ public final class MeterChangeDetector {
             }
             if (!readings.containsKey(0) && pairedOpeningMeter(openingTwoFour))
                 readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 2, 4)));
-            if (!readings.containsKey(0)
-                    && pairedOpeningThreeFour(crops, labels, gray, width, height, measures, notes))
-                readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 3, 4)));
+            if (!readings.containsKey(0)) {
+                int numerator = pairedOpeningEngravedMeter(crops, labels, gray, width, height, measures, notes);
+                if (numerator != 0) readings.put(0, java.util.Set.of(new ScoreMeterChange(0, numerator, 4)));
+            }
         }
         var result = new ArrayList<ScoreMeterChange>();
         var meterOrder = java.util.Comparator.comparingInt(ScoreMeterChange::numerator)
