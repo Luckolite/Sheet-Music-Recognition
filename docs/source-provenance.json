@@ -3970,19 +3970,19 @@
     },
     "ExpressiveDirectionText.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ExpressiveDirectionText.java",
-      "source_sha256": "1316f21f229ffcd6ee390b26159adce2f96621842529ee4abfe91deeb5efe305",
-      "source_normalized_sha256": "1316f21f229ffcd6ee390b26159adce2f96621842529ee4abfe91deeb5efe305",
+      "source_sha256": "2d0202a66aaba7851d6470fc5980dd8145d03f65f45c5b841acec43497376bc8",
+      "source_normalized_sha256": "2d0202a66aaba7851d6470fc5980dd8145d03f65f45c5b841acec43497376bc8",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
       "reviewed_app_base_commit": "51fcc1c40fdaee203d09be6ac848665267f8cec9",
-      "standalone_sha256": "65481639e3fa6efef21123f9aefe629be308a12aedf1a60026402203e3c80e59",
-      "reviewed_app_commit": "2382375975d63a6179a0e266c39f03e49c6b5392",
+      "standalone_sha256": "3ba06bddfbd41a9e9c9f110777da79d216c75261d1bee4021d99b29e785ec6a2",
+      "reviewed_app_commit": "780c7d496545ff18ba45f6e850f4a46e86d5907f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ExpressiveDirectionText.java",
       "license": "Apache-2.0",
       "recognition93_review_note": "Reviewed recognition93: complete same-owner accent/returning-slur partitions carry their proven chevron classification through the ordinary caller; dot recognition and subsequent contrast/text/numeral/semantic guards remain. The released slur fit and complete finite-strip proof are retained, with one prepaid weighted8M search ledger and at most8 bounded strip certificates; no absolute CPU cap claim. One independent high-arch synthetic rendering remains uncovered. Complete legato directions preserve original unresolved expressive text, without a new performance policy. Tuplet five reads its terminal raster band. A new full-depth bulb-only rest scan requires a complete two-bulb sixteenth and existing note/raw-beam/staff/text ownership. Original procedural regressions only; models, Guide291/audio97 and record layouts unchanged.",
       "reviewed_app_state": "Reviewed recognition108 source committed; cumulative matched rollout deferred during active goal.",
       "recognition97_review_note": "Complete rail-crossing phrase evidence retains finite full-curve checks. Literal neutral full-rest captions require complete original OCR wording, unique existing full-rest ownership and independently registered staff/paper separation when the OCR box includes a rule. Part-local neutral captions preserve literal words on the owning staff without adding pedal sound or changing timing. Guide292/audio97/model lineage unchanged.",
       "recognition98_review_note": "Complete observed hairpin aperture fallback with BAR extent containment and exact half-open score-geometry overlap; app conversion policy stays app-only. Complete-line Sweetly literal joins existing neutral character grammar. No inferred sound/model/wire/audio change. The existing character lexicon also feeds text-ink admission and neutral-mode qualifiers; cached stage/export proofs do not constitute fresh end-to-end recognition evaluation.",
-      "standalone_normalized_sha256": "65481639e3fa6efef21123f9aefe629be308a12aedf1a60026402203e3c80e59",
+      "standalone_normalized_sha256": "3ba06bddfbd41a9e9c9f110777da79d216c75261d1bee4021d99b29e785ec6a2",
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -3993,7 +3993,8 @@
       "shared_onset_tempo_note": "Recognize the exact sectional mosso direction.",
       "verbal_tempo_marking_note": "Recognize complete Presto, Adagio and Allegro words as typed tempo markings.",
       "midbar_written_tempo_note": "Recognize complete named tempo words and retain the mild strength of slightly slower.",
-      "historical_tempo_caption_note": "Recognize bounded historical tempo captions and give optically separated headings their printed section boundary."
+      "historical_tempo_caption_note": "Recognize bounded historical tempo captions and give optically separated headings their printed section boundary.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ExpressiveWordBodyInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ExpressiveWordBodyInk.java",
@@ -9414,12 +9415,12 @@
     },
     "ScoreExpressivePerformance.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreExpressivePerformance.java",
-      "source_sha256": "b41382b6eeaaf4f0ad5f0560ba470cd0b4c6711894c380220dd0d1c2954753de",
-      "source_normalized_sha256": "b41382b6eeaaf4f0ad5f0560ba470cd0b4c6711894c380220dd0d1c2954753de",
+      "source_sha256": "a8980f7a619f4731bfda5a5329698f7a1ca60975dd8ad4d7ecc44e3f1c0f6d29",
+      "source_normalized_sha256": "a8980f7a619f4731bfda5a5329698f7a1ca60975dd8ad4d7ecc44e3f1c0f6d29",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Reviewed global text/source-owner repair and original regressions; see docs/audited-ownership-repairs.md. Package-only Java port, except public timeline visibility and the pure written-tie helper API name/visibility. Existing models and record layouts are unchanged.",
-      "standalone_sha256": "a91938aa414025c765a84019eb56f1c9a951563e1b70ca7446a22fe12647c5a8",
-      "reviewed_app_commit": "2382375975d63a6179a0e266c39f03e49c6b5392",
+      "standalone_sha256": "f45bfec6badbf4eca79726d743191ee889a574cf4bcd06688e0e49b90dc9f5dd",
+      "reviewed_app_commit": "780c7d496545ff18ba45f6e850f4a46e86d5907f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreExpressivePerformance.java",
       "license": "Apache-2.0",
       "metronome_direction_review": "Use a simultaneous explicit metronome equation as the target of a numerically qualified ritenuto direction.",
@@ -9428,7 +9429,8 @@
       "shared_onset_tempo_note": "Give sectional mosso a temporary preview tempo without changing the last steady tempo.",
       "verbal_tempo_marking_note": "Apply qualitative preview presets and honor coincident numeric tempo and the original opening pace.",
       "midbar_written_tempo_note": "Apply distinct preview rates for Lento, Largo, Prestissimo and qualified Adagio markings.",
-      "historical_tempo_caption_note": "Recognize bounded historical tempo captions and give optically separated headings their printed section boundary."
+      "historical_tempo_caption_note": "Recognize bounded historical tempo captions and give optically separated headings their printed section boundary.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ScoreFallOffNotation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreFallOffNotation.java",
