@@ -90,6 +90,53 @@ public class PrintedPedalGlyphPerturbationTest {
     }
 
     @Test
+    public void staffContactPedalEvidenceKeepsTheMarkAndRejectsOnlyItsFalseWholeHead() throws Exception {
+        int width = 340, height = 200, bottom = 123, gap = 18;
+        byte[] paper = new byte[width * height];
+        Arrays.fill(paper, (byte) 255);
+        for (int rule = bottom - 4 * gap; rule <= bottom; rule += gap) {
+            Arrays.fill(paper, rule * width + 12, rule * width + 328, (byte) 0);
+            Arrays.fill(paper, (rule + 1) * width + 12, (rule + 1) * width + 328, (byte) 0);
+        }
+        var glyph = new BufferedImage(62, 35, BufferedImage.TYPE_BYTE_GRAY);
+        var scale = glyph.createGraphics();
+        scale.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        scale.drawImage(template(1), 0, 0, glyph.getWidth(), glyph.getHeight(), null);
+        scale.dispose();
+        byte[] contact = paper.clone();
+        for (int y = 0; y < glyph.getHeight(); y++)
+            for (int x = 0; x < glyph.getWidth(); x++)
+                contact[(bottom + 2 + y) * width + 116 + x] = (byte) glyph.getRaster().getSample(x, y, 0);
+
+        var markBowl = new ScoreNoteEvent(0, 135f / width, -1, 1, 2, (bottom + 11f) / height,
+                false, 0, 0, 0, ScoreNoteEvent.DURATION_WHOLE, 1, 0, 0, -1, false, 0,
+                false, 0, 0, 1, 0);
+        var measure = new MeasureRegion(0, 1, .1f, .9f);
+        var staff = new PlayingTechniqueDetector.Staff(bottom - 4 * gap, bottom, gap, 1, 2);
+        var detector = GlyphResources.pedals();
+        var owned = detector.reconcileStaffContact(
+                List.of(markBowl), List.of(measure), List.of(staff), contact, contact, width, height);
+        assertTrue(owned.notes().isEmpty());
+        assertEquals(1, owned.marks().size());
+        assertEquals(1, owned.marks().get(0).mark().kind());
+
+        byte[] whole = paper.clone();
+        for (int y = -5; y <= 5; y++) {
+            for (int x = -9; x <= 9; x++) {
+                float radius = x * x / 81f + y * y / 25f;
+                if (radius >= .44f && radius <= 1)
+                    whole[(bottom + 11 + y) * width + 135 + x] = 0;
+            }
+        }
+        for (byte[] decoder : List.of(contact, whole)) {
+            var retained = detector.reconcileStaffContact(
+                    List.of(markBowl), List.of(measure), List.of(staff), decoder, whole, width, height);
+            assertEquals(List.of(markBowl), retained.notes());
+            assertTrue(retained.marks().isEmpty());
+        }
+    }
+
+    @Test
     public void blankStaffRulesAndDenseBlocksAreNotPedalSymbols() {
         for (int pattern = 0; pattern < 3; pattern++) {
             byte[] page = new byte[W * H];

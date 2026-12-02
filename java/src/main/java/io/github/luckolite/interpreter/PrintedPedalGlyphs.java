@@ -39,6 +39,110 @@ final class PrintedPedalGlyphs {
 
     record OwnedMark(Mark mark, PlayingTechniqueDetector.Staff staff) {}
 
+    record HeadReconciliation(List<ScoreNoteEvent> notes, List<OwnedMark> marks) {}
+
+    static List<OwnedMark> retainStaffContact(List<OwnedMark> regular, List<OwnedMark> contact) {
+        if (contact.isEmpty()) return regular;
+        var result = new ArrayList<>(regular);
+        for (var owned : contact) {
+            var mark = owned.mark();
+            if (result.stream().noneMatch(prior -> prior.staff().index() == owned.staff().index()
+                    && prior.staff().count() == owned.staff().count()
+                    && prior.mark().kind() == mark.kind()
+                    && prior.mark().left() < mark.right() && prior.mark().right() > mark.left()
+                    && prior.mark().top() < mark.bottom() && prior.mark().bottom() > mark.top()))
+                result.add(owned);
+        }
+        return List.copyOf(result);
+    }
+
+    HeadReconciliation reconcileStaffContact(
+            List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, byte[] original,
+            int width, int height) {
+        if (original == null || gray == null || gray.length != (long) width * height
+                || original.length != gray.length) return new HeadReconciliation(notes, List.of());
+        List<ScoreNoteEvent> kept = null;
+        List<OwnedMark> marks = new ArrayList<>();
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            OwnedMark owner = null;
+            if (note.kind() == ScoreNoteEvent.Kind.PITCHED && note.staffCount() > 1
+                    && note.staffIndex() == note.staffCount() - 1 && note.stemDirection() == 0
+                    && note.beamCount() == 0 && note.unbeamedDurationBeats() == ScoreNoteEvent.DURATION_WHOLE
+                    && note.augmentationDots() == 0 && note.measureIndex() < measures.size()) {
+                var measure = measures.get(note.measureIndex());
+                float x = width * (measure.left() + (measure.right() - measure.left()) * note.positionInMeasure());
+                float y = note.pageY() * height;
+                for (var staff : staffs) {
+                    float center = (staff.top() + staff.bottom()) * .5f / height;
+                    if (staff.index() != note.staffIndex() || staff.count() != note.staffCount()
+                            || center < measure.top() || center > measure.bottom()
+                            || y < staff.bottom() + .25f * staff.gap()
+                            || y > staff.bottom() + 1.15f * staff.gap()) continue;
+                    Mark source = staffContactMark(original, width, height, x, y, staff);
+                    Mark decoder = original == gray ? source : staffContactMark(gray, width, height, x, y, staff);
+                    if (source != null && decoder != null
+                            && Math.abs(source.left() - decoder.left()) <= 2
+                            && Math.abs(source.right() - decoder.right()) <= 2
+                            && Math.abs(source.top() - decoder.top()) <= 2) {
+                        if (owner != null) {
+                            owner = null;
+                            break;
+                        }
+                        owner = new OwnedMark(source, staff);
+                    }
+                }
+            }
+            if (owner != null) {
+                if (kept == null) kept = new ArrayList<>(notes.subList(0, i));
+                if (!marks.contains(owner)) marks.add(owner);
+            } else if (kept != null) {
+                kept.add(note);
+            }
+        }
+        return new HeadReconciliation(kept == null ? notes : List.copyOf(kept), List.copyOf(marks));
+    }
+
+    private Mark staffContactMark(byte[] raster, int width, int height,
+            float x, float y, PlayingTechniqueDetector.Staff staff) {
+        float gap = staff.gap();
+        if (gap < 8 || gap > 30) return null;
+        var rules = PrintedDirectionStaff.printedRules(raster, width, height, x, staff.bottom(), gap);
+        if (rules == null)
+            rules = PrintedDirectionStaff.printedRules(raster, width, height, x - 2 * gap, staff.bottom(), gap);
+        if (rules == null) return null;
+        float floor = rules[0];
+        gap = rules[1];
+        if (y < floor + .28f * gap || y > floor + 1.05f * gap) return null;
+        int left = Math.max(0, Math.round(x - 1.5f * gap));
+        int right = Math.min(width, Math.round(x + 3.4f * gap));
+        int bottom = Math.min(height, Math.round(floor + 2.75f * gap));
+        var components = new PrintedInkComponents();
+        for (int top = Math.round(floor + .15f * gap); top <= Math.round(floor + .27f * gap); top++) {
+            for (var mark : detect(raster, width, height, left, top, right, bottom, gap, components, .56f)) {
+                float position = (x - mark.left()) / (mark.right() - mark.left());
+                if (mark.kind() == 1 && position >= .17f && position <= .50f
+                        && y >= mark.top() && y <= mark.top() + .80f * gap
+                        && mark.top() <= floor + .34f * gap
+                        && hasPedalPeriod(raster, width, mark, gap, components)) return mark;
+            }
+        }
+        return null;
+    }
+
+    private static boolean hasPedalPeriod(
+            byte[] gray, int width, Mark mark, float gap, PrintedInkComponents components) {
+        boolean[] found = {false};
+        return components.scan(gray, width, mark.left(), mark.top(), mark.right(), mark.bottom(), 175,
+                (l, t, r, b, ink) -> {
+                    if (r >= mark.right() - gap * .2f && t >= mark.bottom() - gap * .55f
+                            && r - l <= gap * .44f && b - t <= gap * .44f
+                            && ink >= gap * gap * .02f) found[0] = true;
+                    return true;
+                }) && found[0];
+    }
+
     List<OwnedMark> detect(
             List<MeasureRegion> measures,
             List<PlayingTechniqueDetector.Staff> staffs,
@@ -98,6 +202,11 @@ final class PrintedPedalGlyphs {
 
     private List<Mark> detect(byte[] gray, int width, int height, int left, int top, int right,
             int bottom, float gap, PrintedInkComponents components) {
+        return detect(gray, width, height, left, top, right, bottom, gap, components, .60f);
+    }
+
+    private List<Mark> detect(byte[] gray, int width, int height, int left, int top, int right,
+            int bottom, float gap, PrintedInkComponents components, float minimumScore) {
         if (gray == null
                 || gray.length != (long) width * height
                 || width < 1
@@ -192,7 +301,7 @@ final class PrintedPedalGlyphs {
                         && recovered.score() >= .65f
                         && recovered.margin() >= .10f) match = recovered;
             }
-            if (match.kind() > 0 && match.score() >= .60f)
+            if (match.kind() > 0 && match.score() >= minimumScore)
                 marks.add(new Mark(match.kind(), l, t, r, b, match.score()));
         }
         return List.copyOf(marks);

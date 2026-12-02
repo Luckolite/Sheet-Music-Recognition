@@ -425,11 +425,13 @@ public final class SheetInterpreter {
         var noteOwners = InlineTripleMeterNoteAlias.remove(
                 wholeMeterAlias.notes(), measures, labels, gray, annotationGray, width, height);
         noteOwners = tripleRuns.retain(noteOwners, labels, gray, annotationGray, width, height);
+        var physicalStaffs = pageAnalysis.physicalStaffs();
+        var contactedPedals = GlyphResources.pedals().reconcileStaffContact(
+                noteOwners, measures, physicalStaffs, gray, annotationGray, width, height);
         var rhythm =
                 TripletRhythmDetector.withRests(
-                        noteOwners, score.rests(), measures, gray, annotationGray, width, height);
+                        contactedPedals.notes(), score.rests(), measures, gray, annotationGray, width, height);
         var notes = rhythm.notes();
-        var physicalStaffs = pageAnalysis.physicalStaffs();
         var staffs = ScoreDynamicsDetector.alignStaffs(physicalStaffs, notes, height);
         // Thin octave dashes can fade in the paper-corrected note raster.
         var printedOctaveSpans = new java.util.ArrayList<OctaveMarkDetector.StaffSpan>();
@@ -838,8 +840,10 @@ public final class SheetInterpreter {
         finalInterpretation =
                 ScorePedalDetector.withGlyphs(
                         finalInterpretation,
-                        GlyphResources.pedals()
-                                .detect(finalInterpretation.measures(), staffs, gray, width, height)
+                        PrintedPedalGlyphs.retainStaffContact(
+                                        GlyphResources.pedals().detect(
+                                                finalInterpretation.measures(), staffs, gray, width, height),
+                                        contactedPedals.marks())
                                 .stream()
                                 .map(
                                         mark ->
