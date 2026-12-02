@@ -11867,6 +11867,28 @@
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
       "meter_crop_rest_overlap_note": "Remove a quarter-rest alias only when its detected center and height belong to an accepted printed meter glyph; preserve any separate leading rest."
     },
+    "VoltaComponents.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/VoltaComponents.java",
+      "source_sha256": "87d35ea6a10ccc9bd8c259f9ca5e45d6b9222f447d32875bd2600f32b4e76f9b",
+      "source_normalized_sha256": "87d35ea6a10ccc9bd8c259f9ca5e45d6b9222f447d32875bd2600f32b4e76f9b",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/VoltaComponents.java",
+      "standalone_sha256": "8f4bd884168342397d7c65ba90915069c42fc23e377b5deb330c7b5c8dcafe6f",
+      "standalone_normalized_sha256": "8f4bd884168342397d7c65ba90915069c42fc23e377b5deb330c7b5c8dcafe6f",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "db74d94c4c3d3b03cc60d64a655e787ca9a98767",
+      "review_note": "Package-only extraction for connected ending strokes. Staff-band and ending-selector policies remain in their callers. The standalone adapter retains packed ink checks."
+    },
+    "VoltaStrokeProfile.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/VoltaStrokeProfile.java",
+      "source_sha256": "82e34d2d5f694ece949759660feb9cbd08e0bb60f0b499b3e8f21a3a2905cf5d",
+      "source_normalized_sha256": "82e34d2d5f694ece949759660feb9cbd08e0bb60f0b499b3e8f21a3a2905cf5d",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/VoltaStrokeProfile.java",
+      "standalone_sha256": "635ff22078b1c5d8619c61ed1b83460c54da62e963883ed63e739cb86ba20594",
+      "standalone_normalized_sha256": "635ff22078b1c5d8619c61ed1b83460c54da62e963883ed63e739cb86ba20594",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "db74d94c4c3d3b03cc60d64a655e787ca9a98767",
+      "review_note": "Package-only extraction for connected ending strokes. Staff-band and ending-selector policies remain in their callers. The standalone adapter retains packed ink checks."
+    },
     "WideSystemIncomingTieProof.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WideSystemIncomingTieProof.java",
       "origin": "Original global interpreter helper; Apache-2.0.",

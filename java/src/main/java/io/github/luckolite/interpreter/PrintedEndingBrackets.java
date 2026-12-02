@@ -39,7 +39,7 @@ final class PrintedEndingBrackets {
             Pattern.compile("\\d{1,3}\\.?\\s*(?:[,&]\\s*\\d{1,3}\\.?\\s*)*");
     private static final Pattern INTEGER = Pattern.compile("\\d+");
     private static final Pattern SELECTOR_CHORD = Pattern.compile(
-            "([12])\\.\\s*[A-G](?:[#bâ™¯â™­])?(?:(?:m|maj|min|sus|dim|aug)?[0-9]*)?(?:/[A-G](?:[#bâ™¯â™­])?)?");
+            "([12])\\.\\s*[A-G](?:[#bÃƒÂ¢Ã¢â€žÂ¢Ã‚Â¯ÃƒÂ¢Ã¢â€žÂ¢Ã‚Â­])?(?:(?:m|maj|min|sus|dim|aug)?[0-9]*)?(?:/[A-G](?:[#bÃƒÂ¢Ã¢â€žÂ¢Ã‚Â¯ÃƒÂ¢Ã¢â€žÂ¢Ã‚Â­])?)?");
 
     private record Selector(
             PlayingTechniqueDetector.Word word, List<Integer> passes, String text, boolean includesHook) {}
@@ -89,54 +89,20 @@ final class PrintedEndingBrackets {
         int firstColumn = scanFrameInset(gray, width, height, 0, 1);
         int lastColumn = width - scanFrameInset(gray, width, height, width - 1, -1);
         var result = new ArrayList<Mark>();
+        var profile = new VoltaStrokeProfile();
+        var components = new VoltaComponents(gray, width, index -> inkWord(gray, index));
         var continuations = new ArrayList<Continuation>();
-        boolean[] seen = new boolean[0];
-        int[] runs = new int[256];
         for (var staff : staffs) {
             float gap = staff.gap();
             if (!Float.isFinite(gap) || gap < 5 || gap > Math.min(width, height) / 8f) continue;
             int top = Math.max(0, Math.round(staff.top() - gap * 11));
             int bottom = Math.min(height - 1, Math.round(staff.top() - gap * .3f));
             if (bottom <= top) continue;
-            int rows = bottom - top + 1, bandSize = width * rows, offset = top * width;
             var spans = new ArrayList<EndingSpan>();
-            if (seen.length < bandSize) seen = new boolean[bandSize];
-            else Arrays.fill(seen, 0, bandSize, false);
-            if (firstColumn != 0 || lastColumn != width)
-                for (int row = 0; row < bandSize; row += width) {
-                    Arrays.fill(seen, row, row + firstColumn, true);
-                    Arrays.fill(seen, row + lastColumn, row + width, true);
-                }
-            for (int seed = 0; seed < bandSize; seed++) {
-                if (seen[seed] || (gray[offset + seed] & 255) >= 170) continue;
-                int first = seed / width, last = first, left = width, right = -1;
-                int queued = 2;
-                runs[0] = runStart(gray, offset, seed, first * width + firstColumn);
-                runs[1] = runEnd(gray, offset, seed, first * width + lastColumn);
-                Arrays.fill(seen, runs[0], runs[1] + 1, true);
-                for (int take = 0; take < queued; take += 2) {
-                    int from = runs[take], to = runs[take + 1], y = from / width;
-                    int row = y * width, x0 = from - row, x1 = to - row;
-                    left = Math.min(left, x0);
-                    right = Math.max(right, x1);
-                    last = Math.max(last, y);
-                    int neighborLeft = Math.max(firstColumn, x0 - 1);
-                    int neighborRight = Math.min(lastColumn - 1, x1 + 1);
-                    for (int step = -1; step <= 1; step += 2) {
-                        if (y + step < 0 || y + step >= rows) continue;
-                        int neighbor = row + step * width;
-                        for (int next = neighbor + neighborLeft; next <= neighbor + neighborRight; next++) {
-                            if (seen[next] || (gray[offset + next] & 255) >= 170) continue;
-                            int start = runStart(gray, offset, next, neighbor + firstColumn);
-                            int end = runEnd(gray, offset, next, neighbor + lastColumn);
-                            Arrays.fill(seen, start, end + 1, true);
-                            if (queued == runs.length) runs = Arrays.copyOf(runs, Math.multiplyExact(queued, 2));
-                            runs[queued++] = start;
-                            runs[queued++] = end;
-                            next = end;
-                        }
-                    }
-                }
+            components.reset(top, bottom - top + 1, firstColumn, lastColumn);
+            while (components.next()) {
+                int left = components.left, right = components.right;
+                int first = components.first, last = components.last;
                 int w = right - left + 1, h = last - first + 1;
                 // A full intermediate system may carry only the roof stroke.
                 boolean possibleMiddle = w >= gap * 12 && h <= Math.max(2, Math.ceil(gap * .35f))
@@ -144,62 +110,14 @@ final class PrintedEndingBrackets {
                         && staff.top() - (top + first) <= gap * 8f;
                 if (w <= gap * 6 || !possibleMiddle && h <= gap * .5f
                         || h >= gap * 10 || first == 0) continue;
-                int[] roof = new int[w], floor = new int[w], count = new int[w];
-                Arrays.fill(roof, h);
-                for (int i = 0; i < queued; i += 2) {
-                    int row = runs[i] / width;
-                    int start = runs[i] - row * width - left;
-                    int end = runs[i + 1] - row * width - left;
-                    int y = row - first;
-                    for (int x = start; x <= end; x++) {
-                        roof[x] = Math.min(roof[x], y);
-                        floor[x] = Math.max(floor[x], y);
-                        count[x]++;
-                    }
-                }
-                int margin = Math.round(gap), n = 0;
-                double sx = 0, sy = 0, sxx = 0, sxy = 0;
-                for (int x = margin; x < w - margin; x++)
-                    if (roof[x] < h) {
-                        n++;
-                        sx += x;
-                        sy += roof[x];
-                        sxx += (double) x * x;
-                        sxy += (double) x * roof[x];
-                    }
-                if (n < (w - 2 * margin) * .97 || n < 3) continue;
-                double denominator = n * sxx - sx * sx;
-                if (denominator <= 0) continue;
-                double slope = (n * sxy - sx * sy) / denominator, intercept = (sy - slope * sx) / n;
-                if (Math.abs(slope) > .12) continue;
-                int straight = 0, thin = 0;
-                for (int x = margin; x < w - margin; x++)
-                    if (roof[x] < h) {
-                        if (Math.abs(roof[x] - (slope * x + intercept)) <= gap * .15) straight++;
-                        if (floor[x] - roof[x] + 1 <= Math.max(2, (int) Math.ceil(gap * .35f))) thin++;
-                    }
-                if (straight < n * .98 || thin < n * .95) continue;
-                var hooks = new ArrayList<Integer>();
-                var depths = new ArrayList<Integer>();
-                for (int x = 0; x < w; x++) {
-                    int depth = floor[x] - (int) Math.round(slope * x + intercept);
-                    if (depth < gap || count[x] < depth * .85) continue;
-                    int begin = x, deepest = depth;
-                    while (x + 1 < w) {
-                        int nextDepth =
-                                floor[x + 1] - (int) Math.round(slope * (x + 1) + intercept);
-                        if (nextDepth < gap || count[x + 1] < nextDepth * .85) break;
-                        deepest = Math.max(deepest, nextDepth);
-                        x++;
-                    }
-                    if (x - begin + 1 <= Math.max(2, Math.round(gap * .4f))) {
-                        hooks.add(begin);
-                        depths.add(deepest);
-                    }
-                }
-                boolean closingHook = hooks.size() == 1 && w >= gap * 12
-                        && hooks.get(0) > w - gap * 1.25f;
-                if (closingHook || possibleMiddle && hooks.isEmpty()) {
+                components.project(profile, h);
+                int[] roof = profile.roof, floor = profile.floor;
+                if (!profile.fit(w, h, gap,
+                        Math.max(2, (int) Math.ceil(gap * .35f)), Math.max(2, Math.round(gap * .4f)))) continue;
+                double slope = profile.slope(), intercept = profile.intercept();
+                boolean closingHook = profile.hookCount() == 1 && w >= gap * 12
+                        && profile.hookColumn(0) > w - gap * 1.25f;
+                if (closingHook || possibleMiddle && profile.hookCount() == 0) {
                     int start = openingBoundary(measures, staff, left, -1, width, height);
                     int end = PrintedRepeatGlyphs.boundary(measures, staff, right, true, width, height);
                     if (start >= 0 && end > start) {
@@ -209,12 +127,12 @@ final class PrintedEndingBrackets {
                                     lastBar, right / (float) width, gap * 1.1f / width, closingHook));
                     }
                 }
-                for (int hookIndex = 0; hookIndex < hooks.size(); hookIndex++) {
-                    int origin = hooks.get(hookIndex);
-                    int limit = hookIndex + 1 < hooks.size() ? hooks.get(hookIndex + 1) : w - 1;
+                for (int hookIndex = 0; hookIndex < profile.hookCount(); hookIndex++) {
+                    int origin = profile.hookColumn(hookIndex);
+                    int limit = hookIndex + 1 < profile.hookCount() ? profile.hookColumn(hookIndex + 1) : w - 1;
                     if (limit - origin <= gap * 6) continue;
                     int segmentLeft = left + origin, segmentRight = left + limit;
-                    int hook = depths.get(hookIndex);
+                    int hook = profile.hookDepth(hookIndex);
                     PlayingTechniqueDetector.Word matched = null;
                     List<Integer> passes = null;
                     String matchedText = null;
@@ -322,7 +240,7 @@ final class PrintedEndingBrackets {
                                     segmentLeft / (float) width,
                                     staff.index(),
                                     staff.count(),
-                                    hookIndex + 1 == hooks.size(),
+                                    hookIndex + 1 == profile.hookCount(),
                                     origin > gap * 6);
                     spans.add(new EndingSpan(mark, segmentLeft, segmentRight, roofY, needsPair));
                 }
@@ -601,19 +519,4 @@ final class PrintedEndingBrackets {
         long tones = (long) INK_WORDS.get(gray, offset);
         return (((tones | INK_HIGH_BITS) - INK_BIAS) & tones & INK_HIGH_BITS) == 0;
     }
-
-    private static int runStart(byte[] gray, int offset, int seed, int rowStart) {
-        while (seed - rowStart >= Long.BYTES && inkWord(gray, offset + seed - Long.BYTES))
-            seed -= Long.BYTES;
-        while (seed > rowStart && (gray[offset + seed - 1] & 255) < 170) seed--;
-        return seed;
-    }
-
-    private static int runEnd(byte[] gray, int offset, int seed, int rowEnd) {
-        while (rowEnd - seed > Long.BYTES && inkWord(gray, offset + seed + 1))
-            seed += Long.BYTES;
-        while (seed + 1 < rowEnd && (gray[offset + seed + 1] & 255) < 170) seed++;
-        return seed;
-    }
-
 }
