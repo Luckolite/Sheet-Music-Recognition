@@ -1,8 +1,10 @@
 # Score Reader evaluation corpus v1
 
-The original four synthetic exercises are a smoke test. This corpus measures
-recognition on independently published scores and real captures. The sample was
-frozen before running any engine.
+The [original four synthetic exercises](../heldout/README.md) serve as a smoke
+test. This corpus measures recognition on independently published scores and
+real captures. The sample was frozen before running any engine.
+
+[See the baseline and the three-engine comparison](BASELINE.md).
 
 | Input | Count | Coverage |
 | --- | ---: | --- |
@@ -86,6 +88,8 @@ because Music21 rejects fractional values. Raw exports retain them. OMR-NED
 is a normalized edit distance, with 0 for identical
 notation. The report averages it across inputs and assigns 1.0 to missing
 or unscorable outputs. Playback accuracy requires a separate evaluation.
+Install MusicDiff in a separate environment to preserve the recognition
+runtime's dependency versions.
 
 ```sh
 python -m pip install musicdiff==5.2

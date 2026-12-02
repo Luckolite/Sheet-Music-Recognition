@@ -2,7 +2,8 @@
 
 - [Install and convert a score](../README.md#install--use)
 - [Use the Python or Java API](integration.md)
-- [See benchmark results and rerun the tests](../benchmarks/heldout/README.md)
+- [Evaluate real scores and compare engines](../benchmarks/corpus/README.md)
+- [Run the four-page synthetic smoke test](../benchmarks/heldout/README.md)
 - [Report a bug or run the tests](../CONTRIBUTING.md)
 - [Use or redistribute the code and weights](licensing.md)
 

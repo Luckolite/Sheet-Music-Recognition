@@ -11,6 +11,7 @@ from xml.etree import ElementTree
 
 import musicdiff
 from music21 import converter
+from music21.exceptions21 import Music21Exception
 
 from run import check_corpus, hash_file, load_score, write_json
 
@@ -71,7 +72,7 @@ def main():
                 raise ValueError(f"Prediction hash mismatch: {name}")
             try:
                 row.update(read_score(path, args.manifest.parent / case["reference"]["file"]), status="ok")
-            except ValueError as error:
+            except (ValueError, Music21Exception) as error:
                 row.update(status="musicdiff-error", error=str(error), omrNed=1.0)
         rows.append(row)
         cohorts[case["cohort"]].append(row)
