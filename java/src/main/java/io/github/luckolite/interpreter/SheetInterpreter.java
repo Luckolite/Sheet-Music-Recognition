@@ -544,7 +544,7 @@ public final class SheetInterpreter {
         }
         var meterEvidence =
                 ocr == null
-                        ? new MusicalOcr.MeterEvidence(List.of(), List.of())
+                        ? new MeterEvidence(List.of(), List.of())
                         : ocr.meterEvidence(labels, annotationGray, width, height, measures, notes);
         var inferredMeters = ocr != null
                 ? meterEvidence.changes()

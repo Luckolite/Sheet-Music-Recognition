@@ -65,20 +65,6 @@ public final class MusicalOcr {
                 (pixels, w, h) -> reader.readGray(pixels, w, h));
     }
 
-    record MeterEvidence(
-            List<ScoreMeterChange> changes,
-            List<MeterChangeDetector.Crop> headers,
-            ScoreMeterProducerSource provenance) {
-        MeterEvidence(List<ScoreMeterChange> changes, List<MeterChangeDetector.Crop> headers) {
-            this(changes, headers, ScoreMeterProducerSource.unavailable());
-        }
-
-        MeterEvidence {
-            changes = List.copyOf(changes);
-            headers = List.copyOf(headers);
-        }
-    }
-
     private record BoundMeterReading(MeterReading reading, MeterChangeDetector.Crop crop) {}
 
     private record HeaderReading(int measure, String text, MeterChangeDetector.Crop crop) {}

@@ -1760,6 +1760,17 @@
     }
   },
   "files": {
+    "MeterEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterEvidence.java",
+      "source_sha256": "8036afadb2f46cf028ef8fa937fddba093e888cfd7e227cb46f2220c2f92652f",
+      "source_normalized_sha256": "8036afadb2f46cf028ef8fa937fddba093e888cfd7e227cb46f2220c2f92652f",
+      "standalone_sha256": "d3908f7b38c91b61c5f9c7cd17b3f82a5646cc3ce4b364675de0df20ce25f71b",
+      "standalone_normalized_sha256": "d3908f7b38c91b61c5f9c7cd17b3f82a5646cc3ce4b364675de0df20ce25f71b",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "19c55c3540a6327825c48bdb8028c90ffb99d48c",
+      "review_note": "The exact shared record replaces the equivalent meter evidence records in all three OCR adapters. Acceptance, immutable copies, and provenance remain equivalent."
+    },
     "CameraPaperBoundary.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CameraPaperBoundary.java",
       "source_sha256": "58055e22f02451c554da714ae7b3436d9e42c9d94d3cdbddb877a5711fe17c30",
