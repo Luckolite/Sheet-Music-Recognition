@@ -2882,13 +2882,13 @@
     },
     "CommonTimeMeter.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CommonTimeMeter.java",
-      "source_sha256": "e1a1ecece7ac6900e9839fbb83f7511813617251905207064715401394f3b539",
-      "source_normalized_sha256": "e1a1ecece7ac6900e9839fbb83f7511813617251905207064715401394f3b539",
+      "source_sha256": "358c019e0a65b54d29a6b41ff7c7d9dea8084fbc456dc15e4fd4dc465fdf8897",
+      "source_normalized_sha256": "358c019e0a65b54d29a6b41ff7c7d9dea8084fbc456dc15e4fd4dc465fdf8897",
       "reviewed_source_state": "Committed recognition57/guide287/audio90 source; paired package deployment and device acceptance pending.",
       "review_note": "Reviewed paired recognition57 source; namespace-only Java adaptation or relative Python imports. Guide287 supports end-boundary signatures; audio90 invalidates derived playback.",
       "standalone_sha256": "4b3b708817fecc9023e12835788871e06b3da75db9d204a6efdaec735513d9c9",
-      "reviewed_app_commit": "db1739353b73cf5c476007e515e691374d4c92d7",
-      "scoped_reviewed_app_commit": "bfdbf8ffd34400e72afacb03560270a4d888e0b6",
+      "reviewed_app_commit": "12034958635c26f1fcff333a408d7a106cdde98f",
+      "scoped_reviewed_app_commit": "12034958635c26f1fcff333a408d7a106cdde98f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CommonTimeMeter.java",
       "fractional_staff_rule_review": {
         "scope": "Rounds each five-line staff-rule center to a raster row in both decoders. Original synthetic coverage preserves common time and rejects a flat on fractional staff spacing."
@@ -2900,7 +2900,8 @@
       "repeat_cut_meter_review": {
         "reviewed_app_commit": "90a61bf09fd18f3c4287685e2737f7aad6a66131",
         "scope": "Ports the same independent repeat-column ownership rejection after the cut-time contour check. Existing renderer-specific source differences remain tracked."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "CompactApproachStrokes.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CompactApproachStrokes.java",
