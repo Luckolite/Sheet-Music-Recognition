@@ -68,4 +68,28 @@ public final class NarrowPairedBeamTest {
         matches(g, new int[] {80, 110, -1}, new int[] {112, 90, -1}, 118);
         assertArrayEquals(before, g);
     }
+
+    private byte[] fusedDownBeams(boolean secondBeam, boolean filledEnds) {
+        byte[] raster = new byte[W * H];
+        Arrays.fill(raster, (byte) 255);
+        for (int x = 80; x <= 120; x++) {
+            int bottom = 120 - Math.round((x - 80) * .325f);
+            for (int dy = 0; dy <= 11; dy++) raster[(bottom - dy) * W + x] = 0;
+            if (!secondBeam) continue;
+            int lowerEdge = filledEnds || (x >= 94 && x <= 105) ? 12 : 18;
+            for (int dy = lowerEdge; dy <= 26; dy++) raster[(bottom - dy) * W + x] = 0;
+        }
+        return raster;
+    }
+
+    @Test public void splitDownBeamsAllowInkBridgingTheMiddle() {
+        assertTrue(OmrScoreInterpreter.splitDownBeamInk(fusedDownBeams(true, false), W, H,
+                new int[] {80, 120, 1}, new int[] {120, 107, 1}, G));
+    }
+
+    @Test public void splitDownBeamRequiresBothRailsAndOpenSeamAtBothEnds() {
+        int[] start = {80, 120, 1}, end = {120, 107, 1};
+        assertFalse(OmrScoreInterpreter.splitDownBeamInk(fusedDownBeams(false, false), W, H, start, end, G));
+        assertFalse(OmrScoreInterpreter.splitDownBeamInk(fusedDownBeams(true, true), W, H, start, end, G));
+    }
 }

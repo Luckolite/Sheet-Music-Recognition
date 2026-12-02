@@ -1187,6 +1187,8 @@ final class OmrScoreInterpreter {
         rejectedBeamHeads.addAll(singleBeamInteriorHeads(gray, width, height, heads, staffs));
         rejectedBeamHeads.addAll(shortPairedMergedBeamHeads(gray, width, height, heads, staffs));
         rejectedBeamHeads.addAll(narrowPairedBeamHeads(gray, width, height, heads, staffs));
+        rejectedBeamHeads.addAll(
+                splitDownBeamMasks(labels, gray, annotationGray, width, height, heads, staffs));
         rejectedBeamHeads.addAll(offsetParallelBeamIslandHeads(gray, width, height, heads, staffs));
         rejectedBeamHeads.addAll(reducedPairBeamIslands(gray, width, height, heads, staffs));
         List<Component> recoveredBeamCapGraces = new ArrayList<>();
@@ -20374,6 +20376,94 @@ final class OmrScoreInterpreter {
                 return true;
         }
         return false;
+    }
+
+    /** Staff ink can fuse a narrow down-beam pair through its center and leave two mask caps. */
+    private static List<Component> splitDownBeamMasks(
+            byte[] labels, byte[] gray, byte[] source, int width, int height,
+            List<Component> heads, List<Staff> staffs) {
+        if (gray == null || source == null) return List.of();
+        List<Component> rejected = new ArrayList<>();
+        for (var cap : heads) {
+            var staff = nearestHeadStaff(staffs, cap.centerY);
+            if (staff == null || staff.count < 2) continue;
+            float gap = staff.gap;
+            if (cap.area < gap * gap * .18f || cap.area > gap * gap * .38f
+                    || cap.maxX - cap.minX + 1 > gap * 1.1f || cap.maxY - cap.minY + 1 > gap * 1.05f
+                    || filledBeamEndpointCore(gray, width, height, cap, gap)) continue;
+            var borrowed = attachedRawStem(gray, width, height, cap, gap);
+            if (borrowed == null || borrowed[2] != -1) continue;
+            for (var right : heads) {
+                if (right == cap || right.area < gap * gap || right.centerX <= cap.centerX
+                        || right.centerX - cap.centerX > gap * 1.4f
+                        || Math.abs(right.centerY - borrowed[1]) > gap
+                        || cap.centerY - right.centerY < gap * 2.5f
+                        || nearestHeadStaff(staffs, right.centerY) != staff) continue;
+                var end = attachedRawStem(gray, width, height, right, gap);
+                if (end == null || end[2] != 1 || Math.abs(end[0] - borrowed[0]) > gap * .14f
+                        || !filledBeamEndpointCore(gray, width, height, right, gap)) continue;
+                for (var left : heads) {
+                    if (left == cap || left.area < gap * gap || left.centerX >= cap.centerX
+                            || cap.centerX - left.centerX > gap * 1.55f
+                            || cap.centerY - left.centerY < gap * 1.5f
+                            || nearestHeadStaff(staffs, left.centerY) != staff) continue;
+                    var start = attachedRawStem(gray, width, height, left, gap);
+                    if (start == null || start[2] != 1 || start[0] >= cap.minX
+                            || end[0] - start[0] < gap * 1.6f || end[0] - start[0] > gap * 2.2f
+                            || start[1] - end[1] < gap * .3f || start[1] - end[1] > gap * .8f
+                            || !filledBeamEndpointCore(gray, width, height, left, gap)
+                            || !splitDownBeamInk(gray, width, height, start, end, gap)
+                            || !splitDownBeamInk(source, width, height, start, end, gap)) continue;
+                    for (var island : heads) {
+                        if (island == cap || nearestHeadStaff(staffs, island.centerY) != staff
+                                || island.area > gap * gap * .18f
+                                || island.maxX - island.minX + 1 > gap * .65f
+                                || island.maxY - island.minY + 1 > gap * .55f
+                                || island.centerX < start[0] || island.maxX >= start[0] + gap * .7f
+                                || attachedRawStem(gray, width, height, island, gap) != null
+                                || !containedBySplitDownBeam(labels, width, height, island, start, end, gap)
+                                || !containedBySplitDownBeam(labels, width, height, cap, start, end, gap))
+                            continue;
+                        if (!rejected.contains(island)) rejected.add(island);
+                        if (!rejected.contains(cap)) rejected.add(cap);
+                    }
+                }
+            }
+        }
+        return rejected;
+    }
+
+    static boolean splitDownBeamInk(
+            byte[] gray, int width, int height, int[] start, int[] end, float gap) {
+        int span = end[0] - start[0];
+        float slope = (end[1] - start[1]) / (float) span;
+        int margin = Math.round(gap * .18f), low = Math.round(gap * .27f);
+        int high = Math.round(gap * 1.03f), seam = Math.round(gap * .76f);
+        int first = start[0] + margin, last = end[0] - margin;
+        if (!continuousBeamRail(gray, width, height, start, slope, first, last, low)
+                || !continuousBeamRail(gray, width, height, start, slope, first, last, high)) return false;
+        int leftOpen = 0, rightOpen = 0;
+        for (int x = first; x <= last; x++) {
+            int y = Math.round(start[1] + slope * (x - start[0])) - seam;
+            if (y < 0 || y >= height || (gray[y * width + x] & 255) < 175) continue;
+            if (x - start[0] <= span / 3) leftOpen++;
+            if (end[0] - x <= span / 3) rightOpen++;
+        }
+        return leftOpen >= gap * .21f && rightOpen >= gap * .21f;
+    }
+
+    private static boolean containedBySplitDownBeam(
+            byte[] labels, int width, int height, Component fragment, int[] start, int[] end, float gap) {
+        var members = completeHeadMembers(labels, width, height, fragment);
+        if (members == null) return false;
+        float slope = (end[1] - start[1]) / (float) (end[0] - start[0]);
+        for (int pixel : members) {
+            int x = pixel % width, y = pixel / width;
+            float offset = start[1] + slope * (x - start[0]) - y;
+            if (x < start[0] || x > end[0] + 2 || offset < gap * .4f || offset > gap * 1.55f)
+                return false;
+        }
+        return true;
     }
 
     /** Tiny stemless mask islands inside a proven reduced two-beam pair are beam ink. */
