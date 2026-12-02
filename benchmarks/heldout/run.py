@@ -24,6 +24,10 @@ def written_notes(path):
     root = xml.parse(path).getroot()
     if root.tag != "score-partwise":
         raise ValueError(f"Expected uncompressed, partwise MusicXML: {path}")
+    yield from score_notes(root)
+
+
+def score_notes(root):
     for part_number, part in enumerate(root.findall("part"), 1):
         divisions = 1
         for measure_number, measure in enumerate(part.findall("measure"), 1):

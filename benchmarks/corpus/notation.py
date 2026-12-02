@@ -7,16 +7,29 @@ from io import StringIO
 import json
 from pathlib import Path
 from statistics import mean
+from xml.etree import ElementTree
 
 import musicdiff
+from music21 import converter
 
-from run import check_corpus, hash_file, write_json
+from run import check_corpus, hash_file, load_score, write_json
+
+
+def notation_score(path):
+    root = load_score(path)
+    # The attributes affect playback only. Some Music21 versions reject valid
+    # fractional percentages before MusicDiff can compare the written symbols.
+    for grace in root.iter("grace"):
+        grace.attrib.pop("steal-time-previous", None)
+        grace.attrib.pop("steal-time-following", None)
+    return converter.parseData(ElementTree.tostring(root, encoding="unicode"), format="musicxml")
 
 
 def read_score(prediction, truth):
     output = StringIO()
     with redirect_stdout(output):
-        cost = musicdiff.diff(prediction, truth, visualize_diffs=False, print_omr_ned_output=True)
+        cost = musicdiff.diff(notation_score(prediction), notation_score(truth),
+                              visualize_diffs=False, print_omr_ned_output=True)
     if cost is None:
         raise ValueError("MusicDiff could not parse an export or reference")
     metrics = json.loads(output.getvalue())

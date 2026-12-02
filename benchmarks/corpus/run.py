@@ -3,7 +3,6 @@ import argparse
 from collections import defaultdict
 from hashlib import sha256
 from importlib import metadata
-from io import BytesIO
 import json
 import os
 from pathlib import Path
@@ -12,11 +11,12 @@ from statistics import median, mean, quantiles
 import subprocess
 import sys
 from time import perf_counter
+from xml.etree import ElementTree
 from zipfile import ZipFile
 
 BENCHMARKS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(BENCHMARKS))
-from heldout.run import compare, summarize, written_notes
+from heldout.run import compare, score_notes, summarize
 
 
 def hash_file(path):
@@ -33,18 +33,36 @@ def write_json(path, value):
     pending.replace(path)
 
 
-def load_notes(path):
-    if path.suffix != ".mxl":
-        return list(written_notes(path))
-    from xml.etree import ElementTree
-
-    with ZipFile(path) as archive:
-        container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
-        for root in container.findall(".//{*}rootfile"):
-            score = archive.read(root.attrib["full-path"])
-            if ElementTree.fromstring(score).tag == "score-partwise":
-                return list(written_notes(BytesIO(score)))
+def load_score(path):
+    if path.suffix == ".mxl":
+        with ZipFile(path) as archive:
+            container = ElementTree.fromstring(archive.read("META-INF/container.xml"))
+            for rootfile in container.findall(".//{*}rootfile"):
+                root = ElementTree.fromstring(archive.read(rootfile.attrib["full-path"]))
+                if root.tag == "score-partwise":
+                    return root
+    else:
+        root = ElementTree.parse(path).getroot()
+        if root.tag == "score-partwise":
+            return root
     raise ValueError(f"No partwise MusicXML found in {path}")
+
+
+def load_notes(path):
+    root = load_score(path)
+    # A grand staff can be one two-staff part or two consecutive one-staff parts.
+    # Match physical staff order across those equivalent export layouts.
+    offset = 0
+    staff_offsets = {}
+    for part_number, part in enumerate(root.findall("part"), 1):
+        staff_offsets[part_number] = offset
+        declarations = [int(element.text) for element in part.findall("./measure/attributes/staves")]
+        assigned = [int(element.text) for element in part.findall("./measure/note/staff")]
+        offset += max([1, *declarations, *assigned])
+    return [
+        dict(note, part=1, staff=staff_offsets[note["part"]] + note["staff"])
+        for note in score_notes(root)
+    ]
 
 
 def check_corpus(manifest_path, selected):

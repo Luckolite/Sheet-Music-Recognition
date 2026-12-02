@@ -65,8 +65,10 @@ python benchmarks/corpus/run.py build/matched/corpus/manifest.json build/matched
 
 ## Reading the scores
 
-Exact-note F1 requires matching part, staff, measure ordinal, onset, pitch and
-duration, with one-to-one matching. Pitch-at-onset and rhythm-at-onset scores
+Exact-note F1 requires matching physical staff order, measure ordinal, onset,
+pitch and duration, with one-to-one matching. One piano part with two staves
+and two consecutive one-staff parts use the same staff slots. Musical part
+grouping is outside this metric. Pitch-at-onset and rhythm-at-onset scores
 omit duration and pitch, respectively. An incorrect barline or staff assignment
 can reduce many exact matches. The scorer counts the missed and extra notes
 from substitutions separately. Empty or failed exports count as zero matches
@@ -79,7 +81,9 @@ The note scores cover written pitched notes with durations in MusicXML.
 For notation beyond the note scores, use the authors' [MusicDiff
 OMR-NED](https://github.com/gregchapman-dev/musicdiff) implementation. The
 runner reads the same exported scores and verifies them against the note
-results. OMR-NED is a normalized edit distance, with 0 for identical
+results. It omits grace-note playback percentages from both parser inputs
+because Music21 rejects fractional values. Raw exports retain them. OMR-NED
+is a normalized edit distance, with 0 for identical
 notation. The report averages it across inputs and assigns 1.0 to missing
 or unscorable outputs. Playback accuracy requires a separate evaluation.
 
