@@ -34,7 +34,7 @@ public class ThinHeaderOctaveDigitTest {
 
     private static boolean above(byte[] g) {
         byte[] saved = g.clone();
-        boolean found = OctaveClefDigit.above(g, W, H, 65, 46, 100, 72, 18);
+        boolean found = OctaveClefDigit.aboveAtRoundedBoundary(g, W, H, 65, 46, 100, 72, 18);
         assertArrayEquals(saved, g);
         return found;
     }
@@ -119,7 +119,7 @@ public class ThinHeaderOctaveDigitTest {
         graphics.dispose();
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) g[y * W + x] = (byte) (image.getRGB(x, y) & 255);
-        assertFalse(OctaveClefDigit.above(g, W, H, 70, 54, 100, 83, 22));
+        assertFalse(OctaveClefDigit.aboveAtRoundedBoundary(g, W, H, 70, 54, 100, 83, 22));
     }
 
     @Test
@@ -139,6 +139,6 @@ public class ThinHeaderOctaveDigitTest {
         graphics.dispose();
         for (int y = 0; y < H; y++)
             for (int x = 0; x < W; x++) g[y * W + x] = (byte) (image.getRGB(x, y) & 255);
-        assertTrue(OctaveClefDigit.above(g, W, H, 70, 54, 100, 83, 22));
+        assertTrue(OctaveClefDigit.aboveAtRoundedBoundary(g, W, H, 70, 54, 100, 83, 22));
     }
 }

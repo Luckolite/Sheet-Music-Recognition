@@ -8416,7 +8416,7 @@ final class OmrScoreInterpreter {
                     else if (octaves == 1) clef = ScoreNoteEvent.CLEF_BASS_OTTAVA;
                 }
                 if (clef == ScoreNoteEvent.CLEF_TREBLE
-                        && OctaveClefDigit.above(
+                        && OctaveClefDigit.aboveAtRoundedBoundary(
                                 gray,
                                 width,
                                 height,
@@ -8437,7 +8437,7 @@ final class OmrScoreInterpreter {
                             && bodyHeight >= localGap * 4.7f && bodyHeight <= localGap * 6.4f
                             && bodyWidth >= localGap * 1.65f && bodyWidth <= localGap * 2.65f
                             && glyph.area >= localGap * localGap * 2.4f
-                            && OctaveClefDigit.above(gray, width, height, glyph.minX, glyph.minY,
+                            && OctaveClefDigit.aboveAtRoundedBoundary(gray, width, height, glyph.minX, glyph.minY,
                                     glyph.maxX, printed.top, localGap))
                         clef = ScoreNoteEvent.CLEF_TREBLE_OTTAVA;
                 }
@@ -8467,7 +8467,7 @@ final class OmrScoreInterpreter {
                                 cohortBudget)) {
                     Staff frame = headerPrintedFrame(staff, complete.centerX);
                     int clef =
-                            OctaveClefDigit.above(
+                            OctaveClefDigit.aboveAtRoundedBoundary(
                                             gray,
                                             width,
                                             height,
@@ -8499,7 +8499,7 @@ final class OmrScoreInterpreter {
                 if (header != null && completeHeaderTreble(header, staff)) {
                     Staff printed = headerPrintedFrame(staff, header.centerX);
                     int clef =
-                            OctaveClefDigit.above(
+                            OctaveClefDigit.aboveAtRoundedBoundary(
                                             gray,
                                             width,
                                             height,

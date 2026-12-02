@@ -6283,10 +6283,10 @@
     },
     "OctaveClefDigit.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveClefDigit.java",
-      "source_sha256": "793bda0d89cd4f2610c2bc93978b855221573ceec97b6a6aa3eb3889ef3d7182",
-      "reviewed_app_commit": "8aad1573fb1607f272a803192d082a3d8c018621",
-      "source_normalized_sha256": "793bda0d89cd4f2610c2bc93978b855221573ceec97b6a6aa3eb3889ef3d7182",
-      "standalone_sha256": "6eac5b921a4308e5fe1d8c984c6c1f25e01867117439682abb0e9b69f5c37ce2",
+      "source_sha256": "3e2652c0ca57679387b38d3c3ca95befa7a1b68a9d4b4083366f2fb61e3c3564",
+      "reviewed_app_commit": "dd46a2fb8fc44eb621e5980b58517251d3945123",
+      "source_normalized_sha256": "3e2652c0ca57679387b38d3c3ca95befa7a1b68a9d4b4083366f2fb61e3c3564",
+      "standalone_sha256": "51514887e720f1fa961b8746d4014cdeac2189343cefcb20fb6f078bb449bedc",
       "reviewed_source_state": "committed",
       "review_note": "Intrinsic octave bass clefs, complete contested ledger ownership, grace accidentals, independently rooted beam/slur separation, and below-staff full octave-word ownership. Original procedural/licensed-font regressions; no private score pixels, model changes or song-specific rules.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveClefDigit.java",
@@ -6299,7 +6299,8 @@
         "prior_app_source_sha256": "ae3b046392a537d5bd57190136b43bbe81894c21135eaa7bf02008a9436e3ade",
         "verification": "Six focused tests including isolated system numbers and an aligned clef digit. Same-JVM paired timing of four unchanged controls showed no increase in median thread CPU time or elapsed time."
       },
-      "standalone_normalized_sha256": "6eac5b921a4308e5fe1d8c984c6c1f25e01867117439682abb0e9b69f5c37ce2"
+      "standalone_normalized_sha256": "51514887e720f1fa961b8746d4014cdeac2189343cefcb20fb6f078bb449bedc",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "OctaveMarkDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkDetector.java",
@@ -9861,14 +9862,16 @@
     },
     "ScorePlaybackDirection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScorePlaybackDirection.java",
-      "source_sha256": "4f1ca8bda5c2097d1ad9266356f12fea9285ac0440a071f0deca713b0f91bc02",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "4f1ca8bda5c2097d1ad9266356f12fea9285ac0440a071f0deca713b0f91bc02",
+      "source_sha256": "ab924226c6e330a68754d16e8d202b3ad932470648986070f7fdb8d53b71c261",
+      "reviewed_app_commit": "dd46a2fb8fc44eb621e5980b58517251d3945123",
+      "source_normalized_sha256": "ab924226c6e330a68754d16e8d202b3ad932470648986070f7fdb8d53b71c261",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScorePlaybackDirection.java",
       "printed_one_bar_repeat_review": {
         "reviewed_app_commit": "99e80891402f3e63c763f9e238081bb6a8d1b543",
         "scope": "Only the already assigned wire kind with explicit complete source evidence qualifies for one-bar admission."
-      }
+      },
+      "standalone_sha256": "f2ef13baeadf80cb0a84c81676ef2b9459a9df38f5daf154502d0cca0967761c",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ScoreRestEvent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRestEvent.java",
