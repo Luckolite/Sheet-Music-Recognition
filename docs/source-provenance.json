@@ -1821,7 +1821,7 @@
       "source_normalized_sha256": "6797c013a8d9502b0a047115dfaa9e8e3268f575b643a2d764f75ea9e6e83aaf",
       "standalone_normalized_sha256": "1f820fe3f7358d8c09311fecd86cf2744489e4b806d36851fa75be9e89bae5b6",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "872547cbc6d69919caa9cbb33ffcd959f5c8f9f3",
+      "reviewed_app_commit": "8d895fd4b0ba0a837bfb3cf851c6800327d46211",
       "reviewed_app_state": "Matching connected short-hook evidence with independently witnessed staff-rule exclusion.",
       "baseline_source_reconciliation": {
         "public_commit": "96cdc043633ad40293379bb8692ee18691195b36",
@@ -1829,7 +1829,9 @@
         "prior_reviewed_app_commit": "778cd590b0340b965946c828338dbc5cdf011e21",
         "prior_source_normalized_sha256": "00aeecba1386610dd5cb74231d1098bdbbe6eb215af67fb01c7d9e3b10341b9a",
         "basis": "Exact source match after normalizing line endings and the leading Java package declaration."
-      }
+      },
+      "standalone_sha256": "1f820fe3f7358d8c09311fecd86cf2744489e4b806d36851fa75be9e89bae5b6",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "WrappedEighthTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedEighthTriplets.java",
@@ -6089,15 +6091,16 @@
     },
     "NoteOrnament.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NoteOrnament.java",
-      "source_sha256": "8a91836fc5b37560451553715c284e86e84ce36bb76683bace86e55dab715126",
-      "source_normalized_sha256": "0a52a3ba5f1d9ca4b32a0cd892e4bb57d6418cd9b36c5c0624302099b2f90196",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
+      "source_sha256": "8ee6b0a9fad94121fd27ca2ecb2ec74ea2672c65a06acc6c7847981ce70bec77",
+      "source_normalized_sha256": "8ee6b0a9fad94121fd27ca2ecb2ec74ea2672c65a06acc6c7847981ce70bec77",
+      "reviewed_app_commit": "8d895fd4b0ba0a837bfb3cf851c6800327d46211",
       "reviewed_app_state": "Reviewed source snapshot based on accepted app869 /1.18.396; executable-token parity after standalone package/diagnostic adaptation.",
       "review_note": "Global explicit tuplet ratio, octave endpoint ownership, branched-letter tie rejection and bounded wavy gliss recognition/performance. Original synthetic tests; JDK-only new helpers, unchanged models/dependencies. Source snapshot hash identifies the uncommitted app changes beyond the recorded base commit.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NoteOrnament.java",
-      "standalone_sha256": "af454df5072275075b324e4aedb6ceb93398497b17b61357b9e93661eaf1b5cf",
-      "standalone_normalized_sha256": "af454df5072275075b324e4aedb6ceb93398497b17b61357b9e93661eaf1b5cf",
-      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority."
+      "standalone_sha256": "d49306ed9f831177f13a3b97422620e6914b289ef59001d92fc52f14d793cb78",
+      "standalone_normalized_sha256": "d49306ed9f831177f13a3b97422620e6914b289ef59001d92fc52f14d793cb78",
+      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "NoteSlideDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NoteSlideDetector.java",
@@ -10095,17 +10098,18 @@
       "reviewed_source_state": "Music Sheets1.18.389 reviewed conversion tempo staging, preserving accepted1.18.388"
     },
     "ScoreTempoSelection.java": {
-      "source_path": "app/src/main/java/com/musicsheets/app/playback/ScoreTempoSelection.java",
-      "source_sha256": "5e2f02f7b03df14c531ffb40f06487433b41ec4abfafb9b04abfc6d724d7c70c",
-      "reviewed_app_commit": "528a2fd5e926c7cb760e5009b4c6b953978c0308",
-      "source_normalized_sha256": "5e2f02f7b03df14c531ffb40f06487433b41ec4abfafb9b04abfc6d724d7c70c",
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreTempoSelection.java",
+      "source_sha256": "b004079293eef697fd6c3c62e12131db80497e0c1aa2b1fa81782e96eb58da0b",
+      "reviewed_app_commit": "8d895fd4b0ba0a837bfb3cf851c6800327d46211",
+      "source_normalized_sha256": "b004079293eef697fd6c3c62e12131db80497e0c1aa2b1fa81782e96eb58da0b",
       "reviewed_source_state": "Alternate arrangement and rounded printed opening tempo evidence reviewed",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreTempoSelection.java",
-      "standalone_sha256": "9dc1cb13589de6785a77d122b04f6c60b9e467980a0d1b3e8254084106a4146b",
+      "standalone_sha256": "b8f9fa96f3c779272697addc0a0ad1f5957006f69e76dc3603a5703f006bc92a",
       "tempo_unit_135_review": "Song meter-pulse values are converted to quarter-note clocks once. Existing APIs for explicitly selected printed pulses remain compatible. A new quarter-clock engraving entry retains pulse units and later tempo ratios.",
       "playback_pulse_review": "Matching printed pulse values are recovered on both sides. Android takes the meter string and computes its SheetTiming fallback. The standalone Java API takes the caller's already converted quarter-note fallback.",
-      "standalone_normalized_sha256": "9dc1cb13589de6785a77d122b04f6c60b9e467980a0d1b3e8254084106a4146b",
-      "current_source_review": "Ported alternate-edition clock selection and rounded saved printed pulses with a different catalog pulse unit. Android converts the meter pulse, and standalone receives the already converted fallback."
+      "standalone_normalized_sha256": "b8f9fa96f3c779272697addc0a0ad1f5957006f69e76dc3603a5703f006bc92a",
+      "current_source_review": "Ported alternate-edition clock selection and rounded saved printed pulses with a different catalog pulse unit. Android converts the meter pulse, and standalone receives the already converted fallback.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ScoreTiePitchGuard.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreTiePitchGuard.java",
