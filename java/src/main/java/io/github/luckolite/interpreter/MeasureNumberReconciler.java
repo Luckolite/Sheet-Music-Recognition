@@ -989,15 +989,18 @@ final class MeasureNumberReconciler {
         if (systems < 2 || total < systems || total > systems * 16) return null;
         int[] logical = new int[systems];
         int logicalTotal = 0, restExtras = 0;
+        boolean allSystemsDetected = true;
         for (int i = 0; i < systems; i++) {
             Row row = rows.get(start + i);
             logical[i] = row.measures.size() + row.restExtras;
             logicalTotal += logical[i];
             restExtras += row.restExtras;
+            allSystemsDetected &= logical[i] >= 1 && logical[i] <= 16;
         }
-        // Exact barlines plus a verified rest explain the anchor gap without redistributing
-        // its silence across the adjacent written bars (even if the rest row's number is missed).
-        if (restExtras > 0 && logicalTotal == total) return logical;
+        // When the detected bars already account for the full anchor gap, an average row count
+        // is too weak to move a bar between differently sized systems. Verified rest counts
+        // likewise explain the gap without redistributing their silence.
+        if (logicalTotal == total && (allSystemsDetected || restExtras > 0)) return logical;
         float average = total / (float) systems;
         float[][] costs = new float[systems + 1][total + 1];
         int[][] previous = new int[systems + 1][total + 1];

@@ -580,6 +580,19 @@ public final class MeasureNumberReconcilerTest {
     }
 
     @Test
+    public void exactAnchorSpanKeepsUnequalDetectedSystemCounts() {
+        var detected = new ArrayList<>(row(.10f, 5));
+        detected.addAll(row(.20f, 1));
+        detected.addAll(row(.30f, 7));
+        detected.addAll(row(.40f, 3));
+        detected.addAll(row(.50f, 4));
+        var numbers = List.of(number(1, .10f), number(6, .20f),
+                number(14, .40f), number(17, .50f));
+
+        assertEquals(detected, MeasureNumberReconciler.reconcile(detected, numbers));
+    }
+
+    @Test
     public void sparseAndDenseAtonementSystemsKeepPrintedCounts() {
         List<MeasureRegion> detected = new ArrayList<>();
         int[] rawCounts = {1, 11, 2, 2, 5, 2, 1, 1, 1, 1};
