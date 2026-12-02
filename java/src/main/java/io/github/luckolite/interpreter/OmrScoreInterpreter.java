@@ -2238,6 +2238,9 @@ final class OmrScoreInterpreter {
                     && asymmetricSecondLowerLedger(gray, width, height, head, localBottom, localGap)
                     && asymmetricSecondLowerLedger(annotationGray, width, height, head, localBottom, localGap))
                 step = -4;
+            if (!unpitched && staff.count == 2 && staff.index == 1 && step == 13
+                    && expandedSecondUpperLedger(gray, annotationGray, width, height, head,
+                            localPitch[0], localGap)) step = 12;
             Staff rhythmStaff = beamStaffFrame(staff, localPitch, width);
             int beamCount =
                     unpitched
@@ -32053,6 +32056,45 @@ final class OmrScoreInterpreter {
         return upper != null && originalUpper != null && below != null && originalBelow != null
                 && !budget.refused() && sameOctaveDownshaft(upper, originalUpper)
                 && sameOctaveDownshaft(upper, below) && sameOctaveDownshaft(originalUpper, originalBelow);
+    }
+
+    /** Some engraved bass staves spread the ledgers farther apart than the staff rules. */
+    private static boolean expandedSecondUpperLedger(byte[] gray, byte[] raw, int width, int height,
+            Component head, float staffBottom, float gap) {
+        if (gray == null || raw == null || raw.length != gray.length || gap < 12 || gap > 24
+                || head.maxX - head.minX + 1 > gap * 1.75f
+                || head.maxY - head.minY + 1 > gap * 1.45f) return false;
+        float[] effective = expandedSecondUpperLedgerRows(gray, width, height, head, staffBottom, gap);
+        if (effective == null) return false;
+        float[] printed = expandedSecondUpperLedgerRows(raw, width, height, head, staffBottom, gap);
+        if (printed == null) return false;
+        for (int i = 0; i < effective.length; i++)
+            if (Math.abs(effective[i] - printed[i]) > gap * .13f) return false;
+        return true;
+    }
+
+    private static float[] expandedSecondUpperLedgerRows(byte[] gray, int width, int height,
+            Component head, float staffBottom, float gap) {
+        if (!FilledSparseBeamHead.completeInterior(gray, width, height, head.centerX, head.centerY, gap))
+            return null;
+        float centered = printedLedgerLine(gray, width, height, head, head.centerY, gap, false);
+        if (!Float.isFinite(centered) || Math.abs(centered - head.centerY) > gap * .15f
+                || !shortLedgerRule(gray, width, Math.round(centered), head, gap)) return null;
+        float inner = printedLedgerLine(gray, width, height, head, centered + 1.13f * gap, gap, false);
+        if (!Float.isFinite(inner) || inner < head.maxY + gap * .12f
+                || !shortLedgerRule(gray, width, Math.round(inner), head, gap)) return null;
+        float top = printedLedgerLine(gray, width, height, head, staffBottom - 4 * gap, gap, false);
+        if (!Float.isFinite(top) || top <= inner
+                || shortLedgerRule(gray, width, Math.round(top), head, gap)) return null;
+        float next = printedLedgerLine(gray, width, height, head, top + gap, gap, false);
+        if (!Float.isFinite(next)
+                || shortLedgerRule(gray, width, Math.round(next), head, gap)) return null;
+        float staffGap = next - top;
+        if (staffGap < .85f * gap || staffGap > 1.14f * gap) return null;
+        float firstSpacing = top - inner, secondSpacing = inner - centered;
+        return firstSpacing >= 1.04f * staffGap && firstSpacing <= 1.34f * staffGap
+                && secondSpacing >= 1.04f * staffGap && secondSpacing <= 1.34f * staffGap
+                ? new float[] {centered, inner, top, next} : null;
     }
 
     private record UpperLedgerLadder(List<Float> rows, int step) {}
