@@ -8732,7 +8732,7 @@ final class OmrScoreInterpreter {
 
     private record ClefGlyph(float x, int clef) {}
 
-    /** A joined pair of signature sharps can occupy a compact G-clef bounding box. */
+    /** Joined signature sharps can occupy a G-clef bounding box. */
     private static void excludeMergedOpeningSharps(
             List<ClefGlyph> clefs, List<Component> glyphs, byte[] labels, byte[] gray,
             byte[] source, int width, int height, float gap, float firstNote) {
@@ -8740,12 +8740,20 @@ final class OmrScoreInterpreter {
         if (basses.isEmpty()) return;
         clefs.removeIf(clef -> clef.clef == ScoreNoteEvent.CLEF_TREBLE && clef.x < firstNote
                 && glyphs.stream().anyMatch(glyph -> {
-                    if (glyph.maxX != clef.x || glyph.maxY - glyph.minY + 1 > gap * 5.2f
+                    int glyphHeight = glyph.maxY - glyph.minY + 1;
+                    int glyphWidth = glyph.maxX - glyph.minX + 1;
+                    if (glyph.maxX != clef.x || glyphHeight > gap * 7 || glyphWidth > gap * 7
                             || basses.stream().noneMatch(bass -> glyph.minX - bass.x >= gap * .5f
                                     && glyph.minX - bass.x <= gap * 1.8f)) return false;
-                    var pair = splitSignatureSharpRun(labels, width, height,
-                            new AccidentalCandidate(glyph, (byte) 0), gap, 2);
-                    return pair.size() == 2 && pair.stream().allMatch(sharp -> {
+                    int maximum = Math.min(7, Math.max(2, Math.round(glyphWidth / gap) + 1));
+                    var run = splitSignatureSharpRun(labels, width, height,
+                            new AccidentalCandidate(glyph, (byte) 0), gap, maximum);
+                    int minimum = glyphHeight > gap * 5.2f ? 3 : 2;
+                    if (run.size() < minimum || run.size() > 2
+                            && (run.get(0).component.minX - glyph.minX > gap * .25f
+                                    || glyph.maxX - run.get(run.size() - 1).component.maxX > gap * .25f))
+                        return false;
+                    return run.stream().allMatch(sharp -> {
                         var box = sharp.component;
                         return provesBoundedSharpInk(gray, width, height, box.centerX, box.centerY,
                                 gap, box.minX, box.maxX)

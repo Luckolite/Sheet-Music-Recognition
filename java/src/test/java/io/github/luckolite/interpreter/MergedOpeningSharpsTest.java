@@ -28,6 +28,33 @@ public final class MergedOpeningSharpsTest {
         assertEquals(2, survivors(labels, gray, missingOne, 89, 190));
     }
 
+    @Test
+    public void tallerConnectedRunRequiresProofOfEveryPrintedSharp() throws Exception {
+        byte[] labels = new byte[WIDTH * HEIGHT], gray = new byte[labels.length];
+        Arrays.fill(gray, (byte) 255);
+        drawSharp(labels, gray, 106, 77);
+        drawSharp(labels, gray, 124, 45);
+        drawSharp(labels, gray, 142, 69);
+        drawSharp(labels, gray, 160, 93);
+        // Model bleed extends the first bar tips and joins separate printed glyphs.
+        for (int y = 0; y < HEIGHT; y++)
+            Arrays.fill(gray, y * WIDTH + 120, y * WIDTH + 123, (byte) 255);
+        joinMask(labels, 123, 79, 91);
+        joinMask(labels, 141, 75, 86);
+        joinMask(labels, 159, 99, 110);
+        assertEquals(1, survivors(labels, gray, gray, 89, 205, 176, 45, 143));
+        assertEquals(2, survivors(labels, gray, gray, 89, 160, 176, 45, 143));
+        byte[] missingOne = gray.clone();
+        for (int y = 0; y < HEIGHT; y++)
+            Arrays.fill(missingOne, y * WIDTH + 142, y * WIDTH + 159, (byte) 255);
+        assertEquals(2, survivors(labels, gray, missingOne, 89, 205, 176, 45, 143));
+    }
+
+    private static void joinMask(byte[] labels, int x, int top, int bottom) {
+        for (int y = top; y <= bottom; y++)
+            labels[y * WIDTH + x] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+    }
+
     private static void drawSharp(byte[] labels, byte[] gray, int left, int top) {
         for (int dx = 0; dx < 17; dx++) for (int dy = 0; dy < 51; dy++) {
             boolean vertical = (dx >= 4 && dx <= 6 && dy >= 5)
@@ -44,6 +71,11 @@ public final class MergedOpeningSharpsTest {
 
     private static int survivors(byte[] labels, byte[] gray, byte[] source, float bassEnd,
             float firstNote) throws Exception {
+        return survivors(labels, gray, source, bassEnd, firstNote, 139, 42, 116);
+    }
+
+    private static int survivors(byte[] labels, byte[] gray, byte[] source, float bassEnd,
+            float firstNote, int right, int top, int bottom) throws Exception {
         Class<?> owner = OmrScoreInterpreter.class;
         var clefType = Class.forName(owner.getName() + "$ClefGlyph");
         var clef = clefType.getDeclaredConstructor(float.class, int.class);
@@ -52,9 +84,10 @@ public final class MergedOpeningSharpsTest {
         var component = componentType.getDeclaredConstructor(int.class, int.class, int.class,
                 int.class, int.class, float.class, float.class);
         component.setAccessible(true);
-        var merged = component.newInstance(500, 106, 139, 42, 116, 122.5f, 79f);
+        var merged = component.newInstance(500, 106, right, top, bottom,
+                (106 + right) * .5f, (top + bottom) * .5f);
         var clefs = new ArrayList<>(List.of(clef.newInstance(bassEnd, ScoreNoteEvent.CLEF_BASS),
-                clef.newInstance(139f, ScoreNoteEvent.CLEF_TREBLE)));
+                clef.newInstance((float) right, ScoreNoteEvent.CLEF_TREBLE)));
         var check = owner.getDeclaredMethod("excludeMergedOpeningSharps", List.class, List.class,
                 byte[].class, byte[].class, byte[].class, int.class, int.class, float.class, float.class);
         check.setAccessible(true);
