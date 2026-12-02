@@ -3238,6 +3238,7 @@ final class OmrScoreInterpreter {
                         clefOrKeyComponents,
                         labels,
                         gray,
+                        annotationGray,
                         width,
                         height,
                         clefKeyMembers,
@@ -8297,6 +8298,21 @@ final class OmrScoreInterpreter {
             int height,
             ExactComponentMembers.Collector clefMembers,
             List<Component> headerAccidentals) {
+        return applyPrintedClefs(notes, staffs, glyphs, labels, gray, gray, width, height,
+                clefMembers, headerAccidentals);
+    }
+
+    private static List<DetectedNote> applyPrintedClefs(
+            List<DetectedNote> notes,
+            List<Staff> staffs,
+            List<Component> glyphs,
+            byte[] labels,
+            byte[] gray,
+            byte[] source,
+            int width,
+            int height,
+            ExactComponentMembers.Collector clefMembers,
+            List<Component> headerAccidentals) {
         List<DetectedNote> result = new ArrayList<>(notes);
         if (staffs.isEmpty()) return result;
         Staff[] noteStaffs = new Staff[result.size()];
@@ -8523,6 +8539,9 @@ final class OmrScoreInterpreter {
             float firstNoteX = width;
             for (int i = 0; i < result.size(); i++)
                 if (noteStaffs[i] == staff) firstNoteX = Math.min(firstNoteX, result.get(i).head.minX);
+            if (staff.count == 2 && firstNoteX < width && gray != null && source != null)
+                excludeMergedOpeningSharps(clefs, glyphs, labels, gray, source, width, height,
+                        gap, firstNoteX);
             if (cohortReady && firstNoteX < width)
                 for (Component complete :
                         inRowTrebleCohorts(
@@ -8642,6 +8661,29 @@ final class OmrScoreInterpreter {
     }
 
     private record ClefGlyph(float x, int clef) {}
+
+    /** A joined pair of signature sharps can occupy a compact G-clef bounding box. */
+    private static void excludeMergedOpeningSharps(
+            List<ClefGlyph> clefs, List<Component> glyphs, byte[] labels, byte[] gray,
+            byte[] source, int width, int height, float gap, float firstNote) {
+        var basses = clefs.stream().filter(c -> c.clef == ScoreNoteEvent.CLEF_BASS).toList();
+        if (basses.isEmpty()) return;
+        clefs.removeIf(clef -> clef.clef == ScoreNoteEvent.CLEF_TREBLE && clef.x < firstNote
+                && glyphs.stream().anyMatch(glyph -> {
+                    if (glyph.maxX != clef.x || glyph.maxY - glyph.minY + 1 > gap * 5.2f
+                            || basses.stream().noneMatch(bass -> glyph.minX - bass.x >= gap * .5f
+                                    && glyph.minX - bass.x <= gap * 1.8f)) return false;
+                    var pair = splitSignatureSharpRun(labels, width, height,
+                            new AccidentalCandidate(glyph, (byte) 0), gap, 2);
+                    return pair.size() == 2 && pair.stream().allMatch(sharp -> {
+                        var box = sharp.component;
+                        return provesBoundedSharpInk(gray, width, height, box.centerX, box.centerY,
+                                gap, box.minX, box.maxX)
+                                && provesBoundedSharpInk(source, width, height, box.centerX, box.centerY,
+                                        gap, box.minX, box.maxX);
+                    });
+                }));
+    }
 
 
     /** Prove a printed cue-sized F clef and its later G clef before changing the staff's pitch stream. */
