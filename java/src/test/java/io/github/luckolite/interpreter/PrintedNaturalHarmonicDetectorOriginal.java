@@ -73,8 +73,13 @@ public final class PrintedNaturalHarmonicDetectorOriginal {
 
     private static ScorePageInterpretation score(
             List<ScoreNoteEvent> notes, List<ScoreExpressiveEvent> events) {
+        return score(notes, events, new MeasureRegion(.1f, .9f, 0, 1));
+    }
+
+    private static ScorePageInterpretation score(
+            List<ScoreNoteEvent> notes, List<ScoreExpressiveEvent> events, MeasureRegion measure) {
         return new ScorePageInterpretation(
-                List.of(new MeasureRegion(.1f, .9f, 0, 1)),
+                List.of(measure),
                 notes,
                 1,
                 List.of(),
@@ -130,6 +135,12 @@ public final class PrintedNaturalHarmonicDetectorOriginal {
     public static void main(String[] args) {
         checkBoundedPageWorkPlan();
         var note = note();
+        var clipped = score(List.of(note), List.of(), new MeasureRegion(-.02f, .9f, 0, 1));
+        var clippedScene = scene(true, false, true, 80);
+        var staffs = List.of(new PlayingTechniqueDetector.Staff(0, H, 10, 0, 1));
+        check(PrintedNaturalHarmonicDetector.apply(clipped, clippedScene.labels, clippedScene.gray,
+                        W, H, staffs, List.of(), 0, 4) == clipped,
+                "out-of-page measure geometry must preserve the decoded page");
         var positive = apply(scene(true, false, true, 80), List.of(note), List.of(), 4);
         check(
                 positive.expressiveEvents().size() == 1,

@@ -1616,6 +1616,32 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                                              tuplet_mark))
         first_event = len(events)
         written = grace_export.plan(page, ticks)
+        nominal_end = local_start
+        last_measure = len(page['measureBeats']) - 1
+        last_measure_start = bars[-1]['start'] - offset if last_measure >= 0 else 0
+        written_clocks = []
+        for note_index, note in enumerate(page['events']):
+            placement = written.get(note_index)
+            if placement is None:
+                start, duration, is_grace = ticks(note['startBeat']), ticks(note['durationBeats']), False
+            else:
+                start, duration, is_grace = placement['start'], placement['duration'], placement['grace']
+            end = start if is_grace else start + duration
+            if end > nominal_end + 2:
+                owner = note.get('sourceNoteIndex')
+                # Preserve recognized attacks when the inferred terminal bar is too short.
+                # Source-less events and unmatched measure ownership still fail validation.
+                if (last_measure < 0 or note.get('measureIndex') != last_measure
+                        or type(owner) is not int or not 0 <= owner < len(source_notes)
+                        or source_notes[owner].get('measureIndex') != last_measure
+                        or not last_measure_start <= start < end <= last_measure_start + ticks(128)):
+                    raise ValueError('MusicXML note duration lies outside the page timeline')
+                local_start = max(local_start, end)
+            if duration <= 0:
+                raise ValueError('MusicXML note duration lies outside the page timeline')
+            written_clocks.append((start, duration, is_grace))
+        if local_start != nominal_end:
+            bars[-1]['length'] = local_start - last_measure_start
         paired_tremolos = tremolo_export.retained(page)
         printed_accidentals = spelling_export.printed_accidentals(page)
         prefixed_accidentals = spelling_export.cancellation_prefixes(page)
@@ -1642,16 +1668,11 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             page, source_notes, compound_open, fourth_partners)
         compound_open.update(independent_open)
         compound_open.update(opening_open)
-        for note_index, n in enumerate(page['events']):
+        for note_index, (n, clock) in enumerate(zip(page['events'], written_clocks, strict=True)):
             if event_kind(n) == 'PITCHED' and (not isinstance(n['midi'], int) or not 0 <= n['midi'] <= 127):
                 raise ValueError('MusicXML note pitch must be a MIDI integer in 0..127')
-            start, duration = ticks(n['startBeat']), ticks(n['durationBeats'])
+            start, duration, is_grace = clock
             placement = written.get(note_index)
-            if placement is not None:
-                start, duration = placement['start'], placement['duration']
-            is_grace = placement is not None and placement['grace']
-            if duration <= 0 or (start if is_grace else start + duration) > local_start + 2:
-                raise ValueError('MusicXML note duration lies outside the page timeline')
             measure_index = n.get('measureIndex')
             spelling_key = (bars[first_bar+measure_index]['key']
                             if type(measure_index) is int and 0 <= measure_index < len(page['measureBeats'])

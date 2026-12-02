@@ -7843,12 +7843,13 @@
     },
     "PrintedNaturalHarmonicDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedNaturalHarmonicDetector.java",
-      "source_sha256": "21ea2b981d5a147781d4a6487b9813a429d7f765915c3d2bd1e7f8fee300f6e9",
-      "source_normalized_sha256": "f8a4bb82cea5d7c2d3f4dd69163b853f73d712c3713f81b90367dc77ffe0bb0c",
+      "source_sha256": "26bc670aa101d878de5cf342bbbdd9306fde2cce2bc87b0cfbfd5175dd3b5c80",
+      "source_normalized_sha256": "bbdfe839fe9541e3c2a945ff9412b328d9bdba3491b0790868ff71a8f9e71a35",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedNaturalHarmonicDetector.java",
-      "standalone_sha256": "f4532f5083c62f73cddce260adfe601569e4d1e81868993e7e49000f3f61889b",
+      "standalone_sha256": "49c9b98cfdc30d0428268f97319b52af7b1d2c7d75f84655c18876eb68cf119a",
+      "reviewed_app_commit": "d15407a7dedcd40c5b88c03e56783d4913a81533",
       "license": "Apache-2.0",
-      "review_note": "Shared source130 helper with namespace-only executable token adaptation, explicit native decoder selection and source-free original regressions. No model, private score, device, signing or app-history data."
+      "review_note": "Shared detector skips unprovable note geometry before ring ownership. Android, native worker, and standalone use the same guard and generated regression."
     },
     "PrintedNoteContrast.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedNoteContrast.java",

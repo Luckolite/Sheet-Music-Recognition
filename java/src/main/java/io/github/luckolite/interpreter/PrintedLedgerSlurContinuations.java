@@ -60,7 +60,13 @@ final class PrintedLedgerSlurContinuations {
             return List.of();
         var measures = score.measures();
         var notes = score.notes();
-        var heads = PrintedSlurContext.geometryHeads(notes, measures, width, height);
+        List<PrintedSlurOwners.GeometryHead> heads;
+        try {
+            heads = PrintedSlurContext.geometryHeads(notes, measures, width, height);
+        } catch (IllegalArgumentException invalidGeometry) {
+            // An optional continuation cannot be proved from incomplete source geometry.
+            return List.of();
+        }
         var bars = new ArrayList<List<PrintedSlurOwners.GeometryHead>>(measures.size());
         for (int i = 0; i < measures.size(); i++) bars.add(new ArrayList<>());
         for (var head : heads) bars.get(notes.get(head.owner()).measureIndex()).add(head);

@@ -58,14 +58,20 @@ public final class PrintedNaturalHarmonicDetector {
                     NaturalHarmonicStaffBinding.uniqueForMeasure(
                             staffs, note.staffIndex(), note.staffCount(), region, height);
             if (staff == null) continue;
-            var point =
-                    NaturalHarmonicRingProof.reconstruct(
-                            note.positionInMeasure(),
-                            note.pageY(),
-                            new NaturalHarmonicRingProof.MeasureBounds(
-                                    region.left(), region.right()),
-                            width,
-                            height);
+            NaturalHarmonicRingProof.ReconstructedCenter point;
+            try {
+                point =
+                        NaturalHarmonicRingProof.reconstruct(
+                                note.positionInMeasure(),
+                                note.pageY(),
+                                new NaturalHarmonicRingProof.MeasureBounds(
+                                        region.left(), region.right()),
+                                width,
+                                height);
+            } catch (IllegalArgumentException invalidGeometry) {
+                // An off-page note has no reliable position for ring ownership.
+                continue;
+            }
             identities.add(
                     new NaturalHarmonicRingProof.NoteIdentity(
                             target,

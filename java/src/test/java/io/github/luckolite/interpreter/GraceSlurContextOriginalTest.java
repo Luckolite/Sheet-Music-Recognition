@@ -32,6 +32,15 @@ public final class GraceSlurContextOriginalTest {
     }
 
     @Test
+    public void ledgerContinuationDeclinesClippedGeometryWithoutDroppingNotes() {
+        var note = new ScoreNoteEvent(0, .4f, 2, 0, 1, .4f, false);
+        var page = new ScorePageInterpretation(
+                List.of(new MeasureRegion(-.01f, .9f, .2f, .7f)), List.of(note));
+        byte[] pixels = new byte[256 * 128];
+        assertSame(page, PrintedLedgerSlurContinuations.apply(page, pixels, pixels, pixels, 256, 128, 0, 0));
+    }
+
+    @Test
     public void compatibilityGeometryStaysUnknownWhileWrittenGraceOrderIsExplicit() {
         assertFalse(new PrintedSlurOwners.GeometryHead(0, 50, 50, 0, 1).grace());
         assertFalse(new PrintedSlurOwners.Head(0, 50, 50, 0, 1, 1, 100, 60).grace());

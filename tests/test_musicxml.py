@@ -12,8 +12,8 @@ def note(pitch, start, duration, staff=0, tied=False):
 
 
 class MusicXmlTests(unittest.TestCase):
-    def export(self, notes, beats=(4, 4), **score):
-        doc = dict(inputName='A & B <score>', pages=[dict(events=notes, measureBeats=beats, score=score)])
+    def export(self, events, beats=(4, 4), **score):
+        doc = dict(inputName='A & B <score>', pages=[dict(events=events, measureBeats=beats, score=score)])
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/'score.musicxml'
             write_musicxml(doc, path)
@@ -55,6 +55,18 @@ class MusicXmlTests(unittest.TestCase):
     def test_invalid_event_does_not_get_silently_truncated(self):
         for n in (note(60,7,2),note(130,0,1),note(60,float('nan'),1)):
             with self.assertRaises(ValueError): self.export([n])
+
+    def test_source_owned_terminal_overrun_preserves_notation(self):
+        lead = dict(note(60, 2.5, .5), measureIndex=0, sourceNoteIndex=0)
+        tail = dict(note(62, 3, .25), measureIndex=0, sourceNoteIndex=1)
+        root = self.export([lead, tail], beats=(3,), notes=[{'measureIndex': 0}] * 2)
+        bar = root.find('part/measure')
+        self.assertEqual('yes', bar.get('implicit'))
+        written = [n for n in bar.findall('note') if n.find('pitch') is not None]
+        self.assertEqual(['C', 'D'], [n.findtext('pitch/step') for n in written])
+        self.assertEqual(DIVISIONS // 4, int(written[-1].findtext('duration')))
+        with self.assertRaisesRegex(ValueError, 'outside the page timeline'):
+            self.export([lead, tail], beats=(3,), notes=[{'measureIndex': 0}, {'measureIndex': 1}])
 
     def test_empty_bar_contains_rest(self):
         root=self.export([],beats=(4,))
