@@ -5339,7 +5339,13 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureNumberReconciler.java",
       "standalone_normalized_sha256": "094e0a8cd185a1fc717cc3bd6485bcda22fb12d0909ba491c8e46850672d435f",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
-      "optimization_port_review": "Skips row-layout and token routing work when no measure numbers were supplied."
+      "optimization_port_review": "Skips row-layout and token routing work when no measure numbers were supplied.",
+      "benchmark_replay_review": {
+        "reviewed_app_commit": "720efb4e",
+        "app_lf_sha256": "63175683514cd574ef9131592740e389e4d2dddbbe50034cb3ba53dfd36590d4",
+        "standalone_lf_sha256": "50466ca1506fb0476171bfcfca955489c4255a1f7f2759cc09dfb9ce0d402961",
+        "scope": "Matching early return preserves detected system bars when independently printed anchors already account for the gap. Existing app-only lower-margin and terminal-system logic remains."
+      }
     },
     "MeasureRegion.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureRegion.java",
@@ -9602,7 +9608,13 @@
         "scope": "Matching exact written lower-voice clock beneath a tied stemless tremolo. Explicit rests, ambiguous head clusters and incomplete voice budgets retain the old timing rules.",
         "shared_block_sha256": "0d8b5e88776d9a4e2478e7cee899c05f35d26a8a870ca31f964a56952a931aa2"
       },
-      "optical_grace_review": "Shares a fresh optical reading check for grace marks that lack supported pitched ownership. Preserves the note roster and original strict validators for explicit or imported score records. Original procedural regression preserves pitched grace and checks both unsupported attachment directions."
+      "optical_grace_review": "Shares a fresh optical reading check for grace marks that lack supported pitched ownership. Preserves the note roster and original strict validators for explicit or imported score records. Original procedural regression preserves pitched grace and checks both unsupported attachment directions.",
+      "benchmark_replay_review": {
+        "reviewed_app_commit": "0c036ee2",
+        "app_lf_sha256": "b800cec823b3970133be48950185598e1af9e5d6f391164191aecd9e67e6b618",
+        "standalone_lf_sha256": "c9f2d5a0a1854fb913e188c3c74c8413cb066ada8a44513f2f9e3a5bb4ec7703",
+        "scope": "Matching proof preserves the chord clock independently supported by literal rests and a second staff. Existing app-specific surrounding clock and group assembly stay within their current runtime."
+      }
     },
     "ScoreOpeningDuration.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreOpeningDuration.java",
