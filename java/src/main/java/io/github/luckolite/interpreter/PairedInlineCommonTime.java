@@ -39,6 +39,12 @@ final class PairedInlineCommonTime {
 
     static List<Proof> prove(
             byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures) {
+        return prove(labels, gray, width, height, measures, null);
+    }
+
+    static List<Proof> prove(
+            byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures,
+            List<RawStaffLineDetector.StaffLines> rawStaffs) {
         if (labels == null
                 || gray == null
                 || width < 1
@@ -47,8 +53,8 @@ final class PairedInlineCommonTime {
                 || labels.length != gray.length
                 || measures == null
                 || measures.isEmpty()) return List.of();
-        var rawStaffs = RawStaffLineDetector.detect(gray, width, height);
-        if (rawStaffs.size() > 128) return List.of();
+        if (rawStaffs == null) rawStaffs = RawStaffLineDetector.detect(gray, width, height);
+        if (rawStaffs.size() < 2 || rawStaffs.size() > 128) return List.of();
         var staffs = new ArrayList<StaffFrame>();
         for (var raw : rawStaffs) staffs.add(frame(raw, gray, width, height));
         var result = new ArrayList<Proof>();

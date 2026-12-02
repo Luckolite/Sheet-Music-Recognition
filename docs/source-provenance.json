@@ -13376,13 +13376,13 @@
     },
     "PairedInlineCommonTime.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PairedInlineCommonTime.java",
-      "source_sha256": "40715557fec9e10d39a2e2c010996562a7dabbe6a17ebcd55bdc8717aa511494",
-      "source_normalized_sha256": "40715557fec9e10d39a2e2c010996562a7dabbe6a17ebcd55bdc8717aa511494",
+      "source_sha256": "c7fa3b883ae25b0bfb1ab5578fa3edce3bc046e8bb48c5fc0f3b660c551f0c3b",
+      "source_normalized_sha256": "c7fa3b883ae25b0bfb1ab5578fa3edce3bc046e8bb48c5fc0f3b660c551f0c3b",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PairedInlineCommonTime.java",
-      "standalone_sha256": "c75ab5d0b44872c9037234a32c77636e606869efc49095ae67a9fabe47681d48",
-      "standalone_normalized_sha256": "c75ab5d0b44872c9037234a32c77636e606869efc49095ae67a9fabe47681d48",
+      "standalone_sha256": "df68a0f7ea5d63a922f1357610f45a1abd1bd9f5c25e06be6b93bbbbfa714940",
+      "standalone_normalized_sha256": "df68a0f7ea5d63a922f1357610f45a1abd1bd9f5c25e06be6b93bbbbfa714940",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "2f1943d73e3655c7f9d2d99e44e5ca2a6e4592ae",
+      "reviewed_app_commit": "3fc9cccdda929469c563f6668257a5911bff2569",
       "current_source_review": "Shared complete doublebar and aligned independently complete common-time glyph copies prove inline4/4 and own only their exact normalized head-label crops. Existing standalone clef/cavity route unchanged. Original procedural controls only.",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
