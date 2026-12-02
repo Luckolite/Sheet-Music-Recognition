@@ -2233,18 +2233,18 @@
     },
     "AcceptedMeterHeaderBounds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AcceptedMeterHeaderBounds.java",
-      "source_sha256": "7698f419167f9cc2f292ff988d59c480246cca70537ec7a85f185365c95a23e7",
-      "source_normalized_sha256": "7698f419167f9cc2f292ff988d59c480246cca70537ec7a85f185365c95a23e7",
-      "standalone_sha256": "6237e4ac3c1100c37b589eb87a4fc77a67f1850e377795c252f18051f67284f4",
+      "source_sha256": "8ee2fa788310d5efb26c5d44cd7ae5e5b23f8c40453e0f84417899b88ee78b18",
+      "source_normalized_sha256": "8ee2fa788310d5efb26c5d44cd7ae5e5b23f8c40453e0f84417899b88ee78b18",
+      "standalone_sha256": "1817e035d15a46015f6621263228194e44275fc56208dc5bd30872af877a51fa",
       "reviewed_app_base_commit": "4f88801feec926c413046f6524d47fb8fc185819",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "review_note": "Accepted same-value, same-owner meter readings normalize horizontal padding only when their nonempty sampled global SYMBOL pixel sets match exactly and the union adds none. Rival readings remain visible; no outside-component ink ownership, new OCR votes, models or private fixtures.",
-      "scoped_reviewed_app_commit": "9f2bdb45a24bf4ebb85c5e7f46bc0dccfe93e7cc",
+      "scoped_reviewed_app_commit": "ac1c6ca8372fc4303bf4fa4a8d44d03d741ded1f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/AcceptedMeterHeaderBounds.java",
-      "standalone_normalized_sha256": "6237e4ac3c1100c37b589eb87a4fc77a67f1850e377795c252f18051f67284f4",
+      "standalone_normalized_sha256": "1817e035d15a46015f6621263228194e44275fc56208dc5bd30872af877a51fa",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
-      "reviewed_app_commit": "9f2bdb45a24bf4ebb85c5e7f46bc0dccfe93e7cc",
+      "reviewed_app_commit": "ac1c6ca8372fc4303bf4fa4a8d44d03d741ded1f",
       "accepted_header_fast_path_review": {
         "prior_review": {
           "source_sha256": "13078f0266ee8a1afd11560e0ff17c8ffe034e7edf1d05341aa93eb7d84a0046",
@@ -9478,13 +9478,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreMeterProducerSource.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreMeterProducerSource.java",
       "license": "Apache-2.0",
-      "source_sha256": "9827bb565f61949d75c7053f527883ee395cd73cbfc66ce4c861a09a10f31e0d",
-      "source_normalized_sha256": "9827bb565f61949d75c7053f527883ee395cd73cbfc66ce4c861a09a10f31e0d",
-      "standalone_sha256": "d7be6c033ff812f14d76f504a4a22e501b4d3126218fa900460d26bfd7fc8f01",
+      "source_sha256": "ef91ae69a7595072db8368acd97a1fa4c0424a50a5642fe14cba07470013cb89",
+      "source_normalized_sha256": "ef91ae69a7595072db8368acd97a1fa4c0424a50a5642fe14cba07470013cb89",
+      "standalone_sha256": "56b0fbb61f760b703fc62febc607366187081edaa987acccab582485f3302007",
       "review_note": "Reviewed source-bound observation/endpoint provenance and typed context transport. Partial, missing and contrary requirements remain explicit; observations or geometric models do not select clock policy. Original procedural regressions only; no private score fixtures or model change.",
-      "standalone_normalized_sha256": "d7be6c033ff812f14d76f504a4a22e501b4d3126218fa900460d26bfd7fc8f01",
+      "standalone_normalized_sha256": "56b0fbb61f760b703fc62febc607366187081edaa987acccab582485f3302007",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
-      "reviewed_app_commit": "77125b58557cd5da43afae2a032e3a9e0075fe92",
+      "reviewed_app_commit": "ac1c6ca8372fc4303bf4fa4a8d44d03d741ded1f",
       "shared_meter_observation_review": {
         "prior_review": {
           "source_sha256": "5720c60e94027413f9fae4739d4694a1e656bb075f1298e76d750ac534a163e1",
@@ -9492,7 +9492,8 @@
           "reviewed_app_commit": null
         },
         "scope": "Android, the desktop worker, and standalone share the exact raster-meter and ineligible-header observation methods. Existing acquisition, OCR, and meter acceptance paths retain their platform behavior. The NativeMusicalOcr.java mapping retains its earlier pin pending review of unrelated changes."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ScoreMultiRestGroup.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreMultiRestGroup.java",

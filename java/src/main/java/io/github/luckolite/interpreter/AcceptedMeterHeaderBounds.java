@@ -50,10 +50,16 @@ final class AcceptedMeterHeaderBounds {
     static Header bindAcceptedText(
             Source source, List<MeasureRegion> measures, List<ScoreMeterChange> accepted,
             int measure, String text, MeterChangeDetector.Crop crop, Producer producer) {
+        var value = findAcceptedText(accepted, measure, text);
+        return value == null ? null : bind(source, measures, value, crop, producer);
+    }
+
+    static ScoreMeterChange findAcceptedText(
+            List<ScoreMeterChange> accepted, int measure, String text) {
         for (var value : accepted) {
             if (value.measureIndex() == measure
                     && text.equals(value.numerator() + "/" + value.denominator()))
-                return bind(source, measures, value, crop, producer);
+                return value;
         }
         return null;
     }
