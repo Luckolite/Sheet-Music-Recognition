@@ -154,12 +154,12 @@ final class PrintedMultiRestGroups {
             List<ScoreRestEvent> rests) {
         if (groups.isEmpty()) return List.of();
         var facts = facts(notes, rests);
-        return groups.stream()
-                .filter(
-                        g ->
-                                g.firstMeasureIndex() <= measures - g.measureCount()
-                                        && silent(g, facts))
-                .toList();
+        var retained = new ArrayList<ScoreMultiRestGroup>();
+        for (var group : groups) {
+            if (group.firstMeasureIndex() <= measures - group.measureCount() && silent(group, facts))
+                retained.add(group);
+        }
+        return Collections.unmodifiableList(retained);
     }
 
     /** Preserve a whole ordered block only; partial selection keeps per-bar rests, not the H-bar. */

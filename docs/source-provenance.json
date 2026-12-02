@@ -7837,13 +7837,14 @@
     "PrintedMultiRestGroups.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedMultiRestGroups.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedMultiRestGroups.java",
-      "source_sha256": "0849852f6fffe755319556902ac6a2ec97690b597239ba5e5acc415f107ff348",
-      "source_normalized_sha256": "a3f6ce5b82fa5b538517ee0244f76b139fc5774aca18936bec0c6a31ed71ca1b",
-      "standalone_sha256": "6c166da997164ae91431d9e803581c7de62196cc53b48075ee84c42a5215037f",
+      "source_sha256": "d6183784a8c916519e9a2b85ddc05f81efae19927d7262342eee97885e24a34d",
+      "source_normalized_sha256": "d6183784a8c916519e9a2b85ddc05f81efae19927d7262342eee97885e24a34d",
+      "standalone_sha256": "595c9aada92bc690725295ecc2b60f1338fab5d775c77e190c48cb33018f201e",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
-      "reviewed_app_commit": "8dd683feff39cb12509561d137584e0f5564353e",
-      "reviewed_app_state": "Reviewed recognition95 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_commit": "5c132e748315199137a8516abb9f61e392e0a236",
+      "reviewed_app_state": "Committed shared multi-rest source.",
+      "review_note": "Portable ordered filtering keeps existing printed ownership and logical per-bar rests."
     },
     "PrintedMultiRestGroupsOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedMultiRestGroupsOriginalTest.java",
