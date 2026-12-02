@@ -15,6 +15,8 @@ final class PrintedRepeatNavigation {
     static final String CAPTION_ID = "unresolved-repeat-caption:";
     static final String CAPTION_SOURCE = "printed-repeat-caption:v1:";
     private static final java.util.regex.Pattern CAPTION_SPACES = java.util.regex.Pattern.compile("\\s+");
+    private static final java.util.regex.Pattern PLAY_COUNT = java.util.regex.Pattern.compile(
+            "play\\s*([1-9][0-9]{0,2})\\s*(?:x|times)", java.util.regex.Pattern.CASE_INSENSITIVE);
 
     static ScorePlaybackDirection.Kind captionKind(String text) {
         if (text == null) return null;
@@ -73,6 +75,61 @@ final class PrintedRepeatNavigation {
         return List.copyOf(result);
     }
 
+    private static Map<Integer, List<ScoreExpressiveEvent.Evidence>> afterDsCaptions(
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs, List<PrintedRepeatGlyphs.Mark> repeats,
+            int width, int height, int page) {
+        if (words == null || repeats.isEmpty()) return Map.of();
+        var proof = new HashMap<Integer, List<ScoreExpressiveEvent.Evidence>>();
+        for (var word : words) {
+            if (!OpeningPartTempo.valid(word) || !ScoreNavigationTraversal.afterDsCaption(word.text())) continue;
+            int boundary = -1;
+            PlayingTechniqueDetector.Staff owner = null;
+            for (var mark : repeats) {
+                if (!mark.outgoing() || mark.boundary() <= 0 || mark.boundary() > score.measures().size()
+                        || score.playbackDirections().stream().noneMatch(d -> d.kind() == ScorePlaybackDirection.Kind.FINE
+                            && d.measureBoundary() == mark.boundary() && d.details().quarterBeatOffset() == 0))
+                    continue;
+                var last = score.measures().get(mark.boundary() - 1);
+                if (word.right() < last.left() || word.left() >= last.right()) continue;
+                for (var staff : staffs) {
+                    float gap = staff.gap();
+                    float distance = staff.top() - word.bottom() * height;
+                    float center = (staff.top() + staff.bottom()) * .5f / height;
+                    if (staff.index() != mark.staffIndex() || staff.count() != mark.staffCount()
+                            || center < last.top() || center > last.bottom() || !(gap >= 5)
+                            || distance < -.35f * gap || distance > 7 * gap
+                            || (word.right() - mark.x()) * width > 2 * gap) continue;
+                    if (boundary != -1 && boundary != mark.boundary()) {
+                        owner = null;
+                        break;
+                    }
+                    boundary = mark.boundary();
+                    owner = staff;
+                }
+                if (boundary != -1 && owner == null) break;
+            }
+            if (owner != null) {
+                var item = evidence(ScoreNavigationTraversal.AFTER_DS_PROOF + page + ":" + boundary, page, word.left(),
+                        owner.index(), owner.count(), word.text());
+                var items = proof.computeIfAbsent(boundary, ignored -> new ArrayList<>());
+                if (!items.contains(item)) items.add(item);
+            }
+        }
+        return proof;
+    }
+
+    private static ScorePlaybackDirection withCaptionEvidence(
+            ScorePlaybackDirection direction, List<ScoreExpressiveEvent.Evidence> captions) {
+        var d = direction.details();
+        var proof = new ArrayList<>(d.evidence());
+        proof.addAll(captions);
+        return new ScorePlaybackDirection(direction.measureBoundary(), direction.kind(),
+                new ScorePlaybackDirection.Details(d.quarterBeatOffset(), d.eventId(), d.targetId(),
+                        d.codaTargetId(), d.repeatGroupId(), d.totalPlays(), d.passes(), d.end(),
+                        d.afterJumpRepeats(), d.printedText(), proof));
+    }
+
     static ScorePageInterpretation apply(
             ScorePageInterpretation score,
             List<PlayingTechniqueDetector.Word> words,
@@ -93,7 +150,42 @@ final class PrintedRepeatNavigation {
             int width,
             int height,
             int physicalPage) {
+        return apply(score, words, staffs, gray, annotationGray, null, width, height, physicalPage, null, null);
+    }
+
+    static ScorePageInterpretation apply(
+            ScorePageInterpretation score,
+            List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] gray,
+            byte[] annotationGray,
+            byte[] labels,
+            int width,
+            int height,
+            int physicalPage) {
+        return apply(score, words, staffs, gray, annotationGray, labels, width, height, physicalPage, null, null);
+    }
+
+    static ScorePageInterpretation apply(
+            ScorePageInterpretation score,
+            List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] gray,
+            byte[] annotationGray,
+            byte[] labels,
+            int width,
+            int height,
+            int physicalPage,
+            CaptionedRepeatRecovery.Ocr repeatOcr,
+            TieShoulder tieShoulder) {
         var repeats = PrintedRepeatGlyphs.detect(gray, width, height, staffs, score.measures());
+        if (score.firstMeasureNumber() <= 1 && score.playbackDirections().isEmpty()) {
+            var loops = PrintedNumberedRowLoops.resolve(repeats, words, staffs, score.measures(),
+                    annotationGray, width, height, Math.max(0, physicalPage));
+            if (!loops.isEmpty() && (score.firstMeasureNumber() == 1 || physicalPage == 0
+                    || PrintedNumberedRowLoops.openingHeading(score, words, annotationGray, width, height)))
+                return score.withPlaybackDirections(loops);
+        }
         var endings = new ArrayList<>(PrintedEndingBrackets.detect(
                 gray, width, height, staffs, score.measures(), words));
         int pageIndex = Math.max(0, physicalPage);
@@ -111,10 +203,18 @@ final class PrintedRepeatNavigation {
                         && e.staffCount() == alternate.staffCount())) endings.add(alternate);
             if (endings.size() != before) found = assemble(repeats, endings, pageIndex, scoreBeginning);
         }
+        score = captionedOpening(score, words, staffs, repeats, endings, annotationGray,
+                width, height, pageIndex, repeatOcr);
         var captions = captions(words, staffs, score.measures(), width, height, pageIndex);
         if (found.directions().isEmpty() && found.unresolved().isEmpty() && captions.isEmpty()) return score;
+        var postReturn = afterDsCaptions(score, words, staffs, repeats, width, height, pageIndex);
         var directions = new ArrayList<>(score.playbackDirections());
-        directions.addAll(found.directions());
+        for (var direction : withPrintedPlayCounts(
+                found.directions(), words, staffs, score.measures(), width, height)) {
+            var proof = postReturn.get(direction.measureBoundary());
+            directions.add(proof != null && direction.kind() == ScorePlaybackDirection.Kind.REPEAT_END
+                    ? withCaptionEvidence(direction, proof) : direction);
+        }
         var expressions = new ArrayList<>(score.expressiveEvents());
         for (var caption : captions) addUnresolved(expressions, caption);
         for (var mark : repeats) {
@@ -132,21 +232,18 @@ final class PrintedRepeatNavigation {
                             + mark.boundary()
                             + ":"
                             + mark.outgoing();
-            addUnresolved(
-                    expressions,
-                    unresolved(
-                            id,
-                            "Printed repeat needs document-level ownership",
-                            mark.boundary(),
-                            -1,
-                            mark.outgoing() ? "printed-repeat-end:v1:" : "printed-repeat-start:v1:",
-                            evidence(
-                                    id,
-                                    physicalPage,
-                                    mark.x(),
-                                    mark.staffIndex(),
-                                    mark.staffCount(),
-                                    "")));
+            var witness = unresolved(id, "Printed repeat needs document-level ownership",
+                    mark.boundary(), -1,
+                    mark.outgoing() ? "printed-repeat-end:v1:" : "printed-repeat-start:v1:",
+                    evidence(id, physicalPage, mark.x(), mark.staffIndex(), mark.staffCount(), ""));
+            if (mark.outgoing() && postReturn.containsKey(mark.boundary())) {
+                var proof = new ArrayList<>(witness.evidence());
+                proof.addAll(postReturn.get(mark.boundary()));
+                witness = new ScoreExpressiveEvent(witness.eventId(), witness.kind(), witness.start(),
+                        witness.end(), witness.scope(), witness.staffIndex(), witness.staffCount(),
+                        witness.targetEventId(), witness.strength(), witness.qualifierText(), proof);
+            }
+            addUnresolved(expressions, witness);
         }
         for (var mark : endings) {
             if (found.directions().stream()
@@ -181,7 +278,218 @@ final class PrintedRepeatNavigation {
                                     mark.staffCount(),
                                     mark.text())));
         }
+        if (tieShoulder != null)
+            retainEndingTies(expressions, score, endings, repeats, staffs, labels, annotationGray,
+                    width, height, pageIndex, tieShoulder);
         return score.withPlaybackDirections(directions).withExpressiveEvents(expressions);
+    }
+
+    @FunctionalInterface
+    interface TieShoulder {
+        int read(byte[] labels, byte[] gray, int width, int height,
+                ScoreNoteEvent note, MeasureRegion region, float gap, boolean outgoing);
+    }
+
+    /** Preserve branch-specific shoulders only at a printed pair of alternative endings. */
+    private static void retainEndingTies(List<ScoreExpressiveEvent> expressions,
+            ScorePageInterpretation score, List<PrintedEndingBrackets.Mark> endings,
+            List<PrintedRepeatGlyphs.Mark> repeats, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] labels, byte[] gray, int width, int height, int page, TieShoulder tieShoulder) {
+        if (labels == null || endings.size() < 2 || repeats.isEmpty()) return;
+        var notes = score.notes();
+        for (var first : endings) {
+            if (first.start() <= 0 || first.end() >= score.measures().size()
+                    || !first.passes().equals(List.of(1))
+                    || repeats.stream().noneMatch(r -> r.boundary() == first.end() && r.outgoing()
+                        && r.staffIndex() == first.staffIndex() && r.staffCount() == first.staffCount()))
+                continue;
+            for (var second : endings) {
+                if (second.start() != first.end() || !second.passes().equals(List.of(2))
+                        || second.staffIndex() != first.staffIndex() || second.staffCount() != first.staffCount())
+                    continue;
+                var body = score.measures().get(first.start() - 1);
+                var opening = score.measures().get(second.start());
+                if (body.bottom() >= opening.top()) continue;
+                float outGap = endingStaffGap(body, first, staffs, height);
+                float inGap = endingStaffGap(opening, second, staffs, height);
+                if (!(outGap >= 5 && inGap >= 5)) continue;
+                for (int i = 0; i < notes.size(); i++) {
+                    var target = notes.get(i);
+                    if (target.measureIndex() != second.start() || target.tiedFromPrevious()
+                            || target.kind() != ScoreNoteEvent.Kind.PITCHED
+                            || target.staffIndex() != second.staffIndex() || target.staffCount() != second.staffCount()
+                            || target.leadingRestBeats() > 0 || !atTieEdge(notes, target, false)) continue;
+                    int previous = uniqueEndingTieNote(notes, target, first.start() - 1, true);
+                    int firstEnding = uniqueEndingTieNote(notes, target, first.start(), false);
+                    if (previous < 0 || firstEnding < 0 || !notes.get(firstEnding).tiedFromPrevious()) continue;
+                    var source = notes.get(previous);
+                    if (source.followingRestBeats() > 0 || notes.get(firstEnding).leadingRestBeats() > 0)
+                        continue;
+                    int outgoing = tieShoulder.read(
+                            labels, gray, width, height, source, body, outGap, true);
+                    if (outgoing == 0) continue;
+                    int side = outgoing & tieShoulder.read(
+                            labels, gray, width, height, target, opening, inGap, false);
+                    if (Integer.bitCount(side) != 1) continue;
+                    var proof = PrintedEndingTie.proof(source, target, page,
+                            body.left() + source.positionInMeasure() * (body.right() - body.left()),
+                            opening.left() + target.positionInMeasure() * (opening.right() - opening.left()));
+                    if (!expressions.contains(proof)) expressions.add(proof);
+                }
+            }
+        }
+    }
+
+    private static float endingStaffGap(MeasureRegion measure, PrintedEndingBrackets.Mark ending,
+            List<PlayingTechniqueDetector.Staff> staffs, int height) {
+        for (var staff : staffs) {
+            float center = (staff.top() + staff.bottom()) * .5f / height;
+            if (staff.index() == ending.staffIndex() && staff.count() == ending.staffCount()
+                    && center >= measure.top() && center <= measure.bottom()) return staff.gap();
+        }
+        return 0;
+    }
+
+    private static int uniqueEndingTieNote(List<ScoreNoteEvent> notes, ScoreNoteEvent target,
+            int measure, boolean outgoing) {
+        int found = -1;
+        for (int i = 0; i < notes.size(); i++) {
+            var candidate = notes.get(i);
+            if (candidate.measureIndex() != measure || candidate.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || candidate.staffIndex() != target.staffIndex() || candidate.staffCount() != target.staffCount()
+                    || candidate.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
+                    || target.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
+                    || candidate.diatonicPitchIdentity() != target.diatonicPitchIdentity()
+                    || candidate.writtenAccidental() != target.writtenAccidental()
+                    || candidate.octaveShift() != target.octaveShift()
+                    || !atTieEdge(notes, candidate, outgoing)) continue;
+            if (found >= 0) return -1;
+            found = i;
+        }
+        return found;
+    }
+
+    private static boolean atTieEdge(List<ScoreNoteEvent> notes, ScoreNoteEvent target, boolean outgoing) {
+        for (var other : notes)
+            if (other.measureIndex() == target.measureIndex()
+                    && other.staffIndex() == target.staffIndex() && other.staffCount() == target.staffCount()
+                    && (other.positionInMeasure() - target.positionInMeasure()) * (outgoing ? 1 : -1) > .018f)
+                return false;
+        return true;
+    }
+
+    private record PlayCount(int plays, PlayingTechniqueDetector.Word word) {}
+
+    static int playCount(String text) {
+        if (text == null) return 0;
+        var match = PLAY_COUNT.matcher(text.strip());
+        if (!match.matches()) return 0;
+        int plays = Integer.parseInt(match.group(1));
+        return plays >= 2 && plays <= 128 ? plays : 0;
+    }
+
+    private static ScorePageInterpretation captionedOpening(
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs, List<PrintedRepeatGlyphs.Mark> repeats,
+            List<PrintedEndingBrackets.Mark> endings, byte[] original, int width, int height, int page,
+            CaptionedRepeatRecovery.Ocr ocr) {
+        CaptionedRepeatRecovery.Opening opening;
+        try {
+            opening = CaptionedRepeatRecovery.prove(score, words, staffs, repeats, original, width, height, ocr);
+        } catch (InterruptedException cancelled) {
+            Thread.currentThread().interrupt();
+            return score;
+        } catch (Exception unavailable) {
+            return score;
+        }
+        if (opening == null) return score;
+        var proof = opening.repeat();
+        var pair = assemble(List.of(proof.start(), proof.end()), List.of(), page);
+        if (pair.directions().size() != 2 || !pair.unresolved().isEmpty()
+                || endings.stream().anyMatch(e -> e.start() < proof.end().boundary()
+                        && e.end() > proof.start().boundary())) return score;
+        int plays = playCount(opening.caption().text());
+        if (plays == 0) return score;
+        var count = new PlayCount(plays, opening.caption());
+        var directions = new ArrayList<>(score.playbackDirections());
+        for (var direction : pair.directions()) directions.add(withPlayCount(direction, count));
+        var meters = new ArrayList<>(score.meterChanges());
+        if (!meters.contains(opening.meter())) meters.add(opening.meter());
+        meters.sort(Comparator.comparingInt(ScoreMeterChange::measureIndex));
+        return score.withMeterChanges(meters).withPlaybackDirections(directions);
+    }
+
+    static List<ScorePlaybackDirection> withPrintedPlayCounts(
+            List<ScorePlaybackDirection> directions,
+            List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures, int width, int height) {
+        if (directions.isEmpty() || words == null || staffs == null || width <= 0 || height <= 0)
+            return directions;
+        var counts = new ArrayList<PlayCount>();
+        for (var word : words) {
+            int plays = playCount(word.text());
+            if (plays != 0) counts.add(new PlayCount(plays, word));
+        }
+        if (counts.isEmpty()) return directions;
+        var owned = new HashMap<String, PlayCount>();
+        for (var direction : directions) {
+            String group = direction.details().repeatGroupId();
+            if (direction.kind() != ScorePlaybackDirection.Kind.REPEAT_END || group.isEmpty()
+                    || group.contains(":implicit:") || direction.details().evidence().isEmpty()
+                    || direction.measureBoundary() <= 0 || direction.measureBoundary() > measures.size()
+                    || directions.stream().anyMatch(d -> d.kind() == ScorePlaybackDirection.Kind.ENDING
+                            && d.details().repeatGroupId().equals(group))) continue;
+            var bar = measures.get(direction.measureBoundary() - 1);
+            var proof = direction.details().evidence().get(0);
+            PlayCount accepted = null;
+            for (var count : counts) {
+                if (!ownsClosingCaption(count.word(), proof, bar, staffs, width, height)) continue;
+                if (accepted != null && accepted.plays() != count.plays()) {
+                    accepted = null;
+                    break;
+                }
+                accepted = count;
+            }
+            if (accepted != null) owned.put(group, accepted);
+        }
+        return owned.isEmpty() ? directions : directions.stream()
+                .map(d -> withPlayCount(d, owned.get(d.details().repeatGroupId()))).toList();
+    }
+
+    private static boolean ownsClosingCaption(
+            PlayingTechniqueDetector.Word word, ScoreExpressiveEvent.Evidence proof,
+            MeasureRegion bar, List<PlayingTechniqueDetector.Staff> staffs, int width, int height) {
+        if (word.left() < bar.left() || word.left() >= word.right() || word.top() >= word.bottom())
+            return false;
+        for (var staff : staffs) {
+            if (staff.index() != proof.staffIndex() || staff.count() != proof.staffCount()) continue;
+            float center = (staff.top() + staff.bottom()) * .5f / height;
+            float above = (staff.top() - word.bottom() * height) / staff.gap();
+            if (center >= bar.top() && center <= bar.bottom() && above >= 0 && above <= 4.5f
+                    && Math.abs(word.right() - proof.visualX()) * width <= 2 * staff.gap())
+                return true;
+        }
+        return false;
+    }
+
+    private static ScorePlaybackDirection withPlayCount(ScorePlaybackDirection direction, PlayCount count) {
+        if (count == null) return direction;
+        var details = direction.details();
+        String printedText = details.printedText();
+        var proofs = new ArrayList<>(details.evidence());
+        if (direction.kind() == ScorePlaybackDirection.Kind.REPEAT_END) {
+            var end = proofs.get(0);
+            var word = count.word();
+            printedText = word.text();
+            proofs.add(evidence(details.eventId() + ":play-count", end.pageIndex(),
+                    (word.left() + word.right()) * .5f, end.staffIndex(), end.staffCount(), printedText));
+        }
+        return new ScorePlaybackDirection(direction.measureBoundary(), direction.kind(),
+                new ScorePlaybackDirection.Details(details.quarterBeatOffset(), details.eventId(),
+                        details.targetId(), details.codaTargetId(), details.repeatGroupId(),
+                        count.plays(), details.passes(), details.end(), details.afterJumpRepeats(),
+                        printedText, proofs));
     }
 
     /** Repeated staff witnesses describe one unresolved logical sign; retain every witness. */

@@ -8087,15 +8087,86 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatGlyphs.java",
       "faded_outer_bar_review": "Both repeat and geometry readers join the two dark cores of a thick outside rule only when a bounded faded stripe contains sufficient vertical ink."
     },
+    "CaptionedRepeatCountOcr.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatCountOcr.java",
+      "source_sha256": "00f2610dfd7c820e30c410a30ace17e8df4c38f976ec6ff73237755d4ffcc763",
+      "source_normalized_sha256": "00f2610dfd7c820e30c410a30ace17e8df4c38f976ec6ff73237755d4ffcc763",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CaptionedRepeatCountOcr.java",
+      "standalone_sha256": "dc0d8fe046aa5ae7389db00e94aa137e60c0c0a9ac657d615472fae47b5ae63c",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
+    "CaptionedRepeatEdge.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatEdge.java",
+      "source_sha256": "9e58963b07435314457f35faf6e14a896f8760b4557973bb13ba450b410aa993",
+      "source_normalized_sha256": "9e58963b07435314457f35faf6e14a896f8760b4557973bb13ba450b410aa993",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CaptionedRepeatEdge.java",
+      "standalone_sha256": "1f759824d5be5edd06d86f4b04c573740930ec23a1db7a5b1bfa0896f2267136",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
+    "CaptionedRepeatOpeningMeter.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatOpeningMeter.java",
+      "source_sha256": "3bd3316a7ae73d516af7af6d28fc489be47fb35106910d6319e4a7d2b5fe7288",
+      "source_normalized_sha256": "3bd3316a7ae73d516af7af6d28fc489be47fb35106910d6319e4a7d2b5fe7288",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CaptionedRepeatOpeningMeter.java",
+      "standalone_sha256": "0e3c60321c072bb65c53bcc00adc92efcb666ca85c84e1fa37b8e30087b27ed1",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
+    "CaptionedRepeatOwners.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatOwners.java",
+      "source_sha256": "63428fc34cef222f47072eaf878b96e693b9977a302e30b822faba82468aff12",
+      "source_normalized_sha256": "63428fc34cef222f47072eaf878b96e693b9977a302e30b822faba82468aff12",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CaptionedRepeatOwners.java",
+      "standalone_sha256": "650be97034061e62d449896448fc8dc2dd65e48a945c183cc54f71a056212950",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
+    "CaptionedRepeatRecovery.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatRecovery.java",
+      "source_sha256": "eaa99c25f6ce6ec7f7b97c504cf1e6486e9ea2b9b7954e9633550ec118bb468e",
+      "source_normalized_sha256": "eaa99c25f6ce6ec7f7b97c504cf1e6486e9ea2b9b7954e9633550ec118bb468e",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CaptionedRepeatRecovery.java",
+      "standalone_sha256": "930f42c8985c0aa92b8eaf54feea7b8a53d644a3b2be2296740b4ea604f91a57",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
+    "PrintedEndingTie.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedEndingTie.java",
+      "source_sha256": "1aa43e6b2002bd76c97bff62eb9a9358e13bd131815604dd655b4abb6d2c5513",
+      "source_normalized_sha256": "1aa43e6b2002bd76c97bff62eb9a9358e13bd131815604dd655b4abb6d2c5513",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedEndingTie.java",
+      "standalone_sha256": "d1caf65604d9d642203ae5613fccbbf7ab542c3382aecd2f68aab98a6a13d8eb",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
+    "PrintedNumberedRowLoops.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedNumberedRowLoops.java",
+      "source_sha256": "775c6b70b461a15a7988fec301b9fff18abfbe5913bc37d06157af4a3288464d",
+      "source_normalized_sha256": "775c6b70b461a15a7988fec301b9fff18abfbe5913bc37d06157af4a3288464d",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedNumberedRowLoops.java",
+      "standalone_sha256": "7b4b29ef50100e8b3bb7917d2f37becc1f83a217398c25834e159e61b750ae09",
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+    },
     "PrintedRepeatNavigation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatNavigation.java",
-      "source_sha256": "a98323353a4e72c667bb0fca7de1b2fffe554e5b05ce6cf462a9120c82b4782b",
-      "source_normalized_sha256": "0bf9c44e5efee31ef0df16fb84ba50aa72166fba443f896da7bffda9e84ab508",
-      "standalone_sha256": "8e3d3500e6079deafbb3b2ce6b18014140f1ab3ed6eafec33e750e4e8cfcc4d5",
+      "source_sha256": "92db69b812d89484899270c8c812a4546f118d7ccc37d958e38c389e7f6ccd39",
+      "source_normalized_sha256": "92db69b812d89484899270c8c812a4546f118d7ccc37d958e38c389e7f6ccd39",
+      "standalone_sha256": "72ad55a24095f9724543e5994c62c089496a88bdb1fb9763cf6843e7957b1a83",
       "review_note": "Retains multi-pass bracket OCR only beside the proved hook or within a proved roof, and admits disjoint interior and terminal alternatives with complete pass coverage. Portable detection preserves its independently reviewed selector prefilter.",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "reviewed_app_commit": "649d26d6c1cc837a95a06ed34097ae4c11ee61ab",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatNavigation.java"
+      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatNavigation.java",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedRestBarHeads.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestBarHeads.java",
