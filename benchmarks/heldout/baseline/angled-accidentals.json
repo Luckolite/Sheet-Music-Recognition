@@ -18,13 +18,15 @@
             "left": 0.18652344,
             "right": 0.6191406,
             "top": 0.22649843,
-            "bottom": 0.7947972
+            "bottom": 0.7947972,
+            "cadenceQuarterBeats": 0
           },
           {
             "left": 0.6386719,
             "right": 0.94628906,
             "top": 0.19763327,
-            "bottom": 0.75425667
+            "bottom": 0.75425667,
+            "cadenceQuarterBeats": 0
           }
         ],
         "notes": [
@@ -51,7 +53,9 @@
             "boundaryTies": 1,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -76,7 +80,9 @@
             "boundaryTies": 2,
             "tupletNormalNotes": 1,
             "stemDirection": -1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -101,7 +107,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -126,7 +134,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -151,7 +161,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -176,7 +188,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -201,7 +215,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -226,7 +242,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -251,7 +269,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": -1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -276,7 +296,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": -1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -301,7 +323,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -326,7 +350,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -351,7 +377,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -376,7 +404,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -401,7 +431,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": -1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -426,7 +458,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": -1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -451,7 +485,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           }
         ],
         "firstMeasureNumber": 0,

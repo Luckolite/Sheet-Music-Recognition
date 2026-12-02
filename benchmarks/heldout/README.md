@@ -1,46 +1,73 @@
-# Held-out CPU benchmark
+# Sheet recognition benchmark
 
-Four newly composed, redistributable pages exercise mixed rhythms, accidentals
-on an angled page, faint ledger lines, and two-staff piano chords. They were
-authored after the bundled model and decoder were fixed for the baseline.
-The [generator](generate.py) records the composition and rendering procedure.
-The reference MusicXML is the source of each input image.
+The benchmark measures how long Score Reader takes to read four sheet music
+images on a Windows CPU and how many written notes it reads correctly. The
+pages cover accidentals on a tilted page, a clean melody with mixed rhythms,
+faint ledger lines, and two-staff piano chords.
 
-Install the interpreter, then run from the repository root:
+## Results
+
+**27 of 49 notes matched exactly.** Average read time was **19.0 seconds per page**.
+
+| Page | Reference notes | Exact matches | Missed | Extra | Read time |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Accidentals on a tilted page | 10 | 5 | 5 | 13 | 18.7 s |
+| Clean melody with mixed rhythms | 11 | 7 | 4 | 5 | 15.6 s |
+| Faint ledger lines | 10 | 6 | 4 | 6 | 16.2 s |
+| Two-staff piano chords | 18 | 9 | 9 | 12 | 25.4 s |
+| **Total / average time** | 49 | 27 | 22 | 36 | 19.0 s |
+
+Pitch F1 was **51.8%**, rhythm F1 was **60.7%**, and exact-note F1 was **48.2%**.
+
+This was one timed read per page on Windows 11 with an Intel Core i9-10900K,
+two inference threads, and a two-processor limit for Java. It used
+Python 3.10.5, LiteRT 2.3.0, RapidOCR 3.9.2, ONNX Runtime 1.23.2, and
+Temurin Java 21.0.12.1.
+[Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/a1d801ae88a606c30fde923a1e7254ff71711e44) · [Raw results and checksums](baseline/results.json) · [Score outputs](baseline/)
+
+An exact match has the right pitch, start time, and duration in the same part,
+staff, and measure. A note read at the wrong pitch can count as both one
+missed note and one extra note. F1 combines the share of predicted notes
+that match (precision) and the share of reference notes recovered (recall).
+
+The previous recorded run averaged 21.8 seconds per page and also matched
+27 notes exactly, with 37 extras. These are two separate runs, so the timing
+difference is an observation from this benchmark.
+
+These are four synthetic pages. The results describe written pitched notes
+on these pages. Handwriting, defects in real scans, ornaments, lyrics,
+unpitched notation, and playback accuracy are outside this benchmark.
+
+## Run or verify the benchmark
+
+Install the interpreter and run this command from the repository root with
+a fresh output directory.
 
 ```sh
 python benchmarks/heldout/run.py build/heldout
 ```
 
-Use a new output directory. The runner saves raw recognition JSON, MusicXML
-and timing. It reuses one CPU interpreter with two inference threads by
-default. Recognition time is wall-clock time on CPU, including raster prep,
-inference, OCR and Java decoding. It excludes interpreter construction and
-export, and the first page includes lazy OCR initialization.
+The runner saves recognition JSON, MusicXML, note counts, and timings. It
+reuses one CPU interpreter with two inference threads by default. Read time
+includes image preparation, inference, OCR, and Java decoding. The first
+page also includes OCR startup. Interpreter construction and MusicXML
+export happen outside the timer.
 
-Rescore the checked-in [baseline outputs](baseline) or substitute another
-engine's uncompressed partwise MusicXML with the same filenames:
+To verify the published note counts without running recognition, rescore the
+checked-in outputs. The same command accepts another engine's uncompressed
+partwise MusicXML if you use the same filenames in a separate directory.
 
 ```sh
 python benchmarks/heldout/run.py benchmarks/heldout/baseline --rescore
 ```
 
-The scorer compares multisets of written pitched notes in the exported
-MusicXML using exact rational durations. Pitch matches use part, staff,
-measure, onset and pitch. Rhythm matches use part, staff, measure, onset and
-duration. Exact matches require both pitch and duration. A missed reference
-and an extra prediction can represent one substitution. Precision, recall and
-F1 aggregate note counts across pages.
+The scorer compares pitches and durations separately as well as together.
+All three comparisons require the same part, staff, measure, and start time.
+The scorer uses exact fractions for start times and durations and totals note
+counts across all four pages before calculating F1.
 
-The [baseline](baseline/results.json) matched 27 of 49 reference notes
-exactly, with 22 misses and 37 extra predictions under the exact-match
-definition. Pitch F1 was 51.3%, rhythm F1 was 61.9%, and exact F1 was 47.8%.
-Recognition averaged 21.8 seconds per page on the recorded Windows CPU.
-
-This is a small synthetic holdout. The metrics cover written pitched notes
-on these pages. The corpus does not measure handwriting, real scan defects,
-ornaments, lyrics, unpitched notation or playback accuracy.
-
+The reference MusicXML was used to render the page images. The
+[generator](generate.py) documents how the pages were composed and rendered.
 The exercises and ground truth are original and distributed under the
 [project license](../../LICENSE). Rendering uses Verovio 6.3.0, resvg-py
 0.3.0 and the Bravura glyphs ([font notice](../../training/fonts/BRAVURA-OFL.txt)).

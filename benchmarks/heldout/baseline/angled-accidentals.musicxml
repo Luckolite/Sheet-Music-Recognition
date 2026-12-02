@@ -85,6 +85,7 @@
         <duration>10080</duration>
         <voice>1</voice>
         <type>quarter</type>
+        <accidental>sharp</accidental>
       </note>
       <note>
         <pitch>
@@ -94,6 +95,7 @@
         <duration>5040</duration>
         <voice>1</voice>
         <type>eighth</type>
+        <accidental>natural</accidental>
       </note>
       <note>
         <rest />
@@ -111,6 +113,7 @@
         <tie type="start" />
         <voice>1</voice>
         <type>eighth</type>
+        <accidental>sharp</accidental>
         <notations>
           <tied type="start" />
         </notations>

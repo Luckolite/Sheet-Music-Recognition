@@ -18,13 +18,15 @@
             "left": 0.265625,
             "right": 0.61621094,
             "top": 0.14520177,
-            "bottom": 0.85775095
+            "bottom": 0.85775095,
+            "cadenceQuarterBeats": 0
           },
           {
             "left": 0.6376953,
             "right": 0.9345703,
             "top": 0.14520177,
-            "bottom": 0.85775095
+            "bottom": 0.85775095,
+            "cadenceQuarterBeats": 0
           }
         ],
         "notes": [
@@ -51,7 +53,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -76,7 +80,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -101,7 +107,9 @@
             "boundaryTies": 1,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -126,32 +134,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
-          },
-          {
-            "measureIndex": 0,
-            "positionInMeasure": 0.16540144,
-            "staffStep": 6,
-            "staffIndex": 0,
-            "staffCount": 2,
-            "pageY": 0.26692697,
-            "tiedFromPrevious": false,
-            "augmentationDots": 0,
-            "beamCount": 0,
-            "writtenAccidental": 2,
-            "unbeamedDurationBeats": 1.0,
-            "tupletDivisor": 1,
-            "followingRestBeats": 0.0,
-            "articulations": 0,
-            "clefBottomDiatonic": -1,
-            "crossStaffBeam": false,
-            "leadingRestBeats": 0.0,
-            "compactOpening": false,
-            "octaveShift": 0,
-            "boundaryTies": 0,
-            "tupletNormalNotes": 1,
-            "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -176,7 +161,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -201,7 +188,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 0,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -226,7 +215,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -251,7 +242,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -276,7 +269,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -301,7 +296,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 0,
@@ -326,7 +323,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -351,7 +350,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -376,7 +377,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -401,7 +404,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -426,7 +431,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -451,7 +458,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -476,7 +485,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -501,7 +512,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -526,7 +539,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -551,7 +566,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           },
           {
             "measureIndex": 1,
@@ -576,7 +593,9 @@
             "boundaryTies": 0,
             "tupletNormalNotes": 1,
             "stemDirection": 1,
-            "visualSize": "FULL"
+            "visualSize": "FULL",
+            "harmonicSemitones": 0,
+            "openStringTouch": null
           }
         ],
         "firstMeasureNumber": 0,
@@ -611,7 +630,6 @@
             null,
             null,
             null,
-            null,
             null
           ],
           "candidates": []
@@ -620,7 +638,6 @@
         "tremoloSource": {
           "pairs": [],
           "noteOrigins": [
-            null,
             null,
             null,
             null,
@@ -732,10 +749,6 @@
             {
               "pageIndex": 0,
               "noteIndex": 20
-            },
-            {
-              "pageIndex": 0,
-              "noteIndex": 21
             }
           ]
         },
@@ -747,10 +760,10 @@
             "width": 2048,
             "height": 1016,
             "rasterSha256": "82371b06a424c3c443f31d8a43ea7db87d122ed6ba8a4bae88e744262ab0bb2b",
-            "labelsSha256": "bc70f7f2f6acd78d4add9c7a2283fccdfd9df8d90fbbee07e2a3877dba308f0e",
+            "labelsSha256": "df5cf9871c4974aaf2ceb36415f378e94e3d63abc8ca6797d0de84488c13f842",
             "annotationRasterSha256": "7b94776d92cc65bcb4a05450ac99bae069f7f0db9d83044645b231fb23276faa"
           },
-          "noteCount": 22,
+          "noteCount": 21,
           "measureCount": 2,
           "restCount": 0,
           "partWords": [
@@ -923,7 +936,7 @@
             {
               "noteIndex": 5,
               "measure": 0,
-              "staff": 0,
+              "staff": 1,
               "staffs": 2,
               "kind": "UNKNOWN",
               "baseBeats": 1.0,
@@ -944,7 +957,7 @@
             {
               "noteIndex": 6,
               "measure": 0,
-              "staff": 1,
+              "staff": 0,
               "staffs": 2,
               "kind": "UNKNOWN",
               "baseBeats": 1.0,
@@ -986,15 +999,15 @@
             {
               "noteIndex": 8,
               "measure": 0,
-              "staff": 0,
+              "staff": 1,
               "staffs": 2,
               "kind": "UNKNOWN",
-              "baseBeats": 1.0,
+              "baseBeats": 2.0,
               "dots": 0,
               "beams": 0,
-              "route": "OPAQUE_DEFAULT",
-              "originalExit": "OPAQUE_DEFAULT_QUARTER",
-              "admissionFlags": 1,
+              "route": "UNKNOWN",
+              "originalExit": "",
+              "admissionFlags": 0,
               "selectedMembers": 0,
               "parentMembers": 0,
               "parentLeaves": 0,
@@ -1007,15 +1020,15 @@
             {
               "noteIndex": 9,
               "measure": 0,
-              "staff": 1,
+              "staff": 0,
               "staffs": 2,
               "kind": "UNKNOWN",
-              "baseBeats": 2.0,
+              "baseBeats": 1.0,
               "dots": 0,
               "beams": 0,
-              "route": "UNKNOWN",
-              "originalExit": "",
-              "admissionFlags": 0,
+              "route": "OPAQUE_DEFAULT",
+              "originalExit": "OPAQUE_DEFAULT_QUARTER",
+              "admissionFlags": 1,
               "selectedMembers": 0,
               "parentMembers": 0,
               "parentLeaves": 0,
@@ -1048,7 +1061,7 @@
             },
             {
               "noteIndex": 11,
-              "measure": 0,
+              "measure": 1,
               "staff": 0,
               "staffs": 2,
               "kind": "UNKNOWN",
@@ -1091,15 +1104,15 @@
             {
               "noteIndex": 13,
               "measure": 1,
-              "staff": 0,
+              "staff": 1,
               "staffs": 2,
               "kind": "UNKNOWN",
-              "baseBeats": 1.0,
+              "baseBeats": 2.0,
               "dots": 0,
               "beams": 0,
-              "route": "OPAQUE_DEFAULT",
-              "originalExit": "OPAQUE_DEFAULT_QUARTER",
-              "admissionFlags": 1,
+              "route": "UNKNOWN",
+              "originalExit": "",
+              "admissionFlags": 0,
               "selectedMembers": 0,
               "parentMembers": 0,
               "parentLeaves": 0,
@@ -1112,15 +1125,15 @@
             {
               "noteIndex": 14,
               "measure": 1,
-              "staff": 1,
+              "staff": 0,
               "staffs": 2,
               "kind": "UNKNOWN",
-              "baseBeats": 2.0,
+              "baseBeats": 1.0,
               "dots": 0,
               "beams": 0,
-              "route": "UNKNOWN",
-              "originalExit": "",
-              "admissionFlags": 0,
+              "route": "OPAQUE_DEFAULT",
+              "originalExit": "OPAQUE_DEFAULT_QUARTER",
+              "admissionFlags": 1,
               "selectedMembers": 0,
               "parentMembers": 0,
               "parentLeaves": 0,
@@ -1154,15 +1167,15 @@
             {
               "noteIndex": 16,
               "measure": 1,
-              "staff": 0,
+              "staff": 1,
               "staffs": 2,
               "kind": "UNKNOWN",
-              "baseBeats": 1.0,
+              "baseBeats": 2.0,
               "dots": 0,
               "beams": 0,
-              "route": "OPAQUE_DEFAULT",
-              "originalExit": "OPAQUE_DEFAULT_QUARTER",
-              "admissionFlags": 1,
+              "route": "UNKNOWN",
+              "originalExit": "",
+              "admissionFlags": 0,
               "selectedMembers": 0,
               "parentMembers": 0,
               "parentLeaves": 0,
@@ -1175,15 +1188,15 @@
             {
               "noteIndex": 17,
               "measure": 1,
-              "staff": 1,
+              "staff": 0,
               "staffs": 2,
               "kind": "UNKNOWN",
-              "baseBeats": 2.0,
+              "baseBeats": 1.0,
               "dots": 0,
               "beams": 0,
-              "route": "UNKNOWN",
-              "originalExit": "",
-              "admissionFlags": 0,
+              "route": "OPAQUE_DEFAULT",
+              "originalExit": "OPAQUE_DEFAULT_QUARTER",
+              "admissionFlags": 1,
               "selectedMembers": 0,
               "parentMembers": 0,
               "parentLeaves": 0,
@@ -1255,40 +1268,19 @@
               "parentSha256": "",
               "model": "NONE",
               "status": "OBSERVATION"
-            },
-            {
-              "noteIndex": 21,
-              "measure": 1,
-              "staff": 0,
-              "staffs": 2,
-              "kind": "UNKNOWN",
-              "baseBeats": 1.0,
-              "dots": 0,
-              "beams": 0,
-              "route": "OPAQUE_DEFAULT",
-              "originalExit": "OPAQUE_DEFAULT_QUARTER",
-              "admissionFlags": 1,
-              "selectedMembers": 0,
-              "parentMembers": 0,
-              "parentLeaves": 0,
-              "residualMembers": 0,
-              "selectedSha256": "",
-              "parentSha256": "",
-              "model": "NONE",
-              "status": "OBSERVATION"
             }
           ],
           "glyphLedgers": [
             {
               "measure": -1,
               "semanticLabel": 2,
-              "population": 24146,
-              "coveredUnique": 24137,
-              "noteMembers": 19467,
+              "population": 23694,
+              "coveredUnique": 23685,
+              "noteMembers": 19103,
               "nonRhythmicMembers": 0,
               "restMembers": 0,
-              "unknownMembers": 4670,
-              "coverageSha256": "ba7f2ce404d1bce1f200340c4406dc419dd72f8825eafc07dd2b11c16688109b",
+              "unknownMembers": 4582,
+              "coverageSha256": "e52785a725f34e143fa1c08606909a7d7c60cff11042611ed771e357124c7e00",
               "producerRoute": "GENUINE_NOTEHEAD_LABEL_EMISSIONS_NOT_ALL_RHYTHMIC_LABELS",
               "status": "OBSERVATION"
             }
@@ -1389,20 +1381,6 @@
           "measureIndex": 0,
           "staffIndex": 0,
           "staffCount": 2,
-          "midi": 74,
-          "clefInferred": true,
-          "startBeat": 1.0,
-          "durationBeats": 1.0,
-          "durationFallback": false,
-          "tiedFromPrevious": false,
-          "x": 662.75824,
-          "y": 271.1978,
-          "sourceNoteIndex": 4
-        },
-        {
-          "measureIndex": 0,
-          "staffIndex": 0,
-          "staffCount": 2,
           "midi": 65,
           "clefInferred": true,
           "startBeat": 1.0,
@@ -1411,7 +1389,7 @@
           "tiedFromPrevious": false,
           "x": 663.0878,
           "y": 360.23346,
-          "sourceNoteIndex": 5
+          "sourceNoteIndex": 4
         },
         {
           "measureIndex": 0,
@@ -1425,7 +1403,7 @@
           "tiedFromPrevious": false,
           "x": 663.4033,
           "y": 758.12976,
-          "sourceNoteIndex": 6
+          "sourceNoteIndex": 5
         },
         {
           "measureIndex": 0,
@@ -1439,7 +1417,7 @@
           "tiedFromPrevious": false,
           "x": 768.34033,
           "y": 349.62296,
-          "sourceNoteIndex": 7
+          "sourceNoteIndex": 6
         },
         {
           "measureIndex": 0,
@@ -1453,7 +1431,7 @@
           "tiedFromPrevious": false,
           "x": 769.98773,
           "y": 388.1539,
-          "sourceNoteIndex": 8
+          "sourceNoteIndex": 7
         },
         {
           "measureIndex": 0,
@@ -1467,7 +1445,7 @@
           "tiedFromPrevious": false,
           "x": 770.0,
           "y": 730.0,
-          "sourceNoteIndex": 9
+          "sourceNoteIndex": 8
         },
         {
           "measureIndex": 0,
@@ -1481,7 +1459,7 @@
           "tiedFromPrevious": false,
           "x": 920.88446,
           "y": 370.33804,
-          "sourceNoteIndex": 10
+          "sourceNoteIndex": 9
         },
         {
           "measureIndex": 0,
@@ -1495,7 +1473,7 @@
           "tiedFromPrevious": false,
           "x": 922.67004,
           "y": 408.15503,
-          "sourceNoteIndex": 11
+          "sourceNoteIndex": 10
         },
         {
           "measureIndex": 1,
@@ -1509,7 +1487,7 @@
           "tiedFromPrevious": false,
           "x": 1348.3496,
           "y": 329.38425,
-          "sourceNoteIndex": 12
+          "sourceNoteIndex": 11
         },
         {
           "measureIndex": 1,
@@ -1523,7 +1501,7 @@
           "tiedFromPrevious": false,
           "x": 1350.6619,
           "y": 366.6979,
-          "sourceNoteIndex": 13
+          "sourceNoteIndex": 12
         },
         {
           "measureIndex": 1,
@@ -1537,7 +1515,7 @@
           "tiedFromPrevious": false,
           "x": 1352.0,
           "y": 802.0,
-          "sourceNoteIndex": 14
+          "sourceNoteIndex": 13
         },
         {
           "measureIndex": 1,
@@ -1551,7 +1529,7 @@
           "tiedFromPrevious": false,
           "x": 1500.637,
           "y": 349.27167,
-          "sourceNoteIndex": 15
+          "sourceNoteIndex": 14
         },
         {
           "measureIndex": 1,
@@ -1565,7 +1543,7 @@
           "tiedFromPrevious": false,
           "x": 1501.9336,
           "y": 387.9752,
-          "sourceNoteIndex": 16
+          "sourceNoteIndex": 15
         },
         {
           "measureIndex": 1,
@@ -1579,7 +1557,7 @@
           "tiedFromPrevious": false,
           "x": 1652.0,
           "y": 730.0,
-          "sourceNoteIndex": 17
+          "sourceNoteIndex": 16
         },
         {
           "measureIndex": 1,
@@ -1593,7 +1571,7 @@
           "tiedFromPrevious": false,
           "x": 1652.4587,
           "y": 369.47556,
-          "sourceNoteIndex": 18
+          "sourceNoteIndex": 17
         },
         {
           "measureIndex": 1,
@@ -1607,7 +1585,7 @@
           "tiedFromPrevious": false,
           "x": 1655.0015,
           "y": 407.26788,
-          "sourceNoteIndex": 19
+          "sourceNoteIndex": 18
         },
         {
           "measureIndex": 1,
@@ -1621,7 +1599,7 @@
           "tiedFromPrevious": false,
           "x": 1805.682,
           "y": 389.13928,
-          "sourceNoteIndex": 20
+          "sourceNoteIndex": 19
         },
         {
           "measureIndex": 1,
@@ -1635,7 +1613,7 @@
           "tiedFromPrevious": false,
           "x": 1806.5476,
           "y": 427.69815,
-          "sourceNoteIndex": 21
+          "sourceNoteIndex": 20
         }
       ],
       "tablatureWarnings": [],

@@ -1,8 +1,8 @@
 {
   "run": {
-    "packageVersion": "0.2.0",
+    "packageVersion": "0.1.9",
     "modelSha256": "92ab7c34c27cb704d95f0cde247b3611d1563fdf1c114b9f9817abb18a7b6a93",
-    "decoderSourceSha256": "d8392d700b2a56faf5b613b129e65073ad4d133453d8197f09521a1e4506cfd2",
+    "decoderSourceSha256": "721dc9aabdfbefca886edd27c003407a7f3d4102c1e26c26f1812fc17762f3b2",
     "system": "Windows-10-10.0.26300-SP0",
     "processor": "Intel64 Family 6 Model 165 Stepping 5, GenuineIntel",
     "threads": 2
@@ -22,7 +22,7 @@
         "missed": 5,
         "extra": 13
       },
-      "recognitionSeconds": 20.69
+      "recognitionSeconds": 18.693
     },
     "clean-melody": {
       "referenceNotes": 11,
@@ -38,7 +38,7 @@
         "missed": 4,
         "extra": 5
       },
-      "recognitionSeconds": 17.544
+      "recognitionSeconds": 15.646
     },
     "faint-ledgers": {
       "referenceNotes": 10,
@@ -54,48 +54,48 @@
         "missed": 4,
         "extra": 6
       },
-      "recognitionSeconds": 17.451
+      "recognitionSeconds": 16.182
     },
     "piano-chords": {
       "referenceNotes": 18,
-      "predictedNotes": 22,
+      "predictedNotes": 21,
       "pitch": {
         "matched": 10
       },
       "rhythm": {
-        "matched": 11
+        "matched": 10
       },
       "exact": {
         "matched": 9,
         "missed": 9,
-        "extra": 13
+        "extra": 12
       },
-      "recognitionSeconds": 31.402
+      "recognitionSeconds": 25.384
     }
   },
   "microAverage": {
     "referenceNotes": 49,
-    "predictedNotes": 64,
+    "predictedNotes": 63,
     "pitch": {
       "matched": 29,
-      "precision": 0.453125,
+      "precision": 0.4603174603174603,
       "recall": 0.5918367346938775,
-      "f1": 0.5132743362831859
+      "f1": 0.5178571428571429
     },
     "rhythm": {
-      "matched": 35,
-      "precision": 0.546875,
-      "recall": 0.7142857142857143,
-      "f1": 0.6194690265486725
+      "matched": 34,
+      "precision": 0.5396825396825397,
+      "recall": 0.6938775510204082,
+      "f1": 0.6071428571428571
     },
     "exact": {
       "matched": 27,
-      "precision": 0.421875,
+      "precision": 0.42857142857142855,
       "recall": 0.5510204081632653,
-      "f1": 0.4778761061946903,
+      "f1": 0.48214285714285715,
       "missed": 22,
-      "extra": 37
+      "extra": 36
     },
-    "secondsPerPage": 21.772
+    "secondsPerPage": 18.976
   }
 }
