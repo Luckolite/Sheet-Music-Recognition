@@ -1698,6 +1698,7 @@ final class OmrScoreInterpreter {
         // Keep its recognized glyphs out of both semantic and raw accidental recovery.
         List<Component> headerAccidentals = new ArrayList<>();
         List<Component> inlineSharpAliases = new ArrayList<>();
+        var openingChordFlats = new IdentityHashMap<Component, Component>();
         if (preview != null) preview.readingKeys();
         var initialKeys = detectKeyChangesWithHeaders(
                 labels,
@@ -1712,7 +1713,8 @@ final class OmrScoreInterpreter {
                 headerAccidentals,
                 rawCourtesy,
                 annotationGray,
-                inlineSharpAliases);
+                inlineSharpAliases,
+                openingChordFlats);
         heads.removeAll(inlineSharpAliases);
         dotCandidates.removeAll(inlineSharpAliases);
         if (preview != null) preview.keySignatures(List.copyOf(initialKeys));
@@ -2780,6 +2782,10 @@ final class OmrScoreInterpreter {
                                 localAccidentals, rightFlat, head, heads, accidentalGap)) {
                     writtenChoice = writtenChoice.withAccidental(ScoreNoteEvent.ACCIDENTAL_DOUBLE_FLAT);
                 }
+                Component openingFlat = openingChordFlats.get(head);
+                if (openingFlat != null && writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
+                    writtenChoice = new WrittenAccidentalChoice(
+                            ScoreNoteEvent.ACCIDENTAL_FLAT, openingFlat, head, 1, 1, false);
                 writtenAccidentalChoices.put(head, writtenChoice);
                 writtenAccidental = writtenChoice.accidental();
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_NATURAL
@@ -9740,6 +9746,17 @@ final class OmrScoreInterpreter {
             List<MeasureRegion> measures, List<Staff> staffs, List<AccidentalCandidate> candidates,
             List<Component> heads, List<Component> headerAccidentals, RawCourtesyBudget rawCourtesy,
             byte[] repeatedSharpSource, List<Component> inlineSharpAliases) {
+        return detectKeyChangesWithHeaders(labels, gray, annotationRaw, width, height, measures,
+                staffs, candidates, heads, headerAccidentals, rawCourtesy, repeatedSharpSource,
+                inlineSharpAliases, null);
+    }
+
+    private static List<ScoreKeyChange> detectKeyChangesWithHeaders(
+            byte[] labels, byte[] gray, byte[] annotationRaw, int width, int height,
+            List<MeasureRegion> measures, List<Staff> staffs, List<AccidentalCandidate> candidates,
+            List<Component> heads, List<Component> headerAccidentals, RawCourtesyBudget rawCourtesy,
+            byte[] repeatedSharpSource, List<Component> inlineSharpAliases,
+            Map<Component, Component> openingChordFlats) {
         List<ScoreKeyChange> result = new ArrayList<>();
         List<RepeatedSharp> repeatedSharps = new ArrayList<>();
         candidates = joinSignatureFragments(labels, width, candidates, staffs);
@@ -10186,6 +10203,11 @@ final class OmrScoreInterpreter {
                                 || !doubleBar
                                         && !orderedSignaturePitches(
                                                 labels, width, height, run, recognized, staff)))
+                    continue;
+                if (measureIndex == 0 && firstInRow && staff.count == 2 && staff.index == 0
+                        && clef != null && doubleBar && flats == 2 && sharps == 0 && naturals == 0
+                        && run.size() == 2 && openingChordOwnsFlatPair(labels, gray, repeatedSharpSource,
+                                width, height, heads, staffs, staff, firstHead, run, recognized, openingChordFlats))
                     continue;
                 // Octave chord accidentals can share one column while a third sharp
                 // supplies the apparent F/C key order. A signature never repeats
@@ -11968,6 +11990,80 @@ final class OmrScoreInterpreter {
                     && head.maxX <= body.maxX + 1
                     && head.minY >= body.minY - 1
                     && head.maxY <= body.maxY + 1) return true;
+        }
+        return false;
+    }
+
+    /** A flat pair printed alongside a natural can belong to one opening chord. */
+    private static boolean openingChordOwnsFlatPair(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<Component> heads, List<Staff> staffs, Staff staff, float firstHead,
+            List<SignatureGlyph> run, Map<AccidentalCandidate, Float> recognized,
+            Map<Component, Component> openingChordFlats) {
+        if (gray == null || source == null || source.length != gray.length || !Float.isFinite(firstHead))
+            return false;
+        float gap = staff.pitchGap;
+        float near = run.get(1).x;
+        if (firstHead - near < gap * .35f || firstHead - near > gap * 1.1f) return false;
+        var column = new ArrayList<Component>();
+        for (var head : heads)
+            if (Math.abs(head.minX - firstHead) <= gap * .25f
+                    && nearestHeadStaff(staffs, head.centerY) == staff
+                    && head.maxX - head.minX >= gap * .8f
+                    && head.maxY - head.minY >= gap * .7f)
+                column.add(head);
+        if (column.size() != 3) return false;
+        column.sort(Comparator.comparingDouble(Component::centerY));
+        Component[] flatOwners = new Component[2];
+        for (int i = 0; i < 2; i++) {
+            float flat = run.get(i).x;
+            Component head = column.get(1 - i);
+            boolean clear = false;
+            for (var candidate : recognized.keySet()) {
+                Component glyph = candidate.component;
+                if (Math.abs(glyph.centerX - flat) > gap * .11f
+                        || Math.abs(flatPitchCenter(labels, width, candidate, gap) - head.centerY) > gap * .46f
+                        || glyph.maxX > head.minX
+                        || !chordAccidentalInk(labels, gray, source, width, candidate, gap, false)) continue;
+                clear = true;
+                flatOwners[1 - i] = glyph;
+                break;
+            }
+            if (!clear) return false;
+        }
+        Component bottom = column.get(2);
+        for (var candidate : recognized.keySet()) {
+            Component glyph = candidate.component;
+            if (Math.abs(glyph.centerX - near) <= gap * .32f
+                    && glyph.maxX <= bottom.minX
+                    && Math.abs(glyph.centerY - bottom.centerY) <= gap * .34f
+                    && chordAccidentalInk(labels, gray, source, width, candidate, gap, true)) {
+                if (openingChordFlats != null)
+                    for (int i = 0; i < flatOwners.length; i++)
+                        openingChordFlats.put(column.get(i), flatOwners[i]);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean chordAccidentalInk(byte[] labels, byte[] gray, byte[] source, int width,
+            AccidentalCandidate candidate, float gap, boolean natural) {
+        Component glyph = candidate.component;
+        int w = glyph.maxX - glyph.minX + 1, h = glyph.maxY - glyph.minY + 1;
+        if (w < gap * .45f || w > gap * 1.65f || h < gap * 1.7f || h > gap * 3.45f)
+            return false;
+        byte[] ink = new byte[w * h];
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int at = (y + glyph.minY) * width + x + glyph.minX;
+                if (candidate.matches(labels[at]) && (gray[at] & 255) < 205 && (source[at] & 255) < 205)
+                    ink[y * w + x] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+            }
+        for (var shape : findComponents(ink, w, h, OmrMeasurePostProcessor.CLEF_OR_KEY)) {
+            if (shape.area < glyph.area * .76f) continue;
+            var literal = new AccidentalCandidate(shape, OmrMeasurePostProcessor.CLEF_OR_KEY);
+            if (natural ? isNaturalGlyph(ink, w, h, literal, gap)
+                    : isFlatGlyph(ink, w, h, literal, gap)) return true;
         }
         return false;
     }
