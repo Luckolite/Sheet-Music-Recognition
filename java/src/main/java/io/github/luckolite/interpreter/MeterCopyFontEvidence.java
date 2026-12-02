@@ -9,11 +9,10 @@ import java.util.Set;
 final class MeterCopyFontEvidence {
     record Copy(int measure, MeterChangeDetector.Crop crop) {}
 
-    record Reading(String text, float topScore, float bottomScore) {}
-
     @FunctionalInterface
     interface FontReader {
-        Reading read(int[] pixels, int width, int height, int middle, int firstLine, float gap)
+        MeterGlyphMatcher.Reading read(
+                int[] pixels, int width, int height, int middle, int firstLine, float gap)
                 throws Exception;
     }
 

@@ -210,12 +210,7 @@ public final class MusicalOcr {
                                     gray,
                                     width,
                                     height,
-                                    (pixels, cw, ch, middle, first, gap) -> {
-                                        var font =
-                                                meterFont.read(pixels, cw, ch, middle, first, gap);
-                                        return new MeterCopyFontEvidence.Reading(
-                                                font.text(), font.topScore(), font.bottomScore());
-                                    });
+                                    meterFont::readGlyphs);
                     if (resolved != null) {
                         String text = resolved.numerator() + "/" + resolved.denominator();
                         for (var copy : ownedCopies)

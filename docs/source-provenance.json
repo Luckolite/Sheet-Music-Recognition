@@ -5486,13 +5486,13 @@
     "MeterCopyFontEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCopyFontEvidence.java",
       "license": "Apache-2.0",
-      "source_sha256": "d3d83b32fa2a121184deb8109ac70310e5ef49a2bf5a305788cce40727791534",
-      "source_normalized_sha256": "d3d83b32fa2a121184deb8109ac70310e5ef49a2bf5a305788cce40727791534",
-      "standalone_sha256": "ea0af42a167f315a05edab1baf5d1db15633d3a90e7f19f11d38d9214ff2f594",
+      "source_sha256": "6bbea66c584c6c8047abf6275fba9c74088c0cfa643d555a80b1db0736387c2b",
+      "source_normalized_sha256": "6bbea66c584c6c8047abf6275fba9c74088c0cfa643d555a80b1db0736387c2b",
+      "standalone_sha256": "9828146ab6f900ed054e23e48a21432aa3943b97a11805f5b4b92ad2647fe962",
       "reviewed_source_state": "committed paired source; cumulative matched runtime rollout deferred during active goal",
       "review_note": "Every meter crop alternative must retain complete staff support and font agreement. Group refinements only when pairwise close to every physical staff group member, reject ambiguous bridges, and require at least two independent staff groups; duplicate crops add no votes. The app and standalone now use the same grayscale copy helper at this callsite.",
-      "reviewed_app_commit": "eabf3071cfea1e3d1d00223cfac36d2fbe9f11ff",
-      "scoped_reviewed_app_commit": "eabf3071cfea1e3d1d00223cfac36d2fbe9f11ff",
+      "reviewed_app_commit": "3d9b5ed421e71ae867600cbd30ded315ccf69067",
+      "scoped_reviewed_app_commit": "3d9b5ed421e71ae867600cbd30ded315ccf69067",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCopyFontEvidence.java",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
@@ -5573,9 +5573,9 @@
     },
     "MeterFontMatcher.java": {
       "source_path": "tools/native-worker/NativeMeterFont.java",
-      "source_sha256": "01740009a4591ed034494af50a2215b6c800e7ed93e88847d9c907ea2385ac6f",
-      "source_normalized_sha256": "01740009a4591ed034494af50a2215b6c800e7ed93e88847d9c907ea2385ac6f",
-      "reviewed_app_commit": "b43fa3d33c551b78ece6c36649f77229f0f52047",
+      "source_sha256": "09220cae4a008672cfe198ce59e17ad4fe39bd47f121720b740e0b8e699027ad",
+      "source_normalized_sha256": "09220cae4a008672cfe198ce59e17ad4fe39bd47f121720b740e0b8e699027ad",
+      "reviewed_app_commit": "3d9b5ed421e71ae867600cbd30ded315ccf69067",
       "scoped_reviewed_app_commit": "5e485a719c2b5dbcb8c03a7124b239b7979f4be8",
       "reviewed_source_state": "Committed paired recognition43 source review; final cumulative package/deployment/runtime checks remain pending.",
       "review_note": "Desktop font raster adapter delegates unchanged scoring to shared helper; existing overloads remain compatible. Original Bravura fixtures contain no private score pixels.",
@@ -5601,6 +5601,12 @@
         "app_inputs": {
           "tools/native-worker/NativeMusicalOcr.java": "a2c82a878c791a180c9a07e544e44747cf426e39e35b4f98923f12eeb1004ebd"
         }
+      },
+      "glyph_reading_adapter_review": {
+        "scope": "The worker and standalone add the same direct glyph-result method. Public wrapper methods and existing platform-specific raster backends are preserved. The historical standalone whole-file review remains pinned.",
+        "previous_source_sha256": "01740009a4591ed034494af50a2215b6c800e7ed93e88847d9c907ea2385ac6f",
+        "previous_standalone_sha256": "02fdda18f9bab9d4a8fe0615cf06baf123a5549ceb996e6c945d59fd54a5f821",
+        "scoped_standalone_sha256": "e64b1a3236927f8ec577e8634e779e15b4131ccf6c85b6e6c83c4e4f30664407"
       }
     },
     "MeterGlyphMatcher.java": {

@@ -93,6 +93,11 @@ public final class MeterFontMatcher {
         };
     }
 
+    MeterGlyphMatcher.Reading readGlyphs(
+            int[] pixels, int width, int height, int middle, int firstLine, float gap) {
+        return matcher.read(pixels, width, height, middle, firstLine, gap);
+    }
+
     public Reading read(int[] p, int w, int h, int m, int f, float g) {
         return read(p, w, h, m, f, g, "", "");
     }

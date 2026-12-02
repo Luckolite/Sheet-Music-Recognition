@@ -71,7 +71,7 @@ public class RefinedMeterCopiesTest {
                         700,
                         440,
                         (p, w, h, m, f, g) ->
-                                new MeterCopyFontEvidence.Reading(
+                                new MeterGlyphMatcher.Reading(
                                         ++calls[0] == 3 ? "4/4" : "1/4", .99f, .99f)));
         assertEquals(3, calls[0]);
     }
@@ -109,7 +109,7 @@ public class RefinedMeterCopiesTest {
                         440,
                         (p, w, h, m, f, g) -> {
                             calls[0]++;
-                            return new MeterCopyFontEvidence.Reading("1/4", .99f, .99f);
+                            return new MeterGlyphMatcher.Reading("1/4", .99f, .99f);
                         }));
         assertEquals(2, calls[0]);
     }
