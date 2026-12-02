@@ -15,9 +15,17 @@ final class MeterDoubleRuleCrop {
     static List<MeterChangeDetector.Crop> supplement(
             List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        return supplement(existing, labels, gray, width, height, measures, notes, TrimMode.CONNECTED_PAIR);
+    }
+
+    private static List<MeterChangeDetector.Crop> supplement(
+            List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, TrimMode mode) {
         if (gray == null || labels == null || gray.length != (long) width * height
                 || labels.length != gray.length || measures.size() < 2 || notes.isEmpty())
             return existing;
+        var result = new ArrayList<>(existing);
+        if (result.size() >= 48) return List.copyOf(result);
         var first = new ScoreNoteEvent[measures.size()];
         for (var note : notes) {
             int bar = note.measureIndex();
@@ -25,7 +33,6 @@ final class MeterDoubleRuleCrop {
             if (first[bar] == null || note.positionInMeasure() < first[bar].positionInMeasure())
                 first[bar] = note;
         }
-        var result = new ArrayList<>(existing);
         List<RawStaffLineDetector.StaffLines> staffs = null;
         for (int i = 1; i < measures.size() && result.size() < 48; i++) {
             var note = first[i];
@@ -55,14 +62,13 @@ final class MeterDoubleRuleCrop {
                         Math.max(0, Math.round(boundary - gap * .44f)),
                         Math.max(0, Math.round(top - gap * .4f)), cropRight,
                         Math.min(height, Math.round(rails[0] + gap * .4f)), top, gap);
-                var crop = trimPair(seed, gray, width, height, left);
-                if (crop == seed || !hasStackedSymbols(crop, labels, width)
+                var crop = trim(seed, gray, width, height, left, mode);
+                if (crop == seed
+                        || overlapsRetained(crop, result)
+                        || !hasStackedSymbols(crop, labels, width)
                         || MeterChangeDetector.followingMeasure(crop, width, height, measures) != i
                         || !MeterChangeDetector.precedesNotes(
-                                crop, labels, gray, width, height, i, measures, notes)
-                        || result.stream().anyMatch(
-                        old -> Math.abs(old.firstLine() - crop.firstLine()) < crop.gap()
-                                && old.left() < crop.right() && old.right() > crop.left()))
+                                crop, labels, gray, width, height, i, measures, notes))
                     continue;
                 result.add(crop);
                 break;
@@ -71,17 +77,29 @@ final class MeterDoubleRuleCrop {
         return List.copyOf(result);
     }
 
+    private static boolean overlapsRetained(
+            MeterChangeDetector.Crop crop, List<MeterChangeDetector.Crop> retained) {
+        for (var other : retained)
+            if (Math.abs(other.firstLine() - crop.firstLine()) < crop.gap()
+                    && other.left() < crop.right() && other.right() > crop.left()) return true;
+        return false;
+    }
+
     private static boolean hasStackedSymbols(MeterChangeDetector.Crop crop, byte[] labels, int width) {
         int min = Math.max(5, Math.round(crop.gap() * crop.gap() * .24f));
         int middle = Math.round(crop.firstLine() + crop.gap() * 2);
-        int upper = 0, lower = 0;
-        for (int y = crop.top(); y < crop.bottom(); y++)
+        return hasSymbols(crop, labels, width, crop.top(), Math.min(middle, crop.bottom()), min)
+                && hasSymbols(crop, labels, width, Math.max(middle, crop.top()), crop.bottom(), min);
+    }
+
+    private static boolean hasSymbols(
+            MeterChangeDetector.Crop crop, byte[] labels, int width, int top, int bottom, int min) {
+        for (int y = top; y < bottom; y++) {
+            int row = y * width;
             for (int x = crop.left(); x < crop.right(); x++)
-                if (labels[y * width + x] == OmrMeasurePostProcessor.SYMBOL) {
-                    if (y < middle) upper++;
-                    else lower++;
-                }
-        return upper >= min && lower >= min;
+                if (labels[row + x] == OmrMeasurePostProcessor.SYMBOL && --min == 0) return true;
+        }
+        return false;
     }
 
     static MeterChangeDetector.Crop trim(
