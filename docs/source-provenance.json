@@ -7703,14 +7703,15 @@
     },
     "PrintedDirectionWordStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionWordStaff.java",
-      "source_sha256": "cd7a48430a0c99ee55f2f4b0cf0b129e4ce7f6262951512c50f14193c7d0245e",
-      "source_normalized_sha256": "22543c45ecbc799fff32b0428e82eddcdda1544989f76bb8d7410d7a57a37706",
-      "standalone_sha256": "db5a319d7a86964ada97f732cb1f46c3f3629c2e3f55ae793bdc2c761e8a32db",
+      "source_sha256": "aa064f0e6237a6c4e8eb094fedbf58c2084e205ac87522f45a9bc4ab74ca498f",
+      "source_normalized_sha256": "aa064f0e6237a6c4e8eb094fedbf58c2084e205ac87522f45a9bc4ab74ca498f",
+      "standalone_sha256": "0bc9ad41933dab18951a97d327b13e422364393b2436af0d86d72ef3a82179e6",
       "review_note": "Reviewed paired recognition57 source; namespace-only Java adaptation or relative Python imports. Guide287 supports end-boundary signatures; audio90 invalidates derived playback.",
       "reviewed_source_state": "Committed recognition57/guide287/audio90 source; paired package deployment and device acceptance pending.",
-      "reviewed_app_commit": "9342e8d8893fa4f7e7d46c5675378d804a12f242",
-      "scoped_reviewed_app_commit": "bfdbf8ffd34400e72afacb03560270a4d888e0b6",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionWordStaff.java"
+      "reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
+      "scoped_reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionWordStaff.java",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedDynamicInkCallerOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedDynamicInkCallerOriginalTest.java",
@@ -8337,13 +8338,14 @@
     },
     "PrintedStaffExtent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffExtent.java",
-      "source_sha256": "e1cc59a22890facdea6a723ccd227854f0eb7d8ade8b1c23e0ac207e45dc64d6",
-      "source_normalized_sha256": "41e12f762bd6698c6034324198a6a16de6f98ff2abab110c068aff102c5c5f26",
-      "standalone_sha256": "2696add75497d289097901132a652ee423a5406395537c45e21e415bfc4c23f2",
+      "source_sha256": "d703a133eb631af9201b9d9734bbef1632e21cc2ce58f04bc2d34e86acefa45b",
+      "source_normalized_sha256": "d703a133eb631af9201b9d9734bbef1632e21cc2ce58f04bc2d34e86acefa45b",
+      "standalone_sha256": "59a185e84a31ad5f9d2c4fbdc8eb4d630adff36007df6580c32ec99d925cb906",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
       "review_note": "Namespace-equivalent margin texture fix; four original stem/paper regressions, existing texture controls and private score geometry verified. No score pixels published.",
-      "reviewed_app_commit": "33f2df6440e0d6e70d92c7d12b216118d8616068",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedStaffExtent.java"
+      "reviewed_app_commit": "fbe70be1a8c0c88f77f0e8922974f67b74bf125f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedStaffExtent.java",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedStemDirection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStemDirection.java",

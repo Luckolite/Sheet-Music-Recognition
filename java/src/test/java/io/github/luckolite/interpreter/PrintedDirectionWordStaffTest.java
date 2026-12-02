@@ -111,4 +111,26 @@ public class PrintedDirectionWordStaffTest {
         assertNull(PrintedDirectionWordStaff.nearTempoWord(
                 STAFFS, BARS, List.of(), ink(5, 180, 315), W, H, tempo));
     }
+
+    @Test
+    public void ledgerAttackCanOwnTheMarkBetweenSeparateStaves() {
+        var upper = new PlayingTechniqueDetector.Staff(104, 160, 14, 0, 1);
+        var lower = new PlayingTechniqueDetector.Staff(250, 306, 14, 0, 1);
+        var regions = List.of(new MeasureRegion(.2f, .9f, .28f, .50f),
+                              new MeasureRegion(.2f, .9f, .68f, .9f));
+        var mark = new PlayingTechniqueDetector.Word("rit.", 200f / W, 194f / H, 264f / W, 212f / H);
+        var head = new ScoreNoteEvent(1, 100f / 420, 10, 0, 1, 236f / H, false, 0, 0, 2, 1);
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 250; y <= 306; y += 14)
+            Arrays.fill(gray, y * W + 120, y * W + 540, (byte) 30);
+        var staffs = List.of(upper, lower);
+        assertEquals(306f, PrintedDirectionWordStaff.preferLedgerAttack(
+                upper, staffs, regions, List.of(head), gray, W, H, mark).bottom(), 1f);
+        assertEquals(upper, PrintedDirectionWordStaff.preferLedgerAttack(
+                upper, staffs, regions, List.of(), gray, W, H, mark));
+        Arrays.fill(gray, 278 * W, 279 * W, (byte) 255);
+        assertEquals(upper, PrintedDirectionWordStaff.preferLedgerAttack(
+                upper, staffs, regions, List.of(head), gray, W, H, mark));
+    }
 }
