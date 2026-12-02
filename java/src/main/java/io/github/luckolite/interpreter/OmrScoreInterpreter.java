@@ -8323,6 +8323,9 @@ final class OmrScoreInterpreter {
                         float[] local = staff.pitchTrack.at(original.centerX);
                         cClef = PrintedCClef.detect(gray, width, height, original.minX,
                                 original.maxX, original.minY, original.maxY, local[0], local[1]);
+                        if (cClef == ScoreNoteEvent.CLEF_UNKNOWN)
+                            cClef = PrintedCClef.detectCompressed(gray, width, height, original.minX,
+                                    original.maxX, original.minY, original.maxY, local[0], local[1]);
                     }
                     if (cClef != ScoreNoteEvent.CLEF_UNKNOWN) clef = cClef;
                 }

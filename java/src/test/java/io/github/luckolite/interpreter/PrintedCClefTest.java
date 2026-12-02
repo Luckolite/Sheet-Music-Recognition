@@ -140,6 +140,40 @@ public class PrintedCClefTest {
                 ((ScoreNoteEvent) event.invoke(result.get(0))).clefBottomDiatonic());
     }
 
+    private Raster squeezed(Raster original, float scale) {
+        byte[] gray = original.gray.clone();
+        int tightWidth = Math.round((original.right - original.left + 1) * scale);
+        for (int y = 0; y < H; y++) {
+            int row = y * W;
+            for (int x = original.left; x <= original.right; x++) {
+                int offset = x - original.left;
+                int from = offset < tightWidth
+                        ? Math.min(original.right, original.left + Math.round(offset / scale))
+                        : original.right + 4;
+                gray[row + x] = original.gray[row + from];
+            }
+        }
+        return new Raster(gray, original.left, original.left + tightWidth - 1,
+                original.top, original.bottom, original.staffBottom);
+    }
+
+    @Test
+    public void compressedCClefRetainsItsPrintedLine() throws Exception {
+        float gap = 17;
+        var narrow = squeezed(glyph('\ue05c', gap, 2, 0, true), .70f);
+        assertEquals(ScoreNoteEvent.CLEF_UNKNOWN, detect(narrow, gap));
+        assertEquals(ScoreNoteEvent.CLEF_ALTO, PrintedCClef.detectCompressed(narrow.gray, W, H,
+                narrow.left, narrow.right, narrow.top, narrow.bottom, narrow.staffBottom, gap));
+    }
+
+    @Test
+    public void compressedProofRequiresTheFiveLocalRules() throws Exception {
+        float gap = 17;
+        var narrow = squeezed(glyph('\ue05c', gap, 2, 0, false), .70f);
+        assertEquals(ScoreNoteEvent.CLEF_UNKNOWN, PrintedCClef.detectCompressed(narrow.gray, W, H,
+                narrow.left, narrow.right, narrow.top, narrow.bottom, narrow.staffBottom, gap));
+    }
+
     @Test
     public void cClefSemanticsSurviveCopies() {
         var note = new ScoreNoteEvent(0, .25f, 4, 2, 4, .5f, false);

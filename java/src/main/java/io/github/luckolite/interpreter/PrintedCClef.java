@@ -38,6 +38,33 @@ final class PrintedCClef {
         return ScoreNoteEvent.CLEF_UNKNOWN;
     }
 
+    /** Checks a narrow photographed glyph against a fresh local five-rule reading. */
+    static int detectCompressed(
+            byte[] gray, int width, int height, int minX, int maxX, int minY, int maxY,
+            float trackedBottom, float trackedGap) {
+        float boxWidth = maxX - minX + 1, boxHeight = maxY - minY + 1;
+        if (!Float.isFinite(trackedBottom) || !Float.isFinite(trackedGap) || trackedGap < 4
+                || boxWidth < trackedGap * 1.1f || boxWidth > trackedGap * 2.05f
+                || boxHeight < trackedGap * 2.6f || boxHeight > trackedGap * 4.55f)
+            return ScoreNoteEvent.CLEF_UNKNOWN;
+        float[] rules = PrintedDirectionStaff.printedRules(gray, width, height,
+                maxX + trackedGap * 1.3f, trackedBottom, trackedGap);
+        if (rules == null || Math.abs(rules[0] - trackedBottom) >= trackedGap * .26f
+                || Math.abs(rules[1] - trackedGap) >= trackedGap * .12f)
+            return ScoreNoteEvent.CLEF_UNKNOWN;
+        float bottom = rules[0], gap = rules[1];
+        for (int line = 2; line <= 3; line++) {
+            float center = bottom - line * gap;
+            if (minY > center - gap * .5f || maxY < center + gap * .5f) continue;
+            for (float stretch : Probes.COMPRESSED_WIDTHS)
+                for (float phase : Probes.COMPRESSED_PHASES)
+                    for (float x = Math.round(minX - gap * .9f); x <= minX + gap * .2f; x += .5f)
+                        if (matches(gray, width, height, x, center + phase * gap, gap * stretch, gap))
+                            return line == 2 ? ScoreNoteEvent.CLEF_ALTO : ScoreNoteEvent.CLEF_TENOR;
+        }
+        return ScoreNoteEvent.CLEF_UNKNOWN;
+    }
+
     private static boolean matches(
             byte[] gray, int w, int h, float x, float y, float sx, float sy) {
         if (x - sx * .2f < 0 || x + sx * 2.6f >= w || y - sy * 2.1f < 0 || y + sy * 2.1f >= h)
@@ -73,6 +100,8 @@ final class PrintedCClef {
             {1.9f, 1.75f}
         };
         private static final float[] HOLE_ROWS = {.5f, .75f, 1.25f, 1.5f};
+        private static final float[] COMPRESSED_WIDTHS = {.72f, .78f, .84f};
+        private static final float[] COMPRESSED_PHASES = {0, -.05f, .05f, -.1f, .1f};
 
         private Probes() {}
     }
