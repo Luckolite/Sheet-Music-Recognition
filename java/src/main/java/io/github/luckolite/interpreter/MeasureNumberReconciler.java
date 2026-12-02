@@ -17,6 +17,50 @@ final class MeasureNumberReconciler {
         }
     }
 
+    static List<NumberToken> withoutClefOverlaps(
+            List<NumberToken> numbers, byte[] labels, int width, int height) {
+        if (numbers == null || numbers.isEmpty() || labels == null
+                || labels.length != (long) width * height) return numbers;
+        List<NumberToken> accepted = null;
+        for (int i = 0; i < numbers.size(); i++) {
+            var number = numbers.get(i);
+            if (continuesAsClef(number, labels, width, height)) {
+                if (accepted == null) accepted = new ArrayList<>(numbers.subList(0, i));
+            } else if (accepted != null) {
+                accepted.add(number);
+            }
+        }
+        return accepted == null ? numbers : List.copyOf(accepted);
+    }
+
+    /** Text OCR can read the upper curl of a clef as a detached system number. */
+    private static boolean continuesAsClef(NumberToken number, byte[] labels, int width, int height) {
+        int left = Math.max(0, Math.round(number.left * width));
+        int right = Math.min(width, Math.round(number.right * width));
+        int top = Math.max(0, Math.round(number.top * height));
+        int bottom = Math.min(height, Math.round(number.bottom * height));
+        int columns = right - left, rows = bottom - top;
+        int continuation = Math.max(3, rows / 3);
+        if (columns < 4 || rows < 4 || bottom + continuation > height) return false;
+        int overlap = 0;
+        for (int y = top; y < bottom; y++) {
+            for (int x = left; x < right; x++) {
+                if (labels[y * width + x] == OmrMeasurePostProcessor.CLEF_OR_KEY) overlap++;
+            }
+        }
+        if (overlap * 8L < (long) columns * rows) return false;
+
+        int minimumWidth = Math.max(2, columns / 10);
+        for (int y = bottom - 1; y < bottom + continuation; y++) {
+            int support = 0;
+            for (int x = left; x < right; x++) {
+                if (labels[y * width + x] == OmrMeasurePostProcessor.CLEF_OR_KEY) support++;
+            }
+            if (support < minimumWidth) return false;
+        }
+        return true;
+    }
+
     static List<MeasureRegion> reconcile(List<MeasureRegion> detected, List<NumberToken> tokens) {
         return reconcile(detected, tokens, List.of());
     }
@@ -93,6 +137,7 @@ final class MeasureNumberReconciler {
             int width,
             int height) {
         List<MeasureRegion> safeDetected = detected == null ? List.of() : detected;
+        tokens = withoutClefOverlaps(tokens, labels, width, height);
         if (tokens == null || tokens.isEmpty())
             return stabilizeAndExpandUnanchored(safeDetected, multiMeasureRests, gray, width, height);
         safeDetected = removeTallSystemStem(safeDetected, tokens, multiMeasureRests, gray, width, height);

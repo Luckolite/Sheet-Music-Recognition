@@ -12,6 +12,27 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class MeasureNumberReconcilerTest {
+    @Test public void rejectsAnOcrNumberThatIsPartOfAContinuingClef() {
+        int width = 200, height = 160;
+        byte[] labels = new byte[width * height];
+        var clefCurl = new MeasureNumberReconciler.NumberToken(2, .10f, .10f, .20f, .25f);
+        var printedNumber = new MeasureNumberReconciler.NumberToken(5, .10f, .50f, .20f, .65f);
+        var croppedNumber = new MeasureNumberReconciler.NumberToken(12, .40f, .10f, .50f, .25f);
+        for (int y = 16; y < 52; y++) {
+            for (int x = 25; x < 32; x++)
+                labels[y * width + x] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+        }
+        // A detached printed number can receive the clef/key label from segmentation.
+        for (int y = 16; y < 40; y++) {
+            for (int x = 85; x < 92; x++)
+                labels[y * width + x] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+        }
+        var tokens = List.of(clefCurl, printedNumber, croppedNumber);
+        assertEquals(List.of(printedNumber, croppedNumber),
+                MeasureNumberReconciler.withoutClefOverlaps(tokens, labels, width, height));
+        assertEquals(tokens, MeasureNumberReconciler.withoutClefOverlaps(tokens, null, width, height));
+    }
+
     @Test
     public void matchingNumberCountPreservesACompactBarBetweenFiniteRules() {
         int width = 1200, height = 1000, top = 254, gap = 16;

@@ -314,16 +314,13 @@ public final class SheetInterpreter {
         labels = geometry.labels();
         RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
         measures = TablatureDecoder.reconcileMeasures(measures, tabs, width, height);
-        var numbers = new java.util.ArrayList<>(sourceNumbers);
+        var numbers = new java.util.ArrayList<>(MeasureNumberReconciler.withoutClefOverlaps(
+                sourceNumbers, labels, width, height));
         if (MeasureNumberReconciler.firstMeasureNumber(measures, numbers) == 0 && ocr != null)
-            for (var token :
-                    ocr.supplementSystemMeasureNumbers(
-                            labels,
-                            annotationGray,
-                            width,
-                            height,
-                            measures,
-                            annotations.measureNumbers)) numbers.add(token.internal());
+            numbers.addAll(MeasureNumberReconciler.withoutClefOverlaps(
+                    ocr.supplementSystemMeasureNumbers(labels, annotationGray, width, height,
+                            measures, annotations.measureNumbers).stream().map(NumberToken::internal).toList(),
+                    labels, width, height));
         var recognizedRests = new RecognizedMultiRestOrigins(selectedOrigins);
         var rests =
                 MultiMeasureRestDetector.detect(
