@@ -4535,13 +4535,15 @@
     },
     "GlissPitchTarget.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GlissPitchTarget.java",
-      "source_sha256": "e2f5be1332e9f9c8777dd35d91f44467b03c17174116d807fe2d64ff55675b8b",
-      "source_normalized_sha256": "e2f5be1332e9f9c8777dd35d91f44467b03c17174116d807fe2d64ff55675b8b",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
+      "source_sha256": "71a8269175403bf5977c77c7cf7a0eee9b5f49197617741ef297b2e01b70a6ac",
+      "source_normalized_sha256": "71a8269175403bf5977c77c7cf7a0eee9b5f49197617741ef297b2e01b70a6ac",
+      "reviewed_app_commit": "00a14940b3566f7ab0199c970f4c22a9783c4b07",
       "reviewed_app_state": "Reviewed source snapshot based on accepted app869 /1.18.396; executable-token parity after standalone package/diagnostic adaptation.",
       "review_note": "Global explicit tuplet ratio, octave endpoint ownership, branched-letter tie rejection and bounded wavy gliss recognition/performance. Original synthetic tests; JDK-only new helpers, unchanged models/dependencies. Source snapshot hash identifies the uncommitted app changes beyond the recorded base commit. Explicit PITCHED/UNPITCHED kind preserves all22 prior fields and source occurrence ownership; unpitched heads do not supply tonal identity. Actual standalone port and original synthetic regression are selected for the same batch. Physical typed analysis marker-23, guide282/80-byte note and recognition revision4 are reviewed separately from the unchanged protocol1. Models and production dependencies are unchanged.",
       "reviewed_source_state": "Reviewed app903 source with matched standalone changed-token delta and original synthetic controls.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GlissPitchTarget.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GlissPitchTarget.java",
+      "standalone_sha256": "94d2b0ce1dc935390bc5c0bd8e097cab68b014c846fceb53189d3cdeb3d77547",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "GlissandoPerformance.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GlissandoPerformance.java",

@@ -7,7 +7,6 @@ import java.util.List;
 /** A detected gliss starts on its source note and ends at the next unique written attack. */
 public final class GlissPitchTarget {
     private GlissPitchTarget() {}
-
     public static ScoreNoteEvent next(ScoreNoteEvent source, List<ScoreNoteEvent> notes) {
         if (source == null
                 || source.kind() != ScoreNoteEvent.Kind.PITCHED
