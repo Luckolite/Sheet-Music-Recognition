@@ -88,6 +88,106 @@ public final class MeterChangeDetector {
                 readings, List.copyOf(retained.candidates()), Set.copyOf(retained.boundarySeeds()));
     }
 
+    /** Accept an engraved opening pair when only one staff retains the four's closed counter. */
+    private static boolean pairedOpeningThreeFour(
+            List<Crop> candidates, byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (measures.isEmpty() || candidates.size() < 2
+                || notes.stream().noneMatch(n -> n.staffCount() == 2 && n.staffIndex() == 0)
+                || notes.stream().noneMatch(n -> n.staffCount() == 2 && n.staffIndex() == 1))
+            return false;
+        float opening = measures.get(0).left() * width;
+        var copies = new ArrayList<Crop>();
+        for (var candidate : candidates) {
+            float gap = candidate.gap(), center = (candidate.left() + candidate.right()) * .5f;
+            float span = candidate.right() - candidate.left();
+            if (gap < 9 || gap > 28 || span < gap * 1.35f || span > gap * 2.8f
+                    || center < opening - gap * 3.5f || center > opening + gap * .65f
+                    || followingMeasure(candidate, width, height, measures) != 0)
+                continue;
+            float hint = candidate.firstLine() + 4 * gap;
+            var rules = PrintedDirectionStaff.printedRules(gray, width, height, center, hint, gap);
+            if (rules == null) {
+                // An opening on a curved staff can retain a crop from the global line phase.
+                var above = PrintedDirectionStaff.printedRules(gray, width, height, center, hint - .7f * gap, gap);
+                var below = PrintedDirectionStaff.printedRules(gray, width, height, center, hint + .7f * gap, gap);
+                if ((above == null) == (below == null)) continue;
+                rules = above == null ? below : above;
+            }
+            int first = Math.round(rules[0] - 4 * rules[1]);
+            int pad = Math.max(2, Math.round(gap * .2f));
+            if (Math.abs(first - candidate.firstLine()) > gap * .9f
+                    || Math.abs(rules[1] - gap) > gap * .10f) continue;
+            var crop = new Crop(candidate.left(), Math.max(0, first - pad), candidate.right(),
+                    Math.min(height, Math.round(rules[0]) + pad + 1), first, rules[1]);
+            if (precedesNotes(crop, labels, gray, width, height, 0, measures, notes)) copies.add(crop);
+        }
+        for (int i = 0; i < copies.size(); i++) {
+            var a = copies.get(i);
+            for (int j = i + 1; j < copies.size(); j++) {
+                var b = copies.get(j);
+                float gap = (a.gap() + b.gap()) * .5f;
+                float separation = Math.abs(a.firstLine() - b.firstLine());
+                if (separation < gap * 6 || separation > gap * 15
+                        || Math.abs(a.gap() - b.gap()) > gap * .11f
+                        || Math.abs(a.left() + a.right() - b.left() - b.right()) > gap * 1.0f)
+                    continue;
+                if ((hasThreeFourCounters(gray, width, height, a) || hasThreeFourCounters(gray, width, height, b))
+                        && samePrintedMeterPair(gray, width, height, a, b)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasThreeFourCounters(byte[] gray, int width, int height, Crop crop) {
+        float gap = crop.gap();
+        int top = crop.firstLine(), bottom = Math.round(top + 4 * gap);
+        int run = 0, margin = Math.max(1, Math.round(gap * .15f));
+        for (int x = crop.left() + margin; x < crop.right() - margin; x++) {
+            if (OmrMeasurePostProcessor.threeOverFourCounters(gray, width, height, x, top, bottom, gap)) {
+                if (++run >= Math.max(2, Math.round(gap * .18f))) return true;
+            } else run = 0;
+        }
+        return false;
+    }
+
+    static boolean samePrintedMeterPair(byte[] gray, int width, int height, Crop a, Crop b) {
+        final int samples = 20;
+        float centerA = (a.left() + a.right()) * .5f, centerB = (b.left() + b.right()) * .5f;
+        if (centerA < a.gap() * 1.4f || centerA >= width - a.gap() * 1.4f
+                || centerB < b.gap() * 1.4f || centerB >= width - b.gap() * 1.4f
+                || a.firstLine() < 0 || b.firstLine() < b.gap() * .2f
+                || a.firstLine() + 4.1f * a.gap() >= height || b.firstLine() + 4.2f * b.gap() >= height)
+            return false;
+        for (int shiftX = -2; shiftX <= 2; shiftX++)
+            for (int shiftY = -2; shiftY <= 2; shiftY++) {
+                int proved = 0;
+                for (int digit = 0; digit < 2; digit++) {
+                    int first = 0, second = 0, shared = 0;
+                    for (int row = 0; row < 2 * samples; row++) {
+                        float y = 2 * digit + (row + .5f) / samples;
+                        // Horizontal staff rules cannot supply either digit's resemblance.
+                        if (Math.abs(y - Math.round(y)) < .14f) continue;
+                        int posA = Math.round(a.firstLine() + y * a.gap()) * width;
+                        int posB = Math.round(b.firstLine() + (y + shiftY / (float) samples) * b.gap()) * width;
+                        for (int column = -23; column < 23; column++) {
+                            float x = (column + .5f) / samples;
+                            boolean inkA = (gray[posA + Math.round(centerA + x * a.gap())] & 255) < 155;
+                            boolean inkB = (gray[posB + Math.round(centerB + (x + shiftX / (float) samples)
+                                    * b.gap())] & 255) < 155;
+                            if (inkA) first++;
+                            if (inkB) second++;
+                            if (inkA && inkB) shared++;
+                        }
+                    }
+                    if (Math.min(first, second) >= 80 && 2 * shared >= (first + second) * .82f) proved++;
+                    else break;
+                }
+                if (proved == 2) return true;
+            }
+        return false;
+    }
+
     /** A second staff copy can corroborate a six shared with a different engraving font. */
     private static boolean pairedOpeningSixEight(
             List<Crop> crops, byte[] labels, byte[] gray, int width, int height,
@@ -240,6 +340,9 @@ public final class MeterChangeDetector {
             }
             if (!readings.containsKey(0) && pairedOpeningMeter(openingTwoFour))
                 readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 2, 4)));
+            if (!readings.containsKey(0)
+                    && pairedOpeningThreeFour(crops, labels, gray, width, height, measures, notes))
+                readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 3, 4)));
         }
         var result = new ArrayList<ScoreMeterChange>();
         var meterOrder = java.util.Comparator.comparingInt(ScoreMeterChange::numerator)
