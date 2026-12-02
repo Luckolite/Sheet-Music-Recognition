@@ -3669,6 +3669,8 @@ final class OmrScoreInterpreter {
                 rests, result, measures, labels, gray, annotationGray, width, height);
         rests = recoverOpeningQuarterRest(annotationGray == null ? gray : annotationGray, width, height,
                 measures, restStaffs, result, rests);
+        rests = SixteenthRestDetector.recoverAlignedDottedEighths(rests, result, measures, restStaffs,
+                labels, gray, annotationGray, width, height);
         List<ScoreNoteEvent> withRests = new ArrayList<>();
         for (DetectedNote note : joined) {
             ScoreNoteEvent event = note.event;

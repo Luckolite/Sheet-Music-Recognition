@@ -5383,6 +5383,130 @@ final class SixteenthRestDetector {
     }
 
     /** Dots belong to a recognized rest only in the adjacent upper staff space. */
+
+    /** A separated eighth rest above a simultaneous lower rest needs both printed dot and body. */
+    static List<ScoreRestEvent> recoverAlignedDottedEighths(
+            List<ScoreRestEvent> rests, List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
+            List<Staff> staffs, byte[] labels, byte[] gray, byte[] source, int width, int height) {
+        if (source == null || gray == null || source.length != gray.length
+                || labels == null || labels.length != gray.length || gray.length != (long) width * height)
+            return rests;
+        List<ScoreRestEvent> recovered = new ArrayList<>();
+        for (var lower : rests) {
+            int m = lower.measureIndex();
+            if (lower.staffCount() != 2 || lower.staffIndex() != 1 || lower.kind() != ScoreRestEvent.Kind.LITERAL
+                    || lower.durationBeats() != .5 || m < 0 || m >= measures.size()) continue;
+            var bar = measures.get(m);
+            float span = (bar.right() - bar.left()) * width;
+            float x = bar.left() * width + lower.positionInMeasure() * span;
+            for (var staff : staffs) {
+                if (staff.index() != 0 || staff.count() != 2 || staff.bottom() / height < bar.top()
+                        || staff.top() / height >= bar.bottom()) continue;
+                float gap = staff.gap();
+                if (gap < 10 || gap > 24 || rests.stream().anyMatch(r -> r.measureIndex() == m
+                        && r.staffCount() == 2 && r.staffIndex() == 0
+                        && Math.abs(r.positionInMeasure() - lower.positionInMeasure()) * span < gap))
+                    continue;
+                if (rests.stream().noneMatch(r -> r.staffIndex() == 0 && r.staffCount() == 2
+                        && r.kind() == ScoreRestEvent.Kind.LITERAL && r.durationBeats() == .75
+                        && Math.abs(r.pageY() * height - (staff.top() + staff.bottom()) * .5f) <= gap * 2))
+                    continue;
+                var upperNotes = notes.stream().filter(n -> n.measureIndex() == m && n.staffIndex() == 0
+                        && n.staffCount() == 2).toList();
+                if (upperNotes.stream().anyMatch(note ->
+                        Math.abs(note.positionInMeasure() - lower.positionInMeasure()) * span < gap)) continue;
+                float first = Float.POSITIVE_INFINITY;
+                for (var note : upperNotes)
+                    if (note.positionInMeasure() > lower.positionInMeasure())
+                        first = Math.min(first, note.positionInMeasure());
+                float nextDistance = (first - lower.positionInMeasure()) * span;
+                if (nextDistance < gap * 2 || nextDistance > gap * 6) continue;
+                ScoreNoteEvent anchor = null;
+                int owners = 0;
+                for (var note : upperNotes) {
+                    if (Math.abs(note.positionInMeasure() - first) * span > gap * .3) continue;
+                    if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.beamCount() != 2
+                            || note.tupletDivisor() != 1 || note.crossStaffBeam()
+                            || (note.articulations() & NoteOrnament.GRACE) != 0) {
+                        owners = 0;
+                        break;
+                    }
+                    anchor = note;
+                    owners++;
+                }
+                if (owners < 2 || anchor == null) continue;
+                float hint = anchor.pageY() * height + anchor.staffStep() * gap * .5f;
+                var a = localDottedEighth(labels, gray, width, height, measures, notes, m, x, hint, gap);
+                if (a == null) continue;
+                var b = source == gray ? a : localDottedEighth(labels, source, width, height, measures, notes, m, x, hint, gap);
+                if (b != null && Math.abs(a.positionInMeasure() - b.positionInMeasure()) * span <= gap * .16
+                        && Math.abs(a.pageY() - b.pageY()) * height <= gap * .16)
+                    recovered.add(a);
+            }
+        }
+        if (recovered.isEmpty()) return rests;
+        recovered.addAll(rests);
+        recovered.sort(java.util.Comparator.comparingInt(ScoreRestEvent::measureIndex)
+                .thenComparingDouble(ScoreRestEvent::positionInMeasure));
+        return List.copyOf(recovered);
+    }
+
+    private static ScoreRestEvent localDottedEighth(
+            byte[] labels, byte[] pixels, int width, int height, List<MeasureRegion> measures,
+            List<ScoreNoteEvent> notes, int measure, float x, float hint, float nominalGap) {
+        var frame = PrintedDirectionStaff.printedRules(pixels, width, height, x, hint, nominalGap);
+        if (frame == null || Math.abs(frame[0] - hint) > nominalGap * .5f) return null;
+        float gap = frame[1], top = frame[0] - gap * 4;
+        int scanTop = Math.max(0, Math.round(top + gap * .25f)),
+                scanBottom = Math.min(height - 1, Math.round(frame[0] + gap * .3f));
+        int first = Math.max(1, Math.round(x - gap * 1.15f)), last = Math.min(width - 2, Math.round(x + gap * 1.15f));
+        int left = last, right = first;
+        int bodyTop = Math.max(0, Math.round(top + gap * .8f));
+        int bodyBottom = Math.min(height - 1, Math.round(top + gap * 3.4f));
+        for (int column = first; column <= last; column++) {
+            int ink = 0;
+            for (int y = bodyTop; y <= bodyBottom; y++)
+                if (labels[y * width + column] == OmrMeasurePostProcessor.STEM_OR_REST
+                        && (pixels[y * width + column] & 255) < 175) ink++;
+            if (ink >= 2) {
+                left = Math.min(left, column);
+                right = Math.max(right, column);
+            }
+        }
+        if (right - left < gap * .65f || right - left > gap * 1.3f
+                || left == first || right == last || Math.abs((left + right) * .5f - x) > gap * .45f)
+            return null;
+        // Bounds from classified dark body pixels exclude the staff rule and the separated dot.
+        boolean[] lines = new boolean[scanBottom - scanTop + 1];
+        for (int y = scanTop; y <= scanBottom; y++) {
+            float offset = (y - top) / gap;
+            lines[y - scanTop] = Math.abs(offset - Math.round(offset)) <= .16f;
+        }
+        int[] ink = new int[lines.length];
+        int minY = scanBottom, maxY = scanTop;
+        for (int y = scanTop; y <= scanBottom; y++) {
+            for (int column = left; column <= right; column++) {
+                if (labels[y * width + column] == OmrMeasurePostProcessor.STEM_OR_REST
+                        && (pixels[y * width + column] & 255) < 175) ink[y - scanTop]++;
+            }
+            if (ink[y - scanTop] >= 2) {
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+            }
+        }
+        var staff = new Staff(top, frame[0], gap, 0, 2);
+        if (maxY - minY < gap * 1.45f || maxY - minY > gap * 2.05f) return null;
+        if (!completeFlaggedRestContour(pixels, width, height, measures, notes, staff,
+                scanTop, scanBottom, lines, left, right, minY, maxY, gap,
+                true, false, false, false, false, false, ink, false, null)) return null;
+        var bar = measures.get(measure);
+        var dots = augmentationDots(pixels, width, height, staff, right, bar, notes, measure);
+        if (dots.size() != 1 || dots.get(0).x() - right > gap * 1.25f) return null;
+        float position = ((left + right) * .5f / width - bar.left()) / (bar.right() - bar.left());
+        return new ScoreRestEvent(measure, position, (minY + maxY) * .5f / height, (maxY - minY + 1f) / height,
+                0, 2, .75);
+    }
+
     static List<InkDot> augmentationDots(
             byte[] gray,
             int width,
