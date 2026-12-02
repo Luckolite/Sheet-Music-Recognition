@@ -4,3 +4,6 @@ java/src/main/resources/** -text
 
 # Catalogue manifest and TSV hashes describe exact reviewed bytes.
 data/music-metadata-catalogue/** -text -whitespace
+
+# Preserve the exact receipt identity of the second frozen piano split.
+benchmarks/corpus/piano-holdout-v2-manifest.json -text -whitespace

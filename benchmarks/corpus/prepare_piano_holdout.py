@@ -51,6 +51,13 @@ def choose_cases(samples, excluded, seed):
             yield (identifier, cohort, work, condition, PREFIX + sample + ".png", PREFIX + sample + ".musicxml")
 
 
+def locked_manifest_bytes(result, expected_path):
+    contents = expected_path.read_bytes()
+    if json.loads(contents) != result:
+        raise ValueError("Reconstructed corpus differs from the expected manifest")
+    return contents
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -58,6 +65,8 @@ def main():
     parser.add_argument("--seed", default=SEED, help="Fixed selection seed recorded in the output manifest")
     parser.add_argument("--exclude-manifest", action="append", default=[], type=Path,
                         help="Exclude works from this earlier corpus manifest. Repeat for multiple manifests.")
+    parser.add_argument("--expected-manifest", type=Path,
+                        help="Verify the reconstruction and preserve the frozen manifest bytes")
     args = parser.parse_args()
     verify_archive(args.olimpic_archive)
 
@@ -75,7 +84,11 @@ def main():
     rows = [save_case(args.output, case, "olimpic", contents.__getitem__) for case in cases]
     result = {"schema": 1, "seed": args.seed, "sources": {"olimpic": baseline["sources"]["olimpic"]},
               "cases": sorted(rows, key=lambda row: rank(row["id"], args.seed))}
-    (args.output / "manifest.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    output_manifest = args.output / "manifest.json"
+    if args.expected_manifest is None:
+        output_manifest.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    else:
+        output_manifest.write_bytes(locked_manifest_bytes(result, args.expected_manifest))
 
 
 if __name__ == "__main__":

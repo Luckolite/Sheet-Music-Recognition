@@ -85,7 +85,7 @@ Freeze the seed, excluded manifests and new manifest before inspecting the
 new scores. To reproduce the second 24-work selection:
 
 ```sh
-python benchmarks/corpus/prepare_piano_holdout.py build/piano-blind-v2 olimpic-1.0-scanned.2024-02-12.tar.gz --seed score-reader-piano-holdout-v2 --exclude-manifest benchmarks/corpus/piano-holdout-manifest.json
+python benchmarks/corpus/prepare_piano_holdout.py build/piano-blind-v2 olimpic-1.0-scanned.2024-02-12.tar.gz --seed score-reader-piano-holdout-v2 --exclude-manifest benchmarks/corpus/piano-holdout-manifest.json --expected-manifest benchmarks/corpus/piano-holdout-v2-manifest.json
 ```
 
 ## Comparing decoder revisions
@@ -151,9 +151,12 @@ works, with 12 first and 12 interior systems. The fixed seed and earlier
 manifest prevent overlap with all prior cohorts.
 
 ```sh
-python benchmarks/corpus/prepare_piano_holdout.py build/piano-holdout-v2 olimpic-1.0-scanned.2024-02-12.tar.gz --seed score-reader-piano-holdout-v2 --exclude-manifest benchmarks/corpus/piano-holdout-manifest.json
+python benchmarks/corpus/prepare_piano_holdout.py build/piano-holdout-v2 olimpic-1.0-scanned.2024-02-12.tar.gz --seed score-reader-piano-holdout-v2 --exclude-manifest benchmarks/corpus/piano-holdout-manifest.json --expected-manifest benchmarks/corpus/piano-holdout-v2-manifest.json
 python benchmarks/corpus/run.py build/piano-holdout-v2/manifest.json build/piano-holdout-v2-results --threads 2 --source-revision REV --warmup benchmarks/heldout/clean-melody.png
 ```
+
+The expected manifest option verifies the selection and hashes, then writes the
+exact frozen bytes across platforms.
 
 In one frozen case, `holdout-5656522-p1-s1`, a separate printed soloist staff
 is outside the piano reference. The published scores retain the original

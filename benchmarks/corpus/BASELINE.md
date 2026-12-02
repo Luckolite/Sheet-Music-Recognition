@@ -99,7 +99,7 @@ selection scores first systems at 47.4% and interior systems at 44.7%.
 | Mixed engraved, camera and piano | 36/36 | 2,932 → 2,932 | 73.4% → 73.4% |
 | Matched first-system piano scans | 12/12 | 390 → 390 | 65.8% → 65.8% |
 | First independent piano split | 24/24 | 886 → 921 | 63.6% → 66.2% |
-| Second independent piano split | 21 → 24/24 | 639 → 747 | 45.6% → 50.1% |
+| Second independent piano split | 21/24 → 24/24 | 639 → 747 | 45.6% → 50.1% |
 
 The final candidate exported all 96 inputs with zero per-input exact-note or
 export losses. All gains on the second independent split came from three
