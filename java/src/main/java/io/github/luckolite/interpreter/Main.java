@@ -321,6 +321,7 @@ public final class Main {
                 labels, decoderGray == null ? gray : decoderGray, width, height, score, initialKey);
         int sharedThird = TerminalSharedArtificialHarmonics.stoppedThird(score);
         WrittenThreeBeatSpans.apply(score, rhythmRaster, gray, width, height, beats);
+        WrittenTwoBeatSpans.apply(score, initialMeter, rhythmRaster, gray, width, height, beats);
         double[] starts = new double[beats.length + 1];
         for (int i = 0; i < beats.length; i++) starts[i + 1] = starts[i] + beats[i];
         var events = new ArrayList<Map<String, Object>>();

@@ -78,14 +78,14 @@ final class WrittenThreeBeatSpans {
                 || separator(last, last.right() + .012f, gray, source, width, height);
     }
 
-    private static boolean sameRow(MeasureRegion one, MeasureRegion two) {
+    static boolean sameRow(MeasureRegion one, MeasureRegion two) {
         float height = Math.min(one.bottom() - one.top(), two.bottom() - two.top());
         return two.left() > one.right() && two.left() - one.right() < .03f
                 && Math.abs(two.top() - one.top()) <= height * .15f
                 && Math.abs(two.bottom() - one.bottom()) <= height * .15f;
     }
 
-    private static boolean separator(MeasureRegion region, float cut, byte[] gray, byte[] source,
+    static boolean separator(MeasureRegion region, float cut, byte[] gray, byte[] source,
             int width, int height) {
         return cut < 1 && PrintedMeasureRhythmGuard.printedBarline(region, cut, gray, width, height)
                 && PrintedMeasureRhythmGuard.printedBarline(region, cut, source, width, height);
