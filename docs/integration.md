@@ -108,12 +108,23 @@ fields. Additional decoder fields may appear within v1. See the
 | Page field | Use |
 | --- | --- |
 | `sourcePage` | One-based source page number in CLI output. |
-| `width`, `height`, `modelSha256` | Analysis image dimensions and the model used. |
+| `width`, `height`, `modelSha256` | Source overlay raster dimensions and the model used. |
 | `score` | Written notes, rests, measure boxes, key, meter and tempo changes, and any retained directions. |
 | `events` | MIDI pitch, start and duration in quarter-note beats, staff, pixel position, tie flags, and `sourceNoteIndex` (zero-based on the page). |
 | `measureBeats`, `totalBeats`, `warnings` | Measure and page lengths in quarter-note beats, plus diagnostics. |
 
 Measure indices and event times are local to each page. Measure boxes use normalized 0–1 coordinates. Detected `bpm` is always in quarter notes per minute; `beatUnit` records the printed pulse length. For example, eighth note = 160 gives `bpm: 80` and `beatUnit: 0.5`.
+
+When four paper edges prove strong perspective, the decoder can read the page
+in a corrected analysis view. Event pixel positions and `score.measures` still
+overlay the source raster. The optional `cameraPerspective` object records
+`analysisWidth`, `analysisHeight`, `analysisMeasureBoxes`, and four normalized
+`sourceCorners` in top-left, top-right, bottom-right, bottom-left order. Use the
+corners to map any position from the analysis view back to the source.
+On those pages, written notes and rests include normalized `sourceX` and `pageY`,
+while `positionInMeasure` still describes the decoded written position. Evidence
+whose original coordinates belong to the corrected analysis view retains that
+view's dimensions and provenance.
 
 `clefInferred` flags a fallback clef; `durationFallback` flags an unresolved duration. These flags are not confidence scores. See [playback behavior](expressive-performance.md) for how written notation becomes a preview.
 

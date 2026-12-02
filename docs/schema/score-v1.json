@@ -30,6 +30,7 @@
         "width": { "type": "integer", "minimum": 1 },
         "height": { "type": "integer", "minimum": 1 },
         "modelSha256": { "type": "string" },
+        "cameraPerspective": { "$ref": "#/$defs/cameraPerspective" },
         "score": {
           "type": "object",
           "required": ["measures", "notes"],
@@ -50,6 +51,25 @@
         "measureBeats": { "type": "array", "items": { "type": "number" } },
         "totalBeats": { "type": "number" },
         "warnings": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "cameraPerspective": {
+      "type": "object",
+      "required": ["analysisWidth", "analysisHeight", "sourceCorners", "analysisMeasureBoxes"],
+      "properties": {
+        "analysisWidth": { "type": "integer", "minimum": 1 },
+        "analysisHeight": { "type": "integer", "minimum": 1 },
+        "sourceCorners": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "required": ["x", "y"],
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+          }
+        },
+        "analysisMeasureBoxes": { "type": "array", "items": { "$ref": "#/$defs/measure" } }
       }
     },
     "measure": {

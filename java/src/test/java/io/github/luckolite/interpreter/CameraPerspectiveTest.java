@@ -1,0 +1,119 @@
+// Copyright 2026 Luckolite
+// SPDX-License-Identifier: Apache-2.0
+package io.github.luckolite.interpreter;
+
+import org.junit.Test;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.Assert.*;
+
+public final class CameraPerspectiveTest {
+    private static final int WIDTH = 640, HEIGHT = 864;
+
+    @Test
+    public void acceptsConvergingSidesAndMapsPositionsInBothDirections() {
+        byte[] gray = sheet(.22, .80, .04, .98);
+        var camera = CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT);
+        assertNotNull(camera);
+        var narrow = camera.source(1, 0).x() - camera.source(0, 0).x();
+        var broad = camera.source(1, 1).x() - camera.source(0, 1).x();
+        assertTrue(narrow / broad < .71);
+        for (double x : new double[]{.1, .5, .92}) {
+            for (double y : new double[]{.08, .48, .92}) {
+                var point = camera.source(x, y);
+                var mapped = camera.analysis(point.x(), point.y());
+                assertEquals(x, mapped.x(), 1e-9);
+                assertEquals(y, mapped.y(), 1e-9);
+            }
+        }
+    }
+
+    @Test
+    public void requiresPerspectiveOnBothSides() {
+        assertNull(CameraPaperBoundary.perspective(sheet(.10, .90, .10, .90), WIDTH, HEIGHT));
+        assertNull(CameraPaperBoundary.perspective(sheet(.21, .95, .04, .95), WIDTH, HEIGHT));
+        assertNull(CameraPaperBoundary.perspective(sheet(.20, .94, .03, .77), WIDTH, HEIGHT));
+    }
+
+    @Test
+    public void keepsSegmentationClassesAndDoesNotMutateSource() {
+        byte[] gray = sheet(.22, .80, .04, .98), before = gray.clone();
+        byte[] labels = new byte[gray.length];
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x++) {
+                if (x > WIDTH / 4 && x < WIDTH * 3 / 4 && y > HEIGHT / 4 && y < HEIGHT * 3 / 4)
+                    labels[y * WIDTH + x] = 5;
+            }
+        }
+        var transform = CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT);
+        var result = transform.rectify(labels, gray, gray, WIDTH, HEIGHT);
+        assertSame(result.gray(), result.corrected());
+        assertArrayEquals(before, gray);
+        assertEquals(WIDTH, result.width());
+        assertEquals((int) Math.round(WIDTH * 11.0 / 8.5), result.height());
+        for (byte label : result.labels()) assertTrue(label == 0 || label == 5);
+        assertEquals(5, result.labels()[result.height() / 2 * WIDTH + WIDTH / 2]);
+    }
+
+    @Test
+    public void remapsInteriorOcrAndRefusesWordsOutsideThePaper() {
+        var perspective = CameraPaperBoundary.perspective(sheet(.22, .80, .04, .98), WIDTH, HEIGHT);
+        var word = new SheetInterpreter.Word("Allegro", .4f, .3f, .6f, .35f,
+                SheetInterpreter.WordAdmission.CONTEXT_QUALIFIED);
+        var exterior = new SheetInterpreter.Word("table", .02f, .02f, .09f, .04f);
+        var first = new SheetInterpreter.NumberToken(4, .22f, .3f, .24f, .32f, .215f);
+        var score = perspective.rectify(new SheetInterpreter.Annotations(
+                List.of(first), List.of(), List.of(), List.of(word, exterior), List.of()));
+        assertEquals(1, score.words().size());
+        assertEquals("Allegro", score.words().get(0).text());
+        assertEquals(SheetInterpreter.WordAdmission.CONTEXT_QUALIFIED, score.words().get(0).admission());
+        assertTrue(score.words().get(0).top() < word.top());
+        assertEquals(4, score.measureNumbers().get(0).value());
+        assertTrue(score.measureNumbers().get(0).annotationLeft() < score.measureNumbers().get(0).right());
+    }
+
+    @Test
+    public void restoresPhysicalOverlayAndKeepsWrittenClock() throws Exception {
+        var perspective = CameraPaperBoundary.perspective(sheet(.22, .80, .04, .98), WIDTH, HEIGHT);
+        int analysisHeight = 828;
+        var box = new MeasureRegion(.2f, .6f, .22f, .42f);
+        var note = new ScoreNoteEvent(0, .25f, 1, 0, 1, .31f, false, 0);
+        var score = new ScorePageInterpretation(List.of(box), List.of(note));
+        var event = new LinkedHashMap<String, Object>(Map.of(
+                "x", .3 * WIDTH, "y", .31 * analysisHeight, "durationBeats", .5, "startBeat", 1.25));
+        var result = new LinkedHashMap<String, Object>(Map.of("score", score, "events", List.of(event)));
+
+        CameraSourceProjection.restore(result, score, perspective, WIDTH, HEIGHT, analysisHeight);
+
+        assertEquals(HEIGHT, result.get("height"));
+        var point = perspective.source(.3, .31);
+        assertEquals(point.x() * WIDTH, (double) event.get("x"), 1e-6);
+        assertEquals(point.y() * HEIGHT, (double) event.get("y"), 1e-6);
+        assertEquals(.5, (double) event.get("durationBeats"), 0);
+        assertEquals(1.25, (double) event.get("startBeat"), 0);
+        var data = (Map<?, ?>) result.get("score");
+        var sourceBox = (MeasureRegion) ((List<?>) data.get("measures")).get(0);
+        assertTrue(sourceBox.left() < point.x() && sourceBox.right() > point.x());
+        assertTrue(sourceBox.top() < point.y() && sourceBox.bottom() > point.y());
+        var sourceNote = (Map<?, ?>) ((List<?>) data.get("notes")).get(0);
+        assertEquals(note.positionInMeasure(), (float) sourceNote.get("positionInMeasure"), 0);
+        assertEquals(point.x(), (double) sourceNote.get("sourceX"), 1e-6);
+        assertEquals(point.y(), (double) sourceNote.get("pageY"), 1e-6);
+    }
+
+    private static byte[] sheet(double topLeft, double topRight, double bottomLeft, double bottomRight) {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 81);
+        for (int y = HEIGHT * 16 / 100; y < HEIGHT * 84 / 100; y++) {
+            double t = (y - HEIGHT * .16) / (HEIGHT * .68);
+            int left = (int) ((topLeft + t * (bottomLeft - topLeft)) * WIDTH);
+            int right = (int) ((topRight + t * (bottomRight - topRight)) * WIDTH);
+            Arrays.fill(gray, y * WIDTH + left, y * WIDTH + right, (byte) 235);
+        }
+        return gray;
+    }
+}

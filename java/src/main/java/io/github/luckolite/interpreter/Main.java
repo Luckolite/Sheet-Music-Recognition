@@ -101,6 +101,42 @@ public final class Main {
                 throw new IOException("Decoder raster length differs from source");
             decoderGray = Files.readAllBytes(decoderRaster);
         }
+        Map<String, Object> result = tryCameraPage(labels, gray, decoderGray, width, height,
+                annotations, physicalPage, initialMeter, initialKey, standardViolin);
+        if (result == null) {
+            result = decodePage(labels, gray, decoderGray, width, height,
+                    annotations, physicalPage, initialMeter, initialKey, standardViolin);
+        }
+        Files.writeString(Path.of(args[1]), json(result) + "\n", StandardCharsets.UTF_8);
+    }
+
+    private static Map<String, Object> tryCameraPage(byte[] labels, byte[] gray, byte[] decoderGray,
+            int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
+            ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
+        var camera = CameraPaperBoundary.perspective(gray, width, height);
+        if (camera == null || !annotations.tabWords().isEmpty()) return null;
+        if (!TablatureDecoder.prepare(gray, width, height, annotations.words(), annotations.tabWords())
+                .recognized().isEmpty()) return null;
+        var rectified = camera.rectify(labels, gray, decoderGray == null ? gray : decoderGray, width, height);
+        if (rectified == null) return null;
+        try {
+            var result = decodePage(rectified.labels(), rectified.gray(), decoderGray == null ? null : rectified.corrected(),
+                    rectified.width(), rectified.height(), camera.rectify(annotations), physicalPage,
+                    initialMeter, initialKey, standardViolin);
+            var score = (ScorePageInterpretation) result.get("score");
+            if (score.notes().size() < 12 || score.measures().size() < 2
+                    || !((List<?>) result.get("tablatureWarnings")).isEmpty()) return null;
+            CameraSourceProjection.restore(result, score, camera, width, height, rectified.height());
+            return result;
+        } catch (IllegalArgumentException | IOException unusableGeometry) {
+            // Rectification is optional. The original page remains available for decoding.
+            return null;
+        }
+    }
+
+    private static Map<String, Object> decodePage(byte[] labels, byte[] gray, byte[] decoderGray,
+            int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
+            ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
         var preparedTabs = TablatureDecoder.prepare(
                 gray, width, height, annotations.words(), annotations.tabWords());
         var decoded =
@@ -726,7 +762,7 @@ public final class Main {
                 result.put("printedBowPositionConnectors", bowPositions.connectors());
         }
         result.put("totalBeats", starts[beats.length]);
-        Files.writeString(Path.of(args[1]), json(result) + "\n", StandardCharsets.UTF_8);
+        return result;
     }
 
     static List<OctaveMarkDetector.StaffSpan> retainedStaffOctaves(

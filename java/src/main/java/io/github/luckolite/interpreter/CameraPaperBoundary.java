@@ -42,6 +42,33 @@ final class CameraPaperBoundary {
         return new CameraPaperBoundary(edges);
     }
 
+    static CameraPerspective perspective(byte[] gray, int width, int height) {
+        if (width < 512 || height < 512 || height < 1.15 * width
+                || gray.length != (long) width * height) return null;
+        int[][] grid = sample(gray, width, height);
+        Edge top = findEdge(grid, 0);
+        if (top == null || Math.abs(top.slope()) > .085) return null;
+        Edge bottom = findEdge(grid, 1);
+        if (bottom == null || Math.abs(bottom.slope()) > .085) return null;
+        Edge left = findEdge(grid, 2);
+        if (left == null || Math.abs(left.slope()) < .044) return null;
+        Edge right = findEdge(grid, 3);
+        if (right == null || left.slope() * right.slope() < .020
+                || Math.abs(left.slope() + right.slope()) < .32) return null;
+        // Both sides must converge towards the same end of the sheet. Small roll
+        // tilts the sides in opposite directions and cannot authorize rectification.
+        Edge bottomLine = new Edge(-bottom.slope(), LAST - bottom.intercept());
+        Edge rightLine = new Edge(-right.slope(), LAST - right.intercept());
+        return CameraPerspective.fromCorners(intersection(top, left), intersection(top, rightLine),
+                intersection(bottomLine, rightLine), intersection(bottomLine, left));
+    }
+
+    private static CameraPerspective.Point intersection(Edge horizontal, Edge vertical) {
+        double x = (vertical.intercept() + vertical.slope() * horizontal.intercept())
+                / (1 - vertical.slope() * horizontal.slope());
+        return new CameraPerspective.Point((x + .5) / GRID, (horizontal.at(x) + .5) / GRID);
+    }
+
     boolean hasExteriorNotes(ScorePageInterpretation page) {
         int exterior = outsideCount(page);
         return exterior >= 8 && exterior * 10 >= page.notes().size();
