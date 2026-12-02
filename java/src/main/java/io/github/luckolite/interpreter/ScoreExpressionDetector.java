@@ -1601,7 +1601,15 @@ public final class ScoreExpressionDetector {
             openingBeats = first.get().numerator() * 4f / first.get().denominator();
         }
         if (openingBeats <= 0) return score;
-        var meter = new ScoreMeterMap(openingBeats, score.meterChanges());
+        var nominal = new ScoreMeterMap(openingBeats, score.meterChanges());
+        double pickup = score.measures().size() > 1
+                        && score.expressiveEvents().stream().anyMatch(event ->
+                                column(event).filter(target -> target.measure() == 0).isPresent())
+                ? ScoreOpeningDuration.provedQuarterBeats(score, nominal.beatsInMeasure(0))
+                : Double.NaN;
+        var meter = Double.isFinite(pickup)
+                ? nominal.withOpeningQuarterBeats(pickup, score.measures().size())
+                : nominal;
         var events = new ArrayList<ScoreExpressiveEvent>();
         Map<NoteLane, List<Integer>> noteLanes = null;
         Map<Column, Double> restOnsets = null;
