@@ -1751,6 +1751,26 @@
     }
   },
   "files": {
+    "CameraPaperBoundary.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CameraPaperBoundary.java",
+      "source_sha256": "fdf9325033ee26c4c9e42492ed09552c80e3c8bfba082cb70bc318227bb1890f",
+      "source_normalized_sha256": "fdf9325033ee26c4c9e42492ed09552c80e3c8bfba082cb70bc318227bb1890f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CameraPaperBoundary.java",
+      "standalone_sha256": "055194188d94fed33ee767c35973a2239cc56d6a39d4a084252f12377e3be40e",
+      "reviewed_app_commit": "663d5d624811cc4fe7c26dbc79a88d7bdfe66477",
+      "license": "Apache-2.0",
+      "review_note": "Shared camera geometry and preservation proof. Android and Windows use their shared native stages, and standalone uses its decoder ingress."
+    },
+    "CameraPaperBoundaryTest.java": {
+      "source_path": "app/src/test/java/com/musicsheets/app/pdf/CameraPaperBoundaryTest.java",
+      "source_sha256": "33b5147d529997e55885fef7a0c32402aa081590f19201cc654edf0148a7ca4b",
+      "source_normalized_sha256": "33b5147d529997e55885fef7a0c32402aa081590f19201cc654edf0148a7ca4b",
+      "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/CameraPaperBoundaryTest.java",
+      "standalone_sha256": "7b7b851d2739179d1d05bfc95ea182ab7aceddfd1d1163bf0b72a9c1dde6dafe",
+      "reviewed_app_commit": "663d5d624811cc4fe7c26dbc79a88d7bdfe66477",
+      "license": "Apache-2.0",
+      "review_note": "Shared camera geometry and preservation proof. Android and Windows use their shared native stages, and standalone uses its decoder ingress."
+    },
     "OwnedTertiaryBeamlets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OwnedTertiaryBeamlets.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OwnedTertiaryBeamlets.java",
