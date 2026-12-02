@@ -184,6 +184,15 @@ public final class MeterFontMatcher {
         }
         // The fallback only supplies an unclaimed owner. Standard music-font readings take precedence.
         serifChoices.forEach(choices::putIfAbsent);
+        var pairedCompounds = new TreeMap<Integer, Set<ScoreMeterChange>>();
+        for (var crop : page.crops()) {
+            int measure = MeterChangeDetector.followingMeasure(crop, width, height, measures);
+            if (measure < 0 || choices.containsKey(measure)) continue;
+            var paired = PairedCompoundMeter.read(crop, labels, gray, width, height, measure, measures, notes);
+            if (paired != null)
+                pairedCompounds.computeIfAbsent(measure, ignored -> new HashSet<>()).add(paired);
+        }
+        pairedCompounds.forEach(choices::putIfAbsent);
         return choices.values().stream().filter(readings -> readings.size() == 1)
                 .flatMap(Set::stream).toList();
     }
