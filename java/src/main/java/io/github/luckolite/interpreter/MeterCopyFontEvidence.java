@@ -80,9 +80,7 @@ final class MeterCopyFontEvidence {
                             return null;
                     }
             int cw = crop.right() - crop.left(), ch = crop.bottom() - crop.top();
-            int[] pixels = MeterCropRaster.copyGray(gray, width, crop.left(), crop.top(), cw, ch);
-            MeterCropRaster.prepare(
-                    pixels, cw, ch, crop.top(), crop.firstLine(), crop.gap(), false);
+            int[] pixels = MeterCropRaster.copyPreparedGray(gray, width, crop, cw, ch);
             var reading =
                     font.read(
                             pixels,

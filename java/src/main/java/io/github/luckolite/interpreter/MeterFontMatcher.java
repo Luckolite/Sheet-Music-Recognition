@@ -207,7 +207,7 @@ public final class MeterFontMatcher {
         if (MeterChangeDetector.followingMeasure(bounded, width, height, measures) != measure
                 || !MeterChangeDetector.precedesNotes(bounded, labels, gray, width, height, measure, measures, notes))
             return null;
-        var reading = readCrop(Serif.MATCHER, gray, width, bounded, bounded.firstLine(), gap);
+        var reading = readCrop(Serif.MATCHER, gray, width, bounded);
         String text = supportedMeter(reading);
         if (text.isBlank() && Math.min(reading.topScore(), reading.bottomScore()) >= .84f) {
             var refined = MeterCropStaff.refine(gray, width, height, bounded);
@@ -215,7 +215,7 @@ public final class MeterFontMatcher {
                     && MeterChangeDetector.followingMeasure(refined, width, height, measures) == measure
                     && MeterChangeDetector.precedesNotes(
                             refined, labels, gray, width, height, measure, measures, notes)) {
-                reading = readCrop(Serif.MATCHER, gray, width, refined, refined.firstLine(), refined.gap());
+                reading = readCrop(Serif.MATCHER, gray, width, refined);
                 text = supportedMeter(reading);
             }
         }
@@ -237,24 +237,23 @@ public final class MeterFontMatcher {
     static Reading readCrop(byte[] gray, int width, int height, MeterChangeDetector.Crop crop) {
         var matcher = Bundled.MATCHER;
         if (matcher == null) return new Reading("", 0, 0);
-        var font = readCrop(matcher, gray, width, crop, crop.firstLine(), crop.gap());
+        var font = readCrop(matcher, gray, width, crop);
         if (!font.text().isBlank()) return font;
         var refined = MeterCropStaff.refine(gray, width, height, crop);
         return refined.equals(crop) ? font
-                : readCrop(matcher, gray, width, refined, refined.firstLine(), refined.gap());
+                : readCrop(matcher, gray, width, refined);
     }
 
     Reading readOwnedCrop(byte[] gray, int width, MeterChangeDetector.Crop crop) {
-        return readCrop(this, gray, width, crop, crop.firstLine(), crop.gap());
+        return readCrop(this, gray, width, crop);
     }
 
     private static Reading readCrop(MeterFontMatcher matcher, byte[] gray, int width,
-            MeterChangeDetector.Crop crop, int firstLine, float gap) {
+            MeterChangeDetector.Crop crop) {
         int cw = crop.right() - crop.left(), ch = crop.bottom() - crop.top();
-        int[] pixels = MeterCropRaster.copyGray(gray, width, crop.left(), crop.top(), cw, ch);
-        MeterCropRaster.prepare(pixels, cw, ch, crop.top(), firstLine, gap, false);
+        int[] pixels = MeterCropRaster.copyPreparedGray(gray, width, crop, cw, ch);
         return matcher.read(pixels, cw, ch,
-                Math.round(firstLine + 2 * gap) - crop.top(),
-                firstLine - crop.top(), gap);
+                Math.round(crop.firstLine() + 2 * crop.gap()) - crop.top(),
+                crop.firstLine() - crop.top(), crop.gap());
     }
 }
