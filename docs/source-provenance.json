@@ -2816,12 +2816,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClefOctaveNumerals.java",
       "reviewed_app_base_commit": "96ef4e4d83e2a977ffdccec5d3e15b8999a089e6",
       "origin": "Original Apache-2.0 helper; licensed numeral fixture provenance documented separately.",
-      "source_sha256": "b8bb68aa4628c0c8e70fcf4b909fc5122ef15e3167e90018937e33b0022dca72",
-      "source_normalized_sha256": "85eacf62323291169e114302007bb96dc5d126e0171bea93cb0e8c7f4a363c29",
-      "standalone_sha256": "073a648e0682a00e3dd16bae9df9ef50695b0a2bf8605998a97c290f2ada0721",
+      "source_sha256": "58fa1efa8f4f8e92d142f746e4a62ab878c35dd1d3ec61ae6b945581e1ae4f27",
+      "source_normalized_sha256": "58fa1efa8f4f8e92d142f746e4a62ab878c35dd1d3ec61ae6b945581e1ae4f27",
+      "standalone_sha256": "f870b7eee29bebe021e18dfb196afad0be72b20b29976019fca3f5e63d962665",
       "reviewed_source_state": "working-tree",
       "review_note": "Intrinsic octave bass clefs, complete contested ledger ownership, grace accidentals, independently rooted beam/slur separation, and below-staff full octave-word ownership. Original procedural/licensed-font regressions; no private score pixels, model changes or song-specific rules.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClefOctaveNumerals.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClefOctaveNumerals.java",
+      "reviewed_app_commit": "fe32d052615923a116e7b7bcb7eb65f547f3086e",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ClosedHeadBarlineGuard.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedHeadBarlineGuard.java",
@@ -3342,22 +3344,23 @@
     },
     "CourtesyMeasureRemap.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CourtesyMeasureRemap.java",
-      "source_sha256": "467a4fbfcf7f8006a4d7daf786b8c33294c16f74f57c38468f87ab535f356962",
-      "source_normalized_sha256": "467a4fbfcf7f8006a4d7daf786b8c33294c16f74f57c38468f87ab535f356962",
-      "standalone_sha256": "d4e5e5974504278911b5124a9f64e55cb668d3192353eb5082c518ceb9a520e5",
+      "source_sha256": "22b67eba8ca5fe1a58f9cf2c22f18f91787ea0ebfe36855eaa87d705b7155169",
+      "source_normalized_sha256": "22b67eba8ca5fe1a58f9cf2c22f18f91787ea0ebfe36855eaa87d705b7155169",
+      "standalone_sha256": "a27ae0cd6d0ef321adfeb8468f3be35d646b18868f7695b9ca4b3103153dfd33",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_app_commit": "b029dfbb",
+      "reviewed_app_commit": "fe32d052615923a116e7b7bcb7eb65f547f3086e",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CourtesyMeasureRemap.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
       "reviewed_app_state": "Reviewed recognition109 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "562c9839942607c7db5fef0e61303b524a304ece77b6750d067d443258238323",
+      "standalone_normalized_sha256": "a27ae0cd6d0ef321adfeb8468f3be35d646b18868f7695b9ca4b3103153dfd33",
       "current_source_review": "Namespace-only port including retained harmonic evidence and legacy neutral-field controls.",
       "recognition151_review_note": "Both preserve the compound's target when courtesy measures are removed.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
         "scope": "Shared portable source evidence with namespace and source-wire adaptation."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "CoverTitlePunctuationEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/CoverTitlePunctuationEvidence.java",

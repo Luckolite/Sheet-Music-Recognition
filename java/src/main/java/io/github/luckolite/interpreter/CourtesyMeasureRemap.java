@@ -26,6 +26,10 @@ final class CourtesyMeasureRemap {
     }
 
     static ScorePageInterpretation remove(ScorePageInterpretation s, int cut) {
+        return remove(s, cut, s.firstMeasureNumber());
+    }
+
+    static ScorePageInterpretation remove(ScorePageInterpretation s, int cut, int firstMeasureNumber) {
         if (cut < 0
                 || cut >= s.measures().size()
                 || s.notes().stream().anyMatch(n -> n.measureIndex() == cut)
@@ -60,10 +64,10 @@ final class CourtesyMeasureRemap {
                                                         n.boundaryTies(),
                                                         n.tupletNormalNotes(),
                                                         n.stemDirection(),
-                                                        n.kind())
-                                                .withVisualSize(n.visualSize())
-                                                .withHarmonicSemitones(n.harmonicSemitones())
-                                                .withOpenStringTouch(n.openStringTouch()))
+                                                        n.kind(),
+                                                        n.visualSize(),
+                                                        n.harmonicSemitones(),
+                                                        n.openStringTouch()))
                         .toList();
         var keys =
                 s.keyChanges().stream()
@@ -157,7 +161,7 @@ final class CourtesyMeasureRemap {
         return new ScorePageInterpretation(
                 measures,
                 notes,
-                s.firstMeasureNumber(),
+                firstMeasureNumber,
                 keys,
                 tempos,
                 meters,
@@ -169,11 +173,13 @@ final class CourtesyMeasureRemap {
                 s.slurSource(),
                 s.openingPickup(),
                 s.tremoloSource(),
-                PrintedMultiRestGroups.remap(
-                        s.multiRestGroups(),
-                        java.util.stream.IntStream.range(0, s.measures().size())
-                                .filter(i -> i != cut)
-                                .boxed()
-                                .toList())).withBeamSource(s.beamSource());
+                s.multiRestGroups().isEmpty()
+                        ? List.of()
+                        : PrintedMultiRestGroups.remap(
+                                s.multiRestGroups(),
+                                java.util.stream.IntStream.range(0, s.measures().size())
+                                        .filter(i -> i != cut)
+                                        .boxed()
+                                        .toList())).withBeamSource(s.beamSource());
     }
 }
