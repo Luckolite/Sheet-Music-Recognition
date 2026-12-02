@@ -259,6 +259,7 @@ public final class Main {
                     ScoreOpeningDuration.provedClosingQuarterBeats(score, beats[beats.length - 1]);
             if (Double.isFinite(closing)) beats[beats.length - 1] = (float) closing;
         }
+        CrossStaffSextuplets.applyWrittenSpans(score, beats);
         boolean[] cadences = PrintedCadenceDurations.apply(score, beats);
         ClosedBeamedHalfBar.apply(
                 score,

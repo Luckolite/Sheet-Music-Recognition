@@ -16,6 +16,14 @@ final class CrossStaffSextuplets {
             List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, List<MeasureRegion> measures,
             List<ScoreMeterChange> meters, List<PlayingTechniqueDetector.Staff> staffs,
             byte[] gray, int width, int height) {
+        var literal = numberedGroups(notes, rests, measures, meters, staffs, gray, width, height);
+        return continueUpperSix(literal, measures, staffs, gray, width, height);
+    }
+
+    private static TripletRhythmDetector.Rhythm numberedGroups(
+            List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, List<MeasureRegion> measures,
+            List<ScoreMeterChange> meters, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] gray, int width, int height) {
         var original = new TripletRhythmDetector.Rhythm(notes, rests);
         if (gray == null || gray.length != (long) width * height || notes.isEmpty()
                 || rests.isEmpty() || meters.stream().noneMatch(m -> m.numerator() == 2 && m.denominator() == 4))
@@ -65,7 +73,7 @@ final class CrossStaffSextuplets {
                             * (bar.right() - bar.left())) * width, n.pageY() * height);
                 }
                 float gap = staff.gap();
-                if (!printedRails(gray, width, height, heads, gap)) continue;
+                if (!printedRails(gray, width, height, heads, gap, 3.1f)) continue;
                 if (printedSix(gray, width, height, heads, staff)) numerals.add(group);
                 accepted.add(group);
             }
@@ -89,6 +97,105 @@ final class CrossStaffSextuplets {
                 qualified.addAll(closed);
             }
         }
+        return mark(notes, rests, qualified);
+    }
+
+    /**
+     * An all-upper printed sextuplet can introduce the next written beat figures.
+     * Two adjacent bars must close through separate lower quarter pulses and literal
+     * upper rests before any unnumbered sixteenth is assigned the shorter slot.
+     */
+    private static TripletRhythmDetector.Rhythm continueUpperSix(
+            TripletRhythmDetector.Rhythm rhythm, List<MeasureRegion> measures,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height) {
+        var notes = rhythm.notes();
+        var rests = rhythm.rests();
+        if (gray == null || gray.length != (long) width * height || measures.size() < 3
+                || notes.stream().noneMatch(CrossStaffSextuplets::upperSix)) return rhythm;
+        var bars = new ArrayList<List<Integer>>(measures.size());
+        for (int i = 0; i < measures.size(); i++) bars.add(new ArrayList<>());
+        for (int i = 0; i < notes.size(); i++) {
+            int bar = notes.get(i).measureIndex();
+            if (bar >= 0 && bar < bars.size()) bars.get(bar).add(i);
+        }
+        for (var bar : bars)
+            bar.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+        var accepted = new ArrayList<Group>();
+        for (int m = 0; m + 2 < bars.size(); m++) {
+            var upper = bars.get(m).stream().map(notes::get).filter(n -> n.staffIndex() == 0).toList();
+            if (upper.size() < 6 || upper.stream().filter(CrossStaffSextuplets::upperSix).count() != 6
+                    || !upper.subList(upper.size() - 6, upper.size()).stream().allMatch(CrossStaffSextuplets::upperSix)
+                    || !sameSystem(measures.get(m), measures.get(m + 1))
+                    || !sameSystem(measures.get(m + 1), measures.get(m + 2))) continue;
+            var repeated = closedTwoPulses(m + 1, false, bars.get(m + 1), notes, rests,
+                    measures.get(m + 1), staffs, gray, width, height);
+            if (repeated.size() != 2) continue;
+            var ending = closedTwoPulses(m + 2, true, bars.get(m + 2), notes, rests,
+                    measures.get(m + 2), staffs, gray, width, height);
+            if (ending.size() != 1) continue;
+            accepted.addAll(repeated);
+            accepted.addAll(ending);
+            m += 2;
+        }
+        return accepted.isEmpty() ? rhythm : mark(notes, rests, accepted);
+    }
+
+    private static List<Group> closedTwoPulses(int m, boolean ending, List<Integer> ordered,
+            List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, MeasureRegion bar,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height) {
+        var bass = ordered.stream().filter(i -> bassQuarter(notes.get(i))).toList();
+        if (bass.size() < 2 || bass.size() > (ending ? 3 : 2)) return List.of();
+        float first = notes.get(bass.get(0)).positionInMeasure();
+        float second = notes.get(bass.get(1)).positionInMeasure();
+        if (first > .20f || second < .45f || second > .80f
+                || bass.size() == 3 && Math.abs(notes.get(bass.get(2)).positionInMeasure() - second) > .012f)
+            return List.of();
+        var barRests = rests.stream().filter(r -> r.measureIndex() == m).toList();
+        if (barRests.size() != 2 || ending && barRests.stream().noneMatch(r ->
+                r.kind() == ScoreRestEvent.Kind.LITERAL && r.staffCount() == 2 && r.staffIndex() == 0
+                        && r.durationBeats() == 1 && Math.abs(r.positionInMeasure() - second) <= .025f))
+            return List.of();
+        if (ordered.size() != bass.size() + (ending ? 5 : 10)) return List.of();
+        var groups = new ArrayList<Group>(2);
+        for (int beat = 0; beat < (ending ? 1 : 2); beat++) {
+            float left = beat == 0 ? first : second, right = beat == 0 ? second : 1f;
+            int rest = openingRest(rests, m, left);
+            if (rest < 0) return List.of();
+            var moving = ordered.stream().filter(i -> {
+                var n = notes.get(i);
+                return n.positionInMeasure() > left + .025f && n.positionInMeasure() < right - .014f
+                        && n.staffCount() == 2 && plainSixteenth(n);
+            }).toList();
+            if (moving.size() != 5) return List.of();
+            var heads = new Head[5];
+            for (int i = 0; i < heads.length; i++) {
+                var n = notes.get(moving.get(i));
+                if (n.staffIndex() != (i < 3 ? 0 : 1) || n.stemDirection() != (i < 3 ? -1 : 1))
+                    return List.of();
+                heads[i] = new Head((bar.left() + n.positionInMeasure()
+                        * (bar.right() - bar.left())) * width, n.pageY() * height);
+            }
+            var staff = staffAt(staffs, bar, heads[1].y(), height);
+            if (staff == null || !printedRails(gray, width, height, heads, staff.gap(), 3.45f))
+                return List.of();
+            groups.add(new Group(m, beat, rest, moving));
+        }
+        return groups;
+    }
+
+    private static boolean upperSix(ScoreNoteEvent n) {
+        return n.staffCount() == 2 && n.staffIndex() == 0 && n.stemDirection() == -1
+                && n.kind() == ScoreNoteEvent.Kind.PITCHED && !n.crossStaffBeam()
+                && n.beamCount() == 2 && n.tupletDivisor() == 6 && n.tupletNormalNotes() == 4;
+    }
+
+    private static boolean sameSystem(MeasureRegion prior, MeasureRegion next) {
+        return next.left() > prior.left() && next.top() < prior.bottom()
+                && next.bottom() > prior.top() && Math.abs(next.left() - prior.right()) < .035f;
+    }
+
+    private static TripletRhythmDetector.Rhythm mark(
+            List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, List<Group> qualified) {
         var marked = new ArrayList<>(notes);
         var scaled = new ArrayList<>(rests);
         for (var group : qualified) {
@@ -147,13 +254,13 @@ final class CrossStaffSextuplets {
                 && (n.articulations() & NoteOrnament.GRACE) == 0;
     }
 
-    private static boolean printedRails(byte[] gray, int width, int height, Head[] heads, float gap) {
+    private static boolean printedRails(byte[] gray, int width, int height, Head[] heads, float gap, float maximumSpacing) {
         if (gap < 6 || gap > 48 || heads[3].y() - heads[2].y() < gap * 4) return false;
         var shafts = new Shaft[5];
         for (int i = 0; i < shafts.length; i++) {
             shafts[i] = shaft(gray, width, height, heads[i], gap, i < 3 ? -1 : 1);
             if (shafts[i] == null || i > 0 && (shafts[i].x() - shafts[i - 1].x() < gap * 1.4
-                    || shafts[i].x() - shafts[i - 1].x() > gap * 3.1)) return false;
+                    || shafts[i].x() - shafts[i - 1].x() > gap * maximumSpacing)) return false;
         }
         float slope = (shafts[2].cap() - shafts[0].cap()) / (float) (shafts[2].x() - shafts[0].x());
         if (Math.abs(slope) < .14 || Math.abs(slope) > .40
@@ -315,14 +422,98 @@ final class CrossStaffSextuplets {
         return found == 1;
     }
 
+    /**
+     * Unnumbered continuation groups are recorded only after optical two-pulse closure.
+     * Apply those local lengths without emitting a time-signature change.
+     */
+    static void applyWrittenSpans(ScorePageInterpretation score, float[] beats) {
+        if (beats.length < 3 || !score.meterChanges().isEmpty()
+                || score.notes().stream().noneMatch(CrossStaffSextuplets::upperSix)
+                || score.notes().stream().noneMatch(CrossStaffSextuplets::crossedSix)) return;
+        var notes = new ArrayList<List<ScoreNoteEvent>>(beats.length);
+        var rests = new ArrayList<List<ScoreRestEvent>>(beats.length);
+        for (int i = 0; i < beats.length; i++) {
+            notes.add(new ArrayList<>());
+            rests.add(new ArrayList<>());
+        }
+        for (var note : score.notes())
+            if (note.measureIndex() >= 0 && note.measureIndex() < beats.length)
+                notes.get(note.measureIndex()).add(note);
+        for (var rest : score.rests())
+            if (rest.measureIndex() >= 0 && rest.measureIndex() < beats.length)
+                rests.get(rest.measureIndex()).add(rest);
+        for (int i = 0; i + 2 < beats.length; i++) {
+            if (notes.get(i).stream().filter(CrossStaffSextuplets::upperSix).count() != 6
+                    || !sameSystem(score.measures().get(i), score.measures().get(i + 1))
+                    || !sameSystem(score.measures().get(i + 1), score.measures().get(i + 2))
+                    || !hasWrittenClosure(notes.get(i + 1), rests.get(i + 1), false)
+                    || !hasWrittenClosure(notes.get(i + 2), rests.get(i + 2), true)) continue;
+            if (beats[i + 1] >= 2) beats[i + 1] = 2;
+            if (beats[i + 2] >= 2) beats[i + 2] = 2;
+            if (beats[i] >= 2 && openingClock(notes.get(i), 2) != null
+                    && rests.get(i).size() == 1 && rests.get(i).get(0).kind() == ScoreRestEvent.Kind.LITERAL)
+                beats[i] = 2;
+            i += 2;
+        }
+    }
+
+    private static boolean hasWrittenClosure(List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests, boolean ending) {
+        int groups = ending ? 1 : 2;
+        return rests.size() == 2 && rests.stream().filter(r -> r.kind() == ScoreRestEvent.Kind.LITERAL
+                        && r.staffIndex() == 0 && r.staffCount() == 2
+                        && Math.abs(r.durationBeats() - SLOT) < .0001).count() == groups
+                && (!ending || rests.stream().anyMatch(r -> r.kind() == ScoreRestEvent.Kind.LITERAL
+                        && r.staffIndex() == 0 && r.staffCount() == 2 && r.durationBeats() == 1))
+                && notes.stream().filter(CrossStaffSextuplets::crossedSix).count() == 5 * groups
+                && notes.stream().filter(CrossStaffSextuplets::bassQuarter).count() == notes.size() - 5 * groups;
+    }
+
+    private static boolean crossedSix(ScoreNoteEvent n) {
+        return n.crossStaffBeam() && n.beamCount() == 2
+                && n.tupletDivisor() == 6 && n.tupletNormalNotes() == 4;
+    }
+
+    private static ParallelTripletClock.Clock openingClock(List<ScoreNoteEvent> notes, double beats) {
+        if (beats != 2 || notes.size() != 12 || notes.stream().noneMatch(CrossStaffSextuplets::upperSix))
+            return null;
+        var upper = notes.stream().filter(n -> n.staffIndex() == 0)
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        var lower = notes.stream().filter(n -> n.staffIndex() == 1 && n.staffCount() == 2
+                        && n.kind() == ScoreNoteEvent.Kind.PITCHED && !n.crossStaffBeam())
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        if (upper.size() != 9 || lower.size() != 3
+                || Math.abs(upper.get(0).leadingRestBeats() - .25f) > .0001f
+                || !upper.subList(0, 3).stream().allMatch(CrossStaffSextuplets::plainSixteenth)
+                || !upper.subList(3, 9).stream().allMatch(CrossStaffSextuplets::upperSix)
+                || lower.get(0).positionInMeasure() > .20f
+                || lower.get(1).positionInMeasure() - lower.get(0).positionInMeasure() > .012f
+                || lower.get(2).positionInMeasure() < upper.get(4).positionInMeasure()
+                || ScoreNoteTiming.writtenDurationBeats(lower.get(0)) != 1.5
+                || ScoreNoteTiming.writtenDurationBeats(lower.get(1)) != 1.5
+                || ScoreNoteTiming.writtenDurationBeats(lower.get(2)) != .5) return null;
+        var attacks = new ArrayList<ParallelTripletClock.Attack>(notes.size());
+        for (int i = 0; i < upper.size(); i++)
+            attacks.add(new ParallelTripletClock.Attack(upper.get(i), i < 3 ? (i + 1) * .25 : 1 + (i - 3) * SLOT));
+        for (int i = 0; i < lower.size(); i++)
+            attacks.add(new ParallelTripletClock.Attack(lower.get(i), i < 2 ? 0 : 1.5));
+        return new ParallelTripletClock.Clock(List.of(), List.of(), SLOT, beats, attacks);
+    }
     static ParallelTripletClock.Clock clock(ScoreNoteEvent target, List<ScoreNoteEvent> notes, double beats) {
-        if (target.staffCount() != 2 || beats != 2 && beats != 1
+        if (target.staffCount() != 2) return null;
+        var opening = openingClock(notes, beats);
+        if (opening != null) return opening;
+        if (beats != 2 && beats != 1
                 || target.tupletDivisor() != 6 && !bassQuarter(target)
                 || notes.stream().noneMatch(n -> n.crossStaffBeam() && n.tupletDivisor() == 6))
             return null;
         var ordered = new ArrayList<>(notes);
         ordered.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
         var anchors = ordered.stream().filter(CrossStaffSextuplets::bassQuarter).toList();
+        var lastChordNote = beats == 2 && anchors.size() == 3
+                && anchors.get(2).positionInMeasure() - anchors.get(1).positionInMeasure() <= .012f
+                ? anchors.get(2) : null;
+        if (lastChordNote != null) anchors = anchors.subList(0, 2);
         if (anchors.isEmpty() || anchors.size() > 2 || anchors.size() > beats) return null;
         for (int beat = 0; beat < anchors.size(); beat++) {
             var anchor = anchors.get(beat);
@@ -331,6 +522,13 @@ final class CrossStaffSextuplets {
                     && n.tupletDivisor() == 6 && n.tupletNormalNotes() == 4
                     && n.positionInMeasure() > anchor.positionInMeasure()
                     && n.positionInMeasure() < limit).toList();
+            if (beat == 1 && lastChordNote != null && moving.isEmpty()
+                    && (target.equals(anchor) || target.equals(lastChordNote))
+                    && ordered.stream().filter(CrossStaffSextuplets::crossedSix).count() == 5) {
+                return new ParallelTripletClock.Clock(List.of(), List.of(), SLOT, beats, List.of(
+                        new ParallelTripletClock.Attack(anchor, 1),
+                        new ParallelTripletClock.Attack(lastChordNote, 1)));
+            }
             if (moving.size() != 5 || Math.abs(moving.get(0).leadingRestBeats() - SLOT) > .0001
                     || !target.equals(anchor) && !moving.contains(target)) continue;
             var attacks = new ArrayList<ParallelTripletClock.Attack>();
