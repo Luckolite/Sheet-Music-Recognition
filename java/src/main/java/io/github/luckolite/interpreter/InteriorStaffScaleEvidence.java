@@ -4,6 +4,11 @@ package io.github.luckolite.interpreter;
 
 /** Source proof for a compressed interior semantic row between independent printed staves. */
 final class InteriorStaffScaleEvidence {
+    private static final int[] RULE_SUBSETS = java.util.stream.IntStream.range(0, 32)
+            .filter(subset -> Integer.bitCount(subset) == 3 || Integer.bitCount(subset) == 4)
+            .toArray();
+
+
     static boolean unsupported(
             byte[] gray,
             int width,
@@ -42,6 +47,13 @@ final class InteriorStaffScaleEvidence {
             int right,
             float gap,
             PrintedStaffAdmission.Rules rules) {
+        return printedFragments(gray, width, height, left, right, gap, rules,
+                Math.max(12, Math.round(gap * 3)));
+    }
+
+    static boolean printedFragments(
+            byte[] gray, int width, int height, int left, int right, float gap,
+            PrintedStaffAdmission.Rules rules, int minimumRun) {
         if (gray == null
                 || width < 1
                 || height < 1
@@ -53,8 +65,10 @@ final class InteriorStaffScaleEvidence {
         int phase = Math.max(1, Math.round(gap * .5f)),
                 radius = Math.max(1, Math.round(gap * .12f)),
                 flank = Math.max(2, Math.round(gap * .32f));
+        int maxThinWidth = Math.max(2, Math.round(gap * .25f));
         for (int shift = -phase; shift <= phase; shift++) {
             int[] runs = new int[32];
+            boolean contiguousSupport = false;
             for (int x = left; x <= right; x++) {
                 int support = 0, thinSupport = 0;
                 for (int line = 0; line < 5; line++) {
@@ -78,7 +92,7 @@ final class InteriorStaffScaleEvidence {
                                 lo--;
                             while (hi < y + flank && (gray[(hi + 1) * width + x] & 255) <= cut)
                                 hi++;
-                            if (hi - lo + 1 <= Math.max(2, Math.round(gap * .25f))) {
+                            if (hi - lo + 1 <= maxThinWidth) {
                                 thin = true;
                                 break;
                             }
@@ -87,12 +101,17 @@ final class InteriorStaffScaleEvidence {
                     if (hit) support |= 1 << line;
                     if (thin) thinSupport |= 1 << line;
                 }
-                for (int subset = 0; subset < 32; subset++)
-                    if (Integer.bitCount(subset) == 3 || Integer.bitCount(subset) == 4) {
-                        int mask = Integer.bitCount(subset) == 3 ? thinSupport : support;
-                        runs[subset] = (mask & subset) == subset ? runs[subset] + 1 : 0;
-                        if (runs[subset] >= Math.max(12, Math.round(gap * 3))) return true;
-                    }
+                if (minimumRun > 0 && Integer.bitCount(support) < 3) {
+                    if (contiguousSupport) java.util.Arrays.fill(runs, 0);
+                    contiguousSupport = false;
+                    continue;
+                }
+                contiguousSupport = true;
+                for (int subset : RULE_SUBSETS) {
+                    int mask = Integer.bitCount(subset) == 3 ? thinSupport : support;
+                    runs[subset] = (mask & subset) == subset ? runs[subset] + 1 : 0;
+                    if (runs[subset] >= minimumRun) return true;
+                }
             }
         }
         return false;

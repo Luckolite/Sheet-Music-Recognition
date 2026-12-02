@@ -4991,13 +4991,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/InteriorStaffScaleEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/InteriorStaffScaleEvidence.java",
       "license": "Apache-2.0",
-      "source_sha256": "abe8e15a4d57d6d36bab04bf190782f9b842c92cbda61762035a11bf162fbae6",
-      "source_normalized_sha256": "5a624a61bf162e48a0b54ac6515342567431e3613a5c478c7a0b1f6a1e40ee8a",
-      "reviewed_app_commit": "21815e0e7f8fc53e0cc41b9667eae3f9be85d4f7",
+      "source_sha256": "10ab6b27e9dd2e32d501099c9f82af5e95cf3e97774cc82023bcc611eb90322e",
+      "source_normalized_sha256": "10ab6b27e9dd2e32d501099c9f82af5e95cf3e97774cc82023bcc611eb90322e",
+      "reviewed_app_commit": "f38432a4dc107a1f41cd2ac6596468113cdc71f3",
       "scoped_reviewed_app_commit": "21815e0e7f8fc53e0cc41b9667eae3f9be85d4f7",
-      "standalone_sha256": "b397c42d7b5311ee17167add4510eb5a766fdcc260bfaa0fc75b0a616440f39d",
-      "review_note": "Reject oversized unsupported interior photo-texture staff rows only behind consistent independent printed scale and absent weak rule fragments. Preserve compressed/faint staffs. Compact pale remote lower heads on shaded paper require phase-anchored bilateral ledger contrast. Original synthetic staff/photo/ledger and immutable-input controls; no private pixels, models, dependencies or formats.",
-      "reviewed_source_state": "working-tree"
+      "standalone_sha256": "abc84b7e796114ff27127957a0fd1c475e64e0861965884b5b37cd64a00f11e7",
+      "review_note": "Reject oversized unsupported interior photo-texture staff rows only behind consistent independent printed scale and absent weak rule fragments. Preserve compressed/faint staffs. Compact pale remote lower heads on shaded paper require phase-anchored bilateral ledger contrast. Original synthetic staff/photo/ledger and immutable-input controls; no private pixels, models, dependencies or formats. Shared fragment scan preserves the default threshold and the app caller with its own minimum run.",
+      "reviewed_source_state": "committed"
     },
     "InteriorThicknessOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/InteriorThicknessOwnership.java",
