@@ -33,6 +33,20 @@ public final class CompactTrebleClefTest {
         assertFalse(page.matches());
     }
 
+
+    @Test
+    public void splitReturnCueNeedsTheSeparateCrownAndPrintedBarline() {
+        var page = new Scene();
+        page.paper(108, 85, 110, 89);
+        page.ink(120, 38, 127, 47, OmrMeasurePostProcessor.SYMBOL);
+        assertFalse(page.returnCue());
+        page.ink(146, TOP, 148, BOTTOM, OmrMeasurePostProcessor.STAFF);
+        assertTrue(page.returnCue());
+        assertFalse(page.matches());
+        page.paper(120, 38, 127, 47);
+        assertFalse(page.returnCue());
+    }
+
     private static final class Scene {
         final byte[] gray = new byte[W * H], labels = new byte[W * H];
 
@@ -51,6 +65,11 @@ public final class CompactTrebleClefTest {
 
         boolean matches() {
             return CompactTrebleClef.matches(
+                    labels, gray, W, H, LEFT, TOP_OF_GLYPH, RIGHT, FOOT, BOTTOM, GAP);
+        }
+
+        boolean returnCue() {
+            return CompactTrebleClef.matchesReturnCue(
                     labels, gray, W, H, LEFT, TOP_OF_GLYPH, RIGHT, FOOT, BOTTOM, GAP);
         }
 

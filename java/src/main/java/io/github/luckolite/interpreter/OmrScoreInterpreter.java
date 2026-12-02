@@ -8285,6 +8285,7 @@ final class OmrScoreInterpreter {
         List<DetectedNote> result = new ArrayList<>(notes);
         if (staffs.isEmpty()) return result;
         Staff[] noteStaffs = new Staff[result.size()];
+        java.util.Set<Component> cueFragments = null;
         for (int i = 0; i < result.size(); i++)
             noteStaffs[i] = staffForHead(labels, gray, width, height, staffs, result.get(i).head);
         Map<Integer, Integer> inherited = new HashMap<>();
@@ -8561,6 +8562,11 @@ final class OmrScoreInterpreter {
                     clefs.add(new ClefGlyph(header.maxX, clef));
                 }
             }
+            var cue = splitClefPair(staff, glyphs, result, noteStaffs, clefs, labels, gray, width, height);
+            if (cue != null) {
+                if (cueFragments == null) cueFragments = new java.util.HashSet<>();
+                cueFragments.add(cue);
+            }
             clefs.sort(Comparator.comparingDouble(ClefGlyph::x));
             int voice = staff.count * 16 + staff.index;
             int initial = inherited.getOrDefault(voice, ScoreNoteEvent.CLEF_UNKNOWN);
@@ -8573,10 +8579,88 @@ final class OmrScoreInterpreter {
             }
             if (!clefs.isEmpty()) inherited.put(voice, clefs.get(clefs.size() - 1).clef);
         }
+        if (cueFragments != null) {
+            var consumed = cueFragments;
+            result.removeIf(note -> consumed.contains(note.head));
+        }
         return result;
     }
 
     private record ClefGlyph(float x, int clef) {}
+
+
+    /** Prove a printed cue-sized F clef and its later G clef before changing the staff's pitch stream. */
+    private static Component splitClefPair(
+            Staff staff, List<Component> glyphs, List<DetectedNote> notes, Staff[] noteStaffs,
+            List<ClefGlyph> clefs, byte[] labels, byte[] gray, int width, int height) {
+        if (gray == null || staff.count != 2) return null;
+        for (var glyph : glyphs) {
+            if (!nearStaff(glyph.centerY, staff, staff.gap * .5f)) continue;
+            var curl = splitCueBassOwner(glyph, staff, notes, noteStaffs, labels, gray, width, height);
+            if (curl == null || clefs.stream().anyMatch(clef -> Math.abs(clef.x - glyph.maxX) < staff.gap * .6f))
+                continue;
+            Component firstReturn = null;
+            for (var returnGlyph : glyphs) {
+                if (returnGlyph.minX <= glyph.maxX || !nearStaff(returnGlyph.centerY, staff, 0)
+                        || firstReturn != null && returnGlyph.minX >= firstReturn.minX) continue;
+                Staff frame = headerPrintedFrame(staff, returnGlyph.centerX);
+                if (CompactTrebleClef.matchesReturnCue(labels, gray, width, height,
+                        returnGlyph.minX, returnGlyph.minY, returnGlyph.maxX, returnGlyph.maxY,
+                        frame.pitchBottom, frame.pitchGap)) firstReturn = returnGlyph;
+            }
+            if (firstReturn != null) {
+                clefs.add(new ClefGlyph(glyph.maxX, ScoreNoteEvent.CLEF_BASS));
+                clefs.add(new ClefGlyph(firstReturn.maxX, ScoreNoteEvent.CLEF_TREBLE));
+                return curl;
+            }
+        }
+        return null;
+    }
+
+    private static boolean nearStaff(float y, Staff staff, float margin) {
+        return y >= staff.top - margin && y <= staff.bottom + margin;
+    }
+
+    private static Component splitCueBassOwner(
+            Component glyph, Staff staff, List<DetectedNote> notes, Staff[] noteStaffs,
+            byte[] labels, byte[] gray, int width, int height) {
+        Staff frame = headerPrintedFrame(staff, glyph.centerX);
+        float gap = frame.gap;
+        int glyphWidth = glyph.maxX - glyph.minX + 1, glyphHeight = glyph.maxY - glyph.minY + 1;
+        if (glyphWidth < gap * .64f || glyphWidth > gap * 1.05f
+                || glyphHeight < gap * 1.65f || glyphHeight > gap * 2.25f
+                || glyph.area < gap * gap * .6f
+                || Math.abs(glyph.minY - frame.top) > gap * .35f) return null;
+        var mask = new AccidentalCandidate(glyph, OmrMeasurePostProcessor.CLEF_OR_KEY);
+        if (isSharpGlyph(labels, width, height, mask, gap)) return null;
+
+        float cueGap = gap * .82f, cueTop = frame.top + gap - cueGap;
+        int left = Math.round(glyph.maxX - 2.05f * cueGap);
+        var shape = new Component(glyph.area, left, glyph.maxX, glyph.minY,
+                Math.round(glyph.maxY + gap * .48f), glyph.centerX, glyph.centerY);
+        if (!rawBassClef(shape, gray, width, height, new Staff(cueTop, cueTop + 4 * cueGap, cueGap), true))
+            return null;
+        float upper = bassTailCenter(gray, width, height, left, glyph.maxX, cueTop, cueGap, 1.78f, 2.24f);
+        float lower = bassTailCenter(gray, width, height, left, glyph.maxX, cueTop, cueGap, 2.35f, 2.90f);
+        if (!(lower < upper - cueGap * .37f)) return null;
+        Component curl = null;
+        boolean matchingAttack = false;
+        for (int i = 0; i < notes.size(); i++) {
+            if (noteStaffs[i] != staff) continue;
+            Component head = notes.get(i).head;
+            if (head.centerX >= left && head.centerX < glyph.minX
+                    && head.maxX < glyph.minX + gap * .16f
+                    && head.centerY > frame.top + gap * .32f && head.centerY < frame.top + gap * 1.12f
+                    && head.maxY - head.minY + 1 <= gap * 1.12f
+                    && attachedRawStem(gray, width, height, head, gap) == null) {
+                if (curl != null) return null;
+                curl = head;
+            }
+            if (head.centerX > glyph.maxX + gap * .95f && head.centerX < glyph.maxX + gap * 2.4f
+                    && attachedRawStem(gray, width, height, head, gap) != null) matchingAttack = true;
+        }
+        return matchingAttack ? curl : null;
+    }
 
     /** A cue-sized bass tail can cross a staff rule and lose its lower-left classified tip. */
     private static Component joinCueBassTail(Component body, List<Component> glyphs, Staff staff) {

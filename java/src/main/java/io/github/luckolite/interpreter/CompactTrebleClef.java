@@ -8,15 +8,32 @@ final class CompactTrebleClef {
 
     static boolean matches(byte[] labels, byte[] gray, int width, int height,
             int left, int top, int right, int bottom, float staffBottom, float gap) {
+        return matches(labels, gray, width, height, left, top, right, bottom, staffBottom, gap, false);
+    }
+
+    static boolean matchesReturnCue(byte[] labels, byte[] gray, int width, int height,
+            int left, int top, int right, int bottom, float staffBottom, float gap) {
+        return matches(labels, gray, width, height, left, top, right, bottom, staffBottom, gap, true);
+    }
+
+    private static boolean matches(byte[] labels, byte[] gray, int width, int height,
+            int left, int top, int right, int bottom, float staffBottom, float gap,
+            boolean returnCue) {
         int w = right - left + 1, h = bottom - top + 1;
         if (gap < 8 || gap > 32 || gray == null || labels == null
                 || left < 0 || right >= width || top < 0 || bottom >= height
-                || w < gap * 1.5f || w > gap * 2.35f || h < gap * 4.75f || h > gap * 5.6f
+                || w < gap * 1.5f || w > gap * (returnCue ? 2.55f : 2.35f) || h < gap * 4.75f || h > gap * 5.6f
                 || top < staffBottom - gap * 4.4f || top > staffBottom - gap * 3.8f
-                || bottom < staffBottom + gap * .6f || bottom > staffBottom + gap * 1.2f)
+                || bottom < staffBottom + gap * .6f || bottom > staffBottom + gap * (returnCue ? 1.5f : 1.2f))
             return false;
         float[] a = PrintedDirectionStaff.printedRules(gray, width, height, left - gap, staffBottom, gap);
         float[] b = PrintedDirectionStaff.printedRules(gray, width, height, right + gap, staffBottom, gap);
+        if (returnCue) {
+            if (!completeCrownAndBarline(labels, gray, width, height, left, top, right, staffBottom, gap))
+                return false;
+            if (b == null) b = PrintedDirectionStaff.printedRules(
+                    gray, width, height, right + gap * 2.2f, staffBottom, gap);
+        }
         if (a == null || b == null || Math.abs(a[0] - b[0]) > gap * .2f
                 || Math.abs(a[1] - b[1]) > gap * .07f || Math.abs(a[0] - staffBottom) > gap * .35f)
             return false;
@@ -58,7 +75,36 @@ final class CompactTrebleClef {
                 if (cx > mid + gap * .15f) eyes |= 4;
             }
         }
-        return eyes == 7;
+        return eyes == 7 || returnCue && eyes == 5;
+    }
+
+    private static boolean completeCrownAndBarline(byte[] labels, byte[] gray, int width, int height,
+            int left, int top, int right, float staffBottom, float gap) {
+        int capTop = Math.max(0, Math.round(top - gap * .75f));
+        int capLeft = Math.round((left + right) * .5f - gap * .26f);
+        int capRight = Math.round((left + right) * .5f + gap * .55f);
+        int dark = 0, filledRows = 0;
+        for (int y = capTop; y < top; y++) {
+            int row = 0;
+            for (int x = capLeft; x <= capRight; x++) {
+                int at = y * width + x;
+                if (labels[at] == OmrMeasurePostProcessor.SYMBOL && (gray[at] & 255) < 175) row++;
+            }
+            dark += row;
+            if (row >= gap * .15f) filledRows++;
+        }
+        if (dark < gap * gap * .085f || filledRows < gap * .32f) return false;
+        int fromY = Math.max(0, Math.round(staffBottom - 3.8f * gap));
+        int throughY = Math.min(height - 1, Math.round(staffBottom - .2f * gap));
+        int fromX = Math.round(right + gap * .28f);
+        int throughX = Math.min(width - 1, Math.round(right + gap * 1.15f));
+        for (int x = fromX; x <= throughX; x++) {
+            int ink = 0;
+            for (int y = fromY; y <= throughY; y++)
+                if ((gray[y * width + x] & 255) < 165) ink++;
+            if (ink >= (throughY - fromY + 1) * .88f) return true;
+        }
+        return false;
     }
 
     private static int visit(boolean[] seen, int[] queue, int count, int at) {
