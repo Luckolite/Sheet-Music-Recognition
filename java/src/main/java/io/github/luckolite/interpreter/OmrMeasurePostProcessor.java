@@ -201,6 +201,9 @@ final class OmrMeasurePostProcessor {
                 if (i > 0) headTop = Math.max(headTop, (systems.get(i - 1).bottom + system.top) / 2f);
                 if (i + 1 < systems.size())
                     headBottom = Math.min(headBottom, (system.bottom + systems.get(i + 1).top) / 2f);
+                if (i > 0 && i == systems.size() - 1
+                        && system.members.size() == 1 && systems.get(i - 1).members.size() > 1
+                        && bottomRailCrossesPage(gray, width, height, system.firstStaff)) continue;
                 if (i > 0
                         && i == systems.size() - 1
                         && system.members.size() == 1
@@ -232,6 +235,73 @@ final class OmrMeasurePostProcessor {
             // Sorting tilted measure boxes by their top edge reverses an uphill row.
             return List.copyOf(result);
         }
+    }
+
+    /** A cropped row still anchors the vertical extent of the complete system above. */
+    private static boolean bottomRailCrossesPage(byte[] gray, int width, int height, StaffRun staff) {
+        float gap = staff.gap;
+        if (gray == null || gap < 6 || height - staff.bottom > gap * .6f
+                || staff.right - staff.left < width * .55f) return false;
+        int radius = Math.round(gap * 1.55f);
+        int left = Math.max(radius, staff.left + radius);
+        int right = Math.min(width - radius - 1, staff.right - radius);
+        if (right <= left) return false;
+        int complete = 0, cropped = 0, longestCrop = 0;
+        int[] rails = new int[4];
+        for (int i = 0; i < 24; i++) {
+            int x = Math.round(left + (right - left) * (i + .5f) / 24);
+            float[] phase = staff.track == null ? null : staff.track.at(x);
+            float localGap = phase == null ? gap : phase[1];
+            float bottom = phase == null ? staff.bottom + staff.slope * (x - width * .5f) : phase[0];
+            boolean found = true;
+            for (int line = 0; line < 4; line++) {
+                rails[line] = edgeStaffRail(gray, width, height, x, radius,
+                        bottom - (4 - line) * localGap, localGap, staff.slope);
+                if (rails[line] < 0) {
+                    found = false;
+                    break;
+                }
+            }
+            if (found) {
+                float spacing = (rails[3] - rails[0]) / 3f;
+                for (int line = 1; line < 4; line++)
+                    if (Math.abs(rails[line] - rails[line - 1] - spacing) > localGap * .20f)
+                        found = false;
+                if (Math.abs(spacing - localGap) > localGap * .17f) found = false;
+                if (found) {
+                    float fifth = rails[3] + spacing;
+                    if (edgeStaffRail(gray, width, height, x, radius, fifth, spacing, staff.slope) >= 0)
+                        complete++;
+                    else if (fifth >= height - .5f) {
+                        longestCrop = Math.max(longestCrop, ++cropped);
+                        continue;
+                    }
+                }
+            }
+            cropped = 0;
+        }
+        return complete >= 6 && longestCrop >= 5;
+    }
+
+    private static int edgeStaffRail(byte[] gray, int width, int height, int x, int radius,
+            float expected, float gap, float slope) {
+        int first = Math.max(0, Math.round(expected - gap * .30f));
+        int last = Math.min(height - 1, Math.round(expected + gap * .30f));
+        int best = -1, support = (int) Math.ceil((2 * radius + 1) * .65f);
+        for (int y = first; y <= last; y++) {
+            int hits = 0;
+            for (int dx = -radius; dx <= radius; dx++) {
+                int row = y + Math.round(dx * slope);
+                if (row >= 0 && row < height && (gray[row * width + x + dx] & 255) < RAW_BARLINE_DARK)
+                    hits++;
+            }
+            if (hits > support || hits == support
+                    && (best < 0 || Math.abs(y - expected) < Math.abs(best - expected))) {
+                support = hits;
+                best = y;
+            }
+        }
+        return best;
     }
 
     /** A set of spare manuscript rules has no playable measure. Require the raster to
