@@ -92,6 +92,66 @@ public class PrintedCClefTest {
     }
 
     @Test
+    public void aPrintedCClefOwnsOnlyItsOrderedOpeningFlats() throws Exception {
+        float gap = 14;
+        var clef = glyph('\ue05c', gap, 2, 0, true);
+        String owner = OmrScoreInterpreter.class.getName();
+        Class<?> component = Class.forName(owner + "$Component");
+        Class<?> candidate = Class.forName(owner + "$AccidentalCandidate");
+        Class<?> staffType = Class.forName(owner + "$Staff");
+        var makeComponent = component.getDeclaredConstructors()[0];
+        var makeCandidate = candidate.getDeclaredConstructors()[0];
+        var makeStaff = staffType.getDeclaredConstructors()[0];
+        makeComponent.setAccessible(true);
+        makeCandidate.setAccessible(true);
+        makeStaff.setAccessible(true);
+        Object staff = makeStaff.newInstance(clef.staffBottom - 4 * gap, clef.staffBottom, gap);
+        var detect = OmrScoreInterpreter.class.getDeclaredMethod("openingCClefFlats",
+                byte[].class, byte[].class, byte[].class, int.class, int.class,
+                java.util.List.class, java.util.List.class, staffType, float.class);
+        detect.setAccessible(true);
+        byte label = OmrMeasurePostProcessor.CLEF_OR_KEY;
+        Object c = makeComponent.newInstance(500, clef.left, clef.right, clef.top, clef.bottom,
+                (clef.left + clef.right) * .5f, (clef.top + clef.bottom) * .5f);
+        Font font = Font.createFont(Font.TRUETYPE_FONT, new File("java/assets/Bravura.otf"))
+                .deriveFont(gap * 4);
+        var flat = font.createGlyphVector(new FontRenderContext(null, true, true),
+                new char[] {'\ue260'}).getOutline();
+        for (boolean ordered : new boolean[] {true, false}) {
+            var candidates = new java.util.ArrayList<>();
+            candidates.add(makeCandidate.newInstance(c, label));
+            byte[] labels = new byte[W * H], gray = clef.gray.clone();
+            var image = new BufferedImage(W, H, BufferedImage.TYPE_BYTE_GRAY);
+            var painter = image.createGraphics();
+            painter.setColor(Color.WHITE);
+            painter.fillRect(0, 0, W, H);
+            painter.setColor(Color.BLACK);
+            for (int i = 0; i < 3; i++) {
+                int step = i == 0 ? 3 : i == 1 ? 6 : ordered ? 2 : 4;
+                float x = clef.right + 14 + i * 17, y = clef.staffBottom - step * gap / 2;
+                var placed = AffineTransform.getTranslateInstance(x, y).createTransformedShape(flat);
+                painter.fill(placed);
+                Rectangle box = placed.getBounds();
+                int area = 0;
+                for (int yy = box.y; yy < box.y + box.height; yy++)
+                    for (int xx = box.x; xx < box.x + box.width; xx++)
+                        if (image.getRaster().getSample(xx, yy, 0) == 0) {
+                            labels[yy * W + xx] = label;
+                            gray[yy * W + xx] = 0;
+                            area++;
+                        }
+                Object f = makeComponent.newInstance(area, box.x, box.x + box.width - 1,
+                        box.y, box.y + box.height - 1, x + box.width * .5f, y);
+                candidates.add(makeCandidate.newInstance(f, label));
+            }
+            painter.dispose();
+            var run = (java.util.List<?>) detect.invoke(null, labels, gray, gray.clone(), W, H,
+                    candidates, java.util.List.of(), staff, 176f);
+            assertEquals(ordered ? candidates.subList(1, 4) : java.util.List.of(), run);
+        }
+    }
+
+    @Test
     public void fragmentedLabelsCanUseTheCompleteRawClef() throws Exception {
         float gap = 17;
         var full = glyph('\ue05c', gap, 2, 0, true);

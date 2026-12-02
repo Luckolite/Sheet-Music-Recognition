@@ -9886,6 +9886,7 @@ final class OmrScoreInterpreter {
             Map<Component, Component> openingChordFlats) {
         List<ScoreKeyChange> result = new ArrayList<>();
         List<RepeatedSharp> repeatedSharps = new ArrayList<>();
+        var headerCandidates = candidates;
         candidates = joinSignatureFragments(labels, width, candidates, staffs);
         candidates = splitSignatureSharps(labels, width, height, candidates, staffs);
         List<CourtesyEnding> courtesyEnds = courtesyEndings(measures, staffs, height);
@@ -9923,6 +9924,17 @@ final class OmrScoreInterpreter {
                     if (other.left() < measure.left()
                             && staffCenter >= other.top() - tolerance
                             && staffCenter <= other.bottom() + tolerance) firstInRow = false;
+                if (measureIndex == 0 && firstInRow && staff.count == 1) {
+                    var cClefFlats = openingCClefFlats(
+                            labels, gray, repeatedSharpSource, width, height,
+                            headerCandidates, heads, staff, boundary);
+                    if (!cClefFlats.isEmpty()) {
+                        if (headerAccidentals != null)
+                            for (var flat : cClefFlats) headerAccidentals.add(flat.component);
+                        votes.merge(-cClefFlats.size(), 1, Integer::sum);
+                        continue;
+                    }
+                }
                 Component clef = null;
                 for (AccidentalCandidate candidate : candidates) {
                     Component c = candidate.component;
@@ -11841,6 +11853,73 @@ final class OmrScoreInterpreter {
         Staff printed = headerPrintedFrame(staff, glyph.centerX);
         return glyph.minY < printed.top - printed.gap * .35f
                 && glyph.maxY > printed.bottom + printed.gap * .20f;
+    }
+
+    /**
+     * A C clef stays inside the staff and cannot use the taller treble header test.
+     * Require both printed clef shapes and a complete, pitch-ordered run before the bar.
+     */
+    private static List<AccidentalCandidate> openingCClefFlats(
+            byte[] labels, byte[] gray, byte[] source, int width, int height,
+            List<AccidentalCandidate> candidates, List<Component> heads, Staff staff, float edge) {
+        if (gray == null || source == null || gray.length != source.length) return List.of();
+        var header = candidates.stream()
+                .filter(candidate -> {
+                    Component glyph = candidate.component;
+                    return candidate.label == OmrMeasurePostProcessor.CLEF_OR_KEY
+                            && glyph.maxX < edge && glyph.minX > edge - staff.gap * 16
+                            && glyph.centerY > staff.top - staff.gap
+                            && glyph.centerY < staff.bottom + staff.gap
+                            && glyph.maxY - glyph.minY > staff.gap * 1.5f;
+                })
+                .sorted(Comparator.comparingInt(candidate -> candidate.component.minX))
+                .toList();
+        if (header.size() < 3) return List.of();
+        for (var candidate : header) {
+            Component clef = candidate.component;
+            Staff frame = headerPrintedFrame(staff, clef.centerX);
+            if (clef.maxX - clef.minX < frame.gap * 1.15f
+                    || clef.maxY - clef.minY < frame.gap * 2.6f
+                    || clef.maxY - clef.minY > frame.gap * 4.8f) continue;
+            float[] rules = PrintedDirectionStaff.printedRules(
+                    source, width, height, clef.maxX + frame.gap * 1.2f, frame.bottom, frame.gap);
+            if (rules == null) continue;
+            int cClef = PrintedCClef.detect(source, width, height, clef.minX, clef.maxX,
+                    clef.minY, clef.maxY, rules[0], rules[1]);
+            if (cClef == ScoreNoteEvent.CLEF_UNKNOWN
+                    || cClef != PrintedCClef.detect(gray, width, height, clef.minX, clef.maxX,
+                            clef.minY, clef.maxY, rules[0], rules[1])) continue;
+            var flats = new ArrayList<AccidentalCandidate>();
+            int end = clef.maxX;
+            for (var flat : header) {
+                Component glyph = flat.component;
+                if (glyph.minX <= clef.maxX) continue;
+                if (glyph.minX <= end || glyph.minX - end > rules[1] * 1.5f
+                        || flats.size() >= 7) return List.of();
+                float[] local = PrintedDirectionStaff.printedRules(
+                        source, width, height, glyph.centerX, rules[0], rules[1]);
+                if (local == null
+                        || !PrintedFlatGlyph.matches(source, width, height, glyph.minX, glyph.minY,
+                                glyph.maxX, glyph.maxY, local[1])
+                        || !PrintedFlatGlyph.matches(gray, width, height, glyph.minX, glyph.minY,
+                                glyph.maxX, glyph.maxY, local[1])) return List.of();
+                float center = flatPitchCenter(labels, width, flat, local[1]);
+                float position = (local[0] - center) * 2 / local[1];
+                int step = Math.round(position);
+                if (Math.abs(position - step) > .45f
+                        || Math.floorMod(cClef + step, 7) != (6 + flats.size() * 3) % 7)
+                    return List.of();
+                flats.add(flat);
+                end = glyph.maxX;
+            }
+            if (flats.size() < 2) return List.of();
+            int headerEnd = end;
+            if (heads.stream().anyMatch(head -> head.centerX > clef.maxX
+                    && head.centerX < headerEnd && head.centerY > staff.top - staff.gap
+                    && head.centerY < staff.bottom + staff.gap)) return List.of();
+            return List.copyOf(flats);
+        }
+        return List.of();
     }
 
     private static Staff headerPrintedFrame(Staff staff, float x) {
