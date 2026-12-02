@@ -8337,6 +8337,9 @@ final class OmrScoreInterpreter {
                 if (clef == ScoreNoteEvent.CLEF_UNKNOWN
                         && rawBassClef(original, labels, gray, width, height, staff))
                     clef = ScoreNoteEvent.CLEF_BASS;
+                if (clef == ScoreNoteEvent.CLEF_UNKNOWN
+                        && splitBassClef(original, labels, gray, width, height, staff))
+                    clef = ScoreNoteEvent.CLEF_BASS;
                 if (clef == ScoreNoteEvent.CLEF_UNKNOWN) {
                     Component cue = joinCueTreble(original, glyphs, staff);
                     if (cue != null) {
@@ -8855,6 +8858,52 @@ final class OmrScoreInterpreter {
         return !isSharpGlyph(labels, width, height, candidate, staff.gap)
                 && !isFlatGlyph(labels, width, height, candidate, staff.gap)
                 && rawBassClef(body, gray, width, height, staff);
+    }
+
+    /** A bass-clef label may absorb a dot or lose both ends of its descending curl. */
+    private static boolean splitBassClef(
+            Component glyph, byte[] labels, byte[] gray, int width, int height, Staff staff) {
+        if (gray == null) return false;
+        Staff frame = headerPrintedFrame(staff, glyph.centerX);
+        float gap = frame.pitchGap, top = frame.pitchBottom - 4 * gap;
+        float glyphWidth = glyph.maxX - glyph.minX + 1, glyphHeight = glyph.maxY - glyph.minY + 1;
+        if (glyphWidth < gap * .65f || glyphWidth > gap * 2.85f
+                || glyphHeight < gap * 1.3f || glyphHeight > gap * 3.65f
+                || glyph.area < gap * gap * .5f
+                || Math.abs(glyph.minY - top) > gap * .45f) return false;
+        var candidate = new AccidentalCandidate(glyph, OmrMeasurePostProcessor.CLEF_OR_KEY);
+        if (isSharpGlyph(labels, width, height, candidate, gap)
+                || isFlatGlyph(labels, width, height, candidate, gap)) return false;
+
+        for (int inset = 0; inset <= Math.round(gap * .6f);
+                inset += Math.max(1, Math.round(gap * .15f))) {
+            int right = glyph.maxX - inset;
+            int left = Math.round(right - gap * 2.05f);
+            if (left <= 0 || right >= width - 1 || right < glyph.centerX - gap * .1f) continue;
+            var body = new Component(glyph.area, left, right, glyph.minY, glyph.maxY,
+                    glyph.centerX, glyph.centerY);
+            if (!rawBassClef(body, gray, width, height, frame)) continue;
+            float upper = bassTailCenter(gray, width, height, left, right, top, gap, 1.78f, 2.24f);
+            float lower = bassTailCenter(gray, width, height, left, right, top, gap, 2.35f, 2.90f);
+            if (lower < upper - gap * .31f) return true;
+        }
+        return false;
+    }
+
+    private static float bassTailCenter(byte[] gray, int width, int height, int left, int right,
+                                        float top, float gap, float first, float last) {
+        int area = 0, sumX = 0;
+        for (int y = Math.max(0, Math.round(top + gap * first));
+                y <= Math.min(height - 1, Math.round(top + gap * last)); y++) {
+            if (!offHeaderStaffLine(y, top, gap)) continue;
+            int row = y * width;
+            for (int x = left; x <= right; x++)
+                if ((gray[row + x] & 255) < 165) {
+                    area++;
+                    sumX += x;
+                }
+        }
+        return area >= gap * gap * .055f ? sumX / (float) area : Float.NaN;
     }
 
     private static boolean inlineBassClefOwnsFlat(
