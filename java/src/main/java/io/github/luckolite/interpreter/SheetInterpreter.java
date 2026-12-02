@@ -429,9 +429,11 @@ public final class SheetInterpreter {
         var physicalStaffs = pageAnalysis.physicalStaffs();
         var contactedPedals = GlyphResources.pedals().reconcileStaffContact(
                 noteOwners, measures, physicalStaffs, gray, annotationGray, width, height);
+        var ownedSilence = CenteredWholeMeasureRest.reconcilePitchAliases(
+                contactedPedals.notes(), score.rests(), measures, physicalStaffs, gray, annotationGray, width, height);
         var rhythm =
                 TripletRhythmDetector.withRests(
-                        contactedPedals.notes(), score.rests(), measures, gray, annotationGray, width, height);
+                        ownedSilence.notes(), ownedSilence.rests(), measures, gray, annotationGray, width, height);
         var notes = rhythm.notes();
         var staffs = ScoreDynamicsDetector.alignStaffs(physicalStaffs, notes, height);
         // Thin octave dashes can fade in the paper-corrected note raster.
