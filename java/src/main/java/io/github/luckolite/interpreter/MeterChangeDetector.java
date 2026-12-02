@@ -136,9 +136,13 @@ public final class MeterChangeDetector {
             var crops = eligibleCrops(labels, gray, width, height, measures, notes, staffs,
                     retained == null ? null : retained.boundarySeeds());
             if (retained != null) retained.candidates().addAll(crops);
+            var openingTwoFour = new ArrayList<Crop>();
             for (var crop : crops) {
                 int measure = followingMeasure(crop, width, height, measures);
                 if (measure < 0) continue;
+                if (measure == 0 && !readings.containsKey(0)
+                        && openFourMeterCopy(crop, labels, gray, width, height))
+                    openingTwoFour.add(crop);
                 int lastLine = Math.round(crop.firstLine() + 4 * crop.gap());
                 boolean four = false;
                 for (int x = crop.left(); x < crop.right() && !four; x++)
@@ -165,6 +169,8 @@ public final class MeterChangeDetector {
                     break;
                 }
             }
+            if (!readings.containsKey(0) && pairedOpeningMeter(openingTwoFour))
+                readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 2, 4)));
         }
         var result = new ArrayList<ScoreMeterChange>();
         var meterOrder = java.util.Comparator.comparingInt(ScoreMeterChange::numerator)
@@ -172,6 +178,33 @@ public final class MeterChangeDetector {
         for (var values : readings.values())
             values.stream().sorted(meterOrder).forEach(result::add);
         return List.copyOf(result);
+    }
+
+    private static boolean openFourMeterCopy(Crop crop, byte[] labels, byte[] gray,
+            int width, int height) {
+        float gap = crop.gap();
+        int middle = (crop.left() + crop.right()) / 2;
+        int end = Math.min(crop.right(), Math.round(middle + .55f * gap));
+        for (int x = middle; x < end; x++)
+            if (OmrMeasurePostProcessor.twoOverOpenFour(labels, gray, width, height, x,
+                    crop.firstLine(), gap)) return true;
+        return false;
+    }
+
+    private static boolean pairedOpeningMeter(List<Crop> confirmed) {
+        for (int i = 0; i < confirmed.size(); i++) {
+            var a = confirmed.get(i);
+            for (int j = i + 1; j < confirmed.size(); j++) {
+                var b = confirmed.get(j);
+                float gap = Math.min(a.gap(), b.gap());
+                float distance = Math.abs(a.firstLine() - b.firstLine());
+                if (distance >= 5 * gap && distance <= 16 * gap
+                        && Math.abs(a.gap() - b.gap()) <= gap * .08f
+                        && Math.abs(a.left() + a.right() - b.left() - b.right()) <= gap * .7f)
+                    return true;
+            }
+        }
+        return false;
     }
 
     /** Resolve contradictory staff copies only when two complete written bars support one reading. */
