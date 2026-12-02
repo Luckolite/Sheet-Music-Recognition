@@ -13184,6 +13184,11 @@ final class OmrScoreInterpreter {
                 result.addAll(filledChord);
                 continue;
             }
+            var displacedThirds = splitDisplacedFilledThirds(labels, gray, width, height, component, staff);
+            if (!displacedThirds.isEmpty()) {
+                result.addAll(displacedThirds);
+                continue;
+            }
             List<Component> filled =
                     splitTouchingFilledVoices(labels, gray, width, height, component, staff);
             if (!filled.isEmpty()) {
@@ -13912,6 +13917,68 @@ final class OmrScoreInterpreter {
             return result;
         }
         return List.of();
+    }
+
+    /**
+     * The lower second of a dense downstem chord can merge with three ordinary thirds.
+     * Separate the lobes only when all four filled ovals own the same printed shaft.
+     */
+    private static List<Component> splitDisplacedFilledThirds(
+            byte[] labels, byte[] gray, int width, int height, Component head, Staff staff) {
+        if (gray == null || staff == null) return List.of();
+        float gap = staff.gap;
+        int w = head.maxX - head.minX + 1, h = head.maxY - head.minY + 1;
+        if (w < gap * 2.2f || w > gap * 3.2f || h < gap * 3.2f || h > gap * 4.7f
+                || head.minY >= staff.top - gap * 2 || Math.abs(head.maxY - staff.top) > gap * .85f)
+            return List.of();
+        int probe = Math.round(gap * 2.1f);
+        if (head.maxY + probe >= height) return List.of();
+        int middle = (head.minX + head.maxX) / 2;
+        int margin = Math.round(gap * .24f);
+        for (int x = middle - margin; x <= middle + margin; x++) {
+            int ink = 0;
+            for (int y = head.maxY + 1; y <= head.maxY + probe; y++)
+                if ((gray[y * width + x] & 255) < 165) ink++;
+            if (ink < probe * .92f || !thinShaftRun(gray, width, height, head, x,
+                    head.maxY + probe, 1, gap, 165)) continue;
+            var left = horizontalHeadSlice(labels, width, head, head.minX, x);
+            var displaced = left == null ? null : componentSlice(labels, width, left,
+                    head.maxY - Math.round(gap * 1.25f), head.maxY);
+            var stack = horizontalHeadSlice(labels, width, head, x, head.maxX);
+            if (displaced == null || stack == null || !printedFilledOval(gray, width, displaced, gap))
+                continue;
+            var fitted = splitRegularStack(labels, width, stack, staff);
+            if (fitted.size() != 3) continue;
+            var thirds = fitted.stream().map(part -> trimFilledLobe(labels, gray, width, part, gap)).toList();
+            int complete = 0;
+            for (var part : thirds) if (printedFilledOval(gray, width, part, gap)) complete++;
+            // Touching ledger ink may square one carved edge. Its centre must still be solid.
+            if (complete < 2 || thirds.stream().anyMatch(part -> !filledThirdCore(labels, gray, width, part, gap)))
+                continue;
+            var lowest = thirds.get(2);
+            float dx = lowest.centerX - displaced.centerX, dy = displaced.centerY - lowest.centerY;
+            if (dx < gap * .9f || dx > gap * 1.6f || dy < gap * .30f || dy > gap * .78f
+                    || Math.abs(thirds.get(0).centerX - lowest.centerX) > gap * .25f
+                    || Math.abs(thirds.get(1).centerX - lowest.centerX) > gap * .25f)
+                continue;
+            var split = new ArrayList<>(thirds);
+            split.add(displaced);
+            return split;
+        }
+        return List.of();
+    }
+
+    private static boolean filledThirdCore(byte[] labels, byte[] gray, int width, Component head, float gap) {
+        int cx = Math.round(head.centerX), cy = Math.round(head.centerY);
+        int rx = Math.max(2, Math.round(gap * .25f)), ry = Math.max(2, Math.round(gap * .20f));
+        if (cx - rx < head.minX || cx + rx > head.maxX
+                || cy - ry < head.minY || cy + ry > head.maxY) return false;
+        int ink = 0;
+        for (int y = cy - ry; y <= cy + ry; y++)
+            for (int x = cx - rx; x <= cx + rx; x++)
+                if (labels[y * width + x] == OmrMeasurePostProcessor.NOTEHEAD
+                        && (gray[y * width + x] & 255) < 165) ink++;
+        return ink >= (2 * rx + 1) * (2 * ry + 1) * .85f;
     }
 
     private static Component trimFilledLobe(
