@@ -38,8 +38,10 @@ final class WrittenTwoBeatSpans {
             if (end - start > 4 && bars.get(end - 1).isEmpty()
                     && widthOf(regions.get(end - 1)) < widthOf(regions.get(end - 2)) * .45f)
                 musicEnd--;
-            if (musicEnd - start >= 4 && qualifies(score, bars, restBars, spans, start, musicEnd, end,
-                    gray, source, width, height))
+            if (musicEnd - start >= 4
+                    && (qualifies(score, bars, restBars, spans, start, musicEnd, end, gray, source, width, height)
+                            || parallelEighthRow(score, bars, restBars, spans, start, musicEnd, end,
+                                    gray, source, width, height)))
                 Arrays.fill(spans, start, musicEnd, 2);
             start = end;
         }
@@ -76,6 +78,11 @@ final class WrittenTwoBeatSpans {
         }
         if (verifiedSustains < 2 || !hasRepeatedTwoRailGroups(score, start + 1, musicEnd))
             return false;
+        return printedSeparators(regions, start, musicEnd, end, gray, source, width, height);
+    }
+
+    private static boolean printedSeparators(List<MeasureRegion> regions, int start, int musicEnd, int end,
+            byte[] gray, byte[] source, int width, int height) {
         for (int i = start; i < musicEnd - 1; i++) {
             var bar = regions.get(i);
             var next = regions.get(i + 1);
@@ -87,6 +94,200 @@ final class WrittenTwoBeatSpans {
                 ? (last.right() + regions.get(musicEnd).left()) * .5f
                 : last.right();
         return WrittenThreeBeatSpans.separator(last, edge, gray, source, width, height);
+    }
+
+    /** Two independently beamed eighth voices can close a row over longer simultaneous notes. */
+    private static boolean parallelEighthRow(ScorePageInterpretation score,
+            List<List<ScoreNoteEvent>> bars, BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int opposedUpper = 0, visibleHalves = 0;
+        for (int i = start; i < end; i++) {
+            var notes = bars.get(i);
+            if (spans[i] != 4 || restBars.get(i) || notes.stream().anyMatch(n -> !ordinary(n))) return false;
+            var bar = score.measures().get(i);
+            var upper = lane(notes, 0);
+            var lower = lane(notes, 1);
+            var columns = fourEighthColumns(upper);
+            if (columns.isEmpty()) return false;
+            float estimate = (bar.bottom() - bar.top()) * height / 22;
+            if (estimate < 9 || estimate > 28) return false;
+            var anchor = columns.get(0).notes().stream().filter(n -> n.stemDirection() == 1)
+                    .min(Comparator.comparingDouble(ScoreNoteEvent::pageY)).orElse(null);
+            if (anchor == null) return false;
+            float x = headX(anchor, bar, width);
+            var sourceRules = PrintedDirectionStaff.printedRules(source, width, height, x,
+                    anchor.pageY() * height + anchor.staffStep() * estimate * .5f, estimate);
+            if (sourceRules == null) return false;
+            float gap = sourceRules[1];
+            var lowerColumns = lowerEighthColumns(lower, columns);
+            if (lowerColumns.isEmpty()
+                    || !pairedRail(columns, bar, gray, source, width, height, gap, 1, false)
+                    || !pairedRail(lowerColumns, bar, gray, source, width, height, gap, 1, true))
+                return false;
+            if (pairedRail(columns, bar, gray, source, width, height, gap, -1, false)) opposedUpper++;
+            if (lower.stream().anyMatch(n -> half(n) && n.stemDirection() == -1
+                    && Math.abs(n.positionInMeasure() - columns.get(0).position()) <= .085f
+                    && pairedOpenHalf(n, bar, gray, source, width, height, gap))) visibleHalves++;
+        }
+        return opposedUpper >= 2 && visibleHalves >= 2
+                && printedSeparators(score.measures(), start, end, rowEnd, gray, source, width, height);
+    }
+
+    private record EighthColumn(float position, List<ScoreNoteEvent> notes) {}
+
+    private static List<EighthColumn> fourEighthColumns(List<ScoreNoteEvent> upper) {
+        var columns = new ArrayList<EighthColumn>(4);
+        int held = 0;
+        for (var note : upper) {
+            if (half(note)) {
+                if (!columns.isEmpty() || ++held > 2) return List.of();
+                continue;
+            }
+            if (note.beamCount() != 1 || note.augmentationDots() != 0) return List.of();
+            float position = note.positionInMeasure();
+            if (columns.isEmpty() || position - columns.get(columns.size() - 1).position() > .036f)
+                columns.add(new EighthColumn(position, new ArrayList<>()));
+            columns.get(columns.size() - 1).notes().add(note);
+        }
+        if (columns.size() != 4 || columns.get(0).position() > .23f || columns.get(3).position() < .72f)
+            return List.of();
+        for (int i = 0; i < columns.size(); i++) {
+            var column = columns.get(i);
+            if (column.notes().size() < 2 || column.notes().size() > 3) return List.of();
+            if (i > 0) {
+                float distance = column.position() - columns.get(i - 1).position();
+                if (distance < .17f || distance > .33f) return List.of();
+            }
+        }
+        return columns;
+    }
+
+    /** The held voice may push the filled opening head slightly to the right. */
+    private static List<EighthColumn> lowerEighthColumns(List<ScoreNoteEvent> lower, List<EighthColumn> upper) {
+        var result = new ArrayList<EighthColumn>(4);
+        for (var column : upper) result.add(new EighthColumn(column.position(), new ArrayList<>()));
+        int openingHalves = 0;
+        for (var note : lower) {
+            if (note.augmentationDots() > 0 || note.stemDirection() == 0) return List.of();
+            int slot = -1;
+            for (int i = 0; i < upper.size(); i++)
+                if (Math.abs(note.positionInMeasure() - upper.get(i).position()) <= (i == 0 ? .085f : .04f))
+                    slot = i;
+            if (slot < 0) return List.of();
+            if (note.stemDirection() == 1) {
+                if (note.beamCount() != 1 && !(slot == 0 && half(note))) return List.of();
+                result.get(slot).notes().add(note);
+            } else if (half(note)) {
+                if (slot != 0 || ++openingHalves > 2) return List.of();
+            } else if (note.beamCount() > 1 || ScoreNoteTiming.writtenDurationBeats(note) > 1) {
+                return List.of();
+            }
+        }
+        return result.stream().allMatch(c -> c.notes().size() == 1) ? result : List.of();
+    }
+
+    private static boolean pairedRail(List<EighthColumn> columns, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap, int direction, boolean displaced) {
+        return completeRail(columns, bar, gray, width, height, gap, direction, displaced)
+                && (gray == source || completeRail(columns, bar, source, width, height, gap, direction, displaced));
+    }
+
+    private record RailJoint(int x, int y) {}
+
+    private static boolean completeRail(List<EighthColumn> columns, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction, boolean displaced) {
+        int inset = Math.max(1, Math.round(gap * .28f)) * direction;
+        var first = railEndpoint(columns.get(0), bar, gray, width, height, gap, direction, displaced);
+        var last = railEndpoint(columns.get(3), bar, gray, width, height, gap, direction, false);
+        if (first == null || last == null || first.x() >= last.x()) return false;
+        var start = new RailJoint(first.x(), first.endY() + inset);
+        var end = new RailJoint(last.x(), last.endY() + inset);
+        RailJoint previous = start;
+        for (int i = 1; i < 4; i++) {
+            var exact = i == 3 ? last : railEndpoint(columns.get(i), bar, gray, width, height, gap, direction, false);
+            var next = exact == null
+                    ? softMiddleJoint(columns.get(i), bar, gray, width, height, gap, direction, start, end)
+                    : new RailJoint(exact.x(), exact.endY() + inset);
+            if (next == null || !BeamInkConnectivity.connected(gray, width, height,
+                    previous.x(), previous.y(), next.x(), next.y(), gap)) return false;
+            previous = next;
+        }
+        return true;
+    }
+
+    /** A faint section inside a shaft can survive as one attached vertical stroke. */
+    private static RailJoint softMiddleJoint(EighthColumn column, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction, RailJoint start, RailJoint end) {
+        for (var n : column.notes()) {
+            if (n.stemDirection() != direction) continue;
+            int center = Math.round(headX(n, bar, width));
+            int head = Math.round(n.pageY() * height);
+            if (head < 0 || head >= height) continue;
+            for (int d = Math.round(.27f * gap); d <= Math.round(.93f * gap); d++) {
+                int x = center + direction * d;
+                if (x <= start.x() || x >= end.x() || x < 0 || x >= width
+                        || (gray[head * width + x] & 255) >= 175) continue;
+                int rail = Math.round(start.y() + (end.y() - start.y()) * (x - start.x())
+                        / (float) (end.x() - start.x()));
+                int length = (head - rail) * direction;
+                if (rail < 0 || rail >= height || length < gap * 2.1f || length > gap * 6
+                        || (gray[rail * width + x] & 255) >= 175) continue;
+                int ink = 0;
+                for (int y = Math.min(rail, head); y <= Math.max(rail, head); y++)
+                    if ((gray[y * width + x] & 255) < 175) ink++;
+                if (ink >= (length + 1) * .81f) return new RailJoint(x, rail);
+            }
+        }
+        return null;
+    }
+    private static PairedTremoloInk.Stem railEndpoint(EighthColumn column, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction, boolean displaced) {
+        for (var n : column.notes()) {
+            if (n.stemDirection() != direction) continue;
+            float x = headX(n, bar, width), y = n.pageY() * height;
+            var endpoint = PairedTremoloInk.stem(gray, width, height, x, y, gap, direction);
+            if (endpoint == null && displaced)
+                endpoint = PairedTremoloInk.stem(gray, width, height, x + gap * .36f, y, gap, direction);
+            if (endpoint != null) return endpoint;
+        }
+        return null;
+    }
+
+    private static float headX(ScoreNoteEvent note, MeasureRegion bar, int width) {
+        return (bar.left() + note.positionInMeasure() * widthOf(bar)) * width;
+    }
+
+    /** A diagonal hollow note can have two thin rim gaps after scanning. */
+    static boolean pairedOpenHalf(ScoreNoteEvent n, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        float x = headX(n, bar, width), y = n.pageY() * height;
+        if (x < gap || x >= width - gap || y < gap || y >= height - gap) return false;
+        for (int dx = -4; dx <= 4; dx++)
+            for (int dy = -4; dy <= 4; dy++)
+                if (openHalfRims(gray, width, x + dx * gap * .05f, y + dy * gap * .05f, gap)
+                        && (gray == source || openHalfRims(source, width,
+                                x + dx * gap * .05f, y + dy * gap * .05f, gap)))
+                    return true;
+        return false;
+    }
+
+    private static boolean openHalfRims(byte[] gray, int width, float x, float y, float gap) {
+        int middle = 0, upper = 0, lower = 0;
+        for (int along = -7; along <= 7; along += 2) {
+            float u = along * .05f;
+            for (int across = -1; across <= 1; across++) {
+                float v = across * .045f;
+                if (diagonalSample(gray, width, x, y, gap, u, v) > 200) middle++;
+                if (diagonalSample(gray, width, x, y, gap, u, -.23f + across * .04f) < 170) upper++;
+                if (diagonalSample(gray, width, x, y, gap, u, .23f + across * .04f) < 170) lower++;
+            }
+        }
+        return middle >= 21 && Math.min(upper, lower) >= 6;
+    }
+
+    private static int diagonalSample(byte[] gray, int width, float x, float y, float gap, float u, float v) {
+        int xx = Math.round(x + (u + .52f * v) * gap), yy = Math.round(y + (v - .70f * u) * gap);
+        return gray[yy * width + xx] & 255;
     }
 
     private static boolean ordinary(ScoreNoteEvent n) {
