@@ -1,0 +1,233 @@
+// Copyright 2026 Luckolite
+// SPDX-License-Identifier: Apache-2.0
+package io.github.luckolite.interpreter;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.List;
+import java.util.stream.IntStream;
+
+/** Reads two matching engraved triplets whose numerals sit close to the notes of a lower voice. */
+final class NearHeadBeamedTriplets {
+    private NearHeadBeamedTriplets() {}
+
+    private record Lane(int measure, int staff) {}
+    private record Figure(int[] numeral, int rail, List<Integer> notes) {}
+
+    static ScorePageInterpretation recover(
+            ScorePageInterpretation score, byte[] raw, byte[] normalized, int width, int height) {
+        if (raw == null || normalized == null || raw.length != (long) width * height
+                || normalized.length != raw.length || raw == normalized) return score;
+        var notes = score.notes();
+        var lanes = new HashMap<Lane, List<Integer>>();
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffCount() == 2 && note.measureIndex() >= 0
+                    && note.measureIndex() < score.measures().size())
+                lanes.computeIfAbsent(new Lane(note.measureIndex(), note.staffIndex()),
+                        ignored -> new ArrayList<>()).add(i);
+        }
+        ArrayList<ScoreNoteEvent> marked = null;
+        for (var entry : lanes.entrySet()) {
+            var lane = entry.getKey();
+            var bar = score.measures().get(lane.measure());
+            // This bounds the search. Printed shafts, beam thickness and glyphs each verify their ink.
+            float gap = (bar.bottom() - bar.top()) * height / 17;
+            if (gap < 14 || gap > 24) continue;
+            var columns = attacks(entry.getValue(), notes);
+            Figure first = null, second = null;
+            int after = 0;
+            for (int i = 0; i + 2 < columns.size(); i++) {
+                var figure = prove(score, lane, bar, columns.subList(i, i + 3), raw, normalized, width, height, gap);
+                if (figure == null) continue;
+                if (first == null) {
+                    first = figure;
+                    after = i + 3;
+                } else if (second != null || i < after
+                        || Math.abs(first.rail() - figure.rail()) > gap * .6f
+                        || Math.abs(first.numeral()[1] - figure.numeral()[1]) > gap * .6f) {
+                    second = null;
+                    break;
+                } else second = figure;
+            }
+            if (second == null) continue;
+            if (marked == null) marked = new ArrayList<>(notes);
+            for (var figure : List.of(first, second))
+                for (int owner : figure.notes())
+                    marked.set(owner, notes.get(owner).withStemDirection(-1).withTupletRatio(3, 2));
+        }
+        return marked == null
+                ? score
+                : score.withNotes(marked, IntStream.range(0, notes.size()).boxed().toList())
+                        .withClockContextSource(score.clockContextSource());
+    }
+
+    private static List<List<Integer>> attacks(List<Integer> indices, List<ScoreNoteEvent> notes) {
+        indices.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+        var columns = new ArrayList<List<Integer>>();
+        for (int index : indices) {
+            var column = columns.isEmpty() ? null : columns.get(columns.size() - 1);
+            if (column == null || notes.get(index).positionInMeasure()
+                    - notes.get(column.get(0)).positionInMeasure() > .012f) {
+                column = new ArrayList<>();
+                columns.add(column);
+            }
+            column.add(index);
+        }
+        return columns;
+    }
+
+    private static Figure prove(ScorePageInterpretation score, Lane lane, MeasureRegion bar,
+            List<List<Integer>> columns, byte[] raw, byte[] normalized, int width, int height, float gap) {
+        var notes = score.notes();
+        var first = downOwners(columns.get(0), notes);
+        var middle = columns.get(1);
+        var last = downOwners(columns.get(2), notes);
+        if (first.isEmpty() || last.isEmpty() || middle.size() != 1) return null;
+        var inner = notes.get(middle.get(0));
+        if (!eligible(inner) || inner.stemDirection() == 1) return null;
+        // At a split-stem attack the lowest downstem head is nearest the beam.
+        var left = first.stream().map(notes::get).max(Comparator.comparingDouble(ScoreNoteEvent::pageY)).orElseThrow();
+        var right = last.stream().map(notes::get).max(Comparator.comparingDouble(ScoreNoteEvent::pageY)).orElseThrow();
+        float[] x = {x(left, bar, width), x(inner, bar, width), x(right, bar, width)};
+        float[] y = {left.pageY() * height, inner.pageY() * height, right.pageY() * height};
+        float a = x[1] - x[0], b = x[2] - x[1], outer = Math.min(y[0], y[2]);
+        if (Math.min(a, b) < gap * 1.65f || Math.max(a, b) > gap * 2.56f
+                || Math.abs(a - b) > gap * .33f || Math.abs(y[0] - y[2]) > gap * .26f
+                || y[1] - Math.max(y[0], y[2]) < gap * .82f || y[1] - outer > gap * 1.45f
+                || score.rests().stream().anyMatch(rest -> rest.measureIndex() == lane.measure()
+                        && rest.staffIndex() == lane.staff() && rest.positionInMeasure() > left.positionInMeasure()
+                        && rest.positionInMeasure() < right.positionInMeasure())) return null;
+        int[] numeral = glyph(raw, width, height, x[1], outer, gap);
+        int[] normalizedNumeral = glyph(normalized, width, height, x[1], outer, gap);
+        if (numeral == null || normalizedNumeral == null || !agrees(numeral, normalizedNumeral, gap)) return null;
+
+        int rail = rail(raw, width, height, x, y, gap, -1);
+        if (rail < 0 || rail(normalized, width, height, x, y, gap, rail) < 0) return null;
+        var owners = new ArrayList<Integer>(first);
+        owners.addAll(middle);
+        owners.addAll(last);
+        return new Figure(numeral, rail, owners);
+    }
+
+    private static List<Integer> downOwners(List<Integer> column, List<ScoreNoteEvent> notes) {
+        var down = new ArrayList<Integer>();
+        for (int i : column) {
+            var note = notes.get(i);
+            if (note.stemDirection() != -1) continue;
+            if (!eligible(note)) return List.of();
+            down.add(i);
+        }
+        return down;
+    }
+
+    private static boolean eligible(ScoreNoteEvent n) {
+        return n.kind() == ScoreNoteEvent.Kind.PITCHED && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && n.beamCount() == 1 && n.tupletDivisor() == 1 && n.augmentationDots() == 0
+                && !n.crossStaffBeam() && n.leadingRestBeats() == 0 && n.followingRestBeats() == 0
+                && (n.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static float x(ScoreNoteEvent note, MeasureRegion bar, int width) {
+        return (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+    }
+
+    /** There are no noteheads in this bounded window immediately above the lower middle attack. */
+    private static int[] glyph(byte[] plane, int width, int height, float center, float head, float gap) {
+        int left = Math.round(center - gap * .60f), right = Math.round(center + gap * .60f);
+        int top = Math.round(head - gap * 1.43f), bottom = Math.round(head - gap * .10f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return null;
+        int cropWidth = right - left + 1, cropHeight = bottom - top + 1;
+        byte[] crop = new byte[cropWidth * cropHeight];
+        int[] prior = null;
+        for (int level = 145; level <= 195; level += 10) {
+            Arrays.fill(crop, (byte) 255);
+            int l = cropWidth, r = -1, t = cropHeight, b = -1;
+            for (int y = 0; y < cropHeight; y++)
+                for (int x = 0; x < cropWidth; x++)
+                    if ((plane[(y + top) * width + x + left] & 255) < level) {
+                        crop[y * cropWidth + x] = 0;
+                        l = Math.min(l, x);
+                        r = Math.max(r, x);
+                        t = Math.min(t, y);
+                        b = Math.max(b, y);
+                    }
+            if (l <= 0 || r >= cropWidth - 1 || t <= 0 || b >= cropHeight - 1
+                    || r - l + 1 < gap * .42f || r - l + 1 > gap * .84f
+                    || b - t + 1 < gap * .70f || b - t + 1 > gap * 1.12f
+                    || !TripletRhythmDetector.looksLikeThree(crop, cropWidth, l, t, r - l + 1, b - t + 1)) {
+                prior = null;
+                continue;
+            }
+            int[] current = {left + l, top + t, left + r, top + b};
+            if (prior != null && agrees(prior, current, gap)) return current;
+            prior = current;
+        }
+        return null;
+    }
+
+    private static boolean agrees(int[] a, int[] b, float gap) {
+        for (int i = 0; i < a.length; i++)
+            if (Math.abs(a[i] - b[i]) > gap * .20f) return false;
+        return true;
+    }
+
+    /** Require an isolated thick rail with three independently attached stem columns. */
+    private static int rail(byte[] plane, int width, int height, float[] x, float[] y, float gap, int expected) {
+        int left = Math.round(x[0] - gap * .50f), right = Math.round(x[2] - gap * .50f);
+        int from = Math.round(expected < 0 ? y[1] + gap * 2.15f : expected - gap * .18f);
+        int to = Math.round(expected < 0 ? y[1] + gap * 2.85f : expected + gap * .18f);
+        if (left < gap || right + gap >= width || from < gap || to + gap >= height) return -1;
+        int margin = Math.round(gap * .30f);
+        for (int row = from; row <= to; row++) {
+            boolean band = true;
+            for (int k = 1; k < 8; k++) {
+                int at = Math.round(left + (right - left) * k / 8f);
+                int size = thickness(plane, width, height, at, row, gap);
+                if (size < gap * .32f || size > gap * .83f) {
+                    band = false;
+                    break;
+                }
+            }
+            if (!band || thickness(plane, width, height, left - margin, row, gap) > gap * .26f
+                    || thickness(plane, width, height, right + margin, row, gap) > gap * .26f
+                    || !BeamInkConnectivity.connected(plane, width, height, left + margin, row,
+                            right - margin, row, gap)) continue;
+            if (!shaft(plane, width, x[0], y[0], row, gap) || !shaft(plane, width, x[1], y[1], row, gap)
+                    || !shaft(plane, width, x[2], y[2], row, gap)) continue;
+            if (expected >= 0 || FiniteRawBeamStrip.prove(plane, (xx, yy) -> false, width, height,
+                    left + margin, right - margin, row, row, gap, 1, 0, (int) Math.ceil(gap * .30f)) != null)
+                return row;
+        }
+        return -1;
+    }
+
+    private static int thickness(byte[] plane, int width, int height, int x, int y, float gap) {
+        if ((plane[y * width + x] & 255) >= 175) return 0;
+        int top = y, bottom = y, range = Math.round(gap * .9f);
+        while (top > Math.max(0, y - range) && (plane[(top - 1) * width + x] & 255) < 175) top--;
+        while (bottom < Math.min(height - 1, y + range) && (plane[(bottom + 1) * width + x] & 255) < 175) bottom++;
+        return bottom - top + 1;
+    }
+
+    private static boolean shaft(byte[] plane, int width, float headX, float headY, int rail, float gap) {
+        int from = Math.round(headY + gap * .35f), to = Math.round(rail - gap * .33f);
+        int flank = Math.round(gap * .24f), length = to - from + 1;
+        if (length < gap * 1.3f) return false;
+        for (int x = Math.round(headX - gap * .72f); x <= Math.round(headX - gap * .29f); x++) {
+            int contrast = 0, miss = 0;
+            for (int y = from; y <= to; y++) {
+                int at = y * width + x, ink = plane[at] & 255;
+                int paper = Math.min(plane[at - flank] & 255, plane[at + flank] & 255);
+                if (ink < 225 && paper - ink >= 18) {
+                    contrast++;
+                    miss = 0;
+                } else if (++miss > Math.round(gap * .39f)) break;
+            }
+            if (contrast >= length * .70f && miss <= Math.round(gap * .39f)) return true;
+        }
+        return false;
+    }
+}
