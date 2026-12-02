@@ -16,14 +16,10 @@ final class SegmentationTiles {
     private SegmentationTiles() {}
 
     static List<Integer> tileStarts(int size) {
-        List<Integer> starts = new ArrayList<>();
-        int finalStart = Math.max(0, size - WINDOW);
-        for (int value = 0; value < size; value += STEP) {
-            int start = Math.min(value, finalStart);
-            if (starts.isEmpty() || starts.get(starts.size() - 1) != start) starts.add(start);
-            if (start == finalStart) break;
-        }
-        if (starts.isEmpty()) starts.add(0);
+        var starts = new ArrayList<Integer>();
+        int finalStart = Math.max(size, WINDOW) - WINDOW;
+        for (int start = 0; start < finalStart; start += STEP) starts.add(start);
+        starts.add(finalStart);
         return starts;
     }
 
