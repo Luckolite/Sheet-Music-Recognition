@@ -14,6 +14,27 @@ final class CaptionedRepeatRecovery {
 
     private CaptionedRepeatRecovery() {}
 
+    static Ocr forPortableReader(
+            PortableOcr reader, PortableOcr.Inference inference, byte[] original, int width, int height) {
+        return new Ocr(
+                (left, top, right, bottom, scale) -> {
+                    left = Math.max(0, left);
+                    top = Math.max(0, top);
+                    right = Math.min(width, right);
+                    bottom = Math.min(height, bottom);
+                    if (right <= left || bottom <= top) return new OcrText("", List.of());
+                    long scaledWidth = (long) (right - left) * scale;
+                    long scaledHeight = (long) (bottom - top) * scale;
+                    if (scaledWidth > 20_000_000 || scaledHeight > 20_000_000
+                            || scaledWidth * scaledHeight > 20_000_000)
+                        return new OcrText("", List.of());
+                    return reader.readGrayCrop(
+                            original, width, top * width + left, (int) scaledWidth, (int) scaledHeight, scale);
+                },
+                (pixels, cropWidth, cropHeight) ->
+                        CaptionedRepeatOpeningMeter.classify(inference, pixels, cropWidth, cropHeight));
+    }
+
     static Opening prove(
             ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
             List<PlayingTechniqueDetector.Staff> staffs, List<PrintedRepeatGlyphs.Mark> recognized,
@@ -28,8 +49,10 @@ final class CaptionedRepeatRecovery {
         if (ocr == null || original == null || words == null || staffs == null) return null;
         Opening accepted = null;
         for (var word : words) {
-            boolean missingCount = word.text().strip().equalsIgnoreCase("PLAY");
-            if (!missingCount && PrintedRepeatNavigation.playCount(word.text()) == 0) continue;
+            String printed = word.text().strip();
+            if (!printed.regionMatches(true, 0, "PLAY", 0, 4)) continue;
+            boolean missingCount = printed.length() == 4;
+            if (!missingCount && PrintedRepeatNavigation.playCount(printed) == 0) continue;
             var options = CaptionedRepeatOwners.prove(original, width, height, score.measures(), staffs,
                     word, recognized);
             if (options.isEmpty()) continue;

@@ -30,6 +30,10 @@ public final class MusicalOcr {
         return TabFretRaster.supplement(gray, width, height, tabs, words, inference);
     }
 
+    CaptionedRepeatRecovery.Ocr countedOpeningOcr(byte[] original, int width, int height) {
+        return CaptionedRepeatRecovery.forPortableReader(reader, inference, original, width, height);
+    }
+
     List<PlayingTechniqueDetector.Word> tempoWords(byte[] gray, int width, int height)
             throws Exception {
         return StaffHeaderTempoOcr.words(gray, width, height, reader::readGray);

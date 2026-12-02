@@ -5842,16 +5842,17 @@
     },
     "MusicalOcrEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MusicalOcrEvidence.java",
-      "source_sha256": "078169056e16f72eddc6ecc0e4dda9a2e7e70dd228102eb293c9302510b99c74",
-      "reviewed_app_commit": "2aec089b",
-      "source_normalized_sha256": "078169056e16f72eddc6ecc0e4dda9a2e7e70dd228102eb293c9302510b99c74",
+      "source_sha256": "0fa5cfa832cc8913d7a43ab0f9d5a18a79c84106b6791761b2e6c9bf2020af93",
+      "reviewed_app_commit": "18b4c94aba448b8b3bd86a628ad7e080032655e1",
+      "source_normalized_sha256": "0fa5cfa832cc8913d7a43ab0f9d5a18a79c84106b6791761b2e6c9bf2020af93",
       "reviewed_source_state": "working-tree",
       "review_note": "Upper-ledger fallback requires a complete filled or hollow body, a finite complete ledger chain and no overlap with another admitted local staff core. English character directions require actual grouped full-page context, a unique current written owner, independent strict dynamic-glyph or indexed two-scale literal proof and a local prose veto. Cache only raw OCR and failures, revalidate all current ordinary competitors and geometry; legacy flat records remain unclassified. Original generated geometry/text and existing licensed templates only; no private score fixtures, models, dependencies or record-layout changes.",
-      "scoped_reviewed_app_commit": "0e3d26c342627c949d7d3b62e233cea3f544d548",
-      "standalone_sha256": "91d1dfbcea25630cf83f56d175783e74fbb09e17a5a9271b7fcba0c1884d0070",
+      "scoped_reviewed_app_commit": "18b4c94aba448b8b3bd86a628ad7e080032655e1",
+      "standalone_sha256": "bba50a43e3e0d5a34a6d1f0ec7c3aa4c55a8611eebb857a22847708a3db81e10",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MusicalOcrEvidence.java",
-      "standalone_normalized_sha256": "91d1dfbcea25630cf83f56d175783e74fbb09e17a5a9271b7fcba0c1884d0070",
-      "current_source_review": "Namespace-only port including retained harmonic evidence and legacy neutral-field controls."
+      "standalone_normalized_sha256": "bba50a43e3e0d5a34a6d1f0ec7c3aa4c55a8611eebb857a22847708a3db81e10",
+      "current_source_review": "Namespace-only port including retained harmonic evidence and legacy neutral-field controls.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "NativeDecoderServer.java": {
       "source_path": "tools/native-worker/NativeDecoderServer.java",
@@ -8137,13 +8138,14 @@
     },
     "CaptionedRepeatRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatRecovery.java",
-      "source_sha256": "eaa99c25f6ce6ec7f7b97c504cf1e6486e9ea2b9b7954e9633550ec118bb468e",
-      "source_normalized_sha256": "eaa99c25f6ce6ec7f7b97c504cf1e6486e9ea2b9b7954e9633550ec118bb468e",
+      "source_sha256": "3f8aea1379855816d2674b398bb69b1678368416d3c15320c42dc6b4525a4b7a",
+      "source_normalized_sha256": "3f8aea1379855816d2674b398bb69b1678368416d3c15320c42dc6b4525a4b7a",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CaptionedRepeatRecovery.java",
-      "standalone_sha256": "930f42c8985c0aa92b8eaf54feea7b8a53d644a3b2be2296740b4ea604f91a57",
-      "reviewed_app_commit": "ad6187c27b2c1b495f76d8f6876f4e8d2c232d0f",
+      "standalone_sha256": "a2d5bf8aa1c6d72212d7b02432550483796c185239dc3e643999c09cd1a071f2",
+      "reviewed_app_commit": "18b4c94aba448b8b3bd86a628ad7e080032655e1",
       "license": "Apache-2.0",
-      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization."
+      "review_note": "Shared repeat evidence and playback helper. The committed source matches after line ending and namespace normalization.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedEndingTie.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedEndingTie.java",

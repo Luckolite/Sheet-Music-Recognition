@@ -816,7 +816,8 @@ public final class SheetInterpreter {
                         height);
         finalInterpretation =
                 PrintedRepeatNavigation.apply(
-                        finalInterpretation, words, staffs, gray, annotationGray, width, height, physicalPage);
+                        finalInterpretation, words, staffs, gray, annotationGray, null, width, height,
+                        physicalPage, ocr == null ? null : ocr.countedOpeningOcr(annotationGray, width, height), null);
         finalInterpretation =
                 finalInterpretation.withOpeningPickup(
                         firstMeasureNumber <= 1

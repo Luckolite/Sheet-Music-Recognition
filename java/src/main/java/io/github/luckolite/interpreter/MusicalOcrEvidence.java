@@ -13,7 +13,16 @@ final class MusicalOcrEvidence {
     private static final Pattern NEGATED_DIRECTION = Pattern.compile(".*\\b(non|senza)\\b.*");
     private static final Pattern COMPOUND_DIRECTION = Pattern.compile(".*\\s+.*");
 
+    // Keep final line separators accepted by the original end anchor.
+    private static final Pattern NUMBERED_OCTAVE_CONTINUATION =
+            Pattern.compile("\\s*\\d{1,4}\\s+\\(8\\)\\s*[\\u2028\\u2029]?");
+
     private MusicalOcrEvidence() {}
+
+    static boolean parenthesizedOctaveContinuation(String text) {
+        return text != null && text.contains("(8)") && (text.strip().equals("(8)")
+                || NUMBERED_OCTAVE_CONTINUATION.matcher(text).matches());
+    }
 
     static String fontMeter(
             String text, float upperScore, float lowerScore, Set<String> upper, Set<String> lower) {
@@ -65,7 +74,10 @@ final class MusicalOcrEvidence {
                     }
                 }
                 if (ScoreNavigationDetector.kind(line.getText()) != null
-                        || PrintedRepeatNavigation.captionKind(line.getText()) != null) {
+                        || PrintedRepeatNavigation.captionKind(line.getText()) != null
+                        || parenthesizedOctaveContinuation(line.getText())
+                        || PrintedRepeatNavigation.playCount(line.getText()) != 0
+                        || line.getText().strip().equalsIgnoreCase("PLAY")) {
                     var box = line.getBoundingBox();
                     if (box != null)
                         words.add(
