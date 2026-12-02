@@ -69,7 +69,10 @@ final class PrintedRestDirection {
     }
 
     private static boolean uniqueFullRest(ScorePageInterpretation score, ScoreRestEvent rest) {
-        if (!rest.isFullMeasure()) return false;
+        return rest.isFullMeasure() && onlyWrittenRest(score, rest);
+    }
+
+    private static boolean onlyWrittenRest(ScorePageInterpretation score, ScoreRestEvent rest) {
         for (var note : score.notes())
             if (note.measureIndex() == rest.measureIndex()
                     && note.staffIndex() == rest.staffIndex()
@@ -105,7 +108,9 @@ final class PrintedRestDirection {
                 || bottom < top) return null;
         float ownerX = caption ? (word.left() + word.right()) * .5f : word.left();
         float probeX = ownerX * w, right = word.right() * w;
-        IdentityHashMap<PlayingTechniqueDetector.Staff, Optional<float[]>> rulesByStaff = null;
+        PlayingTechniqueDetector.Staff firstStaff = null;
+        float[] firstRules = null;
+        IdentityHashMap<PlayingTechniqueDetector.Staff, float[]> otherRules = null;
         IdentityHashMap<PlayingTechniqueDetector.Staff, Float> captionTops = null;
         ScoreRestEvent best = null;
         float rank = Float.MAX_VALUE;
@@ -118,10 +123,16 @@ final class PrintedRestDirection {
                     || rest.positionInMeasure() < 0
                     || rest.positionInMeasure() > 1) continue;
             var m = score.measures().get(rest.measureIndex());
-            if (ownerX < m.left()
-                    || ownerX > m.right()
-                    || caption && (word.right() > m.right() || !uniqueFullRest(score, rest)))
+            boolean beginsOutside = ownerX < m.left();
+            if (ownerX > m.right()
+                    || caption && (beginsOutside || word.right() > m.right() || !uniqueFullRest(score, rest)))
                 continue;
+            if (beginsOutside && (tempo || word.right() <= m.left() || word.right() > m.right()
+                    || !centeredWholeGlyph(rest) || !onlyWrittenRest(score, rest)
+                    || ExpressiveDirectionText.parse(word.text()).stream().noneMatch(d -> switch (d.kind()) {
+                        case RALLENTANDO, RITARDANDO, ACCELERANDO -> true;
+                        default -> false;
+                    }))) continue;
             float rx = (m.left() + rest.positionInMeasure() * (m.right() - m.left())) * w;
             float dx = tempo ? Math.abs(rx - x)
                     : Math.max(0, Math.max(x - rx, rx - right));
@@ -137,19 +148,39 @@ final class PrintedRestDirection {
                         || Math.abs(rest.pageY() * h - center) > gap * 2.5f
                         || (dx > gap * (tempo ? 1.35f : 3) && !measureStartWholeRest(score, rest, word, gap, w)))
                     continue;
-                if (rulesByStaff == null) rulesByStaff = new IdentityHashMap<>();
-                var rules = rulesByStaff.computeIfAbsent(staff, key -> Optional.ofNullable(
-                        PrintedDirectionStaff.printedRules(gray, w, h, probeX, key.bottom(), key.gap())))
-                        .orElse(null);
+                float[] rules;
+                if (beginsOutside) {
+                    // This probe depends on the measure edge, so it cannot use the staff cache.
+                    float edge = m.left() * w;
+                    float probe = edge + gap;
+                    if (edge - x > .65f * gap || probe >= m.right() * w) continue;
+                    rules = PrintedDirectionStaff.printedRules(gray, w, h, probe, staff.bottom(), gap);
+                } else if (firstStaff == staff) {
+                    rules = firstRules;
+                } else if (firstStaff == null) {
+                    firstStaff = staff;
+                    firstRules = rules = PrintedDirectionStaff.printedRules(
+                            gray, w, h, probeX, staff.bottom(), gap);
+                } else {
+                    if (otherRules == null) otherRules = new IdentityHashMap<>();
+                    rules = otherRules.get(staff);
+                    if (rules == null && !otherRules.containsKey(staff)) {
+                        rules = PrintedDirectionStaff.printedRules(gray, w, h, probeX, staff.bottom(), gap);
+                        otherRules.put(staff, rules);
+                    }
+                }
                 if (rules == null
                         || Math.abs(rules[0] - staff.bottom()) > gap * .5f
                         || Math.abs(rules[1] - gap) > gap * .15f) continue;
                 float localTop = rules[0] - rules[1] * 4;
+                if (beginsOutside && !behindPrintedBoundary(gray, w, h, x, localTop, rules[0], rules[1]))
+                    continue;
                 float observedTop = top;
                 if (caption && top < rules[0] + gap * .25f && bottom > rules[0]) {
                     if (captionTops == null) captionTops = new IdentityHashMap<>();
+                    float[] captionRules = rules;
                     float body = captionTops.computeIfAbsent(staff,
-                            key -> CaptionRuleSeparator.bodyTop(gray, w, h, word, rules[0], rules[1]));
+                            key -> CaptionRuleSeparator.bodyTop(gray, w, h, word, captionRules[0], captionRules[1]));
                     if (Float.isFinite(body)) observedTop = body;
                 }
                 float vertical =
@@ -174,6 +205,21 @@ final class PrintedRestDirection {
         return best != null
                 ? best
                 : caption ? null : PrintedMultiRestDirection.find(score, staffs, word, gray, w, h);
+    }
+
+    private static boolean centeredWholeGlyph(ScoreRestEvent rest) {
+        return rest.durationBeats() == 4 && rest.positionInMeasure() >= .40f
+                && rest.positionInMeasure() <= .60f;
+    }
+
+    /** Allow decoder bar margins only after a complete physical rail precedes the caption. */
+    private static boolean behindPrintedBoundary(
+            byte[] gray, int width, int height, float x, float top, float bottom, float gap) {
+        int a = Math.round(top), b = Math.round(bottom);
+        if (a < 0 || b >= height) return false;
+        for (int px = Math.max(0, Math.round(x - .7f * gap)); px <= x; px++)
+            if (OmrMeasurePostProcessor.verticalRuleAt(gray, width, px, a, b, gap)) return true;
+        return false;
     }
 
     /** A leading direction can precede the centered glyph of an otherwise silent bar. */
@@ -225,17 +271,10 @@ final class PrintedRestDirection {
             }
         if (target == null)
             return PrintedMultiRestDirection.provedOnset(score, measure, staff, count, position);
-        if (target.isFullMeasure()) {
-            for (var n : score.notes())
-                if (n.measureIndex() == measure
-                        && n.staffIndex() == staff
-                        && n.staffCount() == count) return Double.NaN;
-            for (var r : score.rests())
-                if (r != target
-                        && r.measureIndex() == measure
-                        && r.staffIndex() == staff
-                        && r.staffCount() == count) return Double.NaN;
-        }
+        // Legacy whole-glyph events can retain their four-beat shape in a shorter silent bar.
+        // The measured rest owns its start even when its serialized duration cannot fit the meter.
+        if (target.isFullMeasure() || beats < 4 && centeredWholeGlyph(target))
+            return onlyWrittenRest(score, target) ? 0 : Double.NaN;
         return ScoreRestFermataDetector.provedOnset(target, score.rests(), score.notes(), beats);
     }
 

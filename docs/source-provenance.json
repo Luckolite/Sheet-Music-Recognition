@@ -8108,17 +8108,18 @@
     },
     "PrintedRestDirection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestDirection.java",
-      "source_sha256": "d53da3454daf55c2b013ce9634f7593c1aa628f98a8dc797af88d018441a9fbe",
-      "source_normalized_sha256": "d53da3454daf55c2b013ce9634f7593c1aa628f98a8dc797af88d018441a9fbe",
-      "reviewed_app_commit": "faaf40f0849e7d6532604a8b5a9a1a0653eb2bab",
-      "scoped_reviewed_app_commit": "ca9b73b219aa35b41b1b70b49b82f2e60c8aec5d",
+      "source_sha256": "bbb82c65c75540f400e254309713ecdfd17ead4cefdbeb0a48d8bd5522e48fdf",
+      "source_normalized_sha256": "bbb82c65c75540f400e254309713ecdfd17ead4cefdbeb0a48d8bd5522e48fdf",
+      "reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
+      "scoped_reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
       "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material.",
-      "standalone_sha256": "1125336a45fe19d76419a74cecc691502b0dac1c54e29c2f47b5233abaec0881",
+      "standalone_sha256": "624fe64501da5e304a5d14192b46257984e317b1ac154595fc2b666d8a170585",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRestDirection.java",
       "license": "Apache-2.0",
       "recognition97_review_note": "Complete rail-crossing phrase evidence retains finite full-curve checks. Literal neutral full-rest captions require complete original OCR wording, unique existing full-rest ownership and independently registered staff/paper separation when the OCR box includes a rule. Part-local neutral captions preserve literal words on the owning staff without adding pedal sound or changing timing. Guide292/audio97/model lineage unchanged.",
       "reviewed_app_state": "Reviewed recognition97 source committed; cumulative matched rollout deferred during active goal.",
-      "midbar_written_tempo_note": "Prove the rest under a tempo caption using the caption start and the printed rails."
+      "midbar_written_tempo_note": "Prove the rest under a tempo caption using the caption start and the printed rails.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedRestFrameTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedRestFrameTest.java",
@@ -11553,10 +11554,12 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TerminalDirectionRails.java",
       "license": "Apache-2.0",
       "review_note": "Complete strict terminal written-domain rail window with original nine slopes, three reference shifts, bilateral contrast support and five-rail link to actual query; no private score fixture, model, dependency or format change.",
-      "source_sha256": "a3e53e70d0af925085b547f0031b40e369679419393272d5b50b70c4e39f30d5",
-      "source_normalized_sha256": "c7ba6055fff2cba02efc93735d386b8155008fca655b5692be140cc6c8072aee",
-      "standalone_sha256": "202548c3e4bd8c68c85fdf0840b0e602aae02d7d82d5e1bf75b468629a2eca18",
-      "reviewed_source_state": "working-tree; paired reviewed patch; grouped checks/publication pending"
+      "source_sha256": "fbad844ccc66dec4bc989c2d1f9e593b96ed40c363b64fcd1f9e45d4f553316a",
+      "source_normalized_sha256": "fbad844ccc66dec4bc989c2d1f9e593b96ed40c363b64fcd1f9e45d4f553316a",
+      "standalone_sha256": "d3a493b781103ec9fa393ef4e798815824f1c861a043dc51a9f1278b6c25546c",
+      "reviewed_source_state": "working-tree; paired reviewed patch; grouped checks/publication pending",
+      "reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "TerminatedStemCaretOwnershipTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/TerminatedStemCaretOwnershipTest.java",

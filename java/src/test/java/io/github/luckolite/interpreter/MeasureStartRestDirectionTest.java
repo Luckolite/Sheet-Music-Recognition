@@ -35,7 +35,7 @@ public class MeasureStartRestDirectionTest {
     }
 
     @Test
-    public void leadingWholeRestKeepsEvidenceAndResolvesOnlyWithMeter() {
+    public void centeredLiteralWholeRestOwnsTheBarOpeningOnceMeterIsKnown() {
         for (float x : new float[] {.4f, .5f, .6f}) {
             var p = detect(page(List.of(rest(x, 4))), .22f, RestExpressionOwnershipTest.rails());
             assertEquals(1, p.expressiveEvents().size());
@@ -47,12 +47,13 @@ public class MeasureStartRestDirectionTest {
                             .get(0)
                             .start()
                             .orElseThrow());
-            assertTrue(
+            assertEquals(
+                    new ScoreAnchor(0, 0),
                     ScoreExpressionDetector.resolve(p, 3)
                             .expressiveEvents()
                             .get(0)
                             .start()
-                            .isEmpty());
+                            .orElseThrow());
         }
     }
 
