@@ -1185,8 +1185,8 @@ final class SixteenthRestDetector {
             int row = y * width;
             boolean nearBottomRule = Math.abs(y - bottom) <= gap * .24f;
             if (nearBottomRule || Math.abs(y - (bottom - gap)) <= gap * .24f) {
-                int leftTail = counterRowInk(gray, row + leftRule, row + scanLeft, null);
-                int rightTail = counterRowInk(gray, row + scanRight, row + rightRule + 1, null);
+                int leftTail = restRuleTailInk(gray, row + leftRule, row + scanLeft);
+                int rightTail = restRuleTailInk(gray, row + scanRight, row + rightRule + 1);
                 ruleCore[y - top] = leftTail >= (scanLeft - leftRule) * .85f
                         && rightTail >= (rightRule - scanRight + 1) * .85f;
                 ruleFringe[y - top] = leftTail >= (scanLeft - leftRule) * .18f
@@ -1223,6 +1223,13 @@ final class SixteenthRestDetector {
                 ink, false, null)) return null;
         return new ScoreRestEvent(measure, head.positionInMeasure(), (minY + maxY) * .5f / height,
                 (maxY - minY + 1f) / height, staff.index(), staff.count(), .5);
+    }
+
+    private static int restRuleTailInk(byte[] gray, int start, int end) {
+        int count = 0;
+        for (int at = start; at < end; at++)
+            if ((gray[at] & 255) < 170) count++;
+        return count;
     }
 
     /** A separately proved quarter shaft cannot own a complete eighth-rest body beside it. */
