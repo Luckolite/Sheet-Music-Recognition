@@ -5470,6 +5470,20 @@
         "normalized_shared_section_sha256": "26fb4b093ecdabe4bdb3f2047eae9e67a1b7adbe12b462f947c7301b007660df",
         "scope": "Shared accepted meter header placement reuses unchanged crop ownership and checks adjusted crops once. The unrelated standalone file differences and historical whole-file pin are retained.",
         "validation": "Exact Windows and Android checks matched 9 retained and 36 adjusted placements. Seventy-eight focused standalone meter tests passed."
+      },
+      "shared_meter_projection_review": {
+        "app_commit": "34de9837cbaeda8bb1d9bde896185c462f43d7d5",
+        "standalone_source_commit": "1896ad9c8c330afd59380f7dc64b5eea00ed71dd",
+        "shared_sections_lf_sha256": {
+          "completeBarlineBefore": "052c7c236e0ddd04f054e3740655e4e0087c872cddf6abd93203e0936d108134",
+          "stackedSymbolMeterCrops": "f50038fc621f8ff028c3a7c3cf5d7d42e0b5e0164f88b1639b11abd445f8c9f2",
+          "signatureStaffs": "a92db87e761e3ed32b5b4f057d2106f552dd766800fa619a24588f58e0690da0",
+          "printedStaffSupport": "0864792bbfa298c039d3d35a03f5cde443c5a6e1019b76d77aeeacc42c0ce66e",
+          "window_head_and_raster_projection": "a3a98153f61d961879816ab6fd06a954b2e71e67a74fe1669ac999244f32c610",
+          "window_counter_phase": "4392b3b7948f16a3006bd4d6aa8f57e6a4e54ca14679227a706af61fd4e1748c",
+          "window_glyph_support": "eb5c2bac82f533948786c719fbbc4800829ed6278af82290da78d3b20e59cfc1"
+        },
+        "scope": "Exact shared meter raster projections and bounded support scans. Existing admission and crop ownership policies remain specific to each caller. Whole-file drift remains open."
       }
     },
     "MeterComponentSeeds.java": {
