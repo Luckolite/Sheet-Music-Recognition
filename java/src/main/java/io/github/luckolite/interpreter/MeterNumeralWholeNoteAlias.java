@@ -225,7 +225,7 @@ final class MeterNumeralWholeNoteAlias {
         float systemHeight = (region.bottom() - region.top()) * height;
         if (inset < systemHeight * .01f || inset > systemHeight * .25f) return null;
         var retained = notes.stream().filter(note -> note != alias).toList();
-        var seedCrops = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, notes).crops();
+        var seedCrops = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, retained).crops();
         var seeds = new ArrayList<MeterChangeDetector.Crop>();
         for (var crop : seedCrops) {
             float gap = crop.gap();
@@ -241,17 +241,24 @@ final class MeterNumeralWholeNoteAlias {
         for (var owner : seeds) for (var other : seeds) {
             float gap = owner.gap();
             float separation = (other.firstLine() - owner.firstLine()) * (alias.staffIndex() == 0 ? 1 : -1);
-            if (separation < gap * 6.5f || separation > gap * 12.5f
+            if (separation < gap * 6.5f || separation > gap * 14f
                     || Math.abs(owner.left() - other.left()) > gap * .23f
                     || y < owner.top() - gap * .4f || y > owner.bottom() + gap * .4f) continue;
             int left = Math.max(0, (int) (Math.min(owner.left(), other.left()) - gap * .22f));
             int right = Math.min(width, Math.max(owner.right(), other.right()));
-            String a = pairedPhysicallyRead(owner, left, right, labels, gray, source, width, height,
-                    measures, retained, x, y);
+            String a = null;
+            if (separation <= gap * 12.5f) {
+                a = pairedPhysicallyRead(owner, left, right, labels, gray, source, width, height,
+                        measures, retained, x, y);
+                if (a != null && !a.equals(pairedPhysicallyRead(other, left, right, labels, gray, source,
+                        width, height, measures, retained, Float.NaN, Float.NaN))) a = null;
+            }
+            if (a == null && y >= owner.firstLine() + 2.1f * gap && y <= owner.firstLine() + 3.3f * gap
+                    && connectedToNoteheadLabels(labels, gray, width, owner, x, y)
+                    && repeatedEngravedSixEight(gray, width, height, owner, other)
+                    && (source == gray || repeatedEngravedSixEight(source, width, height, owner, other)))
+                a = "6/8";
             if (a == null) continue;
-            String b = pairedPhysicallyRead(other, left, right, labels, gray, source, width, height,
-                    measures, retained, Float.NaN, Float.NaN);
-            if (!a.equals(b)) continue;
             if (accepted != null && !a.equals(accepted)) return null;
             accepted = a;
         }
@@ -259,6 +266,20 @@ final class MeterNumeralWholeNoteAlias {
         String[] digits = accepted.split("/");
         var meter = new ScoreMeterChange(0, Integer.parseInt(digits[0]), Integer.parseInt(digits[1]));
         return new Capture(retained, List.of(meter));
+    }
+
+    private static boolean repeatedEngravedSixEight(byte[] gray, int width, int height,
+            MeterChangeDetector.Crop a, MeterChangeDetector.Crop b) {
+        return MeterChangeDetector.samePrintedMeterPair(gray, width, height, a, b)
+                && engravedSixEight(gray, width, a) && engravedSixEight(gray, width, b);
+    }
+
+    private static boolean engravedSixEight(byte[] gray, int width, MeterChangeDetector.Crop crop) {
+        int cropWidth = crop.right() - crop.left(), cropHeight = crop.bottom() - crop.top();
+        int[] pixels = MeterCropRaster.copyGray(gray, width, crop.left(), crop.top(), cropWidth, cropHeight);
+        MeterCropRaster.prepare(pixels, cropWidth, cropHeight, crop.top(), crop.firstLine(), crop.gap(), false);
+        return RoundedMeterCounters.engravedSixEightTopology(
+                pixels, cropWidth, cropHeight, crop.firstLine() - crop.top(), crop.gap());
     }
 
     private static String pairedPhysicallyRead(

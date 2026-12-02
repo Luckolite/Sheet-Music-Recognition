@@ -338,27 +338,11 @@ public final class MeterChangeDetector {
         int first = crop.firstLine() - crop.top();
         if (!RoundedMeterCounters.sixEightTopology(pixels, w, h, first, gap)) return false;
         // The six curls to the right, then narrows to a left shoulder above its bowl.
-        float crown = sixEightInkCenter(pixels, w, h, first, first + gap * .34f);
-        float shoulder = sixEightInkCenter(pixels, w, h, first + gap * .41f, first + gap * .69f);
+        float crown = RoundedMeterCounters.sixEightInkCenter(pixels, w, h, first, first + gap * .34f);
+        float shoulder = RoundedMeterCounters.sixEightInkCenter(pixels, w, h, first + gap * .41f, first + gap * .69f);
         return crown - shoulder >= gap * .10f;
     }
 
-    private static float sixEightInkCenter(int[] pixels, int width, int height, float top, float bottom) {
-        int rows = 0;
-        float centers = 0;
-        for (int y = Math.max(0, (int) Math.ceil(top)); y < Math.min(height, bottom); y++) {
-            int count = 0, sum = 0;
-            for (int x = 0; x < width; x++) {
-                if ((pixels[y * width + x] & 255) >= 140) continue;
-                count++;
-                sum += x;
-            }
-            if (count < width * .12f || count > width * .80f) continue;
-            centers += sum / (float) count;
-            rows++;
-        }
-        return rows < 2 ? Float.NaN : centers / rows;
-    }
     private static List<ScoreMeterChange> uniqueRasterReadings(List<ScoreMeterChange> candidates) {
         var counts = new java.util.HashMap<Integer, Integer>();
         for (var candidate : candidates) counts.merge(candidate.measureIndex(), 1, Integer::sum);

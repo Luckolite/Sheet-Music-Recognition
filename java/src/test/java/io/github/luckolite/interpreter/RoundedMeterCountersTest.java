@@ -61,4 +61,33 @@ public class RoundedMeterCountersTest {
         RoundedMeterCounters.matches(g, W, H, 94, 80, 144, 16);
         assertArrayEquals(before, g);
     }
+    @Test
+    public void engravedSixCrownDiffersFromAlignedEight() {
+        assertTrue(engravedSixEight(.6f, 0));
+        assertFalse(engravedSixEight(0, 0));
+        assertFalse(engravedSixEight(.6f, .6f));
+    }
+
+    private static boolean engravedSixEight(float crownSlope, float denominatorSlope) {
+        int width = 40, height = 90, first = 5, gap = 20;
+        int[] pixels = new int[width * height];
+        Arrays.fill(pixels, 0xffffffff);
+        drawRing(pixels, width, 15, 9, 4, crownSlope);
+        drawRing(pixels, width, 32, 10, 6, 0);
+        drawRing(pixels, width, 54, 9, 5, denominatorSlope);
+        drawRing(pixels, width, 72, 10, 5, 0);
+        return RoundedMeterCounters.engravedSixEightTopology(pixels, width, height, first, gap);
+    }
+
+    private static void drawRing(int[] pixels, int width, int centerY, int radiusY, int holeRadiusY,
+            float slope) {
+        for (int dy = -radiusY; dy <= radiusY; dy++)
+            for (int x = 0; x < width; x++) {
+                float dx = x - width * .5f + dy * slope;
+                float outer = dx * dx / 144f + dy * dy / (float) (radiusY * radiusY);
+                float inner = dx * dx / 25f + dy * dy / (float) (holeRadiusY * holeRadiusY);
+                if (outer <= 1 && inner >= 1) pixels[(centerY + dy) * width + x] = 0xff000000;
+            }
+    }
+
 }
