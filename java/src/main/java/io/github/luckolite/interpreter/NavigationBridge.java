@@ -146,9 +146,9 @@ public final class NavigationBridge {
                     page >= range.firstPage() && page < range.pageAfterLast())) continue;
             var meter = ScoreMeterMap.fromExactPerformedDurations(durations);
             int count = durations.size();
-            directions.addAll(PrintedRepeatDocument.validated(
+            directions.addAll(PrintedRepeatDocument.validatedTransport(
                     pages.subList(range.firstPage(), range.pageAfterLast()), directions, count, meter,
-                    page -> adjacency.get(page + range.firstPage())).directions());
+                    page -> adjacency.get(page + range.firstPage()), page -> false, false).directions());
             var accepted = PrintedRepeatDocument.validatedCaptionPlayback(
                     candidates, range, offsets, directions, count, meter).directions();
             var ids = new HashSet<String>();

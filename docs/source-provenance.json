@@ -8067,13 +8067,14 @@
     "PrintedRepeatDocument.java": {
       "physical_page_review": "Printed repeats and endings are assembled only within consecutive physical pages. Conversion supplies the selected page roster and playback uses retained source identity. The existing traversal validation still governs admission.",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatDocument.java",
-      "source_sha256": "6b35b36129af38ce7667462dc24539bb30b8ee6983bcd6cd7c944ad479f3f159",
-      "source_normalized_sha256": "6b35b36129af38ce7667462dc24539bb30b8ee6983bcd6cd7c944ad479f3f159",
-      "standalone_sha256": "0256ef39025ea0f2aee3c5b1d87d8f3b44b3291016cc41441d9b9d5d60d25884",
+      "source_sha256": "fe3c428d0729dd4b767ec7c75ce18224f1b0b11ddd592d32564d5ef471a2f22d",
+      "source_normalized_sha256": "fe3c428d0729dd4b767ec7c75ce18224f1b0b11ddd592d32564d5ef471a2f22d",
+      "standalone_sha256": "8615cffe9ee36846ddfbbc4eb34d1e21d8c66684fe0c74d303b91146e23ff0ee",
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
-      "reviewed_app_commit": "6af4648f488a8c325520e69531d00200a8299fd7",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatDocument.java"
+      "reviewed_app_commit": "9998e61c0ca9e1865e65688264a2780e772a4350",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatDocument.java",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedRepeatGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatGlyphs.java",
