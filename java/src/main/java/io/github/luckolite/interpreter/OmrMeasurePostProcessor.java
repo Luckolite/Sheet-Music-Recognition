@@ -4535,11 +4535,10 @@ final class OmrMeasurePostProcessor {
                             labels, width, height, rawLeft + Math.round(system.gap * 4.25f),
                             headerLimit, staffTop, staffBottom, system.gap);
                 }
-                if (firstHead >= 0)
-                    playableLeft =
-                            Math.min(
-                                    playableLeft,
-                                    firstHead - Math.max(2, Math.round(system.gap * .12f)));
+                if (firstHead >= 0) {
+                    int headLeft = Math.max(0, firstHead - Math.max(2, Math.round(system.gap * .12f)));
+                    playableLeft = Math.min(playableLeft, headLeft);
+                }
             }
             int playableRight = rawRight - inset;
             if (index + 2 == boundaries.size()
