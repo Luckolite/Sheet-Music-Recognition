@@ -143,3 +143,18 @@ comparisons, using the same JVM and thread settings for both runs. Each input
 contributes its median and the results report the median and p90 across inputs.
 Use `--case CASE_ID` to repeat only selected inputs. A one-pass run taken during
 other builds is accuracy evidence and gives exploratory timing only.
+
+## Second independent piano split
+
+The [second piano manifest](piano-holdout-v2-manifest.json) selects 24 more
+works, with 12 first and 12 interior systems. The fixed seed and earlier
+manifest prevent overlap with all prior cohorts.
+
+```sh
+python benchmarks/corpus/prepare_piano_holdout.py build/piano-holdout-v2 olimpic-1.0-scanned.2024-02-12.tar.gz --seed score-reader-piano-holdout-v2 --exclude-manifest benchmarks/corpus/piano-holdout-manifest.json
+python benchmarks/corpus/run.py build/piano-holdout-v2/manifest.json build/piano-holdout-v2-results --threads 2 --source-revision REV --warmup benchmarks/heldout/clean-melody.png
+```
+
+In one frozen case, `holdout-5656522-p1-s1`, a separate printed soloist staff
+is outside the piano reference. The published scores retain the original
+staff-ordinal comparison for that case.

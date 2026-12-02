@@ -92,4 +92,19 @@ where both scored 45.6% exact-note F1 and exported 21 systems. That fresh
 selection scores first systems at 47.4% and interior systems at 44.7%.
 [Timing candidate revision](https://github.com/Luckolite/Sheet-Music-Recognition/commit/39c163f4)
 
+## Final matched-runtime comparison
+
+| Suite | MusicXML exports | Exact notes | Exact-note F1 |
+| --- | ---: | ---: | ---: |
+| Mixed engraved, camera and piano | 36/36 | 2,932 → 2,932 | 73.4% → 73.4% |
+| Matched first-system piano scans | 12/12 | 390 → 390 | 65.8% → 65.8% |
+| First independent piano split | 24/24 | 886 → 921 | 63.6% → 66.2% |
+| Second independent piano split | 21 → 24/24 | 639 → 747 | 45.6% → 50.1% |
+
+The final candidate exported all 96 inputs with zero per-input exact-note or
+export losses. All gains on the second independent split came from three
+export failures examined while developing the fixes. Mean OMR-NED on the
+12 matched systems was 0.451, with all 12 exports scored using MusicDiff 5.2.
+[Tested candidate](https://github.com/Luckolite/Sheet-Music-Recognition/commit/102a94bed3b997501a12937868c2ed55f0e4700c)
+
 [Reproduce the benchmarks and scoring](README.md)

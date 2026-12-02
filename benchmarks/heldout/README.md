@@ -5,7 +5,24 @@ images on a Windows CPU and how many written notes it reads correctly. The
 pages cover accidentals on a tilted page, a clean melody with mixed rhythms,
 faint ledger lines, and two-staff piano chords.
 
-## Results
+## Verified follow-up
+
+All **49 of 49 notes matched exactly**, with zero missed notes, zero extras,
+and 100% exact-note F1 on the original images and scorer.
+
+| Page | Exact notes |
+| --- | ---: |
+| Accidentals on a tilted page | 10/10 |
+| Clean melody with mixed rhythms | 11/11 |
+| Faint ledger lines | 10/10 |
+| Two-staff piano chords | 18/18 |
+
+The reader chooses a smaller analysis plane when it verifies oversized staff
+rules in a short crop. MusicXML preserves the two staves within one piano part
+when the printed brace and opening connector prove the grouping. This follow-up
+measures written-note and staff accuracy. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/102a94bed3b997501a12937868c2ed55f0e4700c)
+
+## Historical baseline
 
 **27 of 49 notes matched exactly.** Average read time was **19.0 seconds per page**.
 
@@ -40,17 +57,6 @@ unpitched notation, and playback accuracy are outside this benchmark.
 The real-score benchmark covers engraved pages, paired phone photographs,
 and independent piano scans, and reports export coverage and exact-note
 accuracy for each group. [Real-score benchmark](../corpus/README.md)
-
-## Combined follow-up
-
-The same four images and original scorer matched **49/49 notes exactly**,
-with zero missed notes and zero extra notes. Exact-note F1 rose from 48.2%
-to 100%. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/102a94bed3b997501a12937868c2ed55f0e4700c)
-
-The reader chooses a smaller analysis plane when it verifies oversized
-staff rules in a short crop. MusicXML keeps both piano staves in one part
-when the printed brace and opening connector prove the grouping. This
-comparison measures note and staff accuracy.
 
 ## Run or verify the benchmark
 

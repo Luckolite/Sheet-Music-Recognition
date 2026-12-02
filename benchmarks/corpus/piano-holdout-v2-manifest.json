@@ -1,0 +1,422 @@
+{
+  "schema": 1,
+  "seed": "score-reader-piano-holdout-v2",
+  "sources": {
+    "olimpic": {
+      "archive": "https://github.com/ufal/olimpic-icdar24/releases/download/datasets/olimpic-1.0-scanned.2024-02-12.tar.gz",
+      "sha256": "a84091b50154251b66d37b50806f98d8a6d758b4195d2aa9805d1b9cb78e6993",
+      "attribution": "Mayer, Straka, Haji\u010d and Pecina, OLiMPiC and OpenScore Lieder",
+      "license": "CC BY-SA 4.0"
+    }
+  },
+  "cases": [
+    {
+      "id": "holdout-5071644-p2-s3",
+      "cohort": "piano-holdout-interior",
+      "work": "5071644",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5071644-p2-s3.png",
+        "source": "olimpic-1.0-scanned/samples/5071644/p2-s3.png",
+        "sha256": "1cbad23e5d73c14e963521ba6aac4b109095bd9b7ef2ee0a3e96b6c927f86ccc"
+      },
+      "reference": {
+        "file": "holdout-5071644-p2-s3.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5071644/p2-s3.musicxml",
+        "sha256": "34d323f3a8d77d52157b8a44f97288ade612d69dc12db1778feeaa2b971c0574"
+      }
+    },
+    {
+      "id": "holdout-5000467-p4-s4",
+      "cohort": "piano-holdout-interior",
+      "work": "5000467",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5000467-p4-s4.png",
+        "source": "olimpic-1.0-scanned/samples/5000467/p4-s4.png",
+        "sha256": "4f159f0c1474d3eaa18b5f8cdeb2e4e92afff735884f4c69c0db3aff33323d80"
+      },
+      "reference": {
+        "file": "holdout-5000467-p4-s4.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5000467/p4-s4.musicxml",
+        "sha256": "b2debbdfb7460a0f61818efafc747c951be8d9c3e26c5b9b294f5f4c84077f38"
+      }
+    },
+    {
+      "id": "holdout-6481218-p5-s1",
+      "cohort": "piano-holdout-interior",
+      "work": "6481218",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6481218-p5-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6481218/p5-s1.png",
+        "sha256": "b4baf1ac63e2d0ba90f3c5a9457efb76a50bba32f315328019d7ce2ca363381b"
+      },
+      "reference": {
+        "file": "holdout-6481218-p5-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6481218/p5-s1.musicxml",
+        "sha256": "c3b84a02d3fdf00af9d0a0800fb68d5ce3c2bf8d027f99f7c51f74bbfcc1ea5b"
+      }
+    },
+    {
+      "id": "holdout-6725510-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6725510",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6725510-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6725510/p1-s1.png",
+        "sha256": "138fafe2678b5fc09a99d9019c923fe89f915b476acd9cfdd18f2ed6ad789817"
+      },
+      "reference": {
+        "file": "holdout-6725510-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6725510/p1-s1.musicxml",
+        "sha256": "85cee138e992af0704addbd8cb5de80ae940b05ae2bffc8450142c3eac6d0b73"
+      }
+    },
+    {
+      "id": "holdout-7163829-p2-s2",
+      "cohort": "piano-holdout-interior",
+      "work": "7163829",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-7163829-p2-s2.png",
+        "source": "olimpic-1.0-scanned/samples/7163829/p2-s2.png",
+        "sha256": "726a27d3222bd90a3dcb8abdf57c51aaa3d9bc4b2d5b09bca74c58f76373dffb"
+      },
+      "reference": {
+        "file": "holdout-7163829-p2-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/7163829/p2-s2.musicxml",
+        "sha256": "4b22c5e87caf136afa283ee3dfee506706621f9da944d80bfd9819cc0bb3a31b"
+      }
+    },
+    {
+      "id": "holdout-6686901-p3-s2",
+      "cohort": "piano-holdout-interior",
+      "work": "6686901",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6686901-p3-s2.png",
+        "source": "olimpic-1.0-scanned/samples/6686901/p3-s2.png",
+        "sha256": "fa784efe5ef2b1ae3673e8d45c6194a5696ba6a6e9f3fcbe273017ea775c05fc"
+      },
+      "reference": {
+        "file": "holdout-6686901-p3-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6686901/p3-s2.musicxml",
+        "sha256": "631f2191e18ffeedea871e10a021baffc4fabc74b64e501c3777f1da0cb6cddf"
+      }
+    },
+    {
+      "id": "holdout-6984631-p2-s2",
+      "cohort": "piano-holdout-interior",
+      "work": "6984631",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6984631-p2-s2.png",
+        "source": "olimpic-1.0-scanned/samples/6984631/p2-s2.png",
+        "sha256": "d6d6cd8b57c04586ddf6a772dd42a60f106f85337c6403bfbe206281516148cf"
+      },
+      "reference": {
+        "file": "holdout-6984631-p2-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6984631/p2-s2.musicxml",
+        "sha256": "04826280ccb678ba2b7444573634c73b086646caeb27f9c21c1a8f205c9600c7"
+      }
+    },
+    {
+      "id": "holdout-5840228-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "5840228",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5840228-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/5840228/p1-s1.png",
+        "sha256": "2fad5f75a1eaebf86408696f6898879901bc13b3462412ef8937b611e5279ab6"
+      },
+      "reference": {
+        "file": "holdout-5840228-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5840228/p1-s1.musicxml",
+        "sha256": "9adbcacca0051801d8ee0ec7fe3b5daaae13ae50dd14239304aa64dc230c4469"
+      }
+    },
+    {
+      "id": "holdout-6114679-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6114679",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6114679-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6114679/p1-s1.png",
+        "sha256": "211ddd5556bb008e94b54ba98337376942e17a5c49e7a7714a7cbf8241bcb8e5"
+      },
+      "reference": {
+        "file": "holdout-6114679-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6114679/p1-s1.musicxml",
+        "sha256": "a43cf5427ee8a316e4c50fd3a80e53e29a0396d71c653b690446f81339185ba1"
+      }
+    },
+    {
+      "id": "holdout-6984262-p1-s2",
+      "cohort": "piano-holdout-interior",
+      "work": "6984262",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6984262-p1-s2.png",
+        "source": "olimpic-1.0-scanned/samples/6984262/p1-s2.png",
+        "sha256": "a84817355d48a06e4fde6a3f0f7adb6d93acf61ddfb8a327b0b0dc6dfc5fc4f4"
+      },
+      "reference": {
+        "file": "holdout-6984262-p1-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6984262/p1-s2.musicxml",
+        "sha256": "87531f79097cf5a2e772acd1848f1098468643654d23d9251fff93d48e6eb71a"
+      }
+    },
+    {
+      "id": "holdout-6209594-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6209594",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6209594-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6209594/p1-s1.png",
+        "sha256": "9264d5006307f4a8bd98008886da16eb982a3eaf366f852d02f7e0d12e3f7086"
+      },
+      "reference": {
+        "file": "holdout-6209594-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6209594/p1-s1.musicxml",
+        "sha256": "b033e1b73a6d4df3e4747b1080ec3d096c2e98092f027e8e3561c07c344dd583"
+      }
+    },
+    {
+      "id": "holdout-6573515-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6573515",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6573515-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6573515/p1-s1.png",
+        "sha256": "20a7752af850f9c920b8329b6240dfafd494936cfb0a8769b01e3df28141ea72"
+      },
+      "reference": {
+        "file": "holdout-6573515-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6573515/p1-s1.musicxml",
+        "sha256": "a2ba11f487b2c36b2b4887744fc5b9bc739fd3357174b2c672b72298a195c02f"
+      }
+    },
+    {
+      "id": "holdout-5000464-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "5000464",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5000464-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/5000464/p1-s1.png",
+        "sha256": "092b36e266660c53c62ebd6e4015c6fe629fc7fb17d9788827cf811e1ddd8a04"
+      },
+      "reference": {
+        "file": "holdout-5000464-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5000464/p1-s1.musicxml",
+        "sha256": "3afa42ccbf6063efb1345fa5d5793cc7ba61017a0f7ce8b4afe55e9b5bc31726"
+      }
+    },
+    {
+      "id": "holdout-5656522-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "5656522",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5656522-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/5656522/p1-s1.png",
+        "sha256": "beafb72e50974072db36fd977d794a74c61e240e3bd3b48494261b1a97751f59"
+      },
+      "reference": {
+        "file": "holdout-5656522-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5656522/p1-s1.musicxml",
+        "sha256": "ea84347f9513506d571d79c33cc5b0595a53f99872712adc11d4544b0f6015f6"
+      }
+    },
+    {
+      "id": "holdout-6569855-p4-s1",
+      "cohort": "piano-holdout-interior",
+      "work": "6569855",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6569855-p4-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6569855/p4-s1.png",
+        "sha256": "149de7160d9fd8b9edf7cb96e26f19d8f75c82719d891b2cf6bae41e8ea82101"
+      },
+      "reference": {
+        "file": "holdout-6569855-p4-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6569855/p4-s1.musicxml",
+        "sha256": "05f84ab532f33bf28b8f4758c82734a483c09d0f54ea7a9e5b2fb63c5e4badee"
+      }
+    },
+    {
+      "id": "holdout-6986302-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6986302",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6986302-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6986302/p1-s1.png",
+        "sha256": "b53ef3a1176d19c55df4a21a7130b057058478b6756405d5a56da58ca12ae4e5"
+      },
+      "reference": {
+        "file": "holdout-6986302-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6986302/p1-s1.musicxml",
+        "sha256": "16273f0e43e5de5c552a4d117f9e5e2faf9aa35088ddd18d39759617a4022fd7"
+      }
+    },
+    {
+      "id": "holdout-6243839-p4-s1",
+      "cohort": "piano-holdout-interior",
+      "work": "6243839",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6243839-p4-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6243839/p4-s1.png",
+        "sha256": "7caf7f0606757be2be8ed0f8265529626e494614c613c833c40aa96029551be4"
+      },
+      "reference": {
+        "file": "holdout-6243839-p4-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6243839/p4-s1.musicxml",
+        "sha256": "4266f7b55c1b6aa05f5044e8d150fbc169b613e960a963f97bc8fe529979d941"
+      }
+    },
+    {
+      "id": "holdout-5837811-p3-s2",
+      "cohort": "piano-holdout-interior",
+      "work": "5837811",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5837811-p3-s2.png",
+        "source": "olimpic-1.0-scanned/samples/5837811/p3-s2.png",
+        "sha256": "765c5bffee23e302849cdf70a40fad66d0f43fba9dbeeb424898552f9abfa6c9"
+      },
+      "reference": {
+        "file": "holdout-5837811-p3-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5837811/p3-s2.musicxml",
+        "sha256": "ea37a15f01d13122e900d05d515d19929e8a02975fa6a9447dd6c1f6f904242e"
+      }
+    },
+    {
+      "id": "holdout-5667944-p3-s2",
+      "cohort": "piano-holdout-interior",
+      "work": "5667944",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5667944-p3-s2.png",
+        "source": "olimpic-1.0-scanned/samples/5667944/p3-s2.png",
+        "sha256": "f77c1c8796c3abb9acbbf2612862faa15ba34db0cfe7da9f79514faefbf77ba3"
+      },
+      "reference": {
+        "file": "holdout-5667944-p3-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5667944/p3-s2.musicxml",
+        "sha256": "ab1c963a911ff93b6407da33d6a3b1c76adcea046f1f21afb8eb1dffbe879a65"
+      }
+    },
+    {
+      "id": "holdout-6378373-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6378373",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6378373-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6378373/p1-s1.png",
+        "sha256": "4741ff8a032b1a693970ad26260b09722ae59f4e0f205fee65cb2393f7d62fbe"
+      },
+      "reference": {
+        "file": "holdout-6378373-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6378373/p1-s1.musicxml",
+        "sha256": "3d705a1918e6c9178f6953f524b3145ed31a1310c6e5b4c24110f4ad297d1016"
+      }
+    },
+    {
+      "id": "holdout-6715795-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6715795",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6715795-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6715795/p1-s1.png",
+        "sha256": "ed32c535947bcddafd12c1769654c093a3031e5884f945fd906389cccba479f8"
+      },
+      "reference": {
+        "file": "holdout-6715795-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6715795/p1-s1.musicxml",
+        "sha256": "97fc76ff78bbfe95eccf8661a5270b1a076baa6c01ff45b5f62e6abbcb2b2632"
+      }
+    },
+    {
+      "id": "holdout-5026306-p5-s1",
+      "cohort": "piano-holdout-interior",
+      "work": "5026306",
+      "condition": "interior system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-5026306-p5-s1.png",
+        "source": "olimpic-1.0-scanned/samples/5026306/p5-s1.png",
+        "sha256": "94fc0e02683313a65016feefb6b4be32342b87e9c47af394b1fba601bc84a94a"
+      },
+      "reference": {
+        "file": "holdout-5026306-p5-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5026306/p5-s1.musicxml",
+        "sha256": "f07577ba0ea14638f0e772e3e4c1df9cfe2ab6a1ebab52ccca5ab9d1b7fccea0"
+      }
+    },
+    {
+      "id": "holdout-6986065-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6986065",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6986065-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6986065/p1-s1.png",
+        "sha256": "8eb294008b569456f71207e7d75743be9a15cbb8ceb31411f0a5a1807da8f195"
+      },
+      "reference": {
+        "file": "holdout-6986065-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6986065/p1-s1.musicxml",
+        "sha256": "58402b28f7340b5615d900cfa5d825044f3b17ee40ace67d639c1c7131abd21a"
+      }
+    },
+    {
+      "id": "holdout-6570092-p1-s1",
+      "cohort": "piano-holdout-first",
+      "work": "6570092",
+      "condition": "first system",
+      "source": "olimpic",
+      "image": {
+        "file": "holdout-6570092-p1-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6570092/p1-s1.png",
+        "sha256": "d39e3354a833040772c76fa9650dd2849f0a1d550c00c123cff2474a36ef775d"
+      },
+      "reference": {
+        "file": "holdout-6570092-p1-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6570092/p1-s1.musicxml",
+        "sha256": "3e9a5e9a3f198993515f4a5b3272c8052bc31dc62c5da1d7fae496f7bbe1737f"
+      }
+    }
+  ]
+}
