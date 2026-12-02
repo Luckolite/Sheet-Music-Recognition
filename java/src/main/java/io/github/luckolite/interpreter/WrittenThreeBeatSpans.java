@@ -1,0 +1,175 @@
+// Copyright 2026 Luckolite
+// SPDX-License-Identifier: Apache-2.0
+package io.github.luckolite.interpreter;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.List;
+
+/** Local playback spans proved by complete written lanes, without a printed meter decision. */
+final class WrittenThreeBeatSpans {
+    private static final float CHORD = .02f;
+
+    private WrittenThreeBeatSpans() {}
+
+    static void apply(ScorePageInterpretation score, byte[] gray, byte[] source,
+            int width, int height, float[] spans) {
+        if (!score.meterChanges().isEmpty() || spans.length < 4
+                || gray == null || source == null || gray.length != (long) width * height
+                || source.length != gray.length) return;
+
+        List<List<ScoreNoteEvent>> bars = new ArrayList<>(spans.length);
+        boolean[][] rests = new boolean[spans.length][2];
+        for (int i = 0; i < spans.length; i++) bars.add(new ArrayList<>());
+        for (var note : score.notes())
+            if (note.measureIndex() >= 0 && note.measureIndex() < bars.size())
+                bars.get(note.measureIndex()).add(note);
+        for (var rest : score.rests())
+            if (rest.kind() == ScoreRestEvent.Kind.LITERAL && rest.staffCount() == 2
+                    && rest.staffIndex() >= 0 && rest.staffIndex() < 2
+                    && rest.measureIndex() >= 0 && rest.measureIndex() < spans.length)
+                rests[rest.measureIndex()][rest.staffIndex()] = true;
+
+        var regions = score.measures();
+        for (int start = 0; start < spans.length; ) {
+            int end = start + 1;
+            while (end < spans.length && sameRow(regions.get(end - 1), regions.get(end))) end++;
+            if (end - start >= 4 && qualifies(regions, bars, rests, spans, start, end,
+                    gray, source, width, height))
+                Arrays.fill(spans, start, end, 3);
+            start = end;
+        }
+    }
+
+    private static boolean qualifies(List<MeasureRegion> regions, List<List<ScoreNoteEvent>> bars,
+            boolean[][] rests, float[] spans, int start, int end,
+            byte[] gray, byte[] source, int width, int height) {
+        boolean pairedSustain = false;
+        for (int i = start; i < end; i++) {
+            if (spans[i] != 4 || bars.get(i).stream().anyMatch(n -> n.staffCount() != 2
+                    || n.crossStaffBeam() || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || n.tupletDivisor() != 1 || (n.articulations() & NoteOrnament.GRACE) != 0))
+                return false;
+            var notes = bars.get(i);
+            var bar = regions.get(i);
+            var upper = lane(notes, 0);
+            var lower = lane(notes, 1);
+            boolean closesUpper = !rests[i][0] && closes(upper);
+            boolean closesLower = !rests[i][1] && closes(lower);
+            if (!closesUpper && !closesLower && !(i == end - 1
+                    && !rests[i][0] && !rests[i][1]
+                    && terminalChord(upper, lower, bar, regions.get(i - 1), width, height))) return false;
+            if (closesUpper && closesLower && !pairedSustain)
+                pairedSustain = supportsSustain(lower, bar, gray, source, width, height)
+                        || supportsSustain(upper, bar, gray, source, width, height);
+        }
+        if (!pairedSustain) return false;
+
+        for (int i = start; i < end - 1; i++) {
+            var left = regions.get(i);
+            var right = regions.get(i + 1);
+            float cut = (left.right() + right.left()) * .5f;
+            if (!separator(left, cut, gray, source, width, height)) return false;
+        }
+        var last = regions.get(end - 1);
+        return separator(last, last.right(), gray, source, width, height)
+                || separator(last, last.right() + .012f, gray, source, width, height);
+    }
+
+    private static boolean sameRow(MeasureRegion one, MeasureRegion two) {
+        float height = Math.min(one.bottom() - one.top(), two.bottom() - two.top());
+        return two.left() > one.right() && two.left() - one.right() < .03f
+                && Math.abs(two.top() - one.top()) <= height * .15f
+                && Math.abs(two.bottom() - one.bottom()) <= height * .15f;
+    }
+
+    private static boolean separator(MeasureRegion region, float cut, byte[] gray, byte[] source,
+            int width, int height) {
+        return cut < 1 && PrintedMeasureRhythmGuard.printedBarline(region, cut, gray, width, height)
+                && PrintedMeasureRhythmGuard.printedBarline(region, cut, source, width, height);
+    }
+
+    private static List<ScoreNoteEvent> lane(List<ScoreNoteEvent> notes, int staff) {
+        return notes.stream().filter(n -> n.staffIndex() == staff)
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+    }
+
+    private static boolean closes(List<ScoreNoteEvent> notes) {
+        if (notes.size() < 3 || notes.get(0).positionInMeasure() > .22f
+                || notes.get(notes.size() - 1).positionInMeasure() < .64f) return false;
+        double beats = 0;
+        int attacks = 0;
+        for (int i = 0; i < notes.size(); ) {
+            float position = notes.get(i).positionInMeasure();
+            double advance = Double.POSITIVE_INFINITY;
+            do {
+                double value = literal(notes.get(i++));
+                if (!Double.isFinite(value)) return false;
+                advance = Math.min(advance, value);
+            } while (i < notes.size() && notes.get(i).positionInMeasure() - position <= CHORD);
+            beats += advance;
+            attacks++;
+        }
+        return attacks >= 3 && beats == 3;
+    }
+
+    private static double literal(ScoreNoteEvent note) {
+        if (note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                || NoteOrnament.tremoloBeams(note.articulations()) != 0) return Double.NaN;
+        if (note.beamCount() == 1 && note.augmentationDots() == 0) return .5;
+        if (note.beamCount() != 0 || note.augmentationDots() > 1
+                || (note.unbeamedDurationBeats() != 1 && note.unbeamedDurationBeats() != 2))
+            return Double.NaN;
+        return note.unbeamedDurationBeats() * (note.augmentationDots() == 0 ? 1 : 1.5);
+    }
+
+    private static boolean terminalChord(List<ScoreNoteEvent> upper, List<ScoreNoteEvent> lower,
+            MeasureRegion bar, MeasureRegion previous, int width, int height) {
+        float span = bar.right() - bar.left();
+        if (upper.size() < 2 || lower.size() < 2 || span > (previous.right() - previous.left()) * .6f)
+            return false;
+        float tolerance = (bar.bottom() - bar.top()) * height * .017f / (width * span);
+        return hollowChord(upper, tolerance) && hollowChord(lower, tolerance)
+                && Math.abs(upper.get(0).positionInMeasure() - lower.get(0).positionInMeasure()) <= tolerance;
+    }
+
+    private static boolean hollowChord(List<ScoreNoteEvent> notes, float tolerance) {
+        float position = notes.get(0).positionInMeasure();
+        return notes.stream().allMatch(note -> note.positionInMeasure() - position <= tolerance
+                    && literal(note) >= 2)
+                && notes.stream().anyMatch(note -> literal(note) == 3);
+    }
+
+    private static boolean supportsSustain(List<ScoreNoteEvent> lane, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height) {
+        float opening = lane.get(0).positionInMeasure();
+        float expectedGap = (bar.bottom() - bar.top()) * height / 20;
+        if (expectedGap < 10 || expectedGap > 27) return false;
+        for (var note : lane) {
+            if (note.positionInMeasure() - opening > CHORD) break;
+            if (literal(note) != 3 || note.stemDirection() == 0
+                    || lane.stream().noneMatch(other -> Math.abs(other.positionInMeasure()
+                            - note.positionInMeasure()) <= CHORD && literal(other) <= 1
+                            && other.stemDirection() == -note.stemDirection())) continue;
+
+            float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+            float y = note.pageY() * height;
+            float expectedBottom = y + note.staffStep() * expectedGap * .5f;
+            float sample = x + 2 * expectedGap;
+            var a = PrintedDirectionStaff.printedRules(gray, width, height, sample, expectedBottom, expectedGap);
+            var b = PrintedDirectionStaff.printedRules(source, width, height, sample, expectedBottom, expectedGap);
+            if (a == null || b == null || Math.abs(a[0] - b[0]) > expectedGap * .2f
+                    || Math.abs(a[1] - b[1]) > expectedGap * .08f
+                    || !PrintedCadenceDurations.hollowPocket(gray, width, height, x, y, a[1])
+                    || !PrintedCadenceDurations.hollowPocket(source, width, height, x, y, b[1])) continue;
+            float close = bar.right() * width;
+            var dot = WrappedTripletDotInk.dottedHalfCore(gray, width, height, x, y, close, a[1]);
+            var original = WrappedTripletDotInk.dottedHalfCore(source, width, height, x, y, close, b[1]);
+            if (dot != null && original != null && Math.abs(dot.x() - original.x()) <= a[1] * .18f
+                    && Math.abs(dot.y() - original.y()) <= a[1] * .18f) return true;
+        }
+        return false;
+    }
+}
