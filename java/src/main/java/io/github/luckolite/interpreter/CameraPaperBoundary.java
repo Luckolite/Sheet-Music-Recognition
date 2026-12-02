@@ -174,7 +174,11 @@ final class CameraPaperBoundary {
                 retained++;
             } else if (discovered != null) discovered.add(next);
         }
-        if (before.isEmpty() || retained * 10 < before.size() * 7 || !retainsPopulatedBands(before, used))
+        if (before.isEmpty() || retained * 10 < before.size() * 7) return false;
+        if (!retainsPopulatedBands(before, used)
+                && (tightSide >= 0 || exteriorAfter != 0 || !hasExteriorNotes(baseline)
+                        || retained != after.size() || retained * 5 < before.size() * 4
+                        || !losesOnlyProvedExteriorApron(before, used, sourceGray, width, height)))
             return false;
         if (tightSide >= 0 && retained != before.size()) return false;
         if (retained * 20 >= after.size() * 19) return true;
@@ -228,6 +232,58 @@ final class CameraPaperBoundary {
                         && --minimum == 0) return true;
             }
         return false;
+    }
+
+    /**
+     * A run of table marks in the safety apron can look like an entire staff band.
+     * Every removed center must still lie beyond the same fitted paper side and
+     * on the dark side of a local transition measured on the original photo.
+     */
+    private boolean losesOnlyProvedExteriorApron(
+            List<Center> before, boolean[] used, byte[] gray, int width, int height) {
+        if (gray == null || width < 512 || height < 512 || gray.length != (long) width * height)
+            return false;
+        int provedSide = -1;
+        for (int i = 0; i < before.size(); i++) {
+            if (used[i]) continue;
+            Center center = before.get(i);
+            double x = center.x() * GRID - .5, y = center.y() * GRID - .5;
+            int side = outsideSide(2, x, y, .45) ? 2 : outsideSide(3, x, y, .45) ? 3 : -1;
+            if (side < 0 || provedSide >= 0 && side != provedSide
+                    || !locallyOutsidePaper(gray, width, height, center, side)) return false;
+            provedSide = side;
+        }
+        return provedSide >= 0;
+    }
+
+    private boolean locallyOutsidePaper(byte[] gray, int width, int height, Center center, int side) {
+        double cell = width / (double) GRID;
+        int inward = side == 2 ? 1 : -1;
+        int witnesses = 0;
+        for (int row = -1; row <= 1; row++) {
+            int py = (int) Math.round(center.y() * height + row * height / (2.0 * GRID));
+            double depth = edges[side].at(gridCoordinate(py, height));
+            double edge = (side == 2 ? depth + .5 : LAST - depth + .5) * cell;
+            int paper = patchBrightness(gray, width, height, edge + inward * .65 * cell, py);
+            int near = patchBrightness(gray, width, height, center.x() * width + inward * .15 * cell, py);
+            int far = patchBrightness(gray, width, height, center.x() * width - inward * .45 * cell, py);
+            if (paper >= 150 && near >= 0 && far >= 0 && paper - Math.max(near, far) >= 26)
+                witnesses++;
+        }
+        return witnesses >= 2;
+    }
+
+    private static int patchBrightness(byte[] gray, int width, int height, double x, int y) {
+        int radius = Math.max(1, width / (GRID * 8));
+        int center = (int) Math.round(x);
+        if (center - radius < 0 || center + radius >= width || y - radius < 0 || y + radius >= height)
+            return -1;
+        int sum = 0;
+        for (int row = y - radius; row <= y + radius; row++)
+            for (int col = center - radius; col <= center + radius; col++)
+                sum += gray[row * width + col] & 255;
+        int diameter = 2 * radius + 1;
+        return sum / (diameter * diameter);
     }
 
     private static boolean retainsPopulatedBands(List<Center> before, boolean[] used) {
