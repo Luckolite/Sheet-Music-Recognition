@@ -41,6 +41,17 @@ The real-score benchmark covers engraved pages, paired phone photographs,
 and independent piano scans, and reports export coverage and exact-note
 accuracy for each group. [Real-score benchmark](../corpus/README.md)
 
+## Combined follow-up
+
+The same four images and original scorer matched **49/49 notes exactly**,
+with zero missed notes and zero extra notes. Exact-note F1 rose from 48.2%
+to 100%. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/102a94bed3b997501a12937868c2ed55f0e4700c)
+
+The reader chooses a smaller analysis plane when it verifies oversized
+staff rules in a short crop. MusicXML keeps both piano staves in one part
+when the printed brace and opening connector prove the grouping. This
+comparison measures note and staff accuracy.
+
 ## Run or verify the benchmark
 
 Install the interpreter and run this command from the repository root with

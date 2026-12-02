@@ -103,7 +103,8 @@ public final class SheetInterpreter {
             List<List<ScoreNoteEvent>> harmonicTails,
             List<OctaveMarkDetector.StaffSpan> printedOctaveSpans,
             List<ArtificialHarmonics.BeamedTouch> beamedTouches,
-            List<ScoreNoteEvent> printedFingeringThreeOwners) {}
+            List<ScoreNoteEvent> printedFingeringThreeOwners,
+            List<PlayingTechniqueDetector.Staff> physicalStaffs) {}
 
     static AnalyzedPage analyzeWithPrintedSources(byte[] labels, byte[] gray, int width, int height,
             Annotations annotations, MusicalOcr ocr, int physicalPage, byte[] decoderGray,
@@ -112,7 +113,7 @@ public final class SheetInterpreter {
         var score = analyze(labels, gray, width, height, annotations, ocr, physicalPage,
                 decoderGray, preparedTabs);
         return new AnalyzedPage(score, score.notes(), SourceLocalAccidental.unavailable(),
-                score.measures(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+                score.measures(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
     }
 
 }
