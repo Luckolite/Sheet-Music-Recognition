@@ -1,4 +1,12 @@
 {
+  "shared_meter_double_rule_trim_review": {
+    "reviewed_app_commit": "00a14940b3566f7ab0199c970f4c22a9783c4b07",
+    "app_path": "app/src/main/java/com/musicsheets/app/pdf/MeterDoubleRuleCrop.java",
+    "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterDoubleRuleCrop.java",
+    "shared_kernel_lf_sha256": "574c8e57b0dfaf6449529d0d5cfab7611d156dae4c398a49cb2232430263fd0e",
+    "scope": "The shared trim kernel removes duplicate raster checks. The app uses strict paired-rule evidence, and standalone retains its connected pair and single-rule policies. The app readers reuse ownership when they accept an already proved trim.",
+    "validation": "Both runtimes preserved 15120 crop outputs and unchanged-crop identity. Focused app and standalone tests and two full Windows page replays passed."
+  },
   "library_volta_scanner_review": {
     "reviewed_app_commit": "552c10612536693d91c87ef5545c80b1f6378f22",
     "shared_helpers": [

@@ -84,24 +84,28 @@ final class MeterDoubleRuleCrop {
         return upper >= min && lower >= min;
     }
 
-    static MeterChangeDetector.Crop trim(MeterChangeDetector.Crop crop,byte[] gray,
-            int width,int height,float ownerLeft) {
-        return trim(crop, gray, width, height, ownerLeft, false);
+    static MeterChangeDetector.Crop trim(
+            MeterChangeDetector.Crop crop, byte[] gray, int width, int height, float ownerLeft) {
+        return trim(crop, gray, width, height, ownerLeft, TrimMode.CONNECTED_RULE);
     }
 
     static MeterChangeDetector.Crop trimPair(
             MeterChangeDetector.Crop crop, byte[] gray, int width, int height, float ownerLeft) {
-        return trim(crop, gray, width, height, ownerLeft, true);
+        return trim(crop, gray, width, height, ownerLeft, TrimMode.CONNECTED_PAIR);
+    }
+
+    private enum TrimMode {
+        STRICT_PAIR, CONNECTED_PAIR, CONNECTED_RULE
     }
 
     private static MeterChangeDetector.Crop trim(MeterChangeDetector.Crop crop, byte[] gray,
-            int width, int height, float ownerLeft, boolean requiresPair) {
+            int width, int height, float ownerLeft, TrimMode mode) {
         if (gray==null || gray.length!=(long)width*height || !Float.isFinite(ownerLeft)
                 || crop==null || crop.gap()<8 || crop.gap()>32
                 || crop.left()<0 || crop.right()>width || crop.top()<0 || crop.bottom()>height)
             return crop;
         if (ownerLeft<crop.left() || ownerLeft>crop.right()) return crop;
-        var trimmed = trimRules(crop, gray, width, height, ownerLeft, requiresPair);
+        var trimmed = trimRules(crop, gray, width, height, ownerLeft, mode);
         if (trimmed != crop) return trimmed;
 
         // A wide crop can begin in verified paper before both bars. Discard only
@@ -112,13 +116,14 @@ final class MeterDoubleRuleCrop {
             if (!paperBetweenRules(gray, width, height, x, crop.firstLine(), crop.gap())) return crop;
         var narrowed = new MeterChangeDetector.Crop(
                 left, crop.top(), crop.right(), crop.bottom(), crop.firstLine(), crop.gap());
-        var recovered = trimRules(narrowed, gray, width, height, ownerLeft, true);
+        var recovered = trimRules(narrowed, gray, width, height, ownerLeft,
+                mode == TrimMode.STRICT_PAIR ? mode : TrimMode.CONNECTED_PAIR);
         return recovered == narrowed ? crop : recovered;
     }
 
     private static MeterChangeDetector.Crop trimRules(
             MeterChangeDetector.Crop crop, byte[] gray, int width, int height,
-            float ownerLeft, boolean requiresPair) {
+            float ownerLeft, TrimMode mode) {
         float gap=crop.gap();
         int end=Math.min(crop.right()-Math.round(1.3f*gap),
                 Math.min(crop.left()+Math.round(gap*1.28f),Math.round(ownerLeft+gap*.3f)));
@@ -139,11 +144,12 @@ final class MeterDoubleRuleCrop {
             if(first==null) first=stroke;
             else if(second==null) second=stroke;
             else return crop;
+            x++; // This column already failed the staff-span check.
         }
         if (first == null || first.left - crop.left() > gap * .42f) return crop;
         int boundary;
         if (second == null) {
-            if (requiresPair) return crop;
+            if (mode != TrimMode.CONNECTED_RULE) return crop;
             float distance = ownerLeft - first.right;
             if (first.right - first.left > maxSingleWidth
                     || distance < gap * .24f || distance > gap * .76f) return crop;
@@ -159,19 +165,19 @@ final class MeterDoubleRuleCrop {
             boundary = second.right;
         }
         if (boundary + 2 >= crop.right()) return crop;
-        // Prefer the paper immediately beside the established rule. A displaced edge
-        // of a verified pair can taper for a few more connected columns.
-        if (!paperBetweenRules(gray, width, height, boundary, crop.firstLine(), gap)
-                || !paperBetweenRules(gray, width, height, boundary + 1, crop.firstLine(), gap)) {
-            int next = boundary + 1;
-            if (paperBetweenRules(gray, width, height, next, crop.firstLine(), gap)
-                    && paperBetweenRules(gray, width, height, next + 1, crop.firstLine(), gap))
-                boundary = next;
-            else if (second != null)
+        // A separating paper column is evidence that this is a rule and not a numeral stroke.
+        if (!paperBetweenRules(gray, width, height, boundary, crop.firstLine(), gap)) {
+            if (paperBetweenRules(gray, width, height, boundary + 1, crop.firstLine(), gap)
+                    && paperBetweenRules(gray, width, height, boundary + 2, crop.firstLine(), gap)) {
+                boundary++;
+            } else if (mode != TrimMode.STRICT_PAIR && second != null) {
                 boundary = pairedRuleFringe(gray, width, height, crop, boundary);
-            else return crop;
-            if (boundary < 0) return crop;
+            } else return crop;
+        } else if (!paperBetweenRules(gray, width, height, boundary + 1, crop.firstLine(), gap)) {
+            if (mode == TrimMode.STRICT_PAIR || second == null) return crop;
+            boundary = pairedRuleFringe(gray, width, height, crop, boundary);
         }
+        if (boundary < 0) return crop;
         return new MeterChangeDetector.Crop(
                 boundary, crop.top(), crop.right(), crop.bottom(), crop.firstLine(), gap);
     }
@@ -219,9 +225,11 @@ final class MeterDoubleRuleCrop {
             int first=Math.round(top+(space+.22f)*gap);
             int last=Math.round(top+(space+.80f)*gap);
             if (first<0 || last>=height) return false;
-            int hit=0;
-            for (int y=first;y<=last;y++) if ((gray[y*width+x]&255)<155) hit++;
-            if (hit<(last-first+1)*.86f) return false;
+            int rows = last - first + 1;
+            int lightLimit = rows - (int) Math.ceil(rows * .86f);
+            int light = 0;
+            for (int y = first, at = first * width + x; y <= last; y++, at += width)
+                if ((gray[at] & 255) >= 155 && ++light > lightLimit) return false;
         }
         return true;
     }
