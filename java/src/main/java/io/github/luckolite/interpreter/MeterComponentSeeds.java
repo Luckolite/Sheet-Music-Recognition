@@ -9,6 +9,8 @@ import java.util.List;
 final class MeterComponentSeeds {
     record Hint(int firstLine, float gap, float slope) {}
 
+    enum OpeningEdgePhase { PROJECTED, LOCAL_RETRY }
+
     private record Body(int left, int right, int top, int bottom) {}
 
     private MeterComponentSeeds() {}
@@ -49,7 +51,7 @@ final class MeterComponentSeeds {
     /** Keep both digits of a stacked signature when the numerator has disconnected pieces. */
     static List<MeterChangeDetector.Crop> boundaryCrops(
             byte[] labels, byte[] gray, int width, int height,
-            List<Hint> hints, List<MeasureRegion> measures) {
+            List<Hint> hints, List<MeasureRegion> measures, OpeningEdgePhase openingEdgePhase) {
         var crops = new ArrayList<MeterChangeDetector.Crop>();
         MeasureRegion previous = null;
         for (var measure : measures) {
@@ -64,11 +66,13 @@ final class MeterComponentSeeds {
                 if (center < measure.top() || center > measure.bottom()) continue;
                 retainBoundaryBody(crops, labels, gray, width, height, edge, first, gap, true);
                 if (opening) {
-                    int local = edge + Math.round(2.2f * gap);
-                    int phase = localBoundaryPhase(
-                            labels, gray, width, height, local, local, first, gap, 2f);
-                    if (phase != first)
-                        retainBoundaryBody(crops, labels, gray, width, height, edge, phase, gap, true);
+                    if (openingEdgePhase == OpeningEdgePhase.LOCAL_RETRY) {
+                        int local = edge + Math.round(2.2f * gap);
+                        int phase = localBoundaryPhase(
+                                labels, gray, width, height, local, local, first, gap, 2f);
+                        if (phase != first)
+                            retainBoundaryBody(crops, labels, gray, width, height, edge, phase, gap, true);
+                    }
                     int step = Math.max(1, Math.round(2 * gap));
                     for (int x = edge - 4 * step; x > edge - 21 * gap && x > 3 * gap; x -= step) {
                         int sample = x + Math.round(1.4f * gap);
@@ -182,30 +186,42 @@ final class MeterComponentSeeds {
         int limit = Math.round(gap * search);
         if (left < reach || right + reach >= width || first - limit - 1 < 0
                 || Math.round(first + limit + 4 * gap) + 1 >= height) return first;
+        if (limit <= 0) return first;
+        int start = first - limit;
+        int[] support = new int[Math.round(first + limit + 4 * gap) - start + 1];
         int best = first, most = 0;
-        for (int phase = first - limit; phase <= first + limit; phase++) {
-            int total = 0, rails = 0;
+        for (int phase = start; phase <= first + limit; phase++) {
+            int total = 0;
+            boolean complete = true;
             for (int k = 0; k < 5; k++) {
                 int center = Math.round(phase + k * gap);
-                int count = 0;
-                for (int x = left - reach; x <= right + reach; x++) {
-                    if (x >= left - 1 && x <= right + 1) {
-                        x = right + 1;
-                        continue;
-                    }
-                    for (int y = center - 1; y <= center + 1; y++) {
-                        int pixel = y * width + x;
-                        if (labels[pixel] == OmrMeasurePostProcessor.STAFF
-                                && (gray[pixel] & 255) < 195) {
-                            count++;
-                            break;
+                int index = center - start;
+                int count = support[index] - 1;
+                if (count < 0) {
+                    count = 0;
+                    for (int x = left - reach; x <= right + reach; x++) {
+                        if (x >= left - 1 && x <= right + 1) {
+                            x = right + 1;
+                            continue;
+                        }
+                        for (int y = center - 1; y <= center + 1; y++) {
+                            int pixel = y * width + x;
+                            if (labels[pixel] == OmrMeasurePostProcessor.STAFF
+                                    && (gray[pixel] & 255) < 195) {
+                                count++;
+                                break;
+                            }
                         }
                     }
+                    support[index] = count + 1;
                 }
-                if (count >= reach) rails++;
+                if (count < reach) {
+                    complete = false;
+                    break;
+                }
                 total += count;
             }
-            if (rails == 5 && (total > most
+            if (complete && (total > most
                     || total == most && Math.abs(phase - first) < Math.abs(best - first))) {
                 best = phase;
                 most = total;

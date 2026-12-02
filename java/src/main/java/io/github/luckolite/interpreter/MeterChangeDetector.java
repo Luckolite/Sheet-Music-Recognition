@@ -750,7 +750,8 @@ public final class MeterChangeDetector {
             if (!result.contains(crop) && eligible.test(crop)) result.add(crop);
             if (result.size() >= 48) return List.copyOf(result.subList(0, 48));
         }
-        for (var crop : MeterComponentSeeds.boundaryCrops(labels, gray, width, height, hints, measures)) {
+        for (var crop : MeterComponentSeeds.boundaryCrops(
+                labels, gray, width, height, hints, measures, MeterComponentSeeds.OpeningEdgePhase.LOCAL_RETRY)) {
             boolean seen = result.contains(crop);
             if (seen || eligible.test(crop)) {
                 if (!seen) result.add(crop);
