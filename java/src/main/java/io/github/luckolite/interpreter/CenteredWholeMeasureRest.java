@@ -8,7 +8,52 @@ import java.util.BitSet;
 /** A centered hanging plate qualifies explicit silence in a previously unowned bar. */
 final class CenteredWholeMeasureRest {
     private CenteredWholeMeasureRest() {}
-    private record Plate(float x, float y, float height) {}
+    private record Plate(float x, float y, float height, float staffBottom, float staffGap) {}
+
+    static boolean provesTerminalBar(
+            MeasureRegion measure, byte[] labels, byte[] gray, int width, int height) {
+        if (labels == null || gray == null || gray.length != (long) width * height
+                || labels.length != gray.length || measure.right() - measure.left() < .5f
+                || measure.cadenceQuarterBeats() != 0) return false;
+        float left = measure.left() * width, right = measure.right() * width;
+        float gap = (measure.bottom() - measure.top()) * height / 8.15f;
+        if (gap < 8 || gap > 28) return false;
+        var rest = plate(gray, width, height, left, right, measure.bottom() * height - gap * 2.05f, gap);
+        if (rest == null) return false;
+
+        gap = rest.staffGap();
+        int rim = Math.round(gap * .8f);
+        int first = Math.max(0, Math.round(left)), last = Math.round(right);
+        int inside = last - rim;
+        int top = Math.max(0, Math.round(measure.top() * height));
+        int bottom = Math.min(height - 1, Math.round(measure.bottom() * height));
+        int lineClearance = Math.round(gap * .25f);
+        for (int y = top; y <= bottom; y++) {
+            for (int x = first; x < inside; x++) {
+                byte label = labels[y * width + x];
+                if (label == 0 || label == OmrMeasurePostProcessor.STAFF) continue;
+                // A thin bottom rule can carry a few generic symbol pixels.
+                if (label == OmrMeasurePostProcessor.SYMBOL
+                        && Math.abs(y - rest.staffBottom()) <= .45f * gap
+                        && y >= lineClearance && y + lineClearance < height
+                        && !ink(gray, width, x, y - lineClearance)
+                        && !ink(gray, width, x, y + lineClearance)) continue;
+                if (label == OmrMeasurePostProcessor.NOTEHEAD
+                        || Math.abs(x - rest.x()) > 1.35f * gap
+                        || Math.abs(y - rest.y()) > gap) return false;
+            }
+        }
+
+        int topRule = Math.round(rest.staffBottom() - 4 * gap), bottomRule = Math.round(rest.staffBottom());
+        if (topRule < 0 || bottomRule >= height) return false;
+        boolean closed = false;
+        for (int x = first + rim; x <= Math.min(width - 1, last + rim); x++) {
+            if (!OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, topRule, bottomRule, gap)) continue;
+            if (x < inside) return false;
+            closed = true;
+        }
+        return closed;
+    }
 
     static ScorePageInterpretation recover(ScorePageInterpretation page, byte[] gray,
             byte[] source, int width, int height) {
@@ -87,7 +132,7 @@ final class CenteredWholeMeasureRest {
                             && !ink(gray,w,xx,Math.round(rule+gap*.71f))) uniform++;
                 if (uniform < length*.75f) continue;
                 if (best != null && Math.abs(best.x()-middle) > gap*.32f) return null;
-                best = new Plate(middle,(top+bottom)*.5f,bottom-top+1f);
+                best = new Plate(middle,(top+bottom)*.5f,bottom-top+1f,rails[0],gap);
             }
         return best;
     }

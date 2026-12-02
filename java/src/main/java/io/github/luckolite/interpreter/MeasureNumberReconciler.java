@@ -196,12 +196,15 @@ final class MeasureNumberReconciler {
             }
             List<NumberToken> rowRests = assignedRestTokens(row, rows, multiMeasureRests);
             boolean finalRowWithRest = index + 1 == rows.size() && !rowRests.isEmpty();
-            // A complete terminal grand-staff bar overrides the guessed thirds.
-            if (expectedFromTypicalFinalRow && expected == 3 && row.measures.size() == 1
-                    && rowRests.isEmpty() && PrintedMeasureRhythmGuard.completePairedEighthBar(
-                            row.measures.get(0), labels, gray, width, height)) {
-                expected = 1;
-                expectedFromTypicalFinalRow = false;
+            // A complete printed terminal bar takes precedence over the inferred row count.
+            if (expectedFromTypicalFinalRow && row.measures.size() == 1 && rowRests.isEmpty()) {
+                var terminal = row.measures.get(0);
+                if (CenteredWholeMeasureRest.provesTerminalBar(terminal, labels, gray, width, height)
+                        || expected == 3 && PrintedMeasureRhythmGuard.completePairedEighthBar(
+                                terminal, labels, gray, width, height)) {
+                    expected = 1;
+                    expectedFromTypicalFinalRow = false;
+                }
             }
             // A single full-width printed rest determines this final system's count.
             // The ordinary visual count would add phantom bars alongside the rest.

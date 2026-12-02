@@ -12,6 +12,32 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class MeasureNumberReconcilerTest {
+    @Test public void provesOneWholeRestOnlyWithAClosedUnsplitStaff() {
+        int width = 640, height = 220;
+        byte[] labels = new byte[width * height], gray = new byte[labels.length];
+        java.util.Arrays.fill(gray, (byte) 255);
+        for (int y = 72; y <= 120; y += 12) {
+            java.util.Arrays.fill(gray, y * width + 45, y * width + 580, (byte) 0);
+            java.util.Arrays.fill(labels, y * width + 45, y * width + 580, OmrMeasurePostProcessor.STAFF);
+        }
+        for (int y = 84; y <= 89; y++) {
+            java.util.Arrays.fill(gray, y * width + 312, y * width + 327, (byte) 0);
+            java.util.Arrays.fill(labels, y * width + 312, y * width + 327,
+                    OmrMeasurePostProcessor.STEM_OR_REST);
+        }
+        var region = new MeasureRegion(.10f, .90f, 48f / height, 146f / height);
+        assertFalse(CenteredWholeMeasureRest.provesTerminalBar(region, labels, gray, width, height));
+        for (int y = 72; y <= 120; y++) gray[y * width + 579] = 0;
+        labels[120 * width + 400] = OmrMeasurePostProcessor.SYMBOL;
+        assertTrue(CenteredWholeMeasureRest.provesTerminalBar(region, labels, gray, width, height));
+
+        labels[100 * width + 420] = OmrMeasurePostProcessor.NOTEHEAD;
+        assertFalse(CenteredWholeMeasureRest.provesTerminalBar(region, labels, gray, width, height));
+        labels[100 * width + 420] = 0;
+        for (int y = 72; y <= 120; y++) gray[y * width + 450] = 0;
+        assertFalse(CenteredWholeMeasureRest.provesTerminalBar(region, labels, gray, width, height));
+    }
+
     @Test public void rejectsAnOcrNumberThatIsPartOfAContinuingClef() {
         int width = 200, height = 160;
         byte[] labels = new byte[width * height];
