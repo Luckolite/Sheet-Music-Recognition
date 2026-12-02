@@ -37,6 +37,9 @@ difference is an observation from this benchmark.
 These are four synthetic pages. The results describe written pitched notes
 on these pages. Handwriting, defects in real scans, ornaments, lyrics,
 unpitched notation, and playback accuracy are outside this benchmark.
+The real-score benchmark covers engraved pages, paired phone photographs,
+and independent piano scans, and reports export coverage and exact-note
+accuracy for each group. [Real-score benchmark](../corpus/README.md)
 
 ## Run or verify the benchmark
 
