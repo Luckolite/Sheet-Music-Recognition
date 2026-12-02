@@ -78,10 +78,79 @@ public final class MeterChangeDetector {
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
         var retained = new RetainedCrops(new ArrayList<>(), new java.util.HashSet<>());
         var readings = rasterCandidates(labels, gray, width, height, measures, notes, true, retained);
+        if (readings.stream().noneMatch(m -> m.measureIndex() == 0)
+                && pairedOpeningSixEight(retained.candidates(), labels, gray, width, height, measures, notes)) {
+            var paired = new ArrayList<>(readings);
+            paired.add(0, new ScoreMeterChange(0, 6, 8));
+            readings = List.copyOf(paired);
+        }
         return new PageCandidates(
                 readings, List.copyOf(retained.candidates()), Set.copyOf(retained.boundarySeeds()));
     }
 
+    /** A second staff copy can corroborate a six shared with a different engraving font. */
+    private static boolean pairedOpeningSixEight(
+            List<Crop> crops, byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (measures.isEmpty() || crops.size() < 2
+                || notes.stream().noneMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 0)
+                || notes.stream().noneMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 1))
+            return false;
+        var copies = new ArrayList<Crop>(2);
+        for (var crop : crops) {
+            if (followingMeasure(crop, width, height, measures) != 0
+                    || !sixEightCopy(gray, width, crop, measures.get(0))
+                    || !precedesNotes(crop, labels, gray, width, height, 0, measures, notes))
+                continue;
+            var font = MeterFontMatcher.readCrop(gray, width, height, crop);
+            if (font.text().isBlank() && font.topScore() >= .78f && font.bottomScore() >= .72f)
+                copies.add(crop);
+        }
+        for (var top : copies)
+            for (var bottom : copies) {
+                float gap = (top.gap() + bottom.gap()) * .5f;
+                float vertical = bottom.firstLine() - top.firstLine();
+                if (vertical >= gap * 6.5f && vertical <= gap * 11.5f
+                        && Math.abs(top.gap() - bottom.gap()) <= gap * .16f
+                        && Math.abs(top.left() + top.right() - bottom.left() - bottom.right()) <= gap * .8f)
+                    return true;
+            }
+        return false;
+    }
+
+    private static boolean sixEightCopy(byte[] gray, int width,
+            Crop crop, MeasureRegion opening) {
+        float gap = crop.gap();
+        float center = (crop.left() + crop.right()) * .5f;
+        if (Math.abs(center - opening.left() * width) > gap * .85f
+                || crop.right() - crop.left() > gap * 2.7f) return false;
+        int w = crop.right() - crop.left(), h = crop.bottom() - crop.top();
+        int[] pixels = MeterCropRaster.copyGray(gray, width, crop.left(), crop.top(), w, h);
+        MeterCropRaster.prepare(pixels, w, h, crop.top(), crop.firstLine(), gap, false);
+        int first = crop.firstLine() - crop.top();
+        if (!RoundedMeterCounters.sixEightTopology(pixels, w, h, first, gap)) return false;
+        // The six curls to the right, then narrows to a left shoulder above its bowl.
+        float crown = sixEightInkCenter(pixels, w, h, first, first + gap * .34f);
+        float shoulder = sixEightInkCenter(pixels, w, h, first + gap * .41f, first + gap * .69f);
+        return crown - shoulder >= gap * .10f;
+    }
+
+    private static float sixEightInkCenter(int[] pixels, int width, int height, float top, float bottom) {
+        int rows = 0;
+        float centers = 0;
+        for (int y = Math.max(0, (int) Math.ceil(top)); y < Math.min(height, bottom); y++) {
+            int count = 0, sum = 0;
+            for (int x = 0; x < width; x++) {
+                if ((pixels[y * width + x] & 255) >= 140) continue;
+                count++;
+                sum += x;
+            }
+            if (count < width * .12f || count > width * .80f) continue;
+            centers += sum / (float) count;
+            rows++;
+        }
+        return rows < 2 ? Float.NaN : centers / rows;
+    }
     private static List<ScoreMeterChange> uniqueRasterReadings(List<ScoreMeterChange> candidates) {
         var counts = new java.util.HashMap<Integer, Integer>();
         for (var candidate : candidates) counts.merge(candidate.measureIndex(), 1, Integer::sum);
