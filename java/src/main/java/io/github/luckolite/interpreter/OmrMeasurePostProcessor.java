@@ -4617,6 +4617,11 @@ final class OmrMeasurePostProcessor {
                 }
             }
             int playableRight = rawRight - inset;
+            if (index > 0 && index + 2 == boundaries.size()
+                    && unprintedTailAfterClosingRule(labels, gray, width, height,
+                            system, rawLeft, playableLeft, playableRight,
+                            Math.min(Math.round(top * height), Math.round(headTop)),
+                            Math.max(Math.round(bottom * height), Math.round(headBottom)))) continue;
             if (index + 2 == boundaries.size()
                     && index > 0
                     && courtesySignatureTail(
@@ -4742,6 +4747,35 @@ final class OmrMeasurePostProcessor {
         int rules = 0;
         for (int hit : hits) if (hit >= (last - first + 1) * .65f) rules++;
         return rules;
+    }
+
+    private static boolean unprintedTailAfterClosingRule(
+            byte[] labels, byte[] gray, int width, int height, SystemRun system,
+            int rule, int left, int right, int top, int bottom) {
+        if (gray == null || left < 0 || right >= width || left > right) return false;
+        int firstRow = Math.max(0, top);
+        int lastRow = Math.min(height - 1, bottom);
+        if (firstRow > lastRow) return false;
+        for (int y = firstRow; y <= lastRow; y++) {
+            for (int x = left; x <= right; x++) {
+                int pixel = y * width + x;
+                if (labels[pixel] != 0 || (gray[pixel] & 255) < 150) return false;
+            }
+        }
+        // Confirm the closing rule from source ink on each staff before dropping the tail.
+        for (StaffRun staff : system.members) {
+            float[] local = staff.track == null ? null : staff.track.at(rule);
+            float shift = staff.slope * (rule - width / 2f);
+            float gap = local == null ? staff.gap : local[1];
+            int first = Math.round(local == null ? staff.top + shift : local[0] - 4 * gap);
+            int last = Math.round(local == null ? staff.bottom + shift : local[0]);
+            if (first < 0 || last >= height || last <= first
+                    || !verticalRuleAt(gray, width, rule, first, last, gap)
+                    || ClosedHeadBarlineGuard.attached(gray, width, height, rule, first, last, gap)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** A short key-only tail beyond a printed double bar is a courtesy header, not musical time. */
