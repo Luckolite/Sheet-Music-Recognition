@@ -5613,14 +5613,15 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterGlyphMatcher.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterGlyphMatcher.java",
       "license": "Apache-2.0",
-      "source_sha256": "9926c7744a0a29ffc52ac41d83abc3e5ca9437bcc4679df2637181fb0704b20b",
-      "source_normalized_sha256": "9926c7744a0a29ffc52ac41d83abc3e5ca9437bcc4679df2637181fb0704b20b",
-      "standalone_sha256": "d402a73f4242235ecbcb6f48fd6c6caf5566de6f0336d2eef658748e1ef249ec",
+      "source_sha256": "f01cde2de1696a822c35f87072053baec75c334789fcfabc77e96dbc0c1d16c6",
+      "source_normalized_sha256": "f01cde2de1696a822c35f87072053baec75c334789fcfabc77e96dbc0c1d16c6",
+      "standalone_sha256": "02149ed459c56392d54581c643fec5100fdf70f0964460f59281bb262e3fb67f",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "reviewed_app_commit": "dbf64cc20818bbed28f0fa3a81188490b0965348",
-      "standalone_normalized_sha256": "d402a73f4242235ecbcb6f48fd6c6caf5566de6f0336d2eef658748e1ef249ec",
-      "app_optimization_port_review": "Packs valid pixels for narrow glyph scoring and preserves Android ranking plus scalar wide-glyph fallback."
+      "reviewed_app_commit": "c7b2b40bc96fe5e7fdff0e578c402339870a5158",
+      "standalone_normalized_sha256": "02149ed459c56392d54581c643fec5100fdf70f0964460f59281bb262e3fb67f",
+      "app_optimization_port_review": "Packs valid pixels for narrow glyph scoring and preserves Android ranking plus scalar wide-glyph fallback.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "MeterHeaderInkGuard.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterHeaderInkGuard.java",
