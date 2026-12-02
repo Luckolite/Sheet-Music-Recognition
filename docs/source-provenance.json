@@ -2229,18 +2229,19 @@
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "review_note": "Accepted same-value, same-owner meter readings normalize horizontal padding only when their nonempty sampled global SYMBOL pixel sets match exactly and the union adds none. Rival readings remain visible; no outside-component ink ownership, new OCR votes, models or private fixtures.",
-      "scoped_reviewed_app_commit": "a27d30c45fee5b1c64c64a47bcb9277765c6f063",
+      "scoped_reviewed_app_commit": "eb6ea2eeb554232ed604da2894e4e3d1b46c848f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/AcceptedMeterHeaderBounds.java",
       "standalone_normalized_sha256": "bc2dce1fd2736bf8f918897c2372d85c7ab413eeab483daea6abd99f5971e0fe",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
-      "reviewed_app_commit": "6e081ec7349578384ba21b517f0f154645040d39",
+      "reviewed_app_commit": "eb6ea2eeb554232ed604da2894e4e3d1b46c848f",
       "accepted_header_fast_path_review": {
         "prior_review": {
           "source_sha256": "13078f0266ee8a1afd11560e0ff17c8ffe034e7edf1d05341aa93eb7d84a0046",
           "standalone_sha256": "9975fadc7e49993c3efc94f3abfae71fab9782befa2d3cf59127b753e056a364"
         },
         "scope": "Use the same ordered distinct normalized crop operation on each runtime. Zero and single header lists need no normalization; two identical crop windows cannot widen each other. Genuine multi-header support normalization is preserved."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "AccidentalDotInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AccidentalDotInk.java",
@@ -8217,8 +8218,8 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSlurRecognition.java",
       "source_sha256": "11055f59a999e72f9bbb532fbc733fee1a2de9d7446f3b9f1ccac8a9892264f2",
       "source_normalized_sha256": "11055f59a999e72f9bbb532fbc733fee1a2de9d7446f3b9f1ccac8a9892264f2",
-      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
-      "scoped_reviewed_app_commit": "cbd253e8e60cb082e9dd3a4ec59da1c6965260f2",
+      "reviewed_app_commit": "eb6ea2eeb554232ed604da2894e4e3d1b46c848f",
+      "scoped_reviewed_app_commit": "eb6ea2eeb554232ed604da2894e4e3d1b46c848f",
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
       "standalone_sha256": "7d3a52c3f87968b1fc23634a3f64d88ddc205761336f7facaafa0ca6928b3201",
@@ -8229,7 +8230,8 @@
       "whole_staff_slur_review": "Slur-only supplemental capture after complete legacy capture uses unique raw whole-width five-rule/no-sixth proof on failed staff slots. Source-sealed, independently bounded, atomic refusal and valid larger-page legacy preservation. Default frame consumers and existing source IDs remain unchanged; existing broad head-row tolerance confers no new pitch/clock authority.",
       "closed_phrase_clock_review": "Same-pass complete printed beam ownership resolves remote/shared-stem phrase caps and cross-staff written clock. Asymmetric arches have independent IDs preserving old arcs. Literal unique opposed-stem single-beam partners sustain independently of faster bass attacks. Optional bounded proofs preserve legacy on refusal. One existing clock capture follows final value projection. Original procedural regressions only; no score data, observers, weights or layouts.",
       "recognition139_review_note": "Reviewed namespace-equivalent source port.",
-      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedStaffAdmission.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffAdmission.java",
