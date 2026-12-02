@@ -1,0 +1,631 @@
+{
+  "schema": 1,
+  "seed": "score-reader-corpus-v1",
+  "sources": {
+    "scanner": {
+      "base": "https://huggingface.co/datasets/gregology/sheet-music-scanner-eval/resolve/5fb88a39ed0ab88bf3bad31f7b640443ab908431",
+      "attribution": "Greg Clarke, Sheet Music Scanner test set",
+      "license": "CC BY 4.0"
+    },
+    "olimpic": {
+      "archive": "https://github.com/ufal/olimpic-icdar24/releases/download/datasets/olimpic-1.0-scanned.2024-02-12.tar.gz",
+      "sha256": "a84091b50154251b66d37b50806f98d8a6d758b4195d2aa9805d1b9cb78e6993",
+      "attribution": "Mayer, Straka, Haji\u010d and Pecina, OLiMPiC and OpenScore Lieder",
+      "license": "CC BY-SA 4.0"
+    }
+  },
+  "cases": [
+    {
+      "id": "engraved-10527526-0",
+      "cohort": "engraved",
+      "work": "Beethoven,_Ludwig_van/String_Quartet_No.12,_Op.127",
+      "condition": "Violin 1",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-10527526-0.png",
+        "source": "survey/10527526-0.png",
+        "sha256": "d41223f12e0e5df97e31fdbc3b291892716729976f9614bfaaf983f1d8e59d22"
+      },
+      "reference": {
+        "file": "engraved-10527526-0.musicxml",
+        "source": "survey/10527526-0.musicxml",
+        "sha256": "0446727ec692d900ad96e5824a344395417bcea6f74a7b9ce7cbcb9725f42fd1"
+      }
+    },
+    {
+      "id": "engraved-7541288-3",
+      "cohort": "engraved",
+      "work": "M\u00fcller-Hermann,_Johanna/String_Quartet,_Op.6",
+      "condition": "Violoncello",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-7541288-3.png",
+        "source": "survey/7541288-3.png",
+        "sha256": "208cdfd7503714cd6c4ec9f80c8ba77973d6e2f53165955b5d04106096712b4e"
+      },
+      "reference": {
+        "file": "engraved-7541288-3.musicxml",
+        "source": "survey/7541288-3.musicxml",
+        "sha256": "58d5ff760bb144cb8d846dea18083c7c6ffa0b57271c359e47121ac52c7cc034"
+      }
+    },
+    {
+      "id": "photo-r2-angle-01",
+      "cohort": "photo-angle",
+      "work": "Borodin, String Quartet No. 2, violin 1",
+      "condition": "angle",
+      "source": "scanner",
+      "image": {
+        "file": "photo-r2-angle-01.jpg",
+        "source": "photos/r2-angle-01.jpg",
+        "sha256": "efd8125e860d2e445a7af83d60794191eecedf45ca85aeb436d1d3686fbb88fb"
+      },
+      "reference": {
+        "file": "photo-r2-angle-01.musicxml",
+        "source": "photos/sheets/r.musicxml",
+        "sha256": "55c7b78fec2fe9bc1bbd5b4a82115214d23832b3af2e8c525a65ec91ecd03f6d"
+      }
+    },
+    {
+      "id": "photo-i2-flat-01",
+      "cohort": "photo-flat",
+      "work": "Beethoven, String Quartet Op. 18 No. 5, violin 1",
+      "condition": "flat",
+      "source": "scanner",
+      "image": {
+        "file": "photo-i2-flat-01.jpg",
+        "source": "photos/i2-flat-01.jpg",
+        "sha256": "ea18895077a6c6166f3affe7b7470cd61cf747f77748b3ee0d21add2d6c72f9b"
+      },
+      "reference": {
+        "file": "photo-i2-flat-01.musicxml",
+        "source": "photos/sheets/i.musicxml",
+        "sha256": "5b25b98fad9e9c7bd6c136470f112de0c18400ffd25ab73c4c133e990588236b"
+      }
+    },
+    {
+      "id": "photo-n2-stand-01",
+      "cohort": "photo-stand",
+      "work": "Haydn, String Quartet Op. 1 No. 1, violin 1",
+      "condition": "stand",
+      "source": "scanner",
+      "image": {
+        "file": "photo-n2-stand-01.jpg",
+        "source": "photos/n2-stand-01.jpg",
+        "sha256": "e1c1c1e3d950165229fe63afb0ec583105b0be763f37a71297249951878aba42"
+      },
+      "reference": {
+        "file": "photo-n2-stand-01.musicxml",
+        "source": "photos/sheets/n.musicxml",
+        "sha256": "abc3565e235e956086421edfdf66ccd0c3f6441d8c2f55efb87cc2e0dc65bbc4"
+      }
+    },
+    {
+      "id": "engraved-8928855-1",
+      "cohort": "engraved",
+      "work": "Brahms,_Johannes/String_Quartet_No.3,_Op.67",
+      "condition": "Violin 2",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-8928855-1.png",
+        "source": "survey/8928855-1.png",
+        "sha256": "a3deaa2a08d1397cb93811fd5ba3e5eac9f3074407f0f5c6fc3a0cdffe220da0"
+      },
+      "reference": {
+        "file": "engraved-8928855-1.musicxml",
+        "source": "survey/8928855-1.musicxml",
+        "sha256": "07784b4f75ae1cc644db751dd45e535b4d935ef9984ec35dc0ee9476c54e65a8"
+      }
+    },
+    {
+      "id": "scan-6568070-p3-s3",
+      "cohort": "piano-scan-system",
+      "work": "6568070",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6568070-p3-s3.png",
+        "source": "olimpic-1.0-scanned/samples/6568070/p3-s3.png",
+        "sha256": "83e087a7268fdb0ac6bdbb38145d17a5a1d15c3b22ab2dfc19c06085f7e0f6d1"
+      },
+      "reference": {
+        "file": "scan-6568070-p3-s3.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6568070/p3-s3.musicxml",
+        "sha256": "e7d11a9cac221a69114b02d87e7399937f924dcd1ab528b6626e94b3820c040b"
+      }
+    },
+    {
+      "id": "engraved-7577795-1",
+      "cohort": "engraved",
+      "work": "Hensel,_Fanny_(Mendelssohn)/String_Quartet_in_E-flat_major,_Op._277",
+      "condition": "Violin 2",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-7577795-1.png",
+        "source": "survey/7577795-1.png",
+        "sha256": "35f6d50d849c26fd16b0ef7b19e39ae1b7710d893fab1f85ce3e72e25670633b"
+      },
+      "reference": {
+        "file": "engraved-7577795-1.musicxml",
+        "source": "survey/7577795-1.musicxml",
+        "sha256": "61000a08f999ae7189ffdb4e50d02304a3da6b17af311ffeb045401cc8ddb2a4"
+      }
+    },
+    {
+      "id": "engraved-12113164-2",
+      "cohort": "engraved",
+      "work": "Mozart,_Wolfgang_Amadeus/String_Quartet_No.2_in_D_major,_K.155134a",
+      "condition": "Viola",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-12113164-2.png",
+        "source": "survey/12113164-2.png",
+        "sha256": "4b8df0808cc27939c59f5f1419a4228402e74045a285386e22e143fc659d9fdd"
+      },
+      "reference": {
+        "file": "engraved-12113164-2.musicxml",
+        "source": "survey/12113164-2.musicxml",
+        "sha256": "89c8ae478a56ca06f2db4377ec68f8ec84de06429bdbb29626ba04896d560e76"
+      }
+    },
+    {
+      "id": "photo-l2-flat-01",
+      "cohort": "photo-flat",
+      "work": "Brahms, String Quartet Op. 51 No. 1, cello",
+      "condition": "flat",
+      "source": "scanner",
+      "image": {
+        "file": "photo-l2-flat-01.jpg",
+        "source": "photos/l2-flat-01.jpg",
+        "sha256": "5add0aff8d27edec3a6385db16352f6b5d290d911b06ab9c3078cf8124086e62"
+      },
+      "reference": {
+        "file": "photo-l2-flat-01.musicxml",
+        "source": "photos/sheets/l.musicxml",
+        "sha256": "86e04cb3836c3192faaed1bdc1d229f073e076910adfdfd1ccf57fae55f507fc"
+      }
+    },
+    {
+      "id": "scan-6631610-p4-s4",
+      "cohort": "piano-scan-system",
+      "work": "6631610",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6631610-p4-s4.png",
+        "source": "olimpic-1.0-scanned/samples/6631610/p4-s4.png",
+        "sha256": "c7e3bfe6e69b37a08eadcd64bc292651a54fd98d412f45d15dee5cbb8870377b"
+      },
+      "reference": {
+        "file": "scan-6631610-p4-s4.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6631610/p4-s4.musicxml",
+        "sha256": "75155e5358f3f6695d741d56df67d6e3262b46d116f7fe5edff540e2bbec8e3f"
+      }
+    },
+    {
+      "id": "engraved-15049456-1",
+      "cohort": "engraved",
+      "work": "Haydn,_Joseph/String_Quartet_in_G_major,_Hob.III75,_Op.76_No.1",
+      "condition": "Violin 2",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-15049456-1.png",
+        "source": "survey/15049456-1.png",
+        "sha256": "d48912b2dd03eddfcce33e540e5649e62844abe0fe56e68388387f36494fe50e"
+      },
+      "reference": {
+        "file": "engraved-15049456-1.musicxml",
+        "source": "survey/15049456-1.musicxml",
+        "sha256": "4dc6c9a659886f3548726569e3f03adb226158c240f342647b88d425fbffa4d6"
+      }
+    },
+    {
+      "id": "engraved-15730717-2",
+      "cohort": "engraved",
+      "work": "Mozart,_Wolfgang_Amadeus/String_Quartet_No.22_in_B-flat_major,_K.589",
+      "condition": "Viola",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-15730717-2.png",
+        "source": "survey/15730717-2.png",
+        "sha256": "c4f39f91a68467bddc786292493007817056315ff002c65f9c8df0cfd08f4d6c"
+      },
+      "reference": {
+        "file": "engraved-15730717-2.musicxml",
+        "source": "survey/15730717-2.musicxml",
+        "sha256": "02a9dc83a476116c578629678d7db08cbd8409e28023d7c96886cd7d315cd05f"
+      }
+    },
+    {
+      "id": "photo-n2-flat-01",
+      "cohort": "photo-flat",
+      "work": "Haydn, String Quartet Op. 1 No. 1, violin 1",
+      "condition": "flat",
+      "source": "scanner",
+      "image": {
+        "file": "photo-n2-flat-01.jpg",
+        "source": "photos/n2-flat-01.jpg",
+        "sha256": "e7129b694b2a0e1d0c0adb2b117c8150c97e0f9242c416f16248ecae1af784eb"
+      },
+      "reference": {
+        "file": "photo-n2-flat-01.musicxml",
+        "source": "photos/sheets/n.musicxml",
+        "sha256": "abc3565e235e956086421edfdf66ccd0c3f6441d8c2f55efb87cc2e0dc65bbc4"
+      }
+    },
+    {
+      "id": "scan-5069022-p2-s3",
+      "cohort": "piano-scan-system",
+      "work": "5069022",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-5069022-p2-s3.png",
+        "source": "olimpic-1.0-scanned/samples/5069022/p2-s3.png",
+        "sha256": "33cb1a67e44bb161245678deff0a6f2c6c522c8218f8499832de512400bc7d67"
+      },
+      "reference": {
+        "file": "scan-5069022-p2-s3.musicxml",
+        "source": "olimpic-1.0-scanned/samples/5069022/p2-s3.musicxml",
+        "sha256": "127406b317a6c0f6081265f7c1ec39ac529a1844fb4a9cde65abb312cc60abdc"
+      }
+    },
+    {
+      "id": "scan-6686980-p1-s4",
+      "cohort": "piano-scan-system",
+      "work": "6686980",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6686980-p1-s4.png",
+        "source": "olimpic-1.0-scanned/samples/6686980/p1-s4.png",
+        "sha256": "b9b3bf85e5c46afb844ea05b65373d643435f83252e3d109998bb5a1a40cb04d"
+      },
+      "reference": {
+        "file": "scan-6686980-p1-s4.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6686980/p1-s4.musicxml",
+        "sha256": "7595f55e378af476f5fdb167cd67b6778d52a32c99013406e5dc6cbf536a2856"
+      }
+    },
+    {
+      "id": "engraved-10490761-0",
+      "cohort": "engraved",
+      "work": "Saint-Georges,_Joseph_Bologne/String_Quartet_in_D_major,_Op.1_No.6",
+      "condition": "Violin 1",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-10490761-0.png",
+        "source": "survey/10490761-0.png",
+        "sha256": "4eb54220b047dfa6dc7b6c6d4d6a034c73bac79a86c72e7d97605e8162e7c7f7"
+      },
+      "reference": {
+        "file": "engraved-10490761-0.musicxml",
+        "source": "survey/10490761-0.musicxml",
+        "sha256": "799f385a860e7a2bf9afac990dcf9af2b1b49fa4b00cd7504530371dc36b8366"
+      }
+    },
+    {
+      "id": "scan-6209607-p1-s2",
+      "cohort": "piano-scan-system",
+      "work": "6209607",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6209607-p1-s2.png",
+        "source": "olimpic-1.0-scanned/samples/6209607/p1-s2.png",
+        "sha256": "d8d34ae0b9caddbd7db79042531ba7c540088b8583ba2d61615e77ec2d69703c"
+      },
+      "reference": {
+        "file": "scan-6209607-p1-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6209607/p1-s2.musicxml",
+        "sha256": "28700dbc775143880ebd28695d3197b479ce863f5a763ce92e54386dae28a354"
+      }
+    },
+    {
+      "id": "engraved-10517302-3",
+      "cohort": "engraved",
+      "work": "Stanford,_Charles_Villiers/String_Quartet_No.1,_Op.44",
+      "condition": "Violoncello",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-10517302-3.png",
+        "source": "survey/10517302-3.png",
+        "sha256": "a6f2a89d036a7281e8fb0ff06ef92679d5bdac77541ff046c12b381279cc0d9c"
+      },
+      "reference": {
+        "file": "engraved-10517302-3.musicxml",
+        "source": "survey/10517302-3.musicxml",
+        "sha256": "ed86f4e6479dda0ffd3d1573ca80c454fb6f4edc7c5f3164d8401731aa16ef69"
+      }
+    },
+    {
+      "id": "photo-k2-curve-shadow-01",
+      "cohort": "photo-curve-shadow",
+      "work": "Brahms, String Quartet Op. 51 No. 1, violin 1",
+      "condition": "curve-shadow",
+      "source": "scanner",
+      "image": {
+        "file": "photo-k2-curve-shadow-01.jpg",
+        "source": "photos/k2-curve-shadow-01.jpg",
+        "sha256": "e7aa2dc750f660cf99fb69e21fd259469a4bee003babdcee719479db4bf3454b"
+      },
+      "reference": {
+        "file": "photo-k2-curve-shadow-01.musicxml",
+        "source": "photos/sheets/k.musicxml",
+        "sha256": "35953228c5ea3b11d31f196f5bf51552d72617a6aa75099459dc6d139c451b77"
+      }
+    },
+    {
+      "id": "engraved-7302602-0",
+      "cohort": "engraved",
+      "work": "Brahms,_Johannes/String_Quartet_No.2,_Op.51_No.2",
+      "condition": "Violin 1",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-7302602-0.png",
+        "source": "survey/7302602-0.png",
+        "sha256": "b56ef9e0a8983f448dcd345f43b6bca51636cd2af7dea7ba20699c3aa4cf1614"
+      },
+      "reference": {
+        "file": "engraved-7302602-0.musicxml",
+        "source": "survey/7302602-0.musicxml",
+        "sha256": "fac548d39a22b63d3c7ab567eb9dc7f77524aef4a675b6bcf73ad65cd775795a"
+      }
+    },
+    {
+      "id": "engraved-14387632-2",
+      "cohort": "engraved",
+      "work": "Beach,_Amy/String_Quartet,_Op._89",
+      "condition": "Viola",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-14387632-2.png",
+        "source": "survey/14387632-2.png",
+        "sha256": "50b5eab70069c5b0019d49e4bebc8a71dae9310a4d8fa7b5520934b7cc864207"
+      },
+      "reference": {
+        "file": "engraved-14387632-2.musicxml",
+        "source": "survey/14387632-2.musicxml",
+        "sha256": "678bced731513cdd335f854ee79d37c9dc35f45ee32e96e1feb37089ef5a303a"
+      }
+    },
+    {
+      "id": "photo-k2-flat-01",
+      "cohort": "photo-flat",
+      "work": "Brahms, String Quartet Op. 51 No. 1, violin 1",
+      "condition": "flat",
+      "source": "scanner",
+      "image": {
+        "file": "photo-k2-flat-01.jpg",
+        "source": "photos/k2-flat-01.jpg",
+        "sha256": "237a4032afdae1e9d29e4dd9a8c8dee383b195fb71f7ef41632a0a429e7ff23a"
+      },
+      "reference": {
+        "file": "photo-k2-flat-01.musicxml",
+        "source": "photos/sheets/k.musicxml",
+        "sha256": "35953228c5ea3b11d31f196f5bf51552d72617a6aa75099459dc6d139c451b77"
+      }
+    },
+    {
+      "id": "scan-6687153-p5-s3",
+      "cohort": "piano-scan-system",
+      "work": "6687153",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6687153-p5-s3.png",
+        "source": "olimpic-1.0-scanned/samples/6687153/p5-s3.png",
+        "sha256": "d02e5485f60ebf4e7c27e9f2c09fd0280adf4afa003cd5d7a3e6cbb49610d023"
+      },
+      "reference": {
+        "file": "scan-6687153-p5-s3.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6687153/p5-s3.musicxml",
+        "sha256": "1508e301290ef9a355ddd38e35a012b708fa77cee58394d388dfee3e821a4e4c"
+      }
+    },
+    {
+      "id": "scan-6302395-p6-s3",
+      "cohort": "piano-scan-system",
+      "work": "6302395",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6302395-p6-s3.png",
+        "source": "olimpic-1.0-scanned/samples/6302395/p6-s3.png",
+        "sha256": "3cd8b1b1d7935a3311dbc55e9f1e516f87c81c7e0236324200483629ecee4414"
+      },
+      "reference": {
+        "file": "scan-6302395-p6-s3.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6302395/p6-s3.musicxml",
+        "sha256": "b9d029ce6af61bbe159525d3e3db6b547a7ddc35841da44a59645d9e68d763f6"
+      }
+    },
+    {
+      "id": "scan-6570310-p3-s1",
+      "cohort": "piano-scan-system",
+      "work": "6570310",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6570310-p3-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6570310/p3-s1.png",
+        "sha256": "f55e6d8d93dd8778a84a49cb98cc1e0448061598bcdf7cde217db1223d6507dd"
+      },
+      "reference": {
+        "file": "scan-6570310-p3-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6570310/p3-s1.musicxml",
+        "sha256": "1814c6c42817b4605019e38dc8c7c846663e505e8b7a4e0eae56475446f42bd7"
+      }
+    },
+    {
+      "id": "scan-6753259-p2-s4",
+      "cohort": "piano-scan-system",
+      "work": "6753259",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6753259-p2-s4.png",
+        "source": "olimpic-1.0-scanned/samples/6753259/p2-s4.png",
+        "sha256": "317ed11bbbd7e95747d3f7cdae4415363baaf627b12318e1438fc493afff7470"
+      },
+      "reference": {
+        "file": "scan-6753259-p2-s4.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6753259/p2-s4.musicxml",
+        "sha256": "ea548f766449e56089aed19433481163538a7dfdaacdcd61f7f375aea3f0e6b7"
+      }
+    },
+    {
+      "id": "scan-6716614-p1-s3",
+      "cohort": "piano-scan-system",
+      "work": "6716614",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6716614-p1-s3.png",
+        "source": "olimpic-1.0-scanned/samples/6716614/p1-s3.png",
+        "sha256": "d7992bd199dabc0eaf120d15a1277818a215e97fec48cf0ef2a5599687f1ae95"
+      },
+      "reference": {
+        "file": "scan-6716614-p1-s3.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6716614/p1-s3.musicxml",
+        "sha256": "28419adbef980626d2e31d75fa2993ab7f9993d788123d4b3f08e7ddcae2b223"
+      }
+    },
+    {
+      "id": "photo-i2-angle-01",
+      "cohort": "photo-angle",
+      "work": "Beethoven, String Quartet Op. 18 No. 5, violin 1",
+      "condition": "angle",
+      "source": "scanner",
+      "image": {
+        "file": "photo-i2-angle-01.jpg",
+        "source": "photos/i2-angle-01.jpg",
+        "sha256": "cac53dd56f6ebda3fd29c43a533bd14afe758771d25bc617eb97a744c03c9543"
+      },
+      "reference": {
+        "file": "photo-i2-angle-01.musicxml",
+        "source": "photos/sheets/i.musicxml",
+        "sha256": "5b25b98fad9e9c7bd6c136470f112de0c18400ffd25ab73c4c133e990588236b"
+      }
+    },
+    {
+      "id": "photo-l2-shadow-01",
+      "cohort": "photo-shadow",
+      "work": "Brahms, String Quartet Op. 51 No. 1, cello",
+      "condition": "shadow",
+      "source": "scanner",
+      "image": {
+        "file": "photo-l2-shadow-01.jpg",
+        "source": "photos/l2-shadow-01.jpg",
+        "sha256": "ab0d302f079cf7342d667d365fb5abb0b3b383ecd1576f2e3446e2144afb9bc5"
+      },
+      "reference": {
+        "file": "photo-l2-shadow-01.musicxml",
+        "source": "photos/sheets/l.musicxml",
+        "sha256": "86e04cb3836c3192faaed1bdc1d229f073e076910adfdfd1ccf57fae55f507fc"
+      }
+    },
+    {
+      "id": "engraved-12536479-3",
+      "cohort": "engraved",
+      "work": "Nielsen,_Carl/String_Quartet_No.1,_Op.13",
+      "condition": "Violoncello",
+      "source": "scanner",
+      "image": {
+        "file": "engraved-12536479-3.png",
+        "source": "survey/12536479-3.png",
+        "sha256": "3524365ccc3b5f8ca5b6f209cdb569743ddd4748bab3a08b2caf5e2fecc758cc"
+      },
+      "reference": {
+        "file": "engraved-12536479-3.musicxml",
+        "source": "survey/12536479-3.musicxml",
+        "sha256": "f633662b24d57673cfe3c9c229b632b4e7910606167af9b5f0f499d1c496dfc1"
+      }
+    },
+    {
+      "id": "scan-6209608-p4-s1",
+      "cohort": "piano-scan-system",
+      "work": "6209608",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6209608-p4-s1.png",
+        "source": "olimpic-1.0-scanned/samples/6209608/p4-s1.png",
+        "sha256": "979ad683ca76684a04266e961599564e58b5090e6342266be5126f02a732eb5c"
+      },
+      "reference": {
+        "file": "scan-6209608-p4-s1.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6209608/p4-s1.musicxml",
+        "sha256": "e80072c37ab065c02e285dcac9ea3593e08e6ade14b7f30fd6c702f3307bfeab"
+      }
+    },
+    {
+      "id": "photo-o2-flat-01",
+      "cohort": "photo-flat",
+      "work": "Dvo\u0159\u00e1k, String Quartet Op. 51, viola",
+      "condition": "flat",
+      "source": "scanner",
+      "image": {
+        "file": "photo-o2-flat-01.jpg",
+        "source": "photos/o2-flat-01.jpg",
+        "sha256": "6128b1acac6b3671a1382bab71135fb33614c79bbb14cee14810b41ba55b3dbb"
+      },
+      "reference": {
+        "file": "photo-o2-flat-01.musicxml",
+        "source": "photos/sheets/o.musicxml",
+        "sha256": "021eed46c2419b80f430365f308f4b8845993625eeb46c96f14200e77a6f1049"
+      }
+    },
+    {
+      "id": "photo-r2-flat-01",
+      "cohort": "photo-flat",
+      "work": "Borodin, String Quartet No. 2, violin 1",
+      "condition": "flat",
+      "source": "scanner",
+      "image": {
+        "file": "photo-r2-flat-01.jpg",
+        "source": "photos/r2-flat-01.jpg",
+        "sha256": "27ab040b8e8a0a72b22c1d4bab4065e7ab4fbdef317cf9d0cb138d88a336f138"
+      },
+      "reference": {
+        "file": "photo-r2-flat-01.musicxml",
+        "source": "photos/sheets/r.musicxml",
+        "sha256": "55c7b78fec2fe9bc1bbd5b4a82115214d23832b3af2e8c525a65ec91ecd03f6d"
+      }
+    },
+    {
+      "id": "photo-o2-curve-01",
+      "cohort": "photo-curve",
+      "work": "Dvo\u0159\u00e1k, String Quartet Op. 51, viola",
+      "condition": "curve",
+      "source": "scanner",
+      "image": {
+        "file": "photo-o2-curve-01.jpg",
+        "source": "photos/o2-curve-01.jpg",
+        "sha256": "51b054bfc56f7de50efb177048ac0e57c52d35bd5cdb7ea4ff856cfc06e06dfc"
+      },
+      "reference": {
+        "file": "photo-o2-curve-01.musicxml",
+        "source": "photos/sheets/o.musicxml",
+        "sha256": "021eed46c2419b80f430365f308f4b8845993625eeb46c96f14200e77a6f1049"
+      }
+    },
+    {
+      "id": "scan-6993176-p1-s2",
+      "cohort": "piano-scan-system",
+      "work": "6993176",
+      "condition": "scanned test",
+      "source": "olimpic",
+      "image": {
+        "file": "scan-6993176-p1-s2.png",
+        "source": "olimpic-1.0-scanned/samples/6993176/p1-s2.png",
+        "sha256": "0e2bc420e0b8013397ba1a8c3fb15ea283879bc89e8909561ff63443c77a91b9"
+      },
+      "reference": {
+        "file": "scan-6993176-p1-s2.musicxml",
+        "source": "olimpic-1.0-scanned/samples/6993176/p1-s2.musicxml",
+        "sha256": "77f1a3f8a585b36ed2ec2123a3384fee93711b4c4d2f1b0e7915fcbf4813895c"
+      }
+    }
+  ]
+}

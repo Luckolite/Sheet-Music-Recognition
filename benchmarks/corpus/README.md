@@ -1,0 +1,88 @@
+# Score Reader evaluation corpus v1
+
+The original four synthetic exercises are a smoke test. This corpus measures
+recognition on independently published scores and real captures. The sample was
+frozen before running any engine.
+
+| Input | Count | Coverage |
+| --- | ---: | --- |
+| Engraved string parts | 12 pages from 12 works | Three each for first violin, second violin, viola and cello |
+| Phone photos of printed string parts | 12 photos of six pages | Six flat captures and one paired angle, curve, shadow, curve-and-shadow or music-stand capture per page |
+| Historical piano scans | 12 grand-staff systems from 12 works | One system per score from the official OLiMPiC scanned test split |
+
+The string pages and photos come from [Greg Clarke's Sheet Music Scanner test
+set](https://huggingface.co/datasets/gregology/sheet-music-scanner-eval) (CC BY
+4.0). The piano systems come from [OLiMPiC](https://github.com/ufal/olimpic-icdar24)
+(CC BY-SA 4.0), based on [OpenScore Lieder](https://github.com/OpenScore/Lieder).
+The frozen manifest records the source revision, selection seed, original file
+paths and SHA-256 of every image and reference. The runner reads the unmodified
+source files. A system is a single row of music and its timing should be compared
+only with other systems. The sample has narrow genre coverage and training-set
+overlap has not been audited. Report the three source populations individually.
+
+## Reproduce the corpus and run it
+
+Download the [official OLiMPiC scanned
+archive](https://github.com/ufal/olimpic-icdar24/releases/download/datasets/olimpic-1.0-scanned.2024-02-12.tar.gz).
+Run these commands from the repository root with Score Reader installed and
+with fresh output directories.
+
+```sh
+python benchmarks/corpus/prepare.py build/corpus olimpic-1.0-scanned.2024-02-12.tar.gz
+python benchmarks/corpus/run.py build/corpus/manifest.json build/score-reader --threads 2 --source-revision REV --warmup benchmarks/heldout/clean-melody.png
+```
+
+Compare the generated manifest with the committed manifest. The runner checks
+every input and reference against it. It records a run receipt, keeps the
+exported MusicXML and writes one metrics file per input plus a combined result
+with the totals.
+
+The same scorer accepts an independent engine's unedited MusicXML or compressed
+MXL. Export each result as `CASE_ID.musicxml` or `CASE_ID.mxl` directly inside
+the predictions directory. Leave missing exports absent.
+
+```sh
+python benchmarks/corpus/run.py build/corpus/manifest.json build/comparison --predictions build/other-engine --label "Engine and version"
+```
+
+## Matched piano comparison
+
+A second frozen manifest selects 12 distinct works from [Sheetly's published
+OLiMPiC comparison](https://github.com/officalsheetly/omr-benchmark/tree/7890bd8028f5e82cad0566d4ba5dca8b5c670aeb/olimpic60).
+These are all first systems, so they may show clef, key and time signatures
+that interior systems omit. Images and ground truth come from the official
+OLiMPiC release with the same sample IDs. Sheetly supplied both the Sheetly
+and Audiveris 5.11.0 exports. The comparison preparation command downloads
+those original exports and records their hashes or missing status. Published
+exports permit an accuracy comparison. Local timing applies to Score Reader only.
+
+```sh
+python benchmarks/corpus/prepare_comparison.py build/matched olimpic-1.0-scanned.2024-02-12.tar.gz
+python benchmarks/corpus/run.py build/matched/corpus/manifest.json build/matched-score-reader --threads 2 --source-revision REV --warmup benchmarks/heldout/clean-melody.png
+python benchmarks/corpus/run.py build/matched/corpus/manifest.json build/matched-sheetly --predictions build/matched/sheetly --label Sheetly
+python benchmarks/corpus/run.py build/matched/corpus/manifest.json build/matched-audiveris --predictions build/matched/audiveris --label "Audiveris 5.11.0"
+```
+
+## Reading the scores
+
+Exact-note F1 requires matching part, staff, measure ordinal, onset, pitch and
+duration, with one-to-one matching. Pitch-at-onset and rhythm-at-onset scores
+omit duration and pitch, respectively. An incorrect barline or staff assignment
+can reduce many exact matches. The scorer counts the missed and extra notes
+from substitutions separately. Empty or failed exports count as zero matches
+with their reference notes still in the denominator. The report includes
+micro F1 (pool notes across inputs), macro F1 (average the input scores),
+precision, recall and export coverage. The camera comparison pairs each flat
+image with a harder capture of the same printed sheet.
+
+These metrics cover written pitched notes that have durations in MusicXML.
+They do not measure rests, grace notes, ties as links, expression, lyrics,
+enharmonic spelling, structural edit distance or playback accuracy.
+
+Recognition timing ends when the interpreter returns its document. The second
+timer ends at MusicXML export. Startup and optional warmup are recorded
+separately. Run with `--repeats 3` or more on an idle host for latency
+comparisons, using the same JVM and thread settings for both runs. Each input
+contributes its median and the results report the median and p90 across inputs.
+Use `--case CASE_ID` to repeat only selected inputs. A one-pass run taken during
+other builds is accuracy evidence and gives exploratory timing only.
