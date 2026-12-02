@@ -3663,7 +3663,9 @@ final class OmrScoreInterpreter {
                     .filter(rest -> !printedHeaderOwnsQuarterRest(
                             rest, measures, staffs, headerAccidentals, gray, annotationGray, width, height)
                             && !flatHeaderOwnsSixteenthRest(
-                                    rest, measures, keyChanges, result, gray, annotationGray, width, height))
+                                    rest, measures, keyChanges, result, gray, annotationGray, width, height)
+                            && !commonTimeHeaderOwnsEighthRest(
+                                    rest, measures, staffs, joined, labels, gray, annotationGray, width, height))
                     .toList();
         rests = RestCompetingGlyphs.remove(
                 rests, result, measures, labels, gray, annotationGray, width, height);
@@ -6946,6 +6948,72 @@ final class OmrScoreInterpreter {
     }
 
     private record OpeningCommonTime(Staff staff, int left, int right) {}
+
+    /** The closing curl of a printed C can resemble an eighth rest on just one stave. */
+    private static boolean commonTimeHeaderOwnsEighthRest(
+            ScoreRestEvent rest, List<MeasureRegion> measures, List<Staff> staffs,
+            List<DetectedNote> notes, byte[] labels, byte[] gray, byte[] source, int width, int height) {
+        if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .5
+                || rest.staffCount() != 2 || rest.positionInMeasure() > .30f) return false;
+        var region = measures.get(rest.measureIndex());
+        float x = (region.left() + rest.positionInMeasure() * (region.right() - region.left())) * width;
+        float y = rest.pageY() * height;
+        var owner = nearestHeadStaff(staffs, y);
+        if (owner == null || owner.index != rest.staffIndex() || owner.count != 2
+                || Math.abs(y - (owner.top + owner.bottom) * .5f) > owner.gap) return false;
+        float center = (owner.top + owner.bottom) * .5f / height;
+        for (var earlier : measures)
+            if (earlier.left() < region.left() && center >= earlier.top() && center <= earlier.bottom())
+                return false;
+        int from = Math.max(0, Math.round(x - owner.gap * 3.1f));
+        int to = Math.min(width, Math.round(x + owner.gap * 1.3f));
+        var mark = commonTimeBeforeNotes(owner, rest.measureIndex(), notes, labels, gray, source,
+                width, height, x, from, to, true);
+        if (mark == null) return false;
+        for (var other : staffs) {
+            float otherCenter = (other.top + other.bottom) * .5f / height;
+            if (other == owner || other.count != 2 || other.index == owner.index
+                    || otherCenter < region.top() || otherCenter > region.bottom()) continue;
+            var paired = commonTimeBeforeNotes(other, rest.measureIndex(), notes, labels, gray, source,
+                    width, height, x, from, to, false);
+            if (paired != null && Math.abs(mark.left - paired.left) < owner.gap * .7f
+                    && Math.abs(mark.right - paired.right) < owner.gap * .7f) return true;
+        }
+        return false;
+    }
+
+    private static OpeningCommonTime commonTimeBeforeNotes(
+            Staff staff, int measure, List<DetectedNote> notes, byte[] labels,
+            byte[] gray, byte[] source, int width, int height, float x, int from, int to,
+            boolean ownsRest) {
+        var frame = headerPrintedFrame(staff, x);
+        float gap = frame.gap, first = width;
+        for (var note : notes)
+            if (note.event.measureIndex() == measure && note.event.staffIndex() == staff.index
+                    && note.event.staffCount() == staff.count) first = Math.min(first, note.head.minX);
+        if (first == width || first < x || gap < 7) return null;
+        int line = Math.round(frame.top), tolerance = Math.max(1, Math.round(gap * .20f));
+        for (int offset = -tolerance; offset <= tolerance; offset++)
+            for (var reading : CommonTimeMeter.candidates(
+                    labels, gray, width, height, line + offset, gap, 0, from, to)) {
+                var box = reading.crop();
+                int pad = Math.max(2, Math.round(gap * .2f));
+                int left = box.left() + pad, right = box.right() - pad - 1;
+                if (reading.numerator() != 4 || right >= first
+                        || (ownsRest && (x < left + (right - left) * .55f || x > right))) continue;
+                // The far edge is sensitive to adjacent rule ink. Fit the same small
+                // inset in both planes and keep the proposed rest inside the owned crop.
+                int last = right - pad;
+                if (ownsRest) last = Math.max(last, (int) Math.ceil(x));
+                for (int end = right; end >= last; end--)
+                    if (CommonTimeMeter.read(source, width, height, left, end,
+                                    box.firstLine(), gap, 0) == 4
+                            && (end == right || CommonTimeMeter.read(gray, width, height, left,
+                                    end, box.firstLine(), gap, 0) == 4))
+                        return new OpeningCommonTime(staff, left, right);
+            }
+        return null;
+    }
 
     /** A shared printed C at the first measure belongs to its staffs, including split head paint. */
     private static List<Component> alignedCommonTimeHeads(

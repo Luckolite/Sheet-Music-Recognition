@@ -18,12 +18,19 @@ final class CommonTimeMeter {
             int firstLine,
             float gap,
             float slope) {
+        return candidates(labels, gray, width, height, firstLine, gap, slope, 0, width);
+    }
+
+    static List<Reading> candidates(
+            byte[] labels, byte[] gray, int width, int height, int firstLine, float gap,
+            float slope, int from, int to) {
         if (labels == null
                 || gray == null
                 || labels.length != width * height
                 || gray.length != width * height
                 || gap < 6
-                || !Float.isFinite(gap)) return List.of();
+                || !Float.isFinite(gap)
+                || from < 0 || from >= to || to > width) return List.of();
         var found = new ArrayList<Reading>();
         int middle = Math.round(firstLine + 2 * gap);
         int radius = Math.max(1, Math.round(gap * .12f));
@@ -38,13 +45,13 @@ final class CommonTimeMeter {
         if (shifts == null) {
             for (int y = Math.max(0, firstRow); y <= Math.min(height - 1, lastRow); y++) {
                 if (rule(y, firstLine, gap, radius)) continue;
-                for (int x = 0, at = y * width; x < width; x++, at++)
+                for (int x = from, at = y * width + from; x < to; x++, at++)
                     if ((gray[at] & 255) < 155) columns[x]++;
             }
         } else {
             for (int y = firstRow; y <= lastRow; y++) {
                 if (rule(y, firstLine, gap, radius)) continue;
-                for (int x = 0; x < width; x++) {
+                for (int x = from; x < to; x++) {
                     int yy = y + shifts[x];
                     if (yy >= 0 && yy < height && (gray[yy * width + x] & 255) < 155)
                         columns[x]++;
@@ -52,17 +59,18 @@ final class CommonTimeMeter {
             }
         }
         int maxBlank = Math.max(1, Math.round(gap * .20f));
-        for (int x = 0; x < width; x++) {
+        for (int x = from; x < to; x++) {
             if (columns[x] < 2) continue;
             int left = x, last = x, blanks = 0;
-            for (; x < width; x++) {
+            for (; x < to; x++) {
                 if (columns[x] >= 2) {
                     last = x;
                     blanks = 0;
                 } else if (++blanks > maxBlank) break;
             }
             int span = last - left + 1;
-            if (span < gap * .9f
+            if ((from != 0 && left == from) || (to != width && last == to - 1)
+                    || span < gap * .9f
                     || span > gap * 2.7f
                     || !precedingClef(labels, width, height, left, firstLine, gap, shifts)) continue;
             int meter = read(gray, width, height, left, last, firstLine, gap, slope);

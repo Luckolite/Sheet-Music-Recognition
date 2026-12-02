@@ -44,6 +44,16 @@ public class CommonTimeMeterTest {
     }
 
     @Test
+    public void boundedScanRequiresTheWholePrintedSign() {
+        var p = page(false);
+        var full = CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0);
+        assertEquals(full,
+                CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0, 96, 160));
+        assertTrue(CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0, 115, 160).isEmpty());
+        assertTrue(CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0, 96, 131).isEmpty());
+    }
+
+    @Test
     public void closedOvalIsNotC() {
         var p = page(false);
         for (int y = 101; y <= 123; y++) for (int x = 137; x <= 142; x++) p.gray[y * p.w + x] = 0;
