@@ -142,7 +142,7 @@ final class PrintedStaffSecondPass {
         return -1;
     }
 
-    private static boolean printedRails(
+    static boolean printedRails(
             byte[] gray,
             int width,
             int height,
@@ -170,6 +170,158 @@ final class PrintedStaffSecondPass {
             if (lines >= 4) votes++;
         }
         return votes >= 5;
+    }
+
+    static List<ScoreExpressiveEvent> continued(
+            ScorePageInterpretation previous, ScorePageInterpretation next) {
+        if (previous == null
+                || next == null
+                || previous.firstMeasureNumber() <= 0
+                || previous.firstMeasureNumber() + previous.measures().size()
+                        != next.firstMeasureNumber()) return List.of();
+        var left = previous.clockContextSource().origin();
+        var right = next.clockContextSource().origin();
+        if (!left.boundDocument()
+                || !right.boundDocument()
+                || !left.documentSha256().equals(right.documentSha256())
+                || left.physicalPageCount() != right.physicalPageCount()
+                || left.physicalPageIndex() + 1 != right.physicalPageIndex()) return List.of();
+        var outgoing =
+                previous.expressiveEvents().stream()
+                        .filter(
+                                e ->
+                                        isSpan(e, SOURCE, previous.measures().size())
+                                                && e.end().get().measureIndex()
+                                                        == previous.measures().size()
+                                                && e.evidence().get(0).pageIndex()
+                                                        == left.physicalPageIndex())
+                        .toList();
+        var incoming =
+                next.expressiveEvents().stream()
+                        .filter(
+                                e ->
+                                        isSpan(e, OPENING, next.measures().size())
+                                                && e.start().get().measureIndex() == 0
+                                                && e.evidence().get(0).pageIndex()
+                                                        == right.physicalPageIndex())
+                        .toList();
+        if (outgoing.size() < 2 || incoming.size() != outgoing.size()) return List.of();
+        int count = outgoing.get(0).staffCount();
+        int start = outgoing.get(0).start().get().measureIndex();
+        int end = incoming.get(0).end().get().measureIndex();
+        if (count != outgoing.size() + 1) return List.of();
+        var result = new ArrayList<ScoreExpressiveEvent>();
+        for (int staff = 0; staff < count - 1; staff++) {
+            int lane = staff;
+            var marked =
+                    outgoing.stream()
+                            .filter(
+                                    e ->
+                                            e.staffIndex() == lane
+                                                    && e.staffCount() == count
+                                                    && e.start().get().measureIndex() == start)
+                            .toList();
+            var printed =
+                    incoming.stream()
+                            .filter(
+                                    e ->
+                                            e.staffIndex() == lane
+                                                    && e.staffCount() == count
+                                                    && e.end().get().measureIndex() == end)
+                            .toList();
+            if (marked.size() != 1 || printed.size() != 1) return List.of();
+            if (next.expressiveEvents().stream()
+                    .anyMatch(
+                            e ->
+                                    isSpan(e, SOURCE, next.measures().size())
+                                            && e.staffIndex() == lane
+                                            && e.staffCount() == count
+                                            && e.start().get().measureIndex() < end)) continue;
+            var word = marked.get(0).evidence().get(0);
+            result.add(
+                    mark(
+                            SOURCE,
+                            right.physicalPageIndex(),
+                            staff,
+                            count,
+                            0,
+                            end,
+                            word.visualX(),
+                            word.printedText()));
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean isSpan(ScoreExpressiveEvent event, String source, int measureCount) {
+        if (!event.eventId().startsWith(source + ":")
+                || event.kind() != ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
+                || event.scope() != ScoreExpressiveEvent.Scope.VOICE
+                || event.staffIndex() >= event.staffCount() - 1
+                || event.evidence().size() != 1
+                || event.start().isEmpty()
+                || event.end().isEmpty()) return false;
+        var a = event.start().get();
+        var b = event.end().get();
+        var evidence = event.evidence().get(0);
+        return a.quarterBeatOffset() == 0
+                && b.quarterBeatOffset() == 0
+                && b.measureIndex() > a.measureIndex()
+                && b.measureIndex() <= measureCount
+                && evidence.sourceId().equals(source)
+                && evidence.staffIndex() == event.staffIndex()
+                && evidence.staffCount() == event.staffCount()
+                && (source.equals(OPENING)
+                        ? evidence.printedText().isEmpty()
+                        : instruction(evidence.printedText()));
+    }
+
+    static ScoreNavigationNoteProjection.Result project(
+            ScoreNavigationNoteProjection.Result performance,
+            List<ScoreExpressiveEvent> events,
+            List<ScoreNoteEvent> notes,
+            ScoreNavigationPlan plan) {
+        var scopes =
+                events.stream().filter(e -> isSpan(e, SOURCE, plan.sourceMeasureCount())).toList();
+        if (scopes.isEmpty()) return performance;
+        var first = new java.util.HashMap<Integer, String>();
+        var counts = new java.util.HashMap<Integer, Integer>();
+        for (var visit : plan.traversal().occurrences()) {
+            int bar = visit.start().measureIndex();
+            if (visit.start().quarterBeatOffset() == 0
+                    && visit.end().equals(new ScoreAnchor(bar + 1, 0))) {
+                first.putIfAbsent(bar, visit.occurrenceId());
+                counts.merge(bar, 1, Integer::sum);
+            }
+        }
+        var projected =
+                performance.notes().stream()
+                        .filter(
+                                note -> {
+                                    var source = notes.get(note.sourceIndex());
+                                    int bar = source.measureIndex();
+                                    if (counts.getOrDefault(bar, 0) != 2
+                                            || note.navigationOccurrences().isEmpty()
+                                            || !note.navigationOccurrences()
+                                                    .get(0)
+                                                    .equals(first.get(bar))) return true;
+                                    return scopes.stream()
+                                            .noneMatch(
+                                                    scope ->
+                                                            scope.start().get().measureIndex()
+                                                                            <= bar
+                                                                    && scope.end()
+                                                                                    .get()
+                                                                                    .measureIndex()
+                                                                            > bar
+                                                                    && scope.staffIndex()
+                                                                            == source.staffIndex()
+                                                                    && scope.staffCount()
+                                                                            == source.staffCount());
+                                })
+                        .toList();
+        return projected.size() == performance.notes().size()
+                ? performance
+                : new ScoreNavigationNoteProjection.Result(projected, performance.performedBeats());
     }
 
     private static void add(List<ScoreExpressiveEvent> events, ScoreExpressiveEvent mark) {

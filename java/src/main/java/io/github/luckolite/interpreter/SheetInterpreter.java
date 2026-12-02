@@ -981,7 +981,7 @@ public final class SheetInterpreter {
         finalInterpretation = WrappedEighthTriplets.closeDottedCommonTimeWithFlat(
                 finalInterpretation, inheritedMeter, labels, gray, annotationGray, width, height);
         finalInterpretation =
-                PrintedPassOmission.apply(
+                PrintedPassOmission.applyCommon(
                         finalInterpretation, words, staffs, gray, width, height, physicalPage);
         finalInterpretation =
                 PrintedDottedTripletBar.apply(

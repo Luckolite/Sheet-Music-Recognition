@@ -14142,14 +14142,49 @@
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules."
     },
+    "ParenthesizedSecondPass.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParenthesizedSecondPass.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParenthesizedSecondPass.java",
+      "source_sha256": "c34aac6bfe11d1ca85ccd9e04394171560f9d535cf2a3ce3c1cea644d739e19c",
+      "source_normalized_sha256": "c34aac6bfe11d1ca85ccd9e04394171560f9d535cf2a3ce3c1cea644d739e19c",
+      "standalone_sha256": "c6a1f95122abe0bbfb9a4568aa51f6a600b3c9895d352cacdaec7fa3ba26bfc7",
+      "standalone_normalized_sha256": "c6a1f95122abe0bbfb9a4568aa51f6a600b3c9895d352cacdaec7fa3ba26bfc7",
+      "reviewed_app_commit": "a4a58cb3f3c8650bd4558d85ea69163dd459b7b8",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat-pass recognition and projection helpers. Existing caller feature selection is preserved."
+    },
+    "PrintedStaffSecondPass.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffSecondPass.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedStaffSecondPass.java",
+      "source_sha256": "7b20980a4715f91be915622328bbbcdd850c18220f4eb260ec0f7c8566606885",
+      "source_normalized_sha256": "7b20980a4715f91be915622328bbbcdd850c18220f4eb260ec0f7c8566606885",
+      "standalone_sha256": "ffc4932af2219d7a42b83aaeaab786d7b4c23b7fb55e5830fb77af21bfbcfb21",
+      "standalone_normalized_sha256": "ffc4932af2219d7a42b83aaeaab786d7b4c23b7fb55e5830fb77af21bfbcfb21",
+      "reviewed_app_commit": "a4a58cb3f3c8650bd4558d85ea69163dd459b7b8",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat-pass recognition and projection helpers. Existing caller feature selection is preserved."
+    },
+    "PrintedPassOctave.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedPassOctave.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedPassOctave.java",
+      "source_sha256": "a3a6bbbc0f126668f3a790e51c76d9ae91c19660fb9761f7e5dd2bcc84b4235d",
+      "source_normalized_sha256": "a3a6bbbc0f126668f3a790e51c76d9ae91c19660fb9761f7e5dd2bcc84b4235d",
+      "standalone_sha256": "2d8a3667e10ee6a0eb2cb99bbae3aab46a46933f19c1ab6a901021edc397a2ae",
+      "standalone_normalized_sha256": "2d8a3667e10ee6a0eb2cb99bbae3aab46a46933f19c1ab6a901021edc397a2ae",
+      "reviewed_app_commit": "a4a58cb3f3c8650bd4558d85ea69163dd459b7b8",
+      "license": "Apache-2.0",
+      "review_note": "Shared repeat-pass recognition and projection helpers. Existing caller feature selection is preserved."
+    },
     "PrintedPassOmission.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedPassOmission.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedPassOmission.java",
-      "source_sha256": "8090e09342d11440e9e66e8cf4f98cddf6668c1f824eb9afa013349bdf6ab0ea",
-      "source_normalized_sha256": "8090e09342d11440e9e66e8cf4f98cddf6668c1f824eb9afa013349bdf6ab0ea",
-      "reviewed_app_commit": "c54aa86d1633b88b9ffc28a7f79e65b4e7c7d5d6",
+      "source_sha256": "716da290a12f8e60f05f6822bd9025cf38819d765d2b1b46cb00923887ee0d0d",
+      "source_normalized_sha256": "716da290a12f8e60f05f6822bd9025cf38819d765d2b1b46cb00923887ee0d0d",
+      "reviewed_app_commit": "a4a58cb3f3c8650bd4558d85ea69163dd459b7b8",
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
-      "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules."
+      "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
+      "standalone_sha256": "fa85ab991e4c537112d1be7b3eecf7213c9bb428e8555a14f80928dc7441105d",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedPageSlurContinuation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedPageSlurContinuation.java",
