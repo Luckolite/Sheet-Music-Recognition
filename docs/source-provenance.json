@@ -5471,13 +5471,13 @@
     "MeterCopyFontEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCopyFontEvidence.java",
       "license": "Apache-2.0",
-      "source_sha256": "ac082da634fa25b967ffb9141fde695a2025aeb54fa8c90e5383b2d02535fe8d",
-      "source_normalized_sha256": "bb2e54a97c330c20072bf4f62efe4d6fce12819bedd7c2e1d28ce617065fc51e",
-      "standalone_sha256": "bb0c57202d2cc8a1dbcf4e6fd1801cdfc547ae01d885720f0bad2ccfa7441fd6",
+      "source_sha256": "bacbfa0468ab0844a1c27c0d9944244f3b5d75fdccf578c50bda03fbe859bde3",
+      "source_normalized_sha256": "bacbfa0468ab0844a1c27c0d9944244f3b5d75fdccf578c50bda03fbe859bde3",
+      "standalone_sha256": "f60e1383c1ec1832c0a90efac6f9d99c5597280583c326e775ddd16a70a20ae3",
       "reviewed_source_state": "committed paired source; cumulative matched runtime rollout deferred during active goal",
-      "review_note": "Every meter crop alternative must retain complete staff support and font agreement. Group refinements only when pairwise close to every physical staff group member, reject ambiguous bridges, and require at least two independent staff groups; duplicate crops add no votes.",
-      "reviewed_app_commit": "cb837eed837cdbe6f36214e34e0079053adae02c",
-      "scoped_reviewed_app_commit": "cb837eed837cdbe6f36214e34e0079053adae02c",
+      "review_note": "Every meter crop alternative must retain complete staff support and font agreement. Group refinements only when pairwise close to every physical staff group member, reject ambiguous bridges, and require at least two independent staff groups; duplicate crops add no votes. The app and standalone now use the same grayscale copy helper at this callsite.",
+      "reviewed_app_commit": "f8cb79705a6065e882bd659d91d755c1e2bdf44e",
+      "scoped_reviewed_app_commit": "f8cb79705a6065e882bd659d91d755c1e2bdf44e",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCopyFontEvidence.java"
     },
     "MeterCropRaster.java": {
