@@ -1922,6 +1922,7 @@ final class OmrScoreInterpreter {
 
         java.util.Set<CrossHeadIdentity> retainedCrossHeads = new java.util.HashSet<>();
         var closingLedgerSixths = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
+        var ownedDoubleBeamEnds = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         for (Component head : heads) {
             Staff closest = nearestHeadStaff(staffs, head.centerY);
             boolean stoppedLedger = closest != null && head.centerY > closest.bottom + closest.gap * 1.65f
@@ -1932,7 +1933,8 @@ final class OmrScoreInterpreter {
             if (isHeavyRestCount(gray, width, height, head, staff)) continue;
             if (semanticFlagPocketHead(labels, gray, width, height, head, staff, heads)) continue;
             if (interShaftDoubleBeamAlias(gray, annotationGray, width, height, head, staff, heads)
-                    || interShaftStaffRailAlias(labels, gray, annotationGray, width, height, head, staff, heads))
+                    || interShaftStaffRailAlias(labels, gray, annotationGray, width, height, head, staff, heads,
+                            ownedDoubleBeamEnds))
                 continue;
 
             Component crossHead =
@@ -3213,6 +3215,12 @@ final class OmrScoreInterpreter {
                     detected.add(new DetectedNote(chord, part, staff.gap));
                 }
         }
+        if (!ownedDoubleBeamEnds.isEmpty())
+            detected.replaceAll(note -> ownedDoubleBeamEnds.contains(note.head)
+                    && note.event.beamCount() == 1 && note.event.kind() == ScoreNoteEvent.Kind.PITCHED
+                    ? new DetectedNote(note.event.withBeamAndStem(2, note.event.stemDirection()),
+                            note.head, note.staffGap)
+                    : note);
         removeOwnedSharpFragments(detected, writtenAccidentalChoices, labels, gray, width);
         detected = alignDisplacedSeconds(detected, gray, width, height);
         detected = reconcileSingleShaftChords(detected, labels, gray, width, height);
@@ -44704,12 +44712,15 @@ final class OmrScoreInterpreter {
 
     /** The staff rule can fill the paper between a joined pair of beam rails. */
     private static boolean interShaftStaffRailAlias(byte[] labels, byte[] gray, byte[] raw,
-            int width, int height, Component candidate, Staff staff, List<Component> heads) {
+            int width, int height, Component candidate, Staff staff, List<Component> heads,
+            java.util.Set<Component> ownedDoubleBeamEnds) {
         float gap = staff.pitchGap;
-        if (raw == null || raw.length != gray.length || staff.count != 1 || gap < 12 || gap > 24
-                || candidate.maxX - candidate.minX + 1 > gap * 1.86f
+        boolean upperGrandStaff = staff.count == 2 && staff.index == 0;
+        if (raw == null || raw.length != gray.length || staff.count != 1 && !upperGrandStaff
+                || gap < 12 || gap > 24 || candidate.maxX - candidate.minX + 1 > gap * 1.86f
                 || candidate.maxY - candidate.minY + 1 > gap * .91f
-                || candidate.area > gap * gap * .81f) return false;
+                || candidate.area > gap * gap * (upperGrandStaff ? 1.12f : .81f)) return false;
+        if (upperGrandStaff && candidate.maxX - candidate.minX + 1 < gap * 1.35f) return false;
         var track = staff.pitchTrack == null
                 ? StaffPitchTrack.linear(width, staff.pitchBottom, gap, staff.pitchSlope) : staff.pitchTrack;
         var local = track.at(candidate.centerX);
@@ -44720,7 +44731,7 @@ final class OmrScoreInterpreter {
         for (var head : heads) {
             float dx = (head.centerX - candidate.centerX) / gap;
             float dy = Math.abs(head.centerY - candidate.centerY) / gap;
-            if (Math.abs(dx) < .45f || Math.abs(dx) > 2.5f || dy < 1.6f || dy > 4.5f
+            if (Math.abs(dx) < .45f || Math.abs(dx) > (upperGrandStaff ? 3.15f : 2.5f) || dy < 1.6f || dy > 4.5f
                     || head.maxX - head.minX + 1 < gap * .90f
                     || head.maxY - head.minY + 1 < gap * .73f
                     || head.area < gap * gap * .70f) continue;
@@ -44731,20 +44742,28 @@ final class OmrScoreInterpreter {
                 || (left.centerY - candidate.centerY) * (right.centerY - candidate.centerY) <= 0)
             return false;
         int direction = left.centerY > candidate.centerY ? -1 : 1;
-        return staffRailContains(gray, labels, width, height, candidate, left, right, gap, direction, track)
-                && staffRailContains(raw, labels, width, height, candidate, left, right, gap, direction, track);
+        if (upperGrandStaff && direction != 1) return false;
+        if (!staffRailContains(gray, labels, width, height, candidate, left, right, gap,
+                        direction, track, upperGrandStaff)
+                || !staffRailContains(raw, labels, width, height, candidate, left, right, gap,
+                        direction, track, upperGrandStaff)) return false;
+        if (upperGrandStaff) ownedDoubleBeamEnds.add(right);
+        return true;
     }
 
     private static boolean staffRailContains(byte[] ink, byte[] labels, int width, int height,
-            Component candidate, Component left, Component right, float gap, int direction, StaffPitchTrack track) {
-        if (!printedFilledOval(ink, width, left, gap) || !printedFilledOval(ink, width, right, gap))
-            return false;
+            Component candidate, Component left, Component right, float gap, int direction,
+            StaffPitchTrack track, boolean upperGrandStaff) {
+        if (!printedFilledOval(ink, width, right, gap)
+                || (!upperGrandStaff ? !printedFilledOval(ink, width, left, gap)
+                        : printedFilledOval(ink, width, candidate, gap))) return false;
         var budget = new PrintedBeamShafts.Budget(65_000);
         var first = PrintedBeamShafts.at(ink, width, height, left.centerX, left.centerY, gap, budget);
         var second = PrintedBeamShafts.at(ink, width, height, right.centerX, right.centerY, gap, budget);
         if (budget.refused() || first.size() > 1 || second.size() > 1) return false;
         var borrowed = attachedRawStem(ink, width, height, candidate, gap, 2, 170);
-        if (first.isEmpty() && second.isEmpty()) return false;
+        if (first.isEmpty() && second.isEmpty()
+                || upperGrandStaff && (first.isEmpty() || second.isEmpty())) return false;
         boolean oneNarrowOwner = first.isEmpty() || second.isEmpty();
         if (oneNarrowOwner && (borrowed != null || direction != 1
                 || hasStemOutOfRail(ink, width, height, candidate, gap))) return false;
@@ -44761,28 +44780,44 @@ final class OmrScoreInterpreter {
             return false;
         float ax = (a.left() + a.right()) * .5f;
         float bx = (b.left() + b.right()) * .5f;
-        if (bx - ax < gap * 1.5f || bx - ax > gap * 3.4f) return false;
+        if (upperGrandStaff) {
+            // A wide island must borrow only the right-hand downstem, and must carry
+            // no shaft in an independent column between the two printed owners.
+            if (bx - ax < gap * 3.45f || bx - ax > gap * 4.65f
+                    || candidate.maxX < b.left() || borrowed == null || borrowed[0] < b.left() - 1
+                    || hasStemOutOfRail(ink, width, height, candidate, gap, b.left() - 1, b.right() + 1))
+                return false;
+        } else if (bx - ax < gap * 1.5f || bx - ax > gap * 3.4f) return false;
+        float minimumDepth = upperGrandStaff ? .32f : .34f;
         float maximumDepth = 1.22f + (oneNarrowOwner ? .5f / gap : 0);
-        int owned = 0;
+        int owned = 0, dark = 0;
         for (int x = candidate.minX; x <= candidate.maxX; x++) {
             float end = a.endY() + (b.endY() - a.endY()) * (x - ax) / (bx - ax);
             for (int y = candidate.minY; y <= candidate.maxY; y++) {
                 int pixel = y * width + x;
                 if (labels[pixel] != OmrMeasurePostProcessor.NOTEHEAD) continue;
                 float fromEnd = direction * (end - y) / gap;
-                if (fromEnd < .34f || fromEnd > maximumDepth || (ink[pixel] & 255) >= 165) return false;
+                if (fromEnd < minimumDepth || fromEnd > maximumDepth) return false;
+                if ((ink[pixel] & 255) < 165) dark++;
                 owned++;
             }
         }
-        return owned == candidate.area
+        return owned == candidate.area && dark >= owned * (upperGrandStaff ? .98f : 1f)
                 && WrappedEighthTriplets.matchesExactlyTwoBeamRails(ink, width, height, a, b, gap, track);
     }
 
     private static boolean hasStemOutOfRail(
             byte[] ink, int width, int height, Component fragment, float gap) {
+        return hasStemOutOfRail(ink, width, height, fragment, gap, 1, 0);
+    }
+
+    private static boolean hasStemOutOfRail(
+            byte[] ink, int width, int height, Component fragment, float gap,
+            int ownedLeft, int ownedRight) {
         int reach = Math.round(1.75f * gap);
         if (fragment.minY < reach || fragment.maxY + reach >= height) return true;
         for (int x = fragment.minX; x <= fragment.maxX; x++) {
+            if (x >= ownedLeft && x <= ownedRight) continue;
             int above = 0, below = 0;
             for (int step = 1; step <= reach; step++) {
                 if ((ink[(fragment.minY - step) * width + x] & 255) < 165) above++;
