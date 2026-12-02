@@ -226,51 +226,15 @@ public final class MusicalOcr {
                         MeterChangeDetector.filterContradictedOcrMeters(
                                 found, rasterMeasures, notes, measures.size()),
                         notes, measures.size());
-        var acceptedHeaderReadings =
-                headerReadings.stream()
-                        .filter(
-                                h ->
-                                        accepted.stream()
-                                                .anyMatch(
-                                                        m ->
-                                                                m.measureIndex() == h.measure()
-                                                                        && h.text()
-                                                                                .equals(
-                                                                                        m
-                                                                                                        .numerator()
-                                                                                                + "/"
-                                                                                                + m
-                                                                                                        .denominator())))
-                        .toList();
-        var headerSource = clockMeterSource;
-        var acceptedHeaderBounds =
-                acceptedHeaderReadings.stream()
-                        .map(
-                                h -> {
-                                    var value =
-                                            accepted.stream()
-                                                    .filter(
-                                                            m ->
-                                                                    m.measureIndex() == h.measure()
-                                                                            && h.text()
-                                                                                    .equals(
-                                                                                            m
-                                                                                                            .numerator()
-                                                                                                    + "/"
-                                                                                                    + m
-                                                                                                            .denominator()))
-                                                    .findFirst()
-                                                    .orElseThrow();
-                                    return new AcceptedMeterHeaderBounds.Header(
-                                            headerSource,
-                                            measures.get(h.measure()),
-                                            value,
-                                            h.crop(),
-                                            AcceptedMeterHeaderBounds.Producer.PORTABLE);
-                                })
-                        .toList();
+        var acceptedHeaderBounds = new ArrayList<AcceptedMeterHeaderBounds.Header>();
+        for (var reading : headerReadings) {
+            var header = AcceptedMeterHeaderBounds.bindAcceptedText(
+                    clockMeterSource, measures, accepted, reading.measure(), reading.text(),
+                    reading.crop(), AcceptedMeterHeaderBounds.Producer.PORTABLE);
+            if (header != null) acceptedHeaderBounds.add(header);
+        }
         var headers =
-                AcceptedMeterHeaderBounds.normalizeDistinct(headerSource, acceptedHeaderBounds);
+                AcceptedMeterHeaderBounds.normalizeDistinct(clockMeterSource, acceptedHeaderBounds);
         return new MeterEvidence(
                 accepted,
                 headers,

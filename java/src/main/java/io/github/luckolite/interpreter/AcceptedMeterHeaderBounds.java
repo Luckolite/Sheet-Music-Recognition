@@ -41,6 +41,23 @@ final class AcceptedMeterHeaderBounds {
             MeterChangeDetector.Crop crop,
             Producer producer) {}
 
+    static Header bind(
+            Source source, List<MeasureRegion> measures, ScoreMeterChange value,
+            MeterChangeDetector.Crop crop, Producer producer) {
+        return new Header(source, measures.get(value.measureIndex()), value, crop, producer);
+    }
+
+    static Header bindAcceptedText(
+            Source source, List<MeasureRegion> measures, List<ScoreMeterChange> accepted,
+            int measure, String text, MeterChangeDetector.Crop crop, Producer producer) {
+        for (var value : accepted) {
+            if (value.measureIndex() == measure
+                    && text.equals(value.numerator() + "/" + value.denominator()))
+                return bind(source, measures, value, crop, producer);
+        }
+        return null;
+    }
+
     private static String hash(byte[] data) {
         try {
             return RasterEvidenceIdentity.hex(
