@@ -22,6 +22,7 @@ from .fall_off_notation import owner_index as fall_off_owner_index
 from . import parenthesized_note_group
 from . import beam_export
 from .beam_source import checked as checked_beams
+from . import grand_staff_export
 
 DIVISIONS = 10080  # Exact common binary values and triplet/quintuplet/septuplet subdivisions.
 
@@ -2479,6 +2480,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
     if sum(map(len, octave_staff_spans.values())) != len(printed_octaves):
         raise ValueError('A printed octave span has no unique exported staff')
     octave_shift_export.apply(root, octave_owned, octave_measure_pages, octave_staff_spans)
+    grand_staff_export.join(root, document['pages'], bars, DIVISIONS)
     first_score = document['pages'][0].get('score', {})
     known_meter = 'initialMeter' in document or any(
         c.get('measureIndex') == 0 for c in first_score.get('meterChanges', []))

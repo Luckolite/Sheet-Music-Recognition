@@ -75,4 +75,32 @@ public class GrandStaffOuterDynamicTest {
                 new HashSet<>(found.stream().map(ScoreDynamicChange::staffIndex).toList()));
         assertTrue(found.stream().allMatch(c -> c.decibels() == 3 && !c.sharedStaffs()));
     }
+
+    @Test
+    public void exportPairRequiresBothCurlyBraceAndOpeningConnector() {
+        int width = 500, height = 400;
+        byte[] gray = new byte[width * height];
+        Arrays.fill(gray, (byte) 255);
+        var staffs = List.of(
+                new PlayingTechniqueDetector.Staff(100, 140, 10, 0, 2),
+                new PlayingTechniqueDetector.Staff(220, 260, 10, 1, 2));
+        var score = new ScorePageInterpretation(
+                List.of(new MeasureRegion(.3f, .95f, .2f, .75f)),
+                List.of(new ScoreNoteEvent(0, .3f, 0, 0, 2),
+                        new ScoreNoteEvent(0, .3f, 0, 1, 2)));
+        for (int y = 100; y <= 260; y++) {
+            double t = (y - 100) / 160.0;
+            int x = 90 + (int) Math.round(7 * Math.abs(Math.sin(2 * Math.PI * t)));
+            gray[y * width + x] = gray[y * width + x + 1] = 0;
+        }
+        assertNull(PrintedGrandStaff.find(staffs, score, gray, width, height));
+        for (int y = 100; y <= 260; y++) gray[y * width + 114] = 0;
+        assertEquals(new PrintedGrandStaff.Pair(0, 1, 2),
+                PrintedGrandStaff.find(staffs, score, gray, width, height));
+        for (int y = 100; y <= 260; y++) {
+            Arrays.fill(gray, y * width + 90, y * width + 102, (byte) 255);
+            gray[y * width + 94] = 0;
+        }
+        assertNull(PrintedGrandStaff.find(staffs, score, gray, width, height));
+    }
 }

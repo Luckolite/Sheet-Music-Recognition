@@ -12,8 +12,10 @@ def note(pitch, start, duration, staff=0, tied=False):
 
 
 class MusicXmlTests(unittest.TestCase):
-    def export(self, events, beats=(4, 4), **score):
+    def export(self, events, beats=(4, 4), *, pair=None, **score):
         doc = dict(inputName='A & B <score>', pages=[dict(events=events, measureBeats=beats, score=score)])
+        if pair is not None:
+            doc['pages'][0]['printedGrandStaff'] = pair
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder)/'score.musicxml'
             write_musicxml(doc, path)
@@ -42,6 +44,24 @@ class MusicXmlTests(unittest.TestCase):
         self.assertEqual(2,len(root.findall('part')))
         self.assertEqual('F',root.findall('part')[1].findtext('measure/attributes/clef/sign'))
         self.assertEqual(2,len(root.findall('.//tie')))
+
+    def test_printed_grand_staff_shares_part_but_preserves_each_staff_clock(self):
+        events = [dict(note(60,0,4), staffCount=2), dict(note(48,0,2,staff=1), staffCount=2),
+                  dict(note(43,2,2,staff=1), staffCount=2)]
+        notes = [dict(staffCount=2, staffIndex=n['staffIndex']) for n in events]
+        pair = dict(upperStaffIndex=0, lowerStaffIndex=1, staffCount=2)
+        root = self.export(events, beats=(4,), pair=pair, notes=notes)
+        self.assertEqual(1, len(root.findall('part')))
+        bar = root.find('part/measure')
+        self.assertEqual('2', bar.findtext('attributes/staves'))
+        self.assertEqual('brace', bar.findtext('attributes/part-symbol'))
+        self.assertEqual(['G', 'F'], [bar.findtext(f'attributes/clef[@number="{n}"]/sign') for n in (1, 2)])
+        self.assertEqual(['1', '2', '2'], [n.findtext('staff') for n in bar.findall('note')])
+        self.assertEqual(['1', '2', '2'], [n.findtext('voice') for n in bar.findall('note')])
+        self.assertEqual(str(4*DIVISIONS), bar.findtext('backup/duration'))
+        self.assertEqual(1, len(bar.findall('direction/direction-type/metronome')))
+        invalid_pair = dict(pair, upperStaffIndex=False)
+        self.assertEqual(2, len(self.export(events, beats=(4,), pair=invalid_pair, notes=notes).findall('part')))
 
     def test_key_meter_tempo_and_triplet(self):
         root=self.export([note(61,0,1/3)],beats=(4,3),keyChanges=[dict(measureIndex=0,fifths=-2)],meterChanges=[dict(measureIndex=1,numerator=3,denominator=4)],tempoChanges=[dict(measureIndex=1,positionInMeasure=.5,bpm=90)])

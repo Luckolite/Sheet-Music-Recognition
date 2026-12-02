@@ -623,6 +623,10 @@ public final class Main {
                 score, gray, decoderGray == null ? gray : decoderGray, width, height, physicalPage);
         score = ledgerExpressions.score();
         result.put("score", score);
+        if (tabs.isEmpty()) {
+            var pair = PrintedGrandStaff.find(decoded.physicalStaffs(), score, gray, width, height);
+            if (pair != null) result.put("printedGrandStaff", pair);
+        }
         result.put("events", events);
         result.put("tablatureWarnings", tabWarnings);
         result.put("measureBeats", beats);

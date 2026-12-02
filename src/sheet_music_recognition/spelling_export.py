@@ -84,7 +84,8 @@ def fill_required_accidentals(root, source_marks, octave_shifts):
             letter = pitch.findtext('step')
             written_octave = int(pitch.findtext('octave')) - octave_shifts.get(note, 0)
             alteration = int(pitch.findtext('alter', '0'))
-            groups[position][letter, written_octave].append((note, alteration, mark is not None))
+            staff = note.findtext('staff', '1')
+            groups[position][letter, written_octave, staff].append((note, alteration, mark is not None))
         carried = {}
         for position in sorted(groups):
             for slot, heads in groups[position].items():

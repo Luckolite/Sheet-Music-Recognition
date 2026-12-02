@@ -187,7 +187,8 @@ public final class SheetInterpreter {
             List<List<ScoreNoteEvent>> harmonicTails,
             List<OctaveMarkDetector.StaffSpan> printedOctaveSpans,
             List<ArtificialHarmonics.BeamedTouch> beamedTouches,
-            List<ScoreNoteEvent> printedFingeringThreeOwners) {}
+            List<ScoreNoteEvent> printedFingeringThreeOwners,
+            List<PlayingTechniqueDetector.Staff> physicalStaffs) {}
 
     static AnalyzedPage analyzeWithPrintedSources(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
@@ -1278,6 +1279,6 @@ public final class SheetInterpreter {
                 List.copyOf(provedDyadAccidentals),
                 harmonicTail.tails(),
                 List.copyOf(printedOctaveSpans), List.copyOf(beamedTouches),
-                mixedBeamTransition.printedFingeringThreeOwners());
+                mixedBeamTransition.printedFingeringThreeOwners(), staffs);
     }
 }
