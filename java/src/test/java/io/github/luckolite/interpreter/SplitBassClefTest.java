@@ -81,4 +81,12 @@ public class SplitBassClefTest {
         shape(false, true);
         assertFalse(splitProof());
     }
+
+    @Test
+    public void dotWindowsCannotUseTheRightEdgeOfAContinuousBowl() throws Exception {
+        shape(true, true);
+        stroke(81, 90, 93, 90, (byte) 5);
+        stroke(80, 110, 93, 110, (byte) 5);
+        assertFalse(splitProof());
+    }
 }

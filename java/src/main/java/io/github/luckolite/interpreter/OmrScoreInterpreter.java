@@ -8894,7 +8894,7 @@ final class OmrScoreInterpreter {
             if (left <= 0 || right >= width - 1 || right < glyph.centerX - gap * .1f) continue;
             var body = new Component(glyph.area, left, right, glyph.minY, glyph.maxY,
                     glyph.centerX, glyph.centerY);
-            if (!rawBassClef(body, gray, width, height, frame)) continue;
+            if (!rawBassClef(body, gray, width, height, frame, true)) continue;
             float upper = bassTailCenter(gray, width, height, left, right, top, gap, 1.78f, 2.24f);
             float lower = bassTailCenter(gray, width, height, left, right, top, gap, 2.35f, 2.90f);
             if (lower < upper - gap * .31f) return true;
@@ -8970,6 +8970,12 @@ final class OmrScoreInterpreter {
      */
     private static boolean rawBassClef(
             Component body, byte[] gray, int width, int height, Staff staff) {
+        return rawBassClef(body, gray, width, height, staff, false);
+    }
+
+    private static boolean rawBassClef(
+            Component body, byte[] gray, int width, int height, Staff staff,
+            boolean verifyDotPair) {
         if (gray == null
                 || body.minX <= 0
                 || body.minY <= 0
@@ -8985,22 +8991,28 @@ final class OmrScoreInterpreter {
                 || gw > gap * 2.8f
                 || body.area < gap * gap * .5f
                 || Math.abs(body.minY - top) > gap * .65f) return false;
-        int left = Math.max(0, Math.round(body.maxX + gap * .10f));
-        int right = Math.min(width - 1, Math.round(body.maxX + gap * 1.15f));
+        int dotLeft = Math.round(body.maxX + gap * .10f);
+        int dotRight = Math.round(body.maxX + gap * 1.15f);
+        int padding = verifyDotPair ? Math.round(gap * .4f) : 0;
+        int left = Math.max(0, dotLeft - padding);
+        int right = Math.min(width - 1, dotRight + padding);
         int first = Math.max(0, Math.round(top + gap * .1f)),
                 last = Math.min(height - 1, Math.round(top + gap * 1.95f));
         int w = right - left + 1, h = last - first + 1;
         if (w < 1 || h < 1) return false;
         byte[] ink = new byte[w * h];
+        float ruleMargin = gap * (verifyDotPair ? .18f : .12f);
         for (int y = first; y <= last; y++) {
             float distance = Math.abs((y - top) / gap - Math.round((y - top) / gap)) * gap;
-            if (distance < gap * .12f) continue;
+            if (distance < ruleMargin) continue;
             for (int x = left; x <= right; x++)
                 if ((gray[y * width + x] & 255) < 165) ink[(y - first) * w + x - left] = 1;
         }
         List<Component> dots = new ArrayList<>();
         for (Component dot : findComponents(ink, w, h, (byte) 1)) {
             int dw = dot.maxX - dot.minX + 1, dh = dot.maxY - dot.minY + 1;
+            if (verifyDotPair && (dot.maxX == w - 1
+                    || dot.maxX + left < dotLeft || dot.minX + left > dotRight)) continue;
             if (dw >= gap * .18f
                     && dw <= gap * .7f
                     && dh >= gap * .18f
@@ -9008,9 +9020,12 @@ final class OmrScoreInterpreter {
                     && dot.area >= dw * dh * .45f) dots.add(dot);
         }
         boolean paired = false;
+        // A dot can touch the bass body in a scan. The other must stand alone
+        // so two clipped pieces of a clef bowl cannot pass as a pair.
         for (Component a : dots)
             for (Component b : dots)
                 if (b.centerY > a.centerY
+                        && (!verifyDotPair || a.minX > 0 || b.minX > 0)
                         && Math.abs(a.centerX - b.centerX) < gap * .25f
                         && b.centerY - a.centerY >= gap * .55f
                         && b.centerY - a.centerY <= gap * 1.4f
