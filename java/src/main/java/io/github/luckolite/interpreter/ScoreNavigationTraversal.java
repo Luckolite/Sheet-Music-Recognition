@@ -7,6 +7,26 @@ import static io.github.luckolite.interpreter.ScorePlaybackDirection.Kind.*;
 
 /** Bounded traversal of immutable source segments with region-owned pass counters. */
 public final class ScoreNavigationTraversal {
+    static final String AFTER_DS_PROOF = "printed-repeat-end:v1:after-ds-only:";
+    private static final java.util.regex.Pattern AFTER_DS = java.util.regex.Pattern.compile(
+            "(?i)repeat\\s+(?:2nd|second)\\s+time\\s+only\\s*\\(\\s*after\\s+d\\.?\\s*s\\.?\\s+al\\s+fine\\s*\\)"
+                    + "(?:\\s+fine)?\\.?");
+
+    static boolean afterDsCaption(String text) {
+        return AFTER_DS.matcher(text.strip()).matches();
+    }
+
+    static boolean afterDsCaptionEvidence(ScoreExpressiveEvent.Evidence proof) {
+        return proof.sourceId().startsWith(AFTER_DS_PROOF) && afterDsCaption(proof.printedText());
+    }
+
+    private static boolean playsOnlyAfterDaSegno(ScorePlaybackDirection direction) {
+        if (direction.kind() == REPEAT_END)
+            for (var proof : direction.details().evidence())
+                if (afterDsCaptionEvidence(proof)) return true;
+        return false;
+    }
+
     public enum Phase {
         INITIAL,
         RETURN,
@@ -61,14 +81,15 @@ public final class ScoreNavigationTraversal {
         }
     }
 
-    private record Mark(ScorePlaybackDirection direction, ScoreAnchor anchor, String id) {}
+    private record Mark(
+            ScorePlaybackDirection direction, ScoreAnchor anchor, String id, boolean afterDaSegnoOnly) {}
 
     private record Repeat(
             String id,
             ScoreAnchor start,
             ScoreAnchor end,
             int plays,
-            List<ScoreAnchor> closingEdges) {}
+            List<ScoreAnchor> closingEdges, boolean afterDaSegnoOnly) {}
 
     private final int measureCount;
     private final ScoreMeterMap meter;
@@ -80,6 +101,7 @@ public final class ScoreNavigationTraversal {
     private final List<Occurrence> occurrences = new ArrayList<>();
     private Phase phase = Phase.INITIAL;
     private boolean replayRepeats = true;
+    private boolean returnedFromDaSegnoAlFine;
     private boolean resumeRepeatsAtCoda;
     private String codaTarget = "", enteringEdge = "source-start", skippedRepeatEdge = "";
     private double performanceBeat;
@@ -126,7 +148,7 @@ public final class ScoreNavigationTraversal {
                                 <= 0)
                     throw new IllegalArgumentException(
                             "Canonical navigation span must have positive length");
-                var mark = new Mark(direction, anchor, id);
+                var mark = new Mark(direction, anchor, id, playsOnlyAfterDaSegno(direction));
                 var previous = identities.putIfAbsent(id, mark);
                 if (previous != null) {
                     if (!sameInstruction(previous, mark)) {
@@ -220,7 +242,8 @@ public final class ScoreNavigationTraversal {
                                             ? existing.end()
                                             : mark.anchor(),
                                     existing.plays(),
-                                    List.copyOf(edges)));
+                                    List.copyOf(edges),
+                                    existing.afterDaSegnoOnly() || mark.afterDaSegnoOnly()));
                     continue;
                 }
                 Mark start = null;
@@ -254,7 +277,8 @@ public final class ScoreNavigationTraversal {
                                 first,
                                 mark.anchor(),
                                 mark.direction().details().totalPlays(),
-                                List.of(mark.anchor())));
+                                List.of(mark.anchor()),
+                                mark.afterDaSegnoOnly()));
             }
             if (kind == MEASURE_REPEAT && !mark.direction().provedMeasureRepeat(measureCount))
                 diagnostic(
@@ -299,13 +323,36 @@ public final class ScoreNavigationTraversal {
                 && x.end()
                         .map(e -> e.canonical(meter, measureCount))
                         .equals(y.end().map(e -> e.canonical(meter, measureCount)))
-                && x.afterJumpRepeats() == y.afterJumpRepeats();
+                && x.afterJumpRepeats() == y.afterJumpRepeats()
+                && a.afterDaSegnoOnly() == b.afterDaSegnoOnly();
+    }
+
+    private Result linearRoute() {
+        var cursor = new ScoreAnchor(0, 0);
+        double sourceStart = cursor.absoluteBeat(meter);
+        double beat = 0;
+        var linear = new ArrayList<Occurrence>(measureCount);
+        for (int measure = 0; measure < measureCount; measure++) {
+            var end = new ScoreAnchor(measure + 1, 0);
+            double sourceEnd = end.absoluteBeat(meter);
+            double nextBeat = beat + (sourceEnd - sourceStart);
+            linear.add(new Occurrence(
+                    "occurrence:" + measure, cursor, end, beat, nextBeat, Map.of(), Phase.INITIAL,
+                    measure == 0 ? "source-start" : "source-continuation"));
+            cursor = end;
+            sourceStart = sourceEnd;
+            beat = nextBeat;
+        }
+        return new Result(linear, diagnostics, true);
     }
 
     private Result run() {
+        // With no retained directions, source anchors are strictly forward and cannot cycle.
+        if (marks.isEmpty()) return linearRoute();
         var cursor = new ScoreAnchor(0, 0);
         var scoreEnd = new ScoreAnchor(measureCount, 0);
         boolean complete = true;
+        int markIndex = 0;
         for (int steps = 0; ; steps++) {
             if (steps >= 400000) {
                 diagnostic("", "TRAVERSAL_LIMIT", "Performance exceeds bounded traversal limit");
@@ -323,6 +370,8 @@ public final class ScoreNavigationTraversal {
                             + "|"
                             + replayRepeats
                             + "|"
+                            + returnedFromDaSegnoAlFine
+                            + "|"
                             + codaTarget
                             + "|"
                             + skippedRepeatEdge;
@@ -334,12 +383,14 @@ public final class ScoreNavigationTraversal {
             ScoreAnchor destination = repeatAt(cursor);
             if (destination != null) {
                 cursor = destination;
+                markIndex = firstMarkAtOrAfter(cursor);
                 continue;
             }
-            if (phase == Phase.FINE_ARMED && hasKind(cursor, FINE)) break;
-            destination = jumpAt(cursor);
+            if (phase == Phase.FINE_ARMED && hasKind(cursor, markIndex, FINE)) break;
+            destination = jumpAt(cursor, markIndex);
             if (destination != null) {
                 cursor = destination;
+                markIndex = firstMarkAtOrAfter(cursor);
                 continue;
             }
             // A missing return destination does not authorize a first-pass coda.
@@ -348,16 +399,18 @@ public final class ScoreNavigationTraversal {
             if (cursor.compareTo(scoreEnd) >= 0) break;
             for (var repeat : repeats)
                 if (repeat.start().equals(cursor))
-                    passes.putIfAbsent(repeat.id(), replayRepeats ? 1 : repeat.plays());
-            destination = endingAt(cursor);
+                    passes.putIfAbsent(repeat.id(), firstPass(repeat));
+            destination = endingAt(cursor, markIndex);
             if (destination != null) {
                 cursor = destination;
+                markIndex = firstMarkAtOrAfter(cursor);
                 continue;
             }
             var next = new ScoreAnchor(cursor.measureIndex() + 1, 0);
-            for (var mark : marks)
-                if (mark.anchor().compareTo(cursor) > 0 && mark.anchor().compareTo(next) < 0)
-                    next = mark.anchor();
+            while (markIndex < marks.size() && marks.get(markIndex).anchor().equals(cursor))
+                markIndex++;
+            if (markIndex < marks.size() && marks.get(markIndex).anchor().compareTo(next) < 0)
+                next = marks.get(markIndex).anchor();
             double duration = next.absoluteBeat(meter) - cursor.absoluteBeat(meter);
             // A sign is a decision point, not necessarily a new visit to the printed bar.
             // Keep real jumps and state changes separate, but merge unchanged contiguous
@@ -407,9 +460,27 @@ public final class ScoreNavigationTraversal {
         return new Result(occurrences, diagnostics, complete);
     }
 
-    private boolean hasKind(ScoreAnchor anchor, ScorePlaybackDirection.Kind kind) {
-        return marks.stream()
-                .anyMatch(m -> m.anchor().equals(anchor) && m.direction().kind() == kind);
+    private int firstMarkAtOrAfter(ScoreAnchor cursor) {
+        int low = 0, high = marks.size();
+        while (low < high) {
+            int midpoint = (low + high) >>> 1;
+            if (marks.get(midpoint).anchor().compareTo(cursor) < 0) low = midpoint + 1;
+            else high = midpoint;
+        }
+        return low;
+    }
+
+    private boolean hasKind(ScoreAnchor anchor, int index, ScorePlaybackDirection.Kind kind) {
+        for (; index < marks.size(); index++) {
+            var mark = marks.get(index);
+            if (!mark.anchor().equals(anchor)) break;
+            if (mark.direction().kind() == kind) return true;
+        }
+        return false;
+    }
+
+    private int firstPass(Repeat repeat) {
+        return repeat.afterDaSegnoOnly() || replayRepeats ? 1 : repeat.plays();
     }
 
     private ScoreAnchor repeatAt(ScoreAnchor cursor) {
@@ -421,8 +492,9 @@ public final class ScoreNavigationTraversal {
                         .sorted(Comparator.comparing(Repeat::start).reversed())
                         .toList();
         for (var repeat : endings) {
-            int pass = passes.getOrDefault(repeat.id(), replayRepeats ? 1 : repeat.plays());
-            if (replayRepeats && pass < repeat.plays()) {
+            int pass = passes.getOrDefault(repeat.id(), firstPass(repeat));
+            boolean enabled = repeat.afterDaSegnoOnly() ? returnedFromDaSegnoAlFine : replayRepeats;
+            if (enabled && pass < repeat.plays()) {
                 passes.put(repeat.id(), pass + 1);
                 for (var inner : repeats)
                     if (!inner.id().equals(repeat.id())
@@ -431,40 +503,42 @@ public final class ScoreNavigationTraversal {
                 enteringEdge = "repeat:" + repeat.id();
                 return repeat.start();
             }
-            passes.put(repeat.id(), repeat.plays());
+            if (enabled || !repeat.afterDaSegnoOnly()) passes.put(repeat.id(), repeat.plays());
         }
         return null;
     }
 
-    private ScoreAnchor endingAt(ScoreAnchor cursor) {
-        for (var mark : marks)
-            if (mark.anchor().equals(cursor) && mark.direction().kind() == ENDING) {
-                String group = mark.direction().details().repeatGroupId();
-                var owners =
-                        repeats.stream()
-                                .filter(
-                                        r ->
-                                                group.isEmpty()
-                                                        ? r.start().compareTo(cursor) <= 0
-                                                                && cursor.compareTo(r.end()) <= 0
-                                                        : r.id().equals(group))
-                                .toList();
-                if (owners.size() != 1) {
-                    diagnostic(mark.id(), "ENDING_OWNER", "Ending has no unambiguous repeat owner");
-                    continue;
-                }
-                var repeat = owners.get(0);
-                int pass = passes.getOrDefault(repeat.id(), replayRepeats ? 1 : repeat.plays());
-                if (!mark.direction().details().passes().contains(pass)) {
-                    enteringEdge = "skip-ending:" + mark.id();
-                    skippedRepeatEdge = repeat.id();
-                    return mark.direction()
-                            .details()
-                            .end()
-                            .orElseThrow()
-                            .canonical(meter, measureCount);
-                }
+    private ScoreAnchor endingAt(ScoreAnchor cursor, int index) {
+        for (; index < marks.size(); index++) {
+            var mark = marks.get(index);
+            if (!mark.anchor().equals(cursor)) break;
+            if (mark.direction().kind() != ENDING) continue;
+            String group = mark.direction().details().repeatGroupId();
+            var owners =
+                    repeats.stream()
+                            .filter(
+                                    r ->
+                                            group.isEmpty()
+                                                    ? r.start().compareTo(cursor) <= 0
+                                                            && cursor.compareTo(r.end()) <= 0
+                                                    : r.id().equals(group))
+                            .toList();
+            if (owners.size() != 1) {
+                diagnostic(mark.id(), "ENDING_OWNER", "Ending has no unambiguous repeat owner");
+                continue;
             }
+            var repeat = owners.get(0);
+            int pass = passes.getOrDefault(repeat.id(), firstPass(repeat));
+            if (!mark.direction().details().passes().contains(pass)) {
+                enteringEdge = "skip-ending:" + mark.id();
+                skippedRepeatEdge = repeat.id();
+                return mark.direction()
+                        .details()
+                        .end()
+                        .orElseThrow()
+                        .canonical(meter, measureCount);
+            }
+        }
         return null;
     }
 
@@ -491,129 +565,132 @@ public final class ScoreNavigationTraversal {
         return destination;
     }
 
-    private ScoreAnchor jumpAt(ScoreAnchor cursor) {
-        for (var mark : marks)
-            if (mark.anchor().equals(cursor)) {
-                var direction = mark.direction();
-                var kind = direction.kind();
-                if (kind == TO_CODA && phase == Phase.CODA_ARMED) {
-                    String requested = direction.details().targetId();
-                    if (!requested.isEmpty()
-                            && !codaTarget.isEmpty()
-                            && !requested.equals(codaTarget)) continue;
-                    var destination =
-                            target(CODA, requested.isEmpty() ? codaTarget : requested, mark.id());
-                    if (destination != null) {
-                        phase = Phase.CODA;
-                        if (resumeRepeatsAtCoda) {
-                            replayRepeats = true;
-                            for (var repeat : repeats)
-                                if (repeat.start().compareTo(destination.anchor()) >= 0)
-                                    passes.remove(repeat.id());
-                        }
-                        enteringEdge = mark.id();
-                        return destination.anchor();
+    private ScoreAnchor jumpAt(ScoreAnchor cursor, int index) {
+        for (; index < marks.size(); index++) {
+            var mark = marks.get(index);
+            if (!mark.anchor().equals(cursor)) break;
+            var direction = mark.direction();
+            var kind = direction.kind();
+            if (kind == TO_CODA && phase == Phase.CODA_ARMED) {
+                String requested = direction.details().targetId();
+                if (!requested.isEmpty()
+                        && !codaTarget.isEmpty()
+                        && !requested.equals(codaTarget)) continue;
+                var destination =
+                        target(CODA, requested.isEmpty() ? codaTarget : requested, mark.id());
+                if (destination != null) {
+                    phase = Phase.CODA;
+                    if (resumeRepeatsAtCoda) {
+                        replayRepeats = true;
+                        for (var repeat : repeats)
+                            if (repeat.start().compareTo(destination.anchor()) >= 0)
+                                passes.remove(repeat.id());
                     }
+                    enteringEdge = mark.id();
+                    return destination.anchor();
                 }
-                if (!kind.jump() || executedJumps.contains(mark.id())) continue;
-                if (!direction.details().passes().isEmpty()) {
-                    String group = direction.details().repeatGroupId();
-                    var owner = repeats.stream().filter(r -> r.id().equals(group)).findFirst();
-                    if (owner.isEmpty()) {
-                        diagnostic(
-                                mark.id(),
-                                "RETURN_PASS_OWNER",
-                                "Conditional return has no repeat owner");
-                        executedJumps.add(mark.id());
-                        continue;
-                    }
-                    int pass = passes.getOrDefault(group, replayRepeats ? 1 : owner.get().plays());
-                    if (!direction.details().passes().contains(pass)) continue;
-                }
-                executedJumps.add(mark.id());
-                boolean segno =
-                        kind == DAL_SEGNO || kind == DAL_SEGNO_AL_FINE || kind == DAL_SEGNO_AL_CODA;
-                var destination = new ScoreAnchor(0, 0);
-                if (segno) {
-                    var found = target(SEGNO, direction.details().targetId(), mark.id());
-                    if (found == null) {
-                        if (kind == DAL_SEGNO_AL_CODA) {
-                            var coda = target(CODA, direction.details().codaTargetId(), mark.id());
-                            if (coda != null && coda.anchor().compareTo(cursor) >= 0)
-                                unresolvedCodaStart = coda.anchor();
-                        }
-                        continue;
-                    }
-                    destination = found.anchor();
-                }
-                if (destination.compareTo(cursor) >= 0) {
-                    diagnostic(
-                            mark.id(),
-                            "INVALID_RETURN",
-                            "DC/DS return must precede its instruction");
-                    continue;
-                }
-                boolean coda = kind == DAL_SEGNO_AL_CODA || kind == DA_CAPO_AL_CODA;
-                if (coda) {
-                    var found = target(CODA, direction.details().codaTargetId(), mark.id());
-                    var start = destination;
-                    boolean hasTrigger =
-                            marks.stream()
-                                    .anyMatch(
-                                            m ->
-                                                    m.direction().kind() == TO_CODA
-                                                            && m.anchor().compareTo(start) > 0
-                                                            && m.anchor().compareTo(cursor) <= 0
-                                                            && (direction
-                                                                            .details()
-                                                                            .codaTargetId()
-                                                                            .isEmpty()
-                                                                    || m.direction()
-                                                                            .details()
-                                                                            .targetId()
-                                                                            .isEmpty()
-                                                                    || direction
-                                                                            .details()
-                                                                            .codaTargetId()
-                                                                            .equals(
-                                                                                    m.direction()
-                                                                                            .details()
-                                                                                            .targetId())));
-                    if (found == null || !hasTrigger) {
-                        diagnostic(
-                                mark.id(),
-                                "MISSING_CODA_TRIGGER",
-                                "Return needs a reachable To Coda instruction");
-                        continue;
-                    }
-                    codaTarget = found.id();
-                }
-                if (direction.details().afterJumpRepeats()
-                        == ScorePlaybackDirection.AfterJumpRepeats.UNKNOWN) {
-                    diagnostic(
-                            mark.id(),
-                            "UNKNOWN_REPEAT_POLICY",
-                            "Printed return-repeat policy is unresolved");
-                    continue;
-                }
-                replayRepeats =
-                        direction.details().afterJumpRepeats()
-                                == ScorePlaybackDirection.AfterJumpRepeats.PLAY;
-                resumeRepeatsAtCoda =
-                        coda && direction.details().afterJumpRepeats()
-                                == ScorePlaybackDirection.AfterJumpRepeats.DEFAULT;
-                passes.clear();
-                if (!replayRepeats)
-                    for (var repeat : repeats) passes.put(repeat.id(), repeat.plays());
-                phase =
-                        coda
-                                ? Phase.CODA_ARMED
-                                : kind == DA_CAPO_AL_FINE || kind == DAL_SEGNO_AL_FINE
-                                        ? Phase.FINE_ARMED
-                                        : Phase.RETURN;
-                enteringEdge = mark.id();
-                return destination;
             }
+            if (!kind.jump() || executedJumps.contains(mark.id())) continue;
+            if (!direction.details().passes().isEmpty()) {
+                String group = direction.details().repeatGroupId();
+                var owner = repeats.stream().filter(r -> r.id().equals(group)).findFirst();
+                if (owner.isEmpty()) {
+                    diagnostic(
+                            mark.id(),
+                            "RETURN_PASS_OWNER",
+                            "Conditional return has no repeat owner");
+                    executedJumps.add(mark.id());
+                    continue;
+                }
+                int pass = passes.getOrDefault(group, firstPass(owner.get()));
+                if (!direction.details().passes().contains(pass)) continue;
+            }
+            executedJumps.add(mark.id());
+            boolean segno =
+                    kind == DAL_SEGNO || kind == DAL_SEGNO_AL_FINE || kind == DAL_SEGNO_AL_CODA;
+            var destination = new ScoreAnchor(0, 0);
+            if (segno) {
+                var found = target(SEGNO, direction.details().targetId(), mark.id());
+                if (found == null) {
+                    if (kind == DAL_SEGNO_AL_CODA) {
+                        var coda = target(CODA, direction.details().codaTargetId(), mark.id());
+                        if (coda != null && coda.anchor().compareTo(cursor) >= 0)
+                            unresolvedCodaStart = coda.anchor();
+                    }
+                    continue;
+                }
+                destination = found.anchor();
+            }
+            if (destination.compareTo(cursor) >= 0) {
+                diagnostic(
+                        mark.id(),
+                        "INVALID_RETURN",
+                        "DC/DS return must precede its instruction");
+                continue;
+            }
+            boolean coda = kind == DAL_SEGNO_AL_CODA || kind == DA_CAPO_AL_CODA;
+            if (coda) {
+                var found = target(CODA, direction.details().codaTargetId(), mark.id());
+                var start = destination;
+                boolean hasTrigger =
+                        marks.stream()
+                                .anyMatch(
+                                        m ->
+                                                m.direction().kind() == TO_CODA
+                                                        && m.anchor().compareTo(start) > 0
+                                                        && m.anchor().compareTo(cursor) <= 0
+                                                        && (direction
+                                                                        .details()
+                                                                        .codaTargetId()
+                                                                        .isEmpty()
+                                                                || m.direction()
+                                                                        .details()
+                                                                        .targetId()
+                                                                        .isEmpty()
+                                                                || direction
+                                                                        .details()
+                                                                        .codaTargetId()
+                                                                        .equals(
+                                                                                m.direction()
+                                                                                        .details()
+                                                                                        .targetId())));
+                if (found == null || !hasTrigger) {
+                    diagnostic(
+                            mark.id(),
+                            "MISSING_CODA_TRIGGER",
+                            "Return needs a reachable To Coda instruction");
+                    continue;
+                }
+                codaTarget = found.id();
+            }
+            if (direction.details().afterJumpRepeats()
+                    == ScorePlaybackDirection.AfterJumpRepeats.UNKNOWN) {
+                diagnostic(
+                        mark.id(),
+                        "UNKNOWN_REPEAT_POLICY",
+                        "Printed return-repeat policy is unresolved");
+                continue;
+            }
+            replayRepeats =
+                    direction.details().afterJumpRepeats()
+                            == ScorePlaybackDirection.AfterJumpRepeats.PLAY;
+            resumeRepeatsAtCoda =
+                    coda && direction.details().afterJumpRepeats()
+                            == ScorePlaybackDirection.AfterJumpRepeats.DEFAULT;
+            returnedFromDaSegnoAlFine = kind == DAL_SEGNO_AL_FINE;
+            passes.clear();
+            if (!replayRepeats)
+                for (var repeat : repeats)
+                    if (!repeat.afterDaSegnoOnly()) passes.put(repeat.id(), repeat.plays());
+            phase =
+                    coda
+                            ? Phase.CODA_ARMED
+                            : kind == DA_CAPO_AL_FINE || kind == DAL_SEGNO_AL_FINE
+                                    ? Phase.FINE_ARMED
+                                    : Phase.RETURN;
+            enteringEdge = mark.id();
+            return destination;
+        }
         return null;
     }
 }

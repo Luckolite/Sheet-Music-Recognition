@@ -9669,12 +9669,12 @@
     },
     "ScoreNavigationTraversal.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNavigationTraversal.java",
-      "source_sha256": "b46517ae510a1789f7165bfe37c32deb971d7950b050eba4d160400fb69b246c",
-      "reviewed_app_commit": "c54aa86d1633b88b9ffc28a7f79e65b4e7c7d5d6",
-      "source_normalized_sha256": "b46517ae510a1789f7165bfe37c32deb971d7950b050eba4d160400fb69b246c",
+      "source_sha256": "d0027a7ef9c708b8e08fca6dc22c013da821f8f466dc907c82745d1c575d8f59",
+      "reviewed_app_commit": "3c15eb08f4ad8afb7e2d2cf67fca6052ee4d8e1f",
+      "source_normalized_sha256": "d0027a7ef9c708b8e08fca6dc22c013da821f8f466dc907c82745d1c575d8f59",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreNavigationTraversal.java",
-      "standalone_sha256": "1818a8404ce57fe954a7f645b6264dcfec3e70847b0fb83c33fad3b456e30885",
+      "standalone_sha256": "d5460dd4ab59aeec678d38dfc2e4f23fe2fae55708f8a4c05b6127452dd9fe32",
       "navigation_performance_admission_review": {
         "documentation": "docs/navigation-performance-admission.md",
         "reviewed_app_base_commit": "7686b5630f35e029c1e94ca4ecfd6345d2e0219a",
@@ -9685,7 +9685,8 @@
       "printed_one_bar_repeat_review": {
         "reviewed_app_commit": "99e80891402f3e63c763f9e238081bb6a8d1b543",
         "scope": "Recognize the evidenced single-measure instruction while preserving legacy unsupported diagnostics."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ScoreNoteEvent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNoteEvent.java",
