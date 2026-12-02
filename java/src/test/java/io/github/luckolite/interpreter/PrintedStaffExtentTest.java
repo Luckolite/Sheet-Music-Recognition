@@ -28,7 +28,7 @@ public class PrintedStaffExtentTest {
 
     int left(byte[] g, boolean curved) {
         return PrintedStaffExtent.left(
-                g, W, H, 20, 580, GAP, (line, x) -> 60 + line * GAP + (curved ? x * .04f : 0));
+                g, null, W, H, 20, 580, 580, GAP, (line, x) -> 60 + line * GAP + (curved ? x * .04f : 0));
     }
 
     @Test
@@ -97,5 +97,58 @@ public class PrintedStaffExtentTest {
     @Test
     public void rightMissingRasterPreserved() {
         assertEquals(W - 1 - 20, right(null, false));
+    }
+
+    private static final int SCAN_WIDTH = 560, SCAN_HEIGHT = 160, SCAN_LEFT = 25, SCAN_OPENING = 141, SCAN_GAP = 12;
+    private static final int SCAN_TOP = 55;
+    private static final PrintedStaffExtent.Rule SCAN_RULE = (line, x) -> SCAN_TOP + line * SCAN_GAP;
+
+    @Test
+    public void trimsDisconnectedExteriorBeforePrintedStaffAndClef() {
+        var raster = new Raster();
+        assertEquals(SCAN_OPENING - 3, raster.edge(300));
+    }
+
+    @Test
+    public void keepsExistingBoundaryAndEarlierNotation() {
+        var raster = new Raster();
+        assertEquals(SCAN_LEFT, raster.edge(113));
+        raster.addInk(SCAN_TOP + 5, SCAN_TOP + 10, SCAN_LEFT + 11, SCAN_LEFT + 20, OmrMeasurePostProcessor.NOTEHEAD);
+        assertEquals(SCAN_LEFT, raster.edge(300));
+    }
+
+    @Test
+    public void keepsLongUnlabeledRuleThroughMargin() {
+        var raster = new Raster();
+        raster.addInk(SCAN_TOP + SCAN_GAP, SCAN_TOP + SCAN_GAP + 1, SCAN_LEFT + 13, SCAN_OPENING, (byte) 0);
+        assertEquals(SCAN_LEFT, raster.edge(300));
+    }
+
+    private static final class Raster {
+        final byte[] gray = new byte[SCAN_WIDTH * SCAN_HEIGHT];
+        final byte[] labels = new byte[gray.length];
+
+        Raster() {
+            Arrays.fill(gray, (byte) 248);
+            addInk(SCAN_TOP - 10, SCAN_TOP + SCAN_GAP * 4 + 12, SCAN_LEFT, SCAN_LEFT + 11, OmrMeasurePostProcessor.SYMBOL);
+            for (int line = 0; line < 5; line++) {
+                int row = SCAN_TOP + line * SCAN_GAP;
+                addInk(row, row + 1, SCAN_OPENING, SCAN_WIDTH - 10, OmrMeasurePostProcessor.STAFF);
+            }
+            addInk(SCAN_TOP - 8, SCAN_TOP + SCAN_GAP * 4 + 8, SCAN_OPENING + 12, SCAN_OPENING + 19,
+                    OmrMeasurePostProcessor.CLEF_OR_KEY);
+        }
+
+        void addInk(int top, int bottom, int left, int right, byte label) {
+            for (int y = top; y < bottom; y++) {
+                Arrays.fill(gray, y * SCAN_WIDTH + left, y * SCAN_WIDTH + right, (byte) 40);
+                Arrays.fill(labels, y * SCAN_WIDTH + left, y * SCAN_WIDTH + right, label);
+            }
+        }
+
+        int edge(int firstBoundary) {
+            return PrintedStaffExtent.left(gray, labels, SCAN_WIDTH, SCAN_HEIGHT, SCAN_LEFT, SCAN_WIDTH - 10,
+                    firstBoundary, SCAN_GAP, SCAN_RULE);
+        }
     }
 }

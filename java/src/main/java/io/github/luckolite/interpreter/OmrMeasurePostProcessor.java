@@ -581,10 +581,12 @@ final class OmrMeasurePostProcessor {
             int printedLeft =
                     PrintedStaffExtent.left(
                             gray,
+                            labels,
                             width,
                             height,
                             staff.left,
                             staff.right,
+                            staff.boundaries.get(1),
                             staff.gap,
                             (line, x) ->
                                     staff.track == null
