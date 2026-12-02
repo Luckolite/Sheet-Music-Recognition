@@ -94,4 +94,61 @@ final class RoundedMeterCounters {
                 && maxY > middle + gap * .4f
                 && Math.abs((minX + maxX) * .5f - column) <= gap * .85f;
     }
+
+    /**
+     * Independent optical support for a 6 above an 8 after measured staff-rule removal.
+     * Both levels must retain the lower six bowl and the two vertically aligned eight bowls.
+     */
+    static boolean sixEightTopology(int[] pixels, int width, int height, float firstLine, float gap) {
+        if (gap < 8 || gap > 32 || width < gap || width > gap * 3.2f
+                || height < gap * 3.8f || height > gap * 5.5f || pixels.length != width * height)
+            return false;
+        byte[] mask = new byte[pixels.length];
+        for (int threshold : new int[] {175, 185}) {
+            for (int i = 0; i < pixels.length; i++)
+                mask[i] = (byte) ((pixels[i] & 255) >= threshold ? 255 : 0);
+            if (!sixEightCounters(mask, width, height, firstLine, gap)) return false;
+        }
+        return true;
+    }
+
+    private static boolean sixEightCounters(
+            byte[] mask, int width, int height, float firstLine, float gap) {
+        int stride = width + 2;
+        int seed = MeterCounterFlood.nextRoof(mask, width, 0, 0, width, height, 0);
+        if (seed < 0) return false;
+        var paper = MeterCounterFlood.paperMask(mask, width, 0, 0, width, height);
+        var flood = new MeterCounterFlood(width, height);
+        int[] area = new int[3];
+        float[] centerX = new float[3];
+        for (; seed >= 0; seed = MeterCounterFlood.nextRoof(mask, width, 0, 0, width, height, seed + 1)) {
+            if (paper[seed] == 0) continue;
+            flood.drain(paper, stride, seed);
+            if (flood.area < gap * gap * .045f || flood.area > gap * gap * .62f) continue;
+            int left = width, right = -1, top = height, bottom = -1;
+            for (int r = 0; r < flood.boundCount; r += 2) {
+                int start = flood.runBounds[r], end = flood.runBounds[r + 1];
+                left = Math.min(left, start % stride - 1);
+                right = Math.max(right, end % stride - 1);
+                top = Math.min(top, start / stride - 1);
+                bottom = Math.max(bottom, start / stride - 1);
+            }
+            if (left <= 0 || right >= width - 1 || top <= 0 || bottom >= height - 1
+                    || right - left + 1 < gap * .16f || right - left + 1 > gap * .92f
+                    || bottom - top + 1 < gap * .16f || bottom - top + 1 > gap * .96f) continue;
+            float y = ((top + bottom) * .5f - firstLine) / gap;
+            int bowl = y >= .94f && y <= 1.65f ? 0
+                    : y >= 1.98f && y <= 2.68f ? 1
+                    : y >= 2.94f && y <= 3.73f ? 2 : -1;
+            if (bowl < 0 || area[bowl] != 0) return false;
+            area[bowl] = flood.area;
+            centerX[bowl] = (left + right) * .5f;
+        }
+        if (area[0] == 0 || area[1] == 0 || area[2] < area[1] * 1.4f
+                || area[2] < area[0] * 1.10f) return false;
+        float left = Math.min(centerX[0], Math.min(centerX[1], centerX[2]));
+        float right = Math.max(centerX[0], Math.max(centerX[1], centerX[2]));
+        return right - left <= gap * .35f
+                && Math.abs((left + right) * .5f - width * .5f) <= gap * .55f;
+    }
 }
