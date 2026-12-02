@@ -8450,8 +8450,15 @@ final class OmrScoreInterpreter {
                         clefReference = printed;
                     }
                 }
+                Staff recoveredBassFrame = null;
+                if (clef == ScoreNoteEvent.CLEF_UNKNOWN) {
+                    recoveredBassFrame = displacedBassHeader(original, staff, result,
+                            noteStaffs, gray, width, height);
+                    if (recoveredBassFrame != null) clef = ScoreNoteEvent.CLEF_BASS;
+                }
                 if (clef == ScoreNoteEvent.CLEF_BASS) {
-                    Staff printed = headerPrintedFrame(staff, glyph.centerX);
+                    Staff printed = recoveredBassFrame == null
+                            ? headerPrintedFrame(staff, glyph.centerX) : recoveredBassFrame;
                     int octaves =
                             ClefOctaveNumerals.aboveBass(
                                     gray,
@@ -8584,6 +8591,36 @@ final class OmrScoreInterpreter {
             result.removeIf(note -> consumed.contains(note.head));
         }
         return result;
+    }
+
+
+    /** Trust a shifted F-clef header only when two following columns prove the same staff. */
+    private static Staff displacedBassHeader(
+            Component glyph, Staff staff, List<DetectedNote> notes, Staff[] noteStaffs,
+            byte[] gray, int width, int height) {
+        if (gray == null || staff.count != 2) return null;
+        var current = headerPrintedFrame(staff, glyph.centerX);
+        float gap = current.gap;
+        float difference = Math.abs(glyph.minY - current.top);
+        int glyphWidth = glyph.maxX - glyph.minX + 1, glyphHeight = glyph.maxY - glyph.minY + 1;
+        if (difference < gap * .8f || difference > gap * 1.55f
+                || glyphWidth < gap * 1.7f || glyphWidth > gap * 2.55f
+                || glyphHeight < gap * 2.65f || glyphHeight > gap * 3.65f
+                || glyph.area < gap * 1.8f * gap) return null;
+        float firstNote = width;
+        for (int i = 0; i < notes.size(); i++)
+            if (noteStaffs[i] == staff) firstNote = Math.min(firstNote, notes.get(i).head.minX);
+        float reserve = firstNote - glyph.maxX;
+        if (reserve < gap * 4.4f || reserve > gap * 15) return null;
+        float hint = glyph.minY + 4 * gap;
+        var near = PrintedDirectionStaff.printedRules(gray, width, height, glyph.maxX + gap * 2, hint, gap);
+        var far = PrintedDirectionStaff.printedRules(gray, width, height, glyph.maxX + gap * 4, hint, gap);
+        if (near == null || far == null || Math.abs(near[0] - far[0]) > gap * .14f
+                || Math.abs(near[1] - far[1]) > gap * .07f) return null;
+        float bottom = (near[0] + far[0]) * .5f;
+        float localGap = (near[1] + far[1]) * .5f;
+        var physical = new Staff(bottom - 4 * localGap, bottom, localGap);
+        return rawBassClef(glyph, gray, width, height, physical, true) ? physical : null;
     }
 
     private record ClefGlyph(float x, int clef) {}
