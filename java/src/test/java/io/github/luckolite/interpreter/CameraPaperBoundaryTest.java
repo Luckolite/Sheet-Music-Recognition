@@ -91,6 +91,40 @@ public class CameraPaperBoundaryTest {
     }
 
     @Test
+    public void sparseExteriorRecoveryRequiresTheWholeMeasureAndEveryInteriorHead() {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        byte[] labels = new byte[gray.length];
+        Arrays.fill(gray, (byte) 95);
+        Arrays.fill(labels, (byte) 4);
+        drawPaper(gray, y -> 60, y -> 580);
+        var boundary = CameraPaperBoundary.detect(gray, WIDTH, HEIGHT);
+        assertNotNull(boundary);
+
+        var measures = List.of(new MeasureRegion(0, 1, 0, 1), new MeasureRegion(0, 1, 0, 1));
+        var interior = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 40; i++)
+            interior.add(new ScoreNoteEvent(0, .18f + i * .017f, 1, 0, 1, .45f, false, 0));
+        var exterior = new ArrayList<>(interior);
+        for (float x : new float[]{.923f, .924f, .96f, .98f})
+            exterior.add(new ScoreNoteEvent(1, x, 1, 0, 1, .45f, false, 0));
+        var noisy = new ScorePageInterpretation(measures, exterior);
+        assertFalse(boundary.hasExteriorNotes(noisy));
+        var recovery = boundary.recoveryBoundary(noisy);
+        assertNotNull(recovery);
+        var clean = new ScorePageInterpretation(measures, interior);
+        assertTrue(recovery.preservesInterior(noisy, clean));
+        assertFalse(recovery.preservesInterior(noisy,
+                new ScorePageInterpretation(measures, interior.subList(0, 39))));
+
+        recovery.maskOutside(labels, gray, null, WIDTH, HEIGHT);
+        int row = 360 * WIDTH;
+        assertEquals(4, labels[row + 578]);
+        assertEquals(0, labels[row + 592]);
+        exterior.add(new ScoreNoteEvent(1, .8f, 1, 0, 1, .45f, false, 0));
+        assertNull(boundary.recoveryBoundary(new ScorePageInterpretation(measures, exterior)));
+    }
+
+    @Test
     public void severeExteriorCanHideTwoOriginalPrintedRows() {
         byte[] gray = new byte[WIDTH * HEIGHT];
         byte[] labels = new byte[gray.length];

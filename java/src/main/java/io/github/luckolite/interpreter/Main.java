@@ -172,7 +172,8 @@ public final class Main {
                         decoderGray, preparedTabs, initialMeter, initialKey, standardViolin);
         if (preparedTabs.recognized().isEmpty()) {
             var paper = CameraPaperBoundary.detect(gray, width, height);
-            if (paper != null && paper.hasExteriorNotes(decoded.score())) {
+            if (paper != null) paper = paper.recoveryBoundary(decoded.score());
+            if (paper != null) {
                 byte[] cleanLabels = labels.clone();
                 byte[] cleanGray = gray.clone();
                 byte[] cleanDecoderGray = decoderGray == null ? null : decoderGray.clone();

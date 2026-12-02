@@ -17,13 +17,20 @@ final class CameraPaperBoundary {
     private static final int MAX_DEPTH = 35;
     private static final double MAX_SLOPE = .115;
     private static final double MARGIN = 2.25;
+    private static final double WHOLE_MEASURE_MARGIN = .75;
     private static final double POSITION_TOLERANCE = .003;
     private static final double STAFF_BAND_HEIGHT = .025;
 
     private final Edge[] edges;
+    private final int tightSide;
 
     private CameraPaperBoundary(Edge[] edges) {
+        this(edges, -1);
+    }
+
+    private CameraPaperBoundary(Edge[] edges, int tightSide) {
         this.edges = edges;
+        this.tightSide = tightSide;
     }
 
     static CameraPaperBoundary detect(byte[] gray, int width, int height) {
@@ -74,6 +81,33 @@ final class CameraPaperBoundary {
         return exterior >= 8 && exterior * 10 >= page.notes().size();
     }
 
+    CameraPaperBoundary recoveryBoundary(ScorePageInterpretation page) {
+        if (hasExteriorNotes(page)) return this;
+        for (int side = 0; side < edges.length; side++)
+            if (hasWholeExteriorMeasure(page, side)) return new CameraPaperBoundary(edges, side);
+        return null;
+    }
+
+    private boolean hasWholeExteriorMeasure(ScorePageInterpretation page, int side) {
+        int measures = page.measures().size();
+        int[] exterior = new int[measures];
+        int[] wellOutside = new int[measures];
+        boolean[] containsOtherNotes = new boolean[measures];
+        for (var note : page.notes()) {
+            int owner = note.measureIndex();
+            var center = center(page, note);
+            double x = center.x() * GRID - .5, y = center.y() * GRID - .5;
+            if (sampledSide(side, x, y) && outsideSide(side, x, y, WHOLE_MEASURE_MARGIN)) {
+                exterior[owner]++;
+                if (outsideSide(side, x, y, MARGIN)) wellOutside[owner]++;
+            } else containsOtherNotes[owner] = true;
+        }
+        // One complete measure can be spurious even when its notes account for little of the page.
+        for (int owner = 0; owner < measures; owner++)
+            if (exterior[owner] >= 4 && wellOutside[owner] >= 2 && !containsOtherNotes[owner]) return true;
+        return false;
+    }
+
     boolean preservesInterior(ScorePageInterpretation baseline, ScorePageInterpretation candidate) {
         return preservesInterior(baseline, candidate, null, null, 0, 0);
     }
@@ -114,6 +148,7 @@ final class CameraPaperBoundary {
         }
         if (before.isEmpty() || retained * 10 < before.size() * 7 || !retainsPopulatedBands(before, used))
             return false;
+        if (tightSide >= 0 && retained != before.size()) return false;
         if (retained * 20 >= after.size() * 19) return true;
 
         // Exterior marks can merge genuine rows and keep their existing head pixels out of the
@@ -229,7 +264,24 @@ final class CameraPaperBoundary {
         return y + MARGIN < edges[0].at(x)
                 || LAST - y + MARGIN < edges[1].at(x)
                 || x + MARGIN < edges[2].at(y)
-                || LAST - x + MARGIN < edges[3].at(y);
+                || LAST - x + MARGIN < edges[3].at(y)
+                || tightSide >= 0 && sampledSide(tightSide, x, y)
+                        && outsideSide(tightSide, x, y, WHOLE_MEASURE_MARGIN);
+    }
+
+    private static boolean sampledSide(int side, double x, double y) {
+        double along = side < 2 ? x : y;
+        return along >= FIRST_SAMPLE - 2 && along <= FIRST_SAMPLE + 2 * SAMPLE_COUNT;
+    }
+
+    private boolean outsideSide(int side, double x, double y, double margin) {
+        double depth = switch (side) {
+            case 0 -> y;
+            case 1 -> LAST - y;
+            case 2 -> x;
+            default -> LAST - x;
+        };
+        return depth + margin < edges[side].at(side < 2 ? x : y);
     }
 
     private static void whiten(byte[] labels, byte[] gray, byte[] corrected, int start, int end) {
