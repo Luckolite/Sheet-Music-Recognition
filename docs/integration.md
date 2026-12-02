@@ -112,6 +112,7 @@ fields. Additional decoder fields may appear within v1. See the
 | `score` | Written notes, rests, measure boxes, key, meter and tempo changes, and any retained directions. |
 | `events` | MIDI pitch, start and duration in quarter-note beats, staff, pixel position, tie flags, and `sourceNoteIndex` (zero-based on the page). |
 | `measureBeats`, `totalBeats`, `warnings` | Measure and page lengths in quarter-note beats, plus diagnostics. |
+| `printedGrandStaff` | Optional pair of physical staves joined by a printed brace and opening connector throughout the page. |
 
 Measure indices and event times are local to each page. Measure boxes use normalized 0–1 coordinates. Detected `bpm` is always in quarter notes per minute; `beatUnit` records the printed pulse length. For example, eighth note = 160 gives `bpm: 80` and `beatUnit: 0.5`.
 

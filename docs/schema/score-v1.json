@@ -31,6 +31,16 @@
         "height": { "type": "integer", "minimum": 1 },
         "modelSha256": { "type": "string" },
         "cameraPerspective": { "$ref": "#/$defs/cameraPerspective" },
+        "printedGrandStaff": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["upperStaffIndex", "lowerStaffIndex", "staffCount"],
+          "properties": {
+            "upperStaffIndex": { "const": 0 },
+            "lowerStaffIndex": { "const": 1 },
+            "staffCount": { "const": 2 }
+          }
+        },
         "score": {
           "type": "object",
           "required": ["measures", "notes"],
