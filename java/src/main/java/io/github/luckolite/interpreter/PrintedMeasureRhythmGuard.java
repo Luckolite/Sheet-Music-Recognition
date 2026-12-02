@@ -1455,7 +1455,7 @@ final class PrintedMeasureRhythmGuard {
     }
 
     /** A detected two-rule separator can sit inside a crop with extra vertical padding. */
-    private static boolean finiteDetectedSeparator(MeasureRegion bar, float cut,
+    static boolean finiteDetectedSeparator(MeasureRegion bar, float cut,
             byte[] labels, byte[] gray, int width, int height) {
         float gap = (bar.bottom() - bar.top()) * height / 8f;
         if (gap < 8 || gap > 30) return false;

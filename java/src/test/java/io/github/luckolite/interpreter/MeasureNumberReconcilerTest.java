@@ -8,9 +8,43 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 public final class MeasureNumberReconcilerTest {
+    @Test
+    public void matchingNumberCountPreservesACompactBarBetweenFiniteRules() {
+        int width = 1200, height = 1000, top = 254, gap = 16;
+        byte[] gray = new byte[width * height], labels = new byte[gray.length];
+        java.util.Arrays.fill(gray, (byte) 255);
+        for (int y = top; y <= top + 4 * gap; y += gap)
+            java.util.Arrays.fill(gray, y * width + 120, y * width + 1090, (byte) 30);
+        for (int x : new int[]{408, 474, 846})
+            for (int y = top; y <= top + 4 * gap; y++) {
+                gray[y * width + x] = 30;
+                labels[y * width + x] = OmrMeasurePostProcessor.STEM_OR_REST;
+            }
+        var printed = List.of(new MeasureRegion(.12f, .335f, .22f, .35f),
+                new MeasureRegion(.345f, .39f, .22f, .35f),
+                new MeasureRegion(.40f, .70f, .22f, .35f),
+                new MeasureRegion(.71f, .90f, .22f, .35f));
+        var detected = new ArrayList<>(printed);
+        detected.addAll(row(.45f, 4));
+        detected.addAll(row(.64f, 4));
+        var numbers = List.of(number(8, .22f), number(12, .45f), number(16, .64f));
+        var corrected = MeasureNumberReconciler.reconcile(detected, numbers, List.of(), labels, gray, width, height);
+        assertEquals(printed, corrected.subList(0, printed.size()));
+
+        for (int y = top + 1; y < top + 4 * gap; y++)
+            if ((y - top) % gap != 0) {
+                gray[y * width + 474] = (byte) 255;
+                labels[y * width + 474] = 0;
+            }
+        var withoutRightRule =
+                MeasureNumberReconciler.reconcile(detected, numbers, List.of(), labels, gray, width, height);
+        assertFalse(withoutRightRule.contains(printed.get(1)));
+    }
+
 
     @Test public void splitsAnUnnumberedOpeningBoxAtIndependentlyNumberedBarlines() {
         int width = 1200, height = 1000;

@@ -192,7 +192,7 @@ final class MeasureNumberReconciler {
             }
             result.addAll(
                     expected > 0
-                            ? fitRow(row, expected, rowRests)
+                            ? fitRow(row, expected, rowRests, labels, gray, width, height)
                             : expandMultiMeasureRests(row.measures, rowRests));
         }
         // A trusted printed-number difference is stronger than the page's dominant row count.
@@ -1052,7 +1052,8 @@ final class MeasureNumberReconciler {
     }
 
     private static List<MeasureRegion> fitRow(
-            Row row, int expected, List<NumberToken> multiMeasureRests) {
+            Row row, int expected, List<NumberToken> multiMeasureRests,
+            byte[] labels, byte[] gray, int width, int height) {
         int representedExtras = 0;
         for (NumberToken token : multiMeasureRests) representedExtras += token.value - 1;
         List<MeasureRegion> printedRestRow = List.of();
@@ -1068,8 +1069,9 @@ final class MeasureNumberReconciler {
             visualExpected = expected;
         }
         List<MeasureRegion> fitted;
-        if (!row.measures.isEmpty()) fitted = fitCount(row.measures, visualExpected);
-        else {
+        if (!row.measures.isEmpty()) {
+            fitted = fitCount(row.measures, visualExpected, labels, gray, width, height);
+        } else {
             if (row.right - row.left < 0.1f) return List.of();
             fitted =
                     fitCount(
@@ -1091,7 +1093,7 @@ final class MeasureNumberReconciler {
         }
         // A rest token must map back into exactly one fitted visual measure. If it cannot, keep
         // the ordinary correction path rather than returning a malformed logical system.
-        return expanded.size() == expected ? expanded : fitCount(row.measures, expected);
+        return expanded.size() == expected ? expanded : fitCount(row.measures, expected, labels, gray, width, height);
     }
 
     private static List<NumberToken> tokensInside(Row row, List<NumberToken> tokens) {
@@ -1168,6 +1170,11 @@ final class MeasureNumberReconciler {
     }
 
     private static List<MeasureRegion> fitCount(List<MeasureRegion> source, int expected) {
+        return fitCount(source, expected, null, null, 0, 0);
+    }
+
+    private static List<MeasureRegion> fitCount(List<MeasureRegion> source, int expected,
+            byte[] labels, byte[] gray, int width, int height) {
         if (source.isEmpty() || expected <= 0) return List.copyOf(source);
         List<MeasureRegion> result = new ArrayList<>(source);
         result.sort(Comparator.comparing(MeasureRegion::left));
@@ -1210,7 +1217,10 @@ final class MeasureNumberReconciler {
         for (; ; ) {
             int tiny = -1;
             for (int index = 1; index + 1 < result.size(); index++)
-                if (regionWidth(result.get(index)) < targetWidth * .32f) {
+                if (regionWidth(result.get(index)) < targetWidth * .32f
+                        && !(source.size() == expected && boundedCompactBar(
+                                result.get(index - 1), result.get(index), result.get(index + 1),
+                                labels, gray, width, height))) {
                     tiny = index;
                     break;
                 }
@@ -1286,6 +1296,22 @@ final class MeasureNumberReconciler {
                             middle + gap / 2f, region.right(), region.top(), region.bottom()));
         }
         return List.copyOf(result);
+    }
+
+    /** A compact written bar can legitimately fall below the geometric fragment threshold. */
+    private static boolean boundedCompactBar(MeasureRegion before, MeasureRegion bar, MeasureRegion after,
+            byte[] labels, byte[] gray, int width, int height) {
+        if (labels == null || gray == null || gray.length != (long) width * height
+                || labels.length != gray.length)
+            return false;
+        float gap = (bar.bottom() - bar.top()) * height / 8f;
+        float left = bar.left() - before.right(), right = after.left() - bar.right();
+        if (regionWidth(bar) * width < gap * 2.25f || left <= 0 || left * width > gap * 1.5f
+                || right <= 0 || right * width > gap * 1.5f) return false;
+        return PrintedMeasureRhythmGuard.finiteDetectedSeparator(
+                        bar, (before.right() + bar.left()) * .5f, labels, gray, width, height)
+                && PrintedMeasureRhythmGuard.finiteDetectedSeparator(
+                        bar, (bar.right() + after.left()) * .5f, labels, gray, width, height);
     }
 
     private static List<MeasureRegion> fitHighlyFragmentedRow(
