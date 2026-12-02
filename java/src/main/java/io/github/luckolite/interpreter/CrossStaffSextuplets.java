@@ -163,6 +163,28 @@ final class CrossStaffSextuplets {
             float separation = cap(shafts[0], shafts[i].x(), slope) - shafts[i].cap();
             if (separation < gap * .93 || separation > gap * 1.57) return false;
         }
+        return connectedTwoRails(gray, width, height, shafts, slope, gap);
+    }
+
+    /** The paired rails under six same-direction stems must reach both outer stems. */
+    static boolean sameStaffRails(byte[] gray, int width, int height, float[] x, float[] y, float gap) {
+        if (gap < 6 || gap > 48) return false;
+        var shafts = new Shaft[x.length];
+        for (int i = 0; i < x.length; i++) {
+            shafts[i] = shaft(gray, width, height, new Head(x[i], y[i]), gap, -1);
+            if (shafts[i] == null || i > 0 && (shafts[i].x() - shafts[i - 1].x() < gap * 1.1
+                    || shafts[i].x() - shafts[i - 1].x() > gap * 4.2)) return false;
+        }
+        var last = shafts[shafts.length - 1];
+        float slope = (last.cap() - shafts[0].cap()) / (float) (last.x() - shafts[0].x());
+        if (Math.abs(slope) > .35f) return false;
+        for (var shaft : shafts)
+            if (Math.abs(shaft.cap() - cap(shafts[0], shaft.x(), slope)) > gap * .30f) return false;
+        return connectedTwoRails(gray, width, height, shafts, slope, gap);
+    }
+
+    private static boolean connectedTwoRails(byte[] gray, int width, int height, Shaft[] shafts,
+            float slope, float gap) {
         for (int i = 1; i < shafts.length; i++) {
             int hits = 0;
             for (int sample = 2; sample <= 8; sample++) {

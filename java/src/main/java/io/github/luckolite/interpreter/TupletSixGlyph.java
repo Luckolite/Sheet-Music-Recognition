@@ -94,4 +94,27 @@ final class TupletSixGlyph {
         return upperPocket >= 2 && upperThin >= 2
                 && OctaveClefDigit.holes(gray, width, left, top, w, h) == 1;
     }
+
+    /** A closed upper curl on an italic six is smaller and farther right than its bowl. */
+    static boolean closedCurlSix(byte[] gray, int width, int left, int top, int w, int h) {
+        if (OctaveClefDigit.holes(gray, width, left, top, w, h) != 2) return false;
+        int[] count = new int[2], sumX = new int[2];
+        for (int y = 0; y < h; y++) {
+            int start = -1, end = -1, row = (top + y) * width + left;
+            for (int x = 0; x < w; x++) {
+                if ((gray[row + x] & 255) >= 165) continue;
+                if (start < 0) start = x;
+                end = x;
+            }
+            int lobe = y < h * .45f ? 0 : 1;
+            for (int x = start + 1; x < end; x++) {
+                if ((gray[row + x] & 255) < 165) continue;
+                count[lobe]++;
+                sumX[lobe] += x;
+            }
+        }
+        return count[0] >= w * h * .012f && count[1] >= w * h * .038f
+                && count[0] <= count[1] * .58f
+                && sumX[0] / (float) count[0] - sumX[1] / (float) count[1] >= w * .20f;
+    }
 }

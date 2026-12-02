@@ -2464,6 +2464,9 @@ final class TripletRhythmDetector {
                                 result.subList(0, Math.min(virtualStart, result.size())),
                                 bar,
                                 measures);
+                if (numeral == null && divisor == 6 && first.beamCount() == 2)
+                    numeral = centeredSextupletSix(run, result, virtualStart, first, bar,
+                            measures, gray, width, height, gap, y1);
                 if (numeral == null || insideOtherSystem(numeral, bar, measures, width, height))
                     continue;
                 if (rapidQuadruplets
@@ -2493,6 +2496,52 @@ final class TripletRhythmDetector {
         return List.copyOf(result);
     }
 
+    /**
+     * A numeral on the side opposite the stems can align with the two central heads even
+     * when a distant high head rises into its row. Require the complete engraved beam.
+     */
+    private static Glyph centeredSextupletSix(List<Onset> run, List<ScoreNoteEvent> notes,
+            int virtualStart, ScoreNoteEvent first, MeasureRegion bar, List<MeasureRegion> measures,
+            byte[] gray, int width, int height, float gap, float highestHead) {
+        if (first.stemDirection() != -1 || gap < 6 || gap > 48) return null;
+        float[] x = new float[6], y = new float[6];
+        for (int i = 0; i < x.length; i++) {
+            var onset = run.get(i);
+            if (onset.indices().size() != 1 || onset.indices().get(0) >= virtualStart) return null;
+            var head = notes.get(onset.indices().get(0));
+            if (head.kind() != ScoreNoteEvent.Kind.PITCHED || head.stemDirection() != -1
+                    || head.crossStaffBeam() || head.visualSize() != ScoreNoteEvent.VisualSize.FULL)
+                return null;
+            x[i] = (bar.left() + onset.position() * (bar.right() - bar.left())) * width;
+            y[i] = head.pageY() * height;
+        }
+        float center = (x[2] + x[3]) * .5f, localHeight = (y[2] + y[3]) * .5f;
+        if (localHeight - highestHead < gap * 1.2f) return null;
+        int left = Math.round(center - gap * 1.10f), right = Math.round(center + gap * 1.10f);
+        int top = Math.round(localHeight - gap * 2.7f), bottom = Math.round(localHeight - gap * .45f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return null;
+        var components = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 164);
+        Glyph match = null;
+        for (var c : components.components()) {
+            int w = c.right - c.left + 1, h = c.bottom - c.top + 1;
+            if (c.left <= left || c.right >= right || c.top <= top || c.bottom >= bottom
+                    || h < gap * .85f || h > gap * 1.6f || w < h * .52f || w > h * .95f
+                    || c.bottom < highestHead - gap
+                    || Math.abs((c.left + c.right) * .5f - center) > gap * .58f
+                    || !TupletSixGlyph.closedCurlSix(gray, width, c.left, c.top, w, h)
+                    || TupletNumeralNeighbors.joinedText(gray, width, height, c.left, c.top, c.right, c.bottom)
+                    || !TupletNumeralInk.hasGlyphContrast(gray, width, height, c.left, c.top, c.right, c.bottom, gap))
+                continue;
+            var candidate = new Glyph(c.left, c.top, c.right, c.bottom);
+            if (insideOtherSystem(candidate, bar, measures, width, height)
+                    || numeralCrossedByShaft(candidate, gray, width, height, gap)
+                    || !ownsNumeral(candidate, first, notes, bar, gap, width, height)) continue;
+            if (match != null) return null;
+            match = candidate;
+        }
+        return match != null && CrossStaffSextuplets.sameStaffRails(gray, width, height, x, y, gap)
+                ? match : null;
+    }
     /** Six nominal slots are supported only by a complete staff clock and a separate final attack. */
     private static boolean rapidQuadrupletCloses(
             List<Onset> groups, List<ScoreNoteEvent> notes, int start, ScoreNoteEvent first,
