@@ -6,6 +6,53 @@ package io.github.luckolite.interpreter;
 final class PrintedSingleBeamPath {
     private PrintedSingleBeamPath() {}
 
+    /** A thick inclined beam can join filled chords without resembling a straight staff rule. */
+    static boolean thickChordBeam(byte[] gray, int width, int height, int[] a, int[] b, float gap) {
+        if (gray == null || gray.length != (long) width * height || a == null || b == null
+                || a.length != 3 || b.length != 3 || Math.abs(a[2]) != 1 || a[2] != b[2]
+                || !Float.isFinite(gap) || gap < 10) return false;
+        if (a[0] > b[0]) {
+            int[] t = a;
+            a = b;
+            b = t;
+        }
+        int span = b[0] - a[0], rise = Math.abs(a[1] - b[1]);
+        if (span < gap * 2 || span > gap * 5 || rise <= gap * .75f || rise > gap * 1.55f)
+            return false;
+        int inside = -a[2];
+        int from = -Math.round(gap * .42f), to = Math.round(gap * 2.2f);
+        int supported = 0;
+        for (int column = 1; column < 8; column++) {
+            float fraction = column / 8f;
+            int x = Math.round(a[0] + fraction * span);
+            int y = Math.round(a[1] + fraction * (b[1] - a[1]));
+            if (x < 0 || x >= width || y + Math.min(inside * from, inside * to) < 0
+                    || y + Math.max(inside * from, inside * to) >= height) return false;
+            int thickRuns = 0;
+            boolean primary = false;
+            for (int d = from; d <= to; ) {
+                if ((gray[(y + d * inside) * width + x] & 255) >= 170) {
+                    d++;
+                    continue;
+                }
+                int start = d++;
+                while (d <= to && (gray[(y + d * inside) * width + x] & 255) < 170) d++;
+                int thickness = d - start;
+                if (thickness < gap * .24f) continue;
+                thickRuns++;
+                if (start > from && d <= to && start >= -gap * .28f && start <= gap * .30f
+                        && thickness >= gap * .62f && thickness <= gap * 1.10f) primary = true;
+            }
+            if (thickRuns > 1) return false;
+            if (primary) supported++;
+        }
+        int bias = Math.round(gap * .42f) * inside;
+        return supported >= 6
+                && BeamInkConnectivity.connected(gray, width, height, a[0], a[1] + bias,
+                        b[0], b[1] + bias, gap);
+    }
+
+
     static boolean connects(byte[] gray, int width, int height, int[] a, int[] b, float gap) {
         if (gray == null
                 || width < 3

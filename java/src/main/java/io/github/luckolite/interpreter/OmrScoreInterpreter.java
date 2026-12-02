@@ -43618,6 +43618,39 @@ final class OmrScoreInterpreter {
         return band == null || (direction < 0 ? end < band[2] : end > band[3]);
     }
 
+    private static boolean verifiedInclinedChord(List<DetectedNote> source, List<Integer> group,
+            byte[] gray, int width, int height, float gap) {
+        DetectedNote outer = source.get(group.get(0));
+        for (int i : group)
+            if (source.get(i).head.centerY < outer.head.centerY) outer = source.get(i);
+        int[] owner = attachedRawStem(gray, width, height, outer.head, gap, 2, 170);
+        if (owner == null || owner[2] != -1) return false;
+        int top = Math.round(outer.head.centerY), bottom = top;
+        for (int i : group) {
+            Component head = source.get(i).head;
+            if (Math.abs(head.maxX - owner[0]) > gap * .28f) return false;
+            bottom = Math.max(bottom, Math.round(head.centerY));
+        }
+        int joined = 0;
+        for (int y = top; y <= bottom; y++) {
+            boolean dark = false;
+            for (int x = owner[0] - 1; x <= owner[0] + 1; x++)
+                if ((gray[y * width + x] & 255) < 170) dark = true;
+            if (dark) joined++;
+        }
+        if (joined < (bottom - top + 1) * .88f) return false;
+        for (DetectedNote neighbor : source) {
+            var n = neighbor.event;
+            float distance = Math.abs(outer.head.centerX - neighbor.head.centerX);
+            if (n.measureIndex() != outer.event.measureIndex() || n.staffIndex() != outer.event.staffIndex()
+                    || n.staffCount() != outer.event.staffCount() || n.beamCount() != 1
+                    || distance < gap * 1.85f || distance > gap * 5.25f) continue;
+            var other = attachedRawStem(gray, width, height, neighbor.head, gap, 2, 170);
+            if (PrintedSingleBeamPath.thickChordBeam(gray, width, height, owner, other, gap)) return true;
+        }
+        return false;
+    }
+
     /**
      * A filled chord on one independently proved shaft has one beam count. Read the rhythm beside
      * its outer head, not by voting on interior heads whose ovals and ledger lines can obscure or
@@ -43657,7 +43690,11 @@ final class OmrScoreInterpreter {
                 }
             }
             // Opposing-voice filtering only removes notes, so uniform rhythms stay uniform.
-            if (!rhythmDiffers || group.size() < 2) continue;
+            var seedEvent = seed.event;
+            boolean uncounted = !rhythmDiffers && group.size() == 3 && seedEvent.staffCount() == 2
+                    && seedEvent.staffIndex() == 0 && seedEvent.beamCount() == 0
+                    && seedEvent.unbeamedDurationBeats() == 1 && seedEvent.augmentationDots() == 0;
+            if ((!rhythmDiffers && !uncounted) || group.size() < 2) continue;
             int seedDirection =
                     PrintedStemDirection.detect(
                             gray, width, height, seed.head.centerX, seed.head.centerY, gap);
@@ -43715,13 +43752,17 @@ final class OmrScoreInterpreter {
             int common = 0;
             for (int b = 1; b < 4; b++) if (counts[b] > counts[common]) common = b;
             if (!filled
-                    || (counts[common] == group.size() && !dotsDiffer)
+                    || (!uncounted && counts[common] == group.size() && !dotsDiffer)
                     || (bottom - top > gap * 6 && !boundedSixGapChordCenters(group, source, gap)))
                 continue;
+            boolean inclined = !opposing && dots == 0 && counts[0] > 0
+                    && counts[0] + counts[1] == group.size() && group.size() == 3
+                    && seedEvent.staffIndex() == 0 && seedEvent.staffCount() == 2
+                    && verifiedInclinedChord(source, group, gray, width, height, gap);
             int directions = 0;
             int[] shaft = null;
             int shaftLength = 0;
-            for (int x = Math.max(1, left); x <= Math.min(width - 2, right); x++) {
+            for (int x = Math.max(1, left); !inclined && x <= Math.min(width - 2, right); x++) {
                 boolean edge = true;
                 for (int j : group) {
                     Component h = source.get(j).head;
@@ -43774,27 +43815,31 @@ final class OmrScoreInterpreter {
                     }
                 }
             }
-            if ((directions != 1 && directions != 2) || shaft == null) continue;
-            DetectedNote outer = seed;
-            for (int j : group) {
-                DetectedNote n = source.get(j);
-                if ((n.head.centerY - outer.head.centerY) * shaft[2] > 0) outer = n;
+            if (inclined) {
+                common = 1;
+            } else {
+                if ((directions != 1 && directions != 2) || shaft == null) continue;
+                DetectedNote outer = seed;
+                for (int j : group) {
+                    DetectedNote n = source.get(j);
+                    if ((n.head.centerY - outer.head.centerY) * shaft[2] > 0) outer = n;
+                }
+                float staffBottom = outer.event.pageY() * height + outer.event.staffStep() * gap * .5f;
+                Staff printed = new Staff(staffBottom - gap * 4, staffBottom, gap);
+                if (uncounted || counts[common] != group.size())
+                    common =
+                            detectBeamCount(
+                                    labels,
+                                    gray,
+                                    width,
+                                    height,
+                                    outer.head,
+                                    printed,
+                                    false,
+                                    false,
+                                    shaft);
             }
-            float staffBottom = outer.event.pageY() * height + outer.event.staffStep() * gap * .5f;
-            Staff printed = new Staff(staffBottom - gap * 4, staffBottom, gap);
-            if (counts[common] != group.size())
-                common =
-                        detectBeamCount(
-                                labels,
-                                gray,
-                                width,
-                                height,
-                                outer.head,
-                                printed,
-                                false,
-                                false,
-                                shaft);
-            if (common < 0 || common > 3) continue;
+            if (common < 0 || common > 3 || (uncounted && common != 1)) continue;
             for (int j : group) {
                 visited[j] = true;
                 DetectedNote n = source.get(j);
