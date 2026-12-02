@@ -259,7 +259,9 @@ public final class ScoreNavigationPerformance {
     }
 
     private static int firstSegmentEndingAfter(List<TempoSegment> segments, double beat) {
-        int low = 0, high = segments.size();
+        int high = segments.size();
+        if (high == 0 || beat < segments.get(0).endBeat()) return 0;
+        int low = 1;
         while (low < high) {
             int middle = low + ((high - low) >>> 1);
             if (segments.get(middle).endBeat() <= beat) low = middle + 1;

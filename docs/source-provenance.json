@@ -9617,18 +9617,19 @@
     },
     "ScoreNavigationPerformance.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNavigationPerformance.java",
-      "source_sha256": "c0415a6b633277ec8c28b73aa7b949dcba9c48dc67e6e0f8782c895041c042dc",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "31a0de0b413d71e516aba3523af58ad9e858a74010b9efc64263a539c702836d",
+      "source_sha256": "f5e1e7cf98b7638d911e55d3fd89fcb2c378d6d5f696da48f98e9ea2c4b88450",
+      "reviewed_app_commit": "b24f8db9bc0488d8288d9324f8b1fca27beaa967",
+      "source_normalized_sha256": "f5e1e7cf98b7638d911e55d3fd89fcb2c378d6d5f696da48f98e9ea2c4b88450",
       "review_note": "Global immutable sorted-hold range selection uses primitive comparisons, preserving signed-zero endpoint ownership, callback order, validation and projected timeline arithmetic. Package-only standalone port with original synthetic repeat/endpoint regression; no new dependency or private score data.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreNavigationPerformance.java",
-      "standalone_sha256": "6aeee742bc84a4c3d36b6fcf93f915365e20a6b865ffa3d1d74844dd434a8671",
+      "standalone_sha256": "0b56c6912e67275a80236e4818b10664722bb14a005cb665bd012c6a9360e989",
       "navigation_performance_admission_review": {
         "documentation": "docs/navigation-performance-admission.md",
         "reviewed_app_base_commit": "7686b5630f35e029c1e94ca4ecfd6345d2e0219a",
         "scope": "Terminated diagnostic routes remain inspectable but cannot perform; shared constant-time complete and empty-diagnostic gate; no wire or limit change.",
         "reviewed_app_commit": "da1fd953b71cf1b539052c0d16f3b26eb615ac53"
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ScoreNavigationPlan.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNavigationPlan.java",
