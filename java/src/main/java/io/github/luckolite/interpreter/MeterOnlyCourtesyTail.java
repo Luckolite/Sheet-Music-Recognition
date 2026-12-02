@@ -10,18 +10,39 @@ final class MeterOnlyCourtesyTail {
     static boolean matchesStackedSymbols(
             byte[] labels, byte[] gray, int width, int height,
             int left, int right, int top, int bottom, float gap) {
+        return matchesStackedSymbols(labels, gray, width, height, left, right, top, bottom, gap, false);
+    }
+
+    static boolean matchesStackedSymbols(
+            byte[] labels, byte[] gray, int width, int height,
+            int left, int right, int top, int bottom, float gap, boolean compoundPreview) {
+        return matchesStackedSymbols(labels, gray, width, height, left, right, top, bottom,
+                gap, compoundPreview, null);
+    }
+
+    static boolean matchesStackedSymbols(
+            byte[] labels, byte[] gray, int width, int height,
+            int left, int right, int top, int bottom, float gap, boolean compoundPreview,
+            MeterChangeDetector.Crop confirmed) {
         if (top < 0 || bottom >= height || gap < 6f || right - left > gap * 9f) return false;
+        int firstRail = Math.max(0, Math.round(left - gap));
+        int lastRail = Math.min(right, Math.round(left + gap * .55f));
+        float minimumDark = (bottom - top + 1) * .90f;
         int rail = -1;
-        for (int x = Math.max(0, Math.round(left - gap));
-                x <= Math.min(right, Math.round(left + gap * .55f)); x++) {
-            int dark = 0;
-            for (int y = top; y <= bottom; y++) if ((gray[y * width + x] & 255) < 180) dark++;
-            if (dark >= (bottom - top + 1) * .90f) rail = x;
+        for (int x = lastRail; x >= firstRail; x--) {
+            if (denseRail(gray, width, x, top, bottom, 180, minimumDark)) {
+                rail = x;
+                break;
+            }
         }
-        if (rail < 0)
-            for (int x = Math.max(0, Math.round(left - gap));
-                    x <= Math.min(right, Math.round(left + gap * .55f)); x++)
-                if (OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, top, bottom, gap)) rail = x;
+        if (rail < 0) {
+            for (int x = lastRail; x >= firstRail; x--) {
+                if (OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, top, bottom, gap)) {
+                    rail = x;
+                    break;
+                }
+            }
+        }
         if (rail < 0) return false;
         // The rightmost rail also handles the last stroke of a double barline.
         int start = rail + Math.max(2, Math.round(gap * .21f));
@@ -51,38 +72,72 @@ final class MeterOnlyCourtesyTail {
         int scanTop = Math.max(0, Math.round(top - gap * 1.45f));
         int scanBottom = Math.min(height - 1, Math.round(bottom + gap * 1.45f));
         // Keep ambiguous tails when noteheads or other substantial ink remain outside the digits.
+        var rim = compoundPreview
+                ? CourtesyFigureEightRim.capture(labels, gray, width, height,
+                        before, Math.min(right, after), gap, scanTop, scanBottom, true)
+                : null;
         int noise = 0, glyphFragments = 0;
-        for (int y = scanTop; y <= scanBottom; y++)
+        int keyEnd = Math.max(first[0], first[1]);
+        for (int y = scanTop; y <= scanBottom; y++) {
+            int rowOffset = y * width;
+            boolean nearDigits = y >= top - gap * .25f && y <= bottom + gap * .25f;
+            float staffRow = (y - top) / gap;
+            boolean nearStaffLine = staffRow >= -.25f && staffRow <= 4.25f
+                    && Math.abs(staffRow - Math.round(staffRow)) <= .28f;
             for (int x = start; x <= right; x++) {
-                if ((gray[y * width + x] & 255) >= 180) continue;
-                byte label = labels[y * width + x];
+                if ((gray[rowOffset + x] & 255) >= 180) continue;
+                byte label = labels[rowOffset + x];
                 if (label == OmrMeasurePostProcessor.STAFF
-                        || label == OmrMeasurePostProcessor.CLEF_OR_KEY && x < Math.max(first[0], first[1])
+                        || label == OmrMeasurePostProcessor.CLEF_OR_KEY && x < keyEnd
                         || (label == OmrMeasurePostProcessor.SYMBOL
                                 || label == OmrMeasurePostProcessor.CLEF_OR_KEY)
                                 && x >= before && x <= after
-                                && y >= top - gap * .25f && y <= bottom + gap * .25f)
+                                && nearDigits)
                     continue;
-                float staffRow = (y - top) / gap;
-                if (staffRow >= -.25f && staffRow <= 4.25f
-                        && Math.abs(staffRow - Math.round(staffRow)) <= .28f
-                        && label != OmrMeasurePostProcessor.NOTEHEAD) continue;
+                if (nearStaffLine && label != OmrMeasurePostProcessor.NOTEHEAD) continue;
+                if (label == OmrMeasurePostProcessor.NOTEHEAD
+                        && (rim != null && rim.owns(x, y)
+                                || confirmed != null
+                                        && x >= confirmed.left() && x < confirmed.right()
+                                        && y >= top + gap * 2 && y < confirmed.bottom()))
+                    continue;
                 if (label == OmrMeasurePostProcessor.NOTEHEAD && x >= before && x <= after
                         && y >= top && y <= bottom && ++glyphFragments <= gap * gap * .14f)
                     continue;
                 if (label != OmrMeasurePostProcessor.NOTEHEAD && nearbyOwner(
-                        labels, width, height, x, y, Math.max(first[0], first[1]), before, after)) continue;
+                        labels, width, height, x, y, keyEnd, before, after)) continue;
+                if (compoundPreview && label != OmrMeasurePostProcessor.NOTEHEAD
+                        && x >= before && x <= after && y >= top && y <= bottom
+                        && nearbyOwner(labels, width, height, x, y, keyEnd,
+                                before, after, 2)) continue;
                 if (label != OmrMeasurePostProcessor.NOTEHEAD && ++noise < gap * gap * .11f)
                     continue;
                 return false;
             }
+        }
         return true;
+    }
+
+    private static boolean denseRail(
+            byte[] gray, int width, int x, int top, int bottom, int inkThreshold, float minimumDark) {
+        int dark = 0;
+        for (int y = top; y <= bottom; y++) {
+            if ((gray[y * width + x] & 255) < inkThreshold) dark++;
+            if (dark + (bottom - y) < minimumDark) return false;
+        }
+        return dark >= minimumDark;
     }
 
     private static boolean nearbyOwner(
             byte[] labels, int width, int height, int x, int y, int keyEnd, int before, int after) {
-        for (int yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1); yy++)
-            for (int xx = Math.max(0, x - 1); xx <= Math.min(width - 1, x + 1); xx++) {
+        return nearbyOwner(labels, width, height, x, y, keyEnd, before, after, 1);
+    }
+
+    private static boolean nearbyOwner(
+            byte[] labels, int width, int height, int x, int y, int keyEnd, int before,
+            int after, int radius) {
+        for (int yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
+            for (int xx = Math.max(0, x - radius); xx <= Math.min(width - 1, x + radius); xx++) {
                 byte label = labels[yy * width + xx];
                 if (label == OmrMeasurePostProcessor.STAFF
                         || label == OmrMeasurePostProcessor.CLEF_OR_KEY && xx < keyEnd
@@ -113,18 +168,18 @@ final class MeterOnlyCourtesyTail {
                 || right - left < gap
                 || right - left > gap * 6) return false;
         if (top < 0 || bottom >= height || left < 0 || right >= width) return false;
-        int bands = 0;
-        boolean previous = false;
-        for (int x = Math.max(0, Math.round(left - gap * 1.3f));
-                x <= Math.min(width - 1, Math.round(left + gap * .3f));
-                x++) {
-            int dark = 0;
-            for (int y = top; y <= bottom; y++) if ((gray[y * width + x] & 255) < 165) dark++;
-            boolean bar = dark >= (bottom - top + 1) * .94f;
-            if (bar && !previous) bands++;
+        boolean foundBand = false, previous = false;
+        float minimumDark = (bottom - top + 1) * .94f;
+        int lastColumn = Math.min(width - 1, Math.round(left + gap * .3f));
+        for (int x = Math.max(0, Math.round(left - gap * 1.3f)); x <= lastColumn; x++) {
+            boolean bar = denseRail(gray, width, x, top, bottom, 165, minimumDark);
+            if (bar && !previous) {
+                if (foundBand) return false;
+                foundBand = true;
+            }
             previous = bar;
         }
-        if (bands != 1) return false;
+        if (!foundBand) return false;
         var numeralHeads = CourtesyFigureEightRim.capture(labels, gray, width, height,
                 left, right, gap, headTop, headBottom);
         int unowned = 0;
@@ -150,6 +205,7 @@ final class MeterOnlyCourtesyTail {
         boolean[] seen = new boolean[w * h];
         int[] queue = new int[w * h];
         var holes = new ArrayList<float[]>();
+        int[] steps = {-1, 1, -w, w};
         for (int seed = 0; seed < w * h; seed++) {
             if (seen[seed] || (gray[(upper + seed / w) * width + left + seed % w] & 255) < 200)
                 continue;
@@ -166,7 +222,7 @@ final class MeterOnlyCourtesyTail {
                 maxX = Math.max(maxX, px);
                 minY = Math.min(minY, py);
                 maxY = Math.max(maxY, py);
-                for (int step : new int[] {-1, 1, -w, w}) {
+                for (int step : steps) {
                     int next = point + step;
                     if (next < 0
                             || next >= w * h

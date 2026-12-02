@@ -5693,17 +5693,18 @@
     },
     "MeterOnlyCourtesyTail.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterOnlyCourtesyTail.java",
-      "source_sha256": "7c6db3a7c3e96ea042304bd5629b1c9257629af5535558e6119692245ccfb488",
-      "source_normalized_sha256": "7c6db3a7c3e96ea042304bd5629b1c9257629af5535558e6119692245ccfb488",
-      "reviewed_app_commit": "a811ad411b1627202807673222ffca8aaf714921",
-      "scoped_reviewed_app_commit": "1919926708834ecbce5c59c8d78b6d34e83d43f3",
+      "source_sha256": "57d42a83ccc939a6f1e7144b3d15fadbc4b484194cc5a4cf58221975a92ee4a7",
+      "source_normalized_sha256": "57d42a83ccc939a6f1e7144b3d15fadbc4b484194cc5a4cf58221975a92ee4a7",
+      "reviewed_app_commit": "f04835489efe8307a9a6471ffe2aa5aa9f832fc8",
+      "scoped_reviewed_app_commit": "f04835489efe8307a9a6471ffe2aa5aa9f832fc8",
       "reviewed_source_state": "Committed paired recognition60/guide287/audio93 sources; packaged rollout and whole-document acceptance pending.",
       "review_note": "Recognize key-bearing courtesy tails and independently proved four denominators without treating them as played bars.",
-      "standalone_sha256": "5e708cd9d4c6bb1a70bfdcbef9fb5e0cebc1aeecde6b9f459c5446a3b748918c",
+      "standalone_sha256": "af00471353469946afb7ca80ebfb5ed34fe88430055e51d3b10013410b76688f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterOnlyCourtesyTail.java",
-      "standalone_normalized_sha256": "f0d1a5a3f8dba9a8d222c9113a78fadd19ef8a2eedd5531e6856f47a8859c6f6",
+      "standalone_normalized_sha256": "af00471353469946afb7ca80ebfb5ed34fe88430055e51d3b10013410b76688f",
       "license": "Apache-2.0",
-      "current_source_review": "Complete thin staff-rule crossing continuity preserves a truly attached ledger stem; finite complete figure-eight rim ownership exempts only its sparse model head fragments in a cautionary meter tail. Existing raw, bar, counter, rest and head guards retained. Twenty-one original controls;156 focused tests; separate private full-page proof."
+      "current_source_review": "Complete thin staff-rule crossing continuity preserves a truly attached ledger stem; finite complete figure-eight rim ownership exempts only its sparse model head fragments in a cautionary meter tail. Existing raw, bar, counter, rest and head guards retained. Twenty-one original controls;156 focused tests; separate private full-page proof.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "MeterReflowEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterReflowEvidence.java",
@@ -13401,13 +13402,13 @@
     },
     "CourtesyFigureEightRim.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CourtesyFigureEightRim.java",
-      "source_sha256": "05a12127edff7fdc6418961629cee612e4b8da26170371c1bc402107f961f60a",
-      "source_normalized_sha256": "05a12127edff7fdc6418961629cee612e4b8da26170371c1bc402107f961f60a",
+      "source_sha256": "20be2686339458badd1383032e4f08afce1b208c40e0a53b41c9a2ccf3142bd2",
+      "source_normalized_sha256": "20be2686339458badd1383032e4f08afce1b208c40e0a53b41c9a2ccf3142bd2",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CourtesyFigureEightRim.java",
-      "standalone_sha256": "7b2b598d620b1b20ce292df01f7d40334b6c3020fecb994b257aadf7560daf57",
-      "standalone_normalized_sha256": "7b2b598d620b1b20ce292df01f7d40334b6c3020fecb994b257aadf7560daf57",
+      "standalone_sha256": "59cb79c04b4b4888627fb5eed137d8ac6e0cfdd907bdb79c8588e574e4046313",
+      "standalone_normalized_sha256": "59cb79c04b4b4888627fb5eed137d8ac6e0cfdd907bdb79c8588e574e4046313",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "8aad1573fb1607f272a803192d082a3d8c018621",
+      "reviewed_app_commit": "f04835489efe8307a9a6471ffe2aa5aa9f832fc8",
       "current_source_review": "Complete thin staff-rule crossing continuity preserves a truly attached ledger stem; finite complete figure-eight rim ownership exempts only its sparse model head fragments in a cautionary meter tail. Existing raw, bar, counter, rest and head guards retained. Twenty-one original controls;156 focused tests; separate private full-page proof.",
       "closed_counter_paper_review": "Sparse semantic head fragments in the exact already-closed counters of a proved courtesy eight belong to the numeral. Counter boxes never supply ownership; existing figure, paper, size, fringe and played-head guards remain. Original procedural tests only.",
       "voila_counter_rim_review": "Closed denominator counter paper has its own coverage bound and does not consume the existing printed rim limit.",
@@ -13415,7 +13416,8 @@
         "prior_reviewed_app_commit": "a89978327a4ca34b5351dda095c105c730a802fd",
         "basis": "The same four neighbors are visited in order using explicit local bounds. Validated model-head pixels reuse the established rim or counter proof.",
         "verification": "18 focused tests and identical ownership masks on 256 deterministic original fixture variants. Paired warmed Java measurements showed lower median thread CPU and elapsed time than the previous app detector."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "CourtesyFigureEightRimBoundsTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CourtesyFigureEightRimBoundsTest.java",
