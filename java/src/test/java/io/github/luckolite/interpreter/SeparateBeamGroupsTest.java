@@ -11,14 +11,19 @@ public class SeparateBeamGroupsTest {
     static final int W = 400, H = 240;
 
     static byte[] ink(boolean continuous, boolean down) {
+        return ink(continuous, down, 0);
+    }
+
+    static byte[] ink(boolean continuous, boolean down, int rightExtension) {
         byte[] g = new byte[W * H];
         Arrays.fill(g, (byte) 255);
-        for (int x = 120; x <= 240; x++)
+        for (int x = 120; x <= 240 + rightExtension; x++)
             for (int d = -2; d <= 2; d++) {
-                if (continuous || x <= 160 || x >= 190) g[(90 + d) * W + x] = 0;
+                if (continuous || x <= 160 || x >= 190 + rightExtension) g[(90 + d) * W + x] = 0;
             }
-        for (int x : new int[] {160, 190, 220}) for (int y = 90; y <= 140; y++) g[y * W + x] = 0;
-        for (int hx : new int[] {156, 186, 216})
+        for (int x : new int[] {160, 190 + rightExtension, 220 + rightExtension})
+            for (int y = 90; y <= 140; y++) g[y * W + x] = 0;
+        for (int hx : new int[] {156, 186 + rightExtension, 216 + rightExtension})
             for (int y = 137; y <= 143; y++)
                 for (int x = hx - 5; x <= hx + 5; x++) g[y * W + x] = 0;
         for (int y : new int[] {100, 112, 124, 136}) for (int x = 0; x < W; x++) g[y * W + x] = 0;
@@ -33,6 +38,14 @@ public class SeparateBeamGroupsTest {
     @Test
     public void detectsDistinctOutwardBeamsAcrossStaffRules() {
         assertTrue(SeparateBeamGroups.between(ink(false, false), W, H, 156, 140, 186, 140, 12));
+    }
+
+    @Test
+    public void widerBoundaryStillRequiresSeparateOutwardBeams() {
+        byte[] separated = ink(false, false, 36);
+        assertFalse(SeparateBeamGroups.between(separated, W, H, 156, 140, 222, 140, 12));
+        assertTrue(SeparateBeamGroups.between(separated, W, H, 156, 140, 222, 140, 12, 6));
+        assertFalse(SeparateBeamGroups.between(ink(true, false, 36), W, H, 156, 140, 222, 140, 12, 6));
     }
 
     @Test

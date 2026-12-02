@@ -8,7 +8,14 @@ final class SeparateBeamGroups {
 
     static boolean between(
             byte[] g, int w, int h, float ax, float ay, float bx, float by, float gap) {
-        if (g == null || gap < 6 || bx - ax < gap * 1.3f || bx - ax > gap * 5) return false;
+        return between(g, w, h, ax, ay, bx, by, gap, 5);
+    }
+
+    static boolean between(
+            byte[] g, int w, int h, float ax, float ay, float bx, float by, float gap,
+            int maximumGapCount) {
+        if (g == null || gap < 6 || bx - ax < gap * 1.3f
+                || bx - ax > gap * maximumGapCount) return false;
         for (int direction = -1; direction <= 1; direction += 2) {
             Tip a = tip(g, w, h, ax, ay, gap, direction, -1);
             if (a == null) continue;

@@ -2041,7 +2041,8 @@ final class TripletRhythmDetector {
             byte[] gray,
             int width,
             int height,
-            float gap) {
+            float gap,
+            int maximumGapCount) {
         return SeparateBeamGroups.between(
                 gray,
                 width,
@@ -2050,7 +2051,8 @@ final class TripletRhythmDetector {
                 left.top() * height,
                 (bar.left() + right.position() * (bar.right() - bar.left())) * width,
                 right.top() * height,
-                gap);
+                gap,
+                maximumGapCount);
     }
 
     private static Optional<ScoreMeterChange> meterAt(
@@ -2372,12 +2374,15 @@ final class TripletRhythmDetector {
                 MeasureRegion bar = measures.get(first.measureIndex());
                 float gap =
                         Math.max(4, (bar.bottom() - bar.top()) * height / (8 * first.staffCount()));
+                boolean wideSextuplet = divisor == 6 && first.beamCount() >= 3;
+                int maximumGapCount = wideSextuplet ? 6 : 5;
                 if (i > 0
                         && matching(groups.get(i - 1), result, first, divisor == 7) != null
                         && !(divisor == 7 && oppositeSingleStem(groups.get(i - 1), firstGroup, result))
                         && firstGroup.position() - groups.get(i - 1).position() < minimum * 1.5f
                         && !separateTupletBoundary(
-                                groups.get(i - 1), firstGroup, bar, gray, width, height, gap)
+                                groups.get(i - 1), firstGroup, bar, gray, width, height, gap,
+                                maximumGapCount)
                         && !((divisor >= 5 && divisor <= 7)
                                 && adjacentTuplet(
                                         groups, result, i - divisor, first, bar, gray, width, height,
@@ -2395,7 +2400,8 @@ final class TripletRhythmDetector {
                                 gray,
                                 width,
                                 height,
-                                gap)
+                                gap,
+                                maximumGapCount)
                         && !((divisor >= 5 && divisor <= 7)
                                 && adjacentTuplet(
                                         groups, result, i + divisor, first, bar, gray, width, height,
@@ -2405,7 +2411,10 @@ final class TripletRhythmDetector {
                 float lastX =
                         (bar.left() + run.get(divisor - 1).position() * (bar.right() - bar.left()))
                                 * width;
-                if (lastX - x1 < gap * 3 || lastX - x1 > gap * 26) continue;
+                // A six-note run of short values can span five wide engraved intervals.
+                // It still needs separate outer edges and the owned printed numeral.
+                int maxSpan = wideSextuplet ? 5 * maximumGapCount : 26;
+                if (lastX - x1 < gap * 3 || lastX - x1 > gap * maxSpan) continue;
                 float y1 = Float.MAX_VALUE, y2 = -Float.MAX_VALUE;
                 for (Onset onset : run) {
                     y1 = Math.min(y1, onset.top() * height);
