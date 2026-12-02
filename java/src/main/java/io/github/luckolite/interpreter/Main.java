@@ -95,8 +95,45 @@ public final class Main {
                                 numbers, tempos, rests, words, meters, nativeTabWords);
             }
         }
+        byte[] decoderGray = null;
+        if (decoderRaster != null) {
+            if (Files.size(decoderRaster) != (long) width * height)
+                throw new IOException("Decoder raster length differs from source");
+            decoderGray = Files.readAllBytes(decoderRaster);
+        }
         var preparedTabs = TablatureDecoder.prepare(
                 gray, width, height, annotations.words(), annotations.tabWords());
+        var decoded =
+                SheetInterpreter.analyzeWithPrintedSources(
+                        labels, gray, width, height, annotations, null, physicalPage,
+                        decoderGray, preparedTabs, initialMeter, initialKey, standardViolin);
+        if (preparedTabs.recognized().isEmpty()) {
+            var paper = CameraPaperBoundary.detect(gray, width, height);
+            if (paper != null && paper.hasExteriorNotes(decoded.score())) {
+                byte[] cleanLabels = labels.clone();
+                byte[] cleanGray = gray.clone();
+                byte[] cleanDecoderGray = decoderGray == null ? null : decoderGray.clone();
+                paper.maskOutside(cleanLabels, cleanGray, cleanDecoderGray, width, height);
+                try {
+                    var cleanTabs = TablatureDecoder.prepare(
+                            cleanGray, width, height, annotations.words(), annotations.tabWords());
+                    if (cleanTabs.recognized().isEmpty()) {
+                        var clean = SheetInterpreter.analyzeWithPrintedSources(
+                                cleanLabels, cleanGray, width, height, annotations, null, physicalPage,
+                                cleanDecoderGray, cleanTabs, initialMeter, initialKey, standardViolin);
+                        if (paper.preservesInterior(decoded.score(), clean.score())) {
+                            labels = cleanLabels;
+                            gray = cleanGray;
+                            decoderGray = cleanDecoderGray;
+                            preparedTabs = cleanTabs;
+                            decoded = clean;
+                        }
+                    }
+                } catch (IllegalArgumentException unusableGeometry) {
+                    // This optional retry must leave the completed first pass available.
+                }
+            }
+        }
         var tabWarnings = new ArrayList<String>();
         if (preparedTabs.recognized().stream().anyMatch(t -> t.frets().isEmpty()))
             tabWarnings.add(
@@ -117,26 +154,6 @@ public final class Main {
             tabWarnings.add(
                     "Tab pitch uses an explicit tuning header when available, otherwise standard"
                         + " six- or seven-string guitar tuning.");
-        byte[] decoderGray = null;
-        if (decoderRaster != null) {
-            if (Files.size(decoderRaster) != (long) width * height)
-                throw new IOException("Decoder raster length differs from source");
-            decoderGray = Files.readAllBytes(decoderRaster);
-        }
-        var decoded =
-                SheetInterpreter.analyzeWithPrintedSources(
-                        labels,
-                        gray,
-                        width,
-                        height,
-                        annotations,
-                        null,
-                        physicalPage,
-                        decoderGray,
-                        preparedTabs,
-                        initialMeter,
-                        initialKey,
-                        standardViolin);
         var score = ScoreTiePitchGuard.withInitialKeyContext(decoded.score(), initialKey);
         score = ScoreTupletMeterContext.apply(score, initialMeter);
         score =
@@ -685,9 +702,10 @@ public final class Main {
             var marks = new ArrayList<PrintedRomanStrings.Mark>();
             if (standardViolin) {
                 var romanScore = score;
+                byte[] romanLabels = labels;
                 marks.addAll(PrintedRomanStrings.capture(geometry, gray, width, height, annotations.words(),
                         score, events, () -> OmrScoreInterpreter.techniqueStaffs(
-                                labels, geometry, width, height, romanScore.measures())));
+                                romanLabels, geometry, width, height, romanScore.measures())));
             }
             var openingMarks = OpeningRomanStrings.capture(gray, geometry, width, height,
                     annotations.words(), score, events);
