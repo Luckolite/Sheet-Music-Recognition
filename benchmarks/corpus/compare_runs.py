@@ -10,6 +10,7 @@ from run import summarize, write_json
 IDENTITY = ("manifestSha256", "runnerSha256", "scorerSha256")
 METRICS = ("pitch", "rhythm", "exact")
 BUILD_FIELDS = ("label", "sourceRevision", "jarSha256", "modelSha256")
+RUNTIME_FIELDS = ("modelSha256", "packages", "python", "java", "threads")
 
 
 def index_cases(report):
@@ -30,11 +31,26 @@ def case_stats(row):
                 **{key: row[key]["matched"] for key in METRICS})
 
 
-def compare(baseline, candidate):
+def runtime(run):
+    environment = {key: run.get(key) for key in RUNTIME_FIELDS}
+    if environment['java']:
+        environment['java'] = '\n'.join(
+            line for line in environment['java'].splitlines()
+            if not line.startswith('Picked up JAVA_TOOL_OPTIONS:')
+        )
+    return environment
+
+
+def compare(baseline, candidate, *, require_matched_runtime=False):
     before, after = baseline["run"], candidate["run"]
     for key in IDENTITY:
         if not before.get(key) or before[key] != after.get(key):
             raise ValueError(f"Benchmark identity differs in {key}")
+    baseline_runtime, candidate_runtime = runtime(before), runtime(after)
+    differences = [key for key in RUNTIME_FIELDS
+                   if not baseline_runtime[key] or baseline_runtime[key] != candidate_runtime[key]]
+    if require_matched_runtime and differences:
+        raise ValueError('Benchmark runtime missing or differs in ' + ', '.join(differences))
     initial, current = index_cases(baseline), index_cases(candidate)
     if set(initial) != set(current):
         raise ValueError("Results cover different case IDs")
@@ -66,6 +82,7 @@ def compare(baseline, candidate):
 
     return dict(
         identity={key: before[key] for key in IDENTITY},
+        runtime=dict(baseline=baseline_runtime, candidate=candidate_runtime, differences=differences),
         baseline=dict(build={key: before.get(key) for key in BUILD_FIELDS},
                       **scores(list(initial.values())), cohorts=baseline["cohorts"]),
         candidate=dict(build={key: after.get(key) for key in BUILD_FIELDS},
@@ -80,11 +97,14 @@ def main():
     parser.add_argument("candidate", type=Path, help="Candidate results.json")
     parser.add_argument("--output", type=Path, help="Write the report to this JSON file")
     parser.add_argument("--fail-on-regression", action="store_true")
+    parser.add_argument("--require-matched-runtime", action="store_true",
+                        help="Require the same model, packages, Python, Java and thread count")
     args = parser.parse_args()
 
     try:
         report = compare(json.loads(args.baseline.read_text(encoding="utf-8")),
-                         json.loads(args.candidate.read_text(encoding="utf-8")))
+                         json.loads(args.candidate.read_text(encoding="utf-8")),
+                         require_matched_runtime=args.require_matched_runtime)
     except (OSError, ValueError, KeyError) as error:
         parser.error(str(error))
     if args.output:

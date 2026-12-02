@@ -84,15 +84,17 @@ Compare the generated manifest with the [frozen holdout](piano-holdout-manifest.
 Compare two corpus reports to check aggregate scores and individual cases.
 The comparison requires matching manifest, runner and scorer hashes and the
 same case IDs. It records the evaluated builds, any changed MusicXML hashes,
-lost exports and reduced exact-note scores.
+lost exports, reduced exact-note scores and runtime differences.
 
 ```sh
-python benchmarks/corpus/compare_runs.py build/baseline/results.json build/candidate/results.json --output build/paired.json --fail-on-regression
+python benchmarks/corpus/compare_runs.py build/baseline/results.json build/candidate/results.json --output build/paired.json --require-matched-runtime --fail-on-regression
 ```
 
-Omit the last flag when you want a report without a regression exit status.
-Use the same runtime configuration and run both builds sequentially on the
-same host when comparing latency.
+Use the runtime flag for controlled decoder comparisons. External predictions
+can omit it and report which runtime details were unavailable. Use the same
+runtime configuration and run both builds sequentially on the same host when
+comparing latency. Omit the regression flag for a report without a regression
+exit status.
 
 ## Reading the scores
 
