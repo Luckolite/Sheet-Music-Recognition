@@ -87,7 +87,10 @@ public final class MeterGlyphMatcher {
             Reading retry =
                     readStandard(core, width, height, middle, firstLine, gap, "", "", ignored);
             if (retry.text().isBlank()
-                    || (accepted != null && !accepted.text().equals(retry.text()))) return original;
+                    || (accepted != null && !accepted.text().equals(retry.text())))
+                return readCounterCorroboratedSixEight(
+                        pixels, width, height, middle, firstLine, gap, upperEvidence, lowerEvidence, ignored,
+                        original);
             if (accepted == null
                     || Math.min(retry.topScore(), retry.bottomScore())
                             < Math.min(accepted.topScore(), accepted.bottomScore()))
@@ -96,6 +99,27 @@ public final class MeterGlyphMatcher {
         String[] digits = accepted.text().split("/");
         if ((!upperEvidence.isBlank() && !upperEvidence.equals(digits[0]))
                 || (!lowerEvidence.isBlank() && !lowerEvidence.equals(digits[1]))) return original;
+        return accepted;
+    }
+
+    /** Keep font confidence and require independent printed counters for the narrow six/eight tie. */
+    private Reading readCounterCorroboratedSixEight(int[] pixels, int width, int height, int middle,
+            int firstLine, float gap, String upperEvidence, String lowerEvidence, boolean[] ignored,
+            Reading original) {
+        if (ignored != null || (!upperEvidence.isBlank() && !upperEvidence.equals("6"))
+                || (!lowerEvidence.isBlank() && !lowerEvidence.equals("8"))
+                || !RoundedMeterCounters.sixEightTopology(pixels, width, height, firstLine, gap))
+            return original;
+        int[] core = new int[pixels.length];
+        Reading accepted = null;
+        for (int threshold : CORE_THRESHOLDS) {
+            for (int i = 0; i < core.length; i++)
+                core[i] = (pixels[i] & 255) < threshold ? 0xff000000 : 0xffffffff;
+            var reading = readAt(core, width, height, middle, firstLine, gap, "6", "8", null);
+            if (!"6/8".equals(reading.text())) return original;
+            if (accepted == null || Math.min(reading.topScore(), reading.bottomScore())
+                    < Math.min(accepted.topScore(), accepted.bottomScore())) accepted = reading;
+        }
         return accepted;
     }
 
