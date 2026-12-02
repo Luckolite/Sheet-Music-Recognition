@@ -9015,6 +9015,94 @@ final class OmrScoreInterpreter {
                 new Staff(firstLine, firstLine + 4 * gap, gap));
     }
 
+    /** A clipped playable rectangle can leave both printed bass signatures on its left. */
+    private static boolean pairedOpeningBassSharps(
+            byte[] gray, byte[] source, int width, int height, MeasureRegion measure,
+            List<Staff> staffs, List<AccidentalCandidate> candidates, List<Component> heads) {
+        if (gray == null || source == null || staffs.size() < 2) return false;
+        float boundary = measure.left() * width;
+        BassHeaderSharps upper = null, lower = null;
+        for (Staff staff : staffs) {
+            float center = (staff.top + staff.bottom) * .5f / height;
+            float tolerance = staff.gap * .75f / height;
+            if (center < measure.top() - tolerance || center > measure.bottom() + tolerance) continue;
+            if (lower != null) return false;
+            float firstHead = Float.POSITIVE_INFINITY;
+            for (Component head : heads)
+                if (head.centerX >= boundary && head.centerX <= measure.right() * width
+                        && nearestHeadStaff(staffs, head.centerY) == staff)
+                    firstHead = Math.min(firstHead, head.minX);
+            if (!Float.isFinite(firstHead) || firstHead < boundary + staff.gap * .55f) return false;
+            BassHeaderSharps run = openingBassSharps(
+                    gray, source, width, height, boundary, firstHead, staff, candidates);
+            if (run == null) return false;
+            if (upper == null) upper = run;
+            else lower = run;
+        }
+        if (lower == null) return false;
+        float tolerance = Math.min(upper.gap, lower.gap) * .45f;
+        return Math.abs(upper.firstX - lower.firstX) <= tolerance
+                && Math.abs(upper.secondX - lower.secondX) <= tolerance
+                && Math.abs(upper.clefX - lower.clefX) <= tolerance;
+    }
+
+    private static BassHeaderSharps openingBassSharps(
+            byte[] gray, byte[] source, int width, int height, float boundary, float firstHead,
+            Staff staff, List<AccidentalCandidate> candidates) {
+        BassHeaderSharps result = null;
+        float gap = staff.gap;
+        for (AccidentalCandidate candidate : candidates) {
+            Component body = candidate.component;
+            float lead = boundary - body.maxX;
+            if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY
+                    || lead < gap * 3 || lead > gap * 6
+                    || Math.abs(body.minY - staff.top) > gap * 1.4f
+                    || body.maxY - body.minY < gap * 1.5f
+                    || body.maxX - body.minX < gap) continue;
+            float sample = boundary + gap * 1.4f;
+            float bottom = body.minY + gap * 4;
+            var first = PrintedDirectionStaff.printedRules(gray, width, height, sample, bottom, gap);
+            var second = PrintedDirectionStaff.printedRules(gray, width, height,
+                    sample + gap * 1.1f, bottom, gap);
+            if (first == null || second == null || Math.abs(first[0] - second[0]) > gap * .22f
+                    || Math.abs(first[1] - second[1]) > gap * .08f) continue;
+            Staff printed = new Staff(first[0] - 4 * first[1], first[0], first[1]);
+            if (!rawBassClef(body, gray, width, height, printed, true)) continue;
+            float left = boundary - gap * 5, right = Math.min(boundary + gap * .5f, firstHead - gap * .35f);
+            var corrected = bassSharpPair(gray, width, height, left, right, staff, printed, body);
+            var original = bassSharpPair(source, width, height, left, right, staff, printed, body);
+            if (corrected == null || original == null
+                    || Math.abs(corrected.firstX - original.firstX) > gap * .27f
+                    || Math.abs(corrected.secondX - original.secondX) > gap * .27f) continue;
+            if (result != null) return null;
+            result = corrected;
+        }
+        return result;
+    }
+
+    private static BassHeaderSharps bassSharpPair(
+            byte[] gray, int width, int height, float left, float right, Staff staff,
+            Staff printed, Component clef) {
+        var symbols = new ArrayList<>(printedHeaderSymbols(gray, width, height, left, right, staff));
+        symbols.sort(Comparator.comparingDouble(SignatureGlyph::x));
+        if (symbols.size() != 2) return null;
+        var first = symbols.get(0);
+        var second = symbols.get(1);
+        float gap = printed.gap;
+        if (first.accidental != ScoreNoteEvent.ACCIDENTAL_SHARP
+                || second.accidental != ScoreNoteEvent.ACCIDENTAL_SHARP
+                || first.printedBody == null || second.printedBody == null
+                || first.x - clef.maxX < gap * 1.25f || first.x - clef.maxX > gap * 2.5f
+                || second.x - first.x < gap * .75f || second.x - first.x > gap * 1.5f
+                || right - second.x < gap
+                || Math.abs(first.printedBody.centerY - (printed.top + gap)) > gap * .35f
+                || Math.abs(second.printedBody.centerY - (printed.top + gap * 2.5f)) > gap * .35f
+                || first.printedBody.maxX > second.printedBody.minX + gap * .16f) return null;
+        return new BassHeaderSharps(clef.centerX, first.x, second.x, gap);
+    }
+
+    private record BassHeaderSharps(float clefX, float firstX, float secondX, float gap) {}
+
     private static boolean rawBassClef(
             Component body, byte[] labels, byte[] gray, int width, int height, Staff staff) {
         // A key accidental beside rounded meter terminals can mimic a bass clef.
@@ -10165,6 +10253,10 @@ final class OmrScoreInterpreter {
             }
             if (emptyWideMeterCopies >= 2 && votes.isEmpty())
                 votes.put(0, emptyWideMeterCopies);
+            if (measureIndex == 0 && votes.isEmpty()
+                    && pairedOpeningBassSharps(gray, repeatedSharpSource, width, height, measure,
+                            staffs, candidates, heads))
+                votes.put(2, 2);
             int bestFifths = 0, bestVotes = 0;
             for (Map.Entry<Integer, Integer> vote : votes.entrySet())
                 if (vote.getValue() > bestVotes) {
