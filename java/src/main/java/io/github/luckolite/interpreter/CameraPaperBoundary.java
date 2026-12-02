@@ -75,10 +75,22 @@ final class CameraPaperBoundary {
     }
 
     boolean preservesInterior(ScorePageInterpretation baseline, ScorePageInterpretation candidate) {
+        return preservesInterior(baseline, candidate, null, null, 0, 0);
+    }
+
+    boolean preservesInterior(ScorePageInterpretation baseline, ScorePageInterpretation candidate,
+            byte[] sourceLabels, byte[] sourceGray, int width, int height) {
         // Reject no-op retries and retries that merely traded exterior notes for interior losses.
-        if (outsideCount(candidate) * 4 > outsideCount(baseline)) return false;
+        int exteriorBefore = outsideCount(baseline);
+        int exteriorAfter = outsideCount(candidate);
+        if (exteriorAfter * 4 > exteriorBefore) return false;
         List<Center> before = interiorCenters(baseline);
         List<Center> after = interiorCenters(candidate);
+        boolean canRecoverSystems = exteriorAfter == 0 && exteriorBefore * 4 >= baseline.notes().size()
+                && exteriorBefore >= 20 && sourceLabels != null && sourceGray != null
+                && sourceLabels.length == (long) width * height && sourceGray.length == sourceLabels.length
+                && candidate.measures().size() < baseline.measures().size();
+        var discovered = canRecoverSystems ? new ArrayList<Center>() : null;
         before.sort(Comparator.comparingDouble(Center::y));
         boolean[] used = new boolean[before.size()];
         int retained = 0;
@@ -98,10 +110,61 @@ final class CameraPaperBoundary {
             if (closest >= 0) {
                 used[closest] = true;
                 retained++;
-            }
+            } else if (discovered != null) discovered.add(next);
         }
-        return !before.isEmpty() && retained * 10 >= before.size() * 7
-                && retained * 20 >= after.size() * 19 && retainsPopulatedBands(before, used);
+        if (before.isEmpty() || retained * 10 < before.size() * 7 || !retainsPopulatedBands(before, used))
+            return false;
+        if (retained * 20 >= after.size() * 19) return true;
+
+        // Exterior marks can merge genuine rows and keep their existing head pixels out of the
+        // first score. Allow that specific recovery only with strong bidirectional coverage.
+        return discovered != null && retained * 5 >= Math.max(before.size(), after.size()) * 4
+                && provesRecoveredSystems(baseline.measures(), candidate.measures(), discovered,
+                        sourceLabels, sourceGray, width, height);
+    }
+
+    private static boolean provesRecoveredSystems(List<MeasureRegion> before, List<MeasureRegion> after,
+            List<Center> discovered, byte[] labels, byte[] gray, int width, int height) {
+        if (discovered.size() < 8) return false;
+        var perMeasure = new java.util.HashMap<Integer, Integer>();
+        for (var center : discovered) {
+            if (!originalHead(center, labels, gray, width, height)) return false;
+            perMeasure.merge(center.measure(), 1, Integer::sum);
+        }
+        var populated = perMeasure.entrySet().stream().filter(entry -> entry.getValue() >= 4)
+                .map(entry -> after.get(entry.getKey())).toList();
+        for (var upper : populated)
+            for (var lower : populated) {
+                float commonLeft = Math.max(upper.left(), lower.left());
+                float commonRight = Math.min(upper.right(), lower.right());
+                if (lower.top() - upper.bottom() < STAFF_BAND_HEIGHT * .5 || commonRight <= commonLeft)
+                    continue;
+                float upperBand = (upper.top() + upper.bottom()) * .5f;
+                float lowerBand = (lower.top() + lower.bottom()) * .5f;
+                float x = (commonLeft + commonRight) * .5f;
+                for (var merged : before)
+                    if (merged.left() < x && merged.right() > x
+                            && merged.top() < upperBand && merged.bottom() > lowerBand)
+                        return true;
+            }
+        return false;
+    }
+
+    private static boolean originalHead(Center center, byte[] labels, byte[] gray, int width, int height) {
+        int x = (int) Math.round(center.x() * width), y = (int) Math.round(center.y() * height);
+        int radius = Math.max(2, width / 320);
+        if (x < radius || y < radius || x >= width - radius || y >= height - radius) return false;
+        int at = y * width + x;
+        if (labels[at] != OmrMeasurePostProcessor.NOTEHEAD || (gray[at] & 255) >= 155) return false;
+        int side = 2 * radius + 1;
+        int minimum = (side * side + 3) / 4;
+        for (int row = y - radius; row <= y + radius; row++)
+            for (int col = x - radius; col <= x + radius; col++) {
+                at = row * width + col;
+                if (labels[at] == OmrMeasurePostProcessor.NOTEHEAD && (gray[at] & 255) < 155
+                        && --minimum == 0) return true;
+            }
+        return false;
     }
 
     private static boolean retainsPopulatedBands(List<Center> before, boolean[] used) {
@@ -137,12 +200,12 @@ final class CameraPaperBoundary {
         return inside;
     }
 
-    private record Center(double x, double y) {}
+    private record Center(double x, double y, int measure) {}
 
     private static Center center(ScorePageInterpretation page, ScoreNoteEvent note) {
         var measure = page.measures().get(note.measureIndex());
         return new Center(measure.left() + (measure.right() - measure.left()) * note.positionInMeasure(),
-                note.pageY());
+                note.pageY(), note.measureIndex());
     }
 
     private boolean isOutside(Center center) {

@@ -90,6 +90,53 @@ public class CameraPaperBoundaryTest {
         assertFalse(boundary.preservesInterior(noisy, trimmed));
     }
 
+    @Test
+    public void severeExteriorCanHideTwoOriginalPrintedRows() {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        byte[] labels = new byte[gray.length];
+        Arrays.fill(gray, (byte) 95);
+        drawPaper(gray, y -> 60, y -> 580);
+        var boundary = CameraPaperBoundary.detect(gray, WIDTH, HEIGHT);
+        assertNotNull(boundary);
+
+        var merged = List.of(new MeasureRegion(0, 1, .27f, .75f),
+                new MeasureRegion(0, .08f, .28f, .4f),
+                new MeasureRegion(0, .08f, .47f, .54f),
+                new MeasureRegion(.92f, 1, .6f, .7f));
+        var separated = List.of(new MeasureRegion(0, 1, .28f, .38f),
+                new MeasureRegion(0, 1, .47f, .54f),
+                new MeasureRegion(0, 1, .6f, .7f));
+        var baseline = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 32; i++)
+            baseline.add(new ScoreNoteEvent(0, .18f + i * .019f, 1, 0, 1, .33f, false, 0));
+        var clean = new ArrayList<>(baseline);
+        for (int i = 0; i < 24; i++)
+            baseline.add(new ScoreNoteEvent(0, .025f, 1, 0, 1, .25f + i * .02f, false, 0));
+        for (int m = 1; m < 3; m++) {
+            float y = m == 1 ? .5f : .64f;
+            for (int i = 0; i < 4; i++) {
+                float x = .24f + i * .14f;
+                clean.add(new ScoreNoteEvent(m, x, 1, 0, 1, y, false, 0));
+                int px = Math.round(x * WIDTH), py = Math.round(y * HEIGHT);
+                for (int row = py - 2; row <= py + 2; row++) {
+                    Arrays.fill(gray, row * WIDTH + px - 2, row * WIDTH + px + 3, (byte) 12);
+                    Arrays.fill(labels, row * WIDTH + px - 2, row * WIDTH + px + 3,
+                            OmrMeasurePostProcessor.NOTEHEAD);
+                }
+            }
+        }
+        var before = new ScorePageInterpretation(merged, baseline);
+        var after = new ScorePageInterpretation(separated, clean);
+        assertFalse(boundary.preservesInterior(before, after));
+        assertTrue(boundary.preservesInterior(before, after, labels, gray, WIDTH, HEIGHT));
+        assertFalse(boundary.preservesInterior(before, after, new byte[gray.length], gray, WIDTH, HEIGHT));
+        assertFalse(boundary.preservesInterior(before,
+                new ScorePageInterpretation(List.of(separated.get(0), separated.get(1), separated.get(1)), clean),
+                labels, gray, WIDTH, HEIGHT));
+        assertFalse(boundary.preservesInterior(new ScorePageInterpretation(merged, baseline.subList(0, 42)),
+                after, labels, gray, WIDTH, HEIGHT));
+    }
+
     private static void drawPaper(byte[] gray, java.util.function.IntUnaryOperator left,
             java.util.function.IntUnaryOperator right) {
         for (int y = 72; y < HEIGHT - 68; y++) {

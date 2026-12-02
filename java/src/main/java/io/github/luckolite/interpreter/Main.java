@@ -184,7 +184,7 @@ public final class Main {
                         var clean = SheetInterpreter.analyzeWithPrintedSources(
                                 cleanLabels, cleanGray, width, height, annotations, null, physicalPage,
                                 cleanDecoderGray, cleanTabs, initialMeter, initialKey, standardViolin);
-                        if (paper.preservesInterior(decoded.score(), clean.score())) {
+                        if (paper.preservesInterior(decoded.score(), clean.score(), labels, gray, width, height)) {
                             labels = cleanLabels;
                             gray = cleanGray;
                             decoderGray = cleanDecoderGray;
