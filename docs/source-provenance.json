@@ -1753,23 +1753,29 @@
   "files": {
     "CameraPaperBoundary.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CameraPaperBoundary.java",
-      "source_sha256": "fdf9325033ee26c4c9e42492ed09552c80e3c8bfba082cb70bc318227bb1890f",
-      "source_normalized_sha256": "fdf9325033ee26c4c9e42492ed09552c80e3c8bfba082cb70bc318227bb1890f",
+      "source_sha256": "01d3478da6fc171a9bd904c4c61e519c7c519d90c7cceada2ff27efdce5c4e39",
+      "source_normalized_sha256": "01d3478da6fc171a9bd904c4c61e519c7c519d90c7cceada2ff27efdce5c4e39",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CameraPaperBoundary.java",
-      "standalone_sha256": "055194188d94fed33ee767c35973a2239cc56d6a39d4a084252f12377e3be40e",
-      "reviewed_app_commit": "663d5d624811cc4fe7c26dbc79a88d7bdfe66477",
+      "standalone_sha256": "5b543d648febfd27801fb5e6ab09caba196e1a26fe01363db60fc10a3cef14c7",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
       "license": "Apache-2.0",
-      "review_note": "Shared camera geometry and preservation proof. Android and Windows use their shared native stages, and standalone uses its decoder ingress."
+      "review_note": "Shared camera geometry and preservation proof. Android and Windows use their shared native stages, and standalone uses its decoder ingress.",
+      "standalone_normalized_sha256": "5b543d648febfd27801fb5e6ab09caba196e1a26fe01363db60fc10a3cef14c7",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "benchmark_review_note": "Equivalent after package declaration. Camera geometry and source-backed staff retention."
     },
     "CameraPaperBoundaryTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CameraPaperBoundaryTest.java",
-      "source_sha256": "33b5147d529997e55885fef7a0c32402aa081590f19201cc654edf0148a7ca4b",
-      "source_normalized_sha256": "33b5147d529997e55885fef7a0c32402aa081590f19201cc654edf0148a7ca4b",
+      "source_sha256": "40007dbc80ed2536d407f32d6828dc376dd93f9b573a714ad717a94b7833131d",
+      "source_normalized_sha256": "40007dbc80ed2536d407f32d6828dc376dd93f9b573a714ad717a94b7833131d",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/CameraPaperBoundaryTest.java",
-      "standalone_sha256": "7b7b851d2739179d1d05bfc95ea182ab7aceddfd1d1163bf0b72a9c1dde6dafe",
-      "reviewed_app_commit": "663d5d624811cc4fe7c26dbc79a88d7bdfe66477",
+      "standalone_sha256": "7065c23f9c82c1b8e24d14442b6fb3450f1bace239a0ca56313a02d0b3a64c85",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
       "license": "Apache-2.0",
-      "review_note": "Shared camera geometry and preservation proof. Android and Windows use their shared native stages, and standalone uses its decoder ingress."
+      "review_note": "Shared camera geometry and preservation proof. Android and Windows use their shared native stages, and standalone uses its decoder ingress.",
+      "standalone_normalized_sha256": "7065c23f9c82c1b8e24d14442b6fb3450f1bace239a0ca56313a02d0b3a64c85",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "benchmark_review_note": "Original procedural camera staff retention regression shared by both runtimes."
     },
     "OwnedTertiaryBeamlets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OwnedTertiaryBeamlets.java",
@@ -6871,18 +6877,19 @@
     },
     "ParallelTripletClock.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParallelTripletClock.java",
-      "source_sha256": "73289096ef664b3e681428e045c0194a7c9f896f2aad3fb5b03926d9a49b014e",
-      "source_normalized_sha256": "73289096ef664b3e681428e045c0194a7c9f896f2aad3fb5b03926d9a49b014e",
-      "reviewed_app_commit": "1ffb379bed8c76861854ce72e295893868136eb6",
-      "reviewed_source_state": "Committed recognition30 opposed-voice repair, unchanged guide284 record layout; matching app/desktop audio78 timing identity.",
+      "source_sha256": "6a8c992d73830a16647f99e67031748c518dfeed48d9e72579d21543330c99a2",
+      "source_normalized_sha256": "6a8c992d73830a16647f99e67031748c518dfeed48d9e72579d21543330c99a2",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
       "review_note": "Reviewed printed lane and chord attack ownership plus independently corroborated written clocks, with original synthetic regressions and package-adapted executable parity. Guide writer revision only; models, dependencies and record layouts unchanged. Prior mapped origins retained in opposed_printed_voice_review.",
       "reviewed_app_state": "Reviewed six-class interpreter worktree extension; package/diagnostic token parity verified against standalone port.",
       "scoped_reviewed_app_commit": "0b998dbb45fd7fc5cae29ddb951768d57f3e6320",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParallelTripletClock.java",
-      "standalone_sha256": "224db1d07994bce242601617be4c227829c374e60d94b3bf99309ce29c7e3b91",
-      "standalone_normalized_sha256": "224db1d07994bce242601617be4c227829c374e60d94b3bf99309ce29c7e3b91",
+      "standalone_sha256": "04a687946abfa7074ab7575f695b6601b4211e0fee12699bc3d5b9ddb1f9e203",
+      "standalone_normalized_sha256": "04a687946abfa7074ab7575f695b6601b4211e0fee12699bc3d5b9ddb1f9e203",
       "license": "Apache-2.0",
-      "recognition139_review_note": "Reviewed namespace-equivalent source port."
+      "recognition139_review_note": "Reviewed namespace-equivalent source port.",
+      "benchmark_review_note": "Equivalent after package declaration. Shared checked cross-staff rhythm scheduling."
     },
     "PartialBeamHeadContour.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PartialBeamHeadContour.java",
@@ -8067,16 +8074,17 @@
     },
     "PrintedSingleBeamPath.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSingleBeamPath.java",
-      "source_sha256": "a5a63e051149a5718b519999faa174bb159810f92d3c2afe96d8709294310cb0",
-      "source_normalized_sha256": "a5a63e051149a5718b519999faa174bb159810f92d3c2afe96d8709294310cb0",
-      "standalone_sha256": "f1afbeda4ce52c29bf4e63388f8b35d61159c57f9de9fbb90af55c291fe697e2",
-      "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
+      "source_sha256": "4fb222c2ff0139407af847b9cb61f9d47be6bdf4f3f4653499ffa89d3ee3c96a",
+      "source_normalized_sha256": "4fb222c2ff0139407af847b9cb61f9d47be6bdf4f3f4653499ffa89d3ee3c96a",
+      "standalone_sha256": "acf6e97134acd61fbbb2ee5f6ae41ffa4ad07fd3848fcb48b83436fe51467634",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_app_commit": "99972686c25d0a21ef040e862438fbc6171980fd",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSingleBeamPath.java",
       "license": "Apache-2.0",
       "current_source_review": "Independently proved staff-rule contact permits a bounded owned continuous single-rail endpoint recovery. Existing ordinary path thresholds and two-rail behavior retained; 15 original procedural regressions only.",
-      "standalone_normalized_sha256": "7554c102812c71231305b3e3701bf36fbf19dc5c0958db7d110acc39acb5eebc"
+      "standalone_normalized_sha256": "acf6e97134acd61fbbb2ee5f6ae41ffa4ad07fd3848fcb48b83436fe51467634",
+      "benchmark_review_note": "Equivalent after package declaration. Genuine inclined single beams and observed shape controls."
     },
     "PrintedSingleRailCore.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSingleRailCore.java",
@@ -8655,7 +8663,7 @@
         "standalone_test_lf_sha256": "94966e3e40715021adfa36e5462bab280e9bc203018afcdb5cd2bded30c4f56b"
       },
       "reviewed_app_commit": "34ea2c65abbdd173563ceeb759e65f044dbaa4ca",
-      "shared_traversal_review": "Exact connected-component traversal, including pixel order and budget callbacks, after namespace adaptation. The app retains its existing 0\u2013255 threshold validation. Both runtimes matched 768 small cases and eight long graphs, and all six timed crop shapes were faster. 37 focused standalone tests passed."
+      "shared_traversal_review": "Exact connected-component traversal, including pixel order and budget callbacks, after namespace adaptation. The app retains its existing 0–255 threshold validation. Both runtimes matched 768 small cases and eight long graphs, and all six timed crop shapes were faster. 37 focused standalone tests passed."
     },
     "RawPrimaryBeamAbsence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawPrimaryBeamAbsence.java",
@@ -9000,13 +9008,16 @@
     },
     "RoundedMeterCounters.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RoundedMeterCounters.java",
-      "source_sha256": "663784bdd7f3b2556ff3e0379074b7e0985c003b82a42daee7b9fb43005319f9",
-      "source_normalized_sha256": "d5a074fb9548bc35ee4d3574a4d32d6dc50846ed5795970114154556af2fc3ed",
-      "standalone_sha256": "f4c60a97c6c202c47a72cf5e0846d5658b32ab98aa52d4618b98f42120f8e263",
-      "reviewed_source_state": "working-tree",
+      "source_sha256": "92ed55671e77e426ec7edacf587b2706a11991d5637e8d1a902f008fcf97f8f5",
+      "source_normalized_sha256": "92ed55671e77e426ec7edacf587b2706a11991d5637e8d1a902f008fcf97f8f5",
+      "standalone_sha256": "d8b49a8825ab5367377a28cbf48e69b3a29603faf1c760a6a57b829f43fccf2b",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
       "review_note": "Require independently curved left and right pocket edges before rejecting a barline as rounded meter digits. Original straight-edge mirrored/scaled, true rounded-counter and immutable-pixel controls; no private score pixels.",
-      "reviewed_app_commit": "c0374eebf5c075b83813a66051faa22bcb431360",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RoundedMeterCounters.java"
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RoundedMeterCounters.java",
+      "standalone_normalized_sha256": "d8b49a8825ab5367377a28cbf48e69b3a29603faf1c760a6a57b829f43fccf2b",
+      "license": "Apache-2.0",
+      "benchmark_review_note": "Equivalent after package declaration. Source-side independent rounded numeral counters."
     },
     "RoundedPartialMaskOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/RoundedPartialMaskOriginalTest.java",
@@ -14078,6 +14089,66 @@
       "standalone_normalized_sha256": "6e161e3d24287af2d18ebd20f2ad8fb484fe716341224555c56a1a0ee2e8d4b6",
       "current_source_review": "Verified entire production implementation after Java namespace adaptation.",
       "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
+    },
+    "CenteredWholeMeasureRest.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CenteredWholeMeasureRest.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CenteredWholeMeasureRest.java",
+      "source_sha256": "703653071d4193f9fcf4274c25883c576dc8f41cf4a2d48c5970e2848ceec7fc",
+      "source_normalized_sha256": "703653071d4193f9fcf4274c25883c576dc8f41cf4a2d48c5970e2848ceec7fc",
+      "standalone_sha256": "7bd848b64c31a066432001f78fe5b4a5246924c32cb2fdb378f61c73e16e1755",
+      "standalone_normalized_sha256": "7bd848b64c31a066432001f78fe5b4a5246924c32cb2fdb378f61c73e16e1755",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "license": "Apache-2.0",
+      "benchmark_review_note": "Equivalent after package declaration. Both rails and a centered hanging whole-rest glyph prove a single written bar."
+    },
+    "CompactTrebleClef.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CompactTrebleClef.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CompactTrebleClef.java",
+      "source_sha256": "9494f57c8b81c56c6bf83e60b21211a0b0c3cd13d159cade765d95a9733f4bde",
+      "source_normalized_sha256": "9494f57c8b81c56c6bf83e60b21211a0b0c3cd13d159cade765d95a9733f4bde",
+      "standalone_sha256": "f4647a07c163070ad01630eac45bf9ae3482b2bb46f1f3f87ce6f788bfbf5aef",
+      "standalone_normalized_sha256": "f4647a07c163070ad01630eac45bf9ae3482b2bb46f1f3f87ce6f788bfbf5aef",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "license": "Apache-2.0",
+      "benchmark_review_note": "Equivalent after package declaration. Source-backed continuing treble geometry."
+    },
+    "CrossStaffSextuplets.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffSextuplets.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffSextuplets.java",
+      "source_sha256": "50da05fa92acbb256c2528124872b7b333ef2057fa1f117668c348d67adb3d70",
+      "source_normalized_sha256": "50da05fa92acbb256c2528124872b7b333ef2057fa1f117668c348d67adb3d70",
+      "standalone_sha256": "06064f0675fa25b0a3981f73d314f00812804125ceb2f8d6471d04efb224e4c5",
+      "standalone_normalized_sha256": "06064f0675fa25b0a3981f73d314f00812804125ceb2f8d6471d04efb224e4c5",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "license": "Apache-2.0",
+      "benchmark_review_note": "Equivalent after package declaration. Written beam and note relationships retain sextuplet spans."
+    },
+    "WrittenThreeBeatSpans.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenThreeBeatSpans.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenThreeBeatSpans.java",
+      "source_sha256": "e55e5109305f0801999232ea56230537deb3f6daac7c2351f88464aaf5db61eb",
+      "source_normalized_sha256": "e55e5109305f0801999232ea56230537deb3f6daac7c2351f88464aaf5db61eb",
+      "standalone_sha256": "3288faaaf458ab511a7995263f7cf504a53f2613836d1f0cde59073dcbfa4ebb",
+      "standalone_normalized_sha256": "3288faaaf458ab511a7995263f7cf504a53f2613836d1f0cde59073dcbfa4ebb",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "license": "Apache-2.0",
+      "benchmark_review_note": "Equivalent after package declaration. Two physical staves and closed printed rhythms prove three-quarter bar spans."
+    },
+    "PickupExpressionClockTest.java": {
+      "source_path": "app/src/test/java/com/musicsheets/app/pdf/PickupExpressionClockTest.java",
+      "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/PickupExpressionClockTest.java",
+      "source_sha256": "9cf2820922005c34d57f2318f53c40ba4fd4b505299ac89a7dbdb0bb1d228dbc",
+      "source_normalized_sha256": "9cf2820922005c34d57f2318f53c40ba4fd4b505299ac89a7dbdb0bb1d228dbc",
+      "standalone_sha256": "e1ec21454fe8e39680a0d23abfe75b0ce45d11b46272e3a83fc13a292e8e0d86",
+      "standalone_normalized_sha256": "e1ec21454fe8e39680a0d23abfe75b0ce45d11b46272e3a83fc13a292e8e0d86",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+      "license": "Apache-2.0",
+      "benchmark_review_note": "Original generated regression. The printed owner of an opening expression uses the same proved pickup clock as its note."
     }
   },
   "finite_curved_approach_review": {
@@ -20035,5 +20106,10 @@
     "scope": "A bounded bright-pixel count proves when the paper percentile cannot be below the original bright cutoff. All uncertain windows use the existing histogram. Budgeted scans retain their original allocation and work accounting.",
     "validation": "54,000 generated window and percentile cutoff comparisons. Twenty focused Java tests across app and standalone. Exact paired native full guides on two complex inputs and an uncorrected shaded control.",
     "boundary": "Scoped review without replacing existing full-file extraction hashes. No models, formats, or detector thread changes. Private fixtures are excluded."
+  },
+  "controlled_benchmark_review": {
+    "reviewed_app_commit": "d2b1fc86b1d75fa0049ed66a10003ac4d7d705dc",
+    "scope": "Paired beam, rest, meter, camera, clef, accidentals and pickup-clock repairs. The comparable standalone source uses its own score document and file input. The app and Windows worker negotiate camera projection and source-proved spans in Guide 315. The benchmark keeps fixed references and records inspected cases separately from fresh piano works.",
+    "adapter_boundary": "The retained app paths own Android OCR, the Windows worker guide and cache, and Android/Hub playback. Differences in those adapters and non-equivalent interpreter excerpts retain prior source hashes until reviewed individually."
   }
 }
