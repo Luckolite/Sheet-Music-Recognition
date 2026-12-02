@@ -18,6 +18,9 @@ final class PackedRasterBytes {
     // Keep the ending-bracket run scan on its measured raster backend.
     static final boolean PREFER_PACKED_VOLTA_WALK = true;
 
+    // Use packed white-run rejection on the JVM array-view backend.
+    static final boolean PREFER_PACKED_REPEAT_DOT_SCAN = true;
+
     private PackedRasterBytes() {}
 
     static long readLittleEndian(byte[] raster, int offset) {

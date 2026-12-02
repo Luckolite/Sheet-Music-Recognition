@@ -8079,14 +8079,15 @@
     },
     "PrintedRepeatGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatGlyphs.java",
-      "source_sha256": "0b43b961be9f50a8509d51b501e3b17a019c560cc1c3ebfb9daf117a0d233361",
-      "source_normalized_sha256": "0b43b961be9f50a8509d51b501e3b17a019c560cc1c3ebfb9daf117a0d233361",
-      "standalone_sha256": "c25e3cf1064b4cc64b2d0281d3f77fb95677c1ba11138271ce4c0ab3a85a01f9",
+      "source_sha256": "c77824b112a558509742d68466b5e900cba131c375560c4b5e52453aca11d586",
+      "source_normalized_sha256": "c77824b112a558509742d68466b5e900cba131c375560c4b5e52453aca11d586",
+      "standalone_sha256": "ae7c8afac94ee72350284fac4383609bb0065d8c6fb0fec5bcdf87f1a467004d",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "reviewed_app_commit": "8b265df8a2a860d24642a032a3bfe0e0789b60fb",
+      "reviewed_app_commit": "d00d0841c8a9dc15eed69a33a396b928f7d716f8",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatGlyphs.java",
-      "faded_outer_bar_review": "Both repeat and geometry readers join the two dark cores of a thick outside rule only when a bounded faded stripe contains sufficient vertical ink."
+      "faded_outer_bar_review": "Both repeat and geometry readers join the two dark cores of a thick outside rule only when a bounded faded stripe contains sufficient vertical ink.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "CaptionedRepeatCountOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatCountOcr.java",

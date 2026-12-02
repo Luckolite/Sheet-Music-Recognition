@@ -398,6 +398,7 @@ public final class SheetInterpreter {
                 measures, labels, gray, annotationGray, width, height);
         measures = InterruptedClosingDyadBoundary.recover(measures, labels, gray, annotationGray, width, height);
         measures = BracketedGraceBarlines.recover(measures, labels, gray, annotationGray, width, height);
+        measures = PrintedRepeatGlyphs.restoreClippedOpening(measures, labels, gray, annotationGray, width, height);
         measures = ParenthesizedSecondPass.join(measures, words, gray, annotationGray, width, height);
         recognizedRests.reindexed(measures);
         var numberingAnchors =
