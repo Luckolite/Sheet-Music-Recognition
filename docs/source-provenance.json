@@ -4058,12 +4058,13 @@
       "license": "Apache-2.0",
       "source_sha256": "aef9235b3ef88d22dbfbe1501576e3ded74428680ab2b786976ad39342fe76bd",
       "source_normalized_sha256": "aef9235b3ef88d22dbfbe1501576e3ded74428680ab2b786976ad39342fe76bd",
-      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
-      "scoped_reviewed_app_commit": "2028a9a086b31c152688918309600aa1f2e8bb41",
+      "reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
+      "scoped_reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
       "standalone_sha256": "bfe6823dcb40d55742a8a79f0c360f32d3f1bd63457c175056940dab7dbdead4",
       "review_note": "Reviewed exposure-invariant bilateral five-rule contrast and exact nonempty printed-column membership; original synthetic regressions contain no private score material.",
       "reviewed_source_state": "Committed app source;236app and224standalone focused tests;actualfive-page native source acceptance. Clocks/modifier bindings and cumulative installed/Hub gates remain open.",
-      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "FaintDynamicGlyphComponents.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintDynamicGlyphComponents.java",
@@ -7694,12 +7695,13 @@
       "source_normalized_sha256": "9d7e77951539f45b7ec4530e74e73644b853e870121a96f6f2b937345c948622",
       "reviewed_source_state": "working-tree; paired reviewed patch; grouped checks/publication pending",
       "review_note": "Preserve strict local staff proof, then permit independently supported faint five-rail evidence with bounded geometry and agreement across crop widths. When the original owner-required rail fit fails at the unique final written measure, a full-width strict window shifted inside that domain must retain the original query frame, all five query/link rails, unchanged bilateral contrast support and phase agreement. Legacy/interior rail APIs are unchanged.",
-      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
+      "reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
       "reviewed_app_base_commit": "51fcc1c40fdaee203d09be6ac848665267f8cec9",
       "standalone_sha256": "9914384a4bced68b537f8983e3bcbb05d7dd05255ec0133abfea8bcc358d1841",
-      "scoped_reviewed_app_commit": "2cf83668224d470b01967776edce607194258a56",
+      "scoped_reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionStaff.java",
-      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "PrintedDirectionWordStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionWordStaff.java",
@@ -11166,6 +11168,11 @@
         "normalized_scope_sha256": "4dea4768aa64865740a5d2189313822f46debad24f03ffdd3346c1d60b6d3c87",
         "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
         "review_note": "Exact broadStraightPitch method family; other staff tracking differences remain separately flagged."
+      },
+      "printed_staff_rule_scan_review": {
+        "reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
+        "scope": "The broadStraightPitch overloads match across the app and standalone. Other methods remain tracked as drift.",
+        "normalized_sha256": "4dea4768aa64865740a5d2189313822f46debad24f03ffdd3346c1d60b6d3c87"
       }
     },
     "StemEndBranchOwnership.java": {
