@@ -104,6 +104,10 @@ public final class Main {
         Map<String, Object> result = tryCameraPage(labels, gray, decoderGray, width, height,
                 annotations, physicalPage, initialMeter, initialKey, standardViolin);
         if (result == null) {
+            result = tryCurvedCameraPage(labels, gray, decoderGray, width, height, annotations,
+                    physicalPage, initialMeter, initialKey, standardViolin);
+        }
+        if (result == null) {
             result = decodePage(labels, gray, decoderGray, width, height,
                     annotations, physicalPage, initialMeter, initialKey, standardViolin);
         }
@@ -130,6 +134,29 @@ public final class Main {
             return result;
         } catch (IllegalArgumentException | IOException unusableGeometry) {
             // Rectification is optional. The original page remains available for decoding.
+            return null;
+        }
+    }
+
+    private static Map<String, Object> tryCurvedCameraPage(byte[] labels, byte[] gray, byte[] decoderGray,
+            int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
+            ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
+        var camera = CameraCurvedPaper.detect(gray, width, height);
+        if (camera == null || !annotations.tabWords().isEmpty()) return null;
+        if (!TablatureDecoder.prepare(gray, width, height, annotations.words(), annotations.tabWords())
+                .recognized().isEmpty()) return null;
+        var rectified = camera.rectify(labels, gray, decoderGray == null ? gray : decoderGray, width, height);
+        if (rectified == null) return null;
+        try {
+            var result = decodePage(rectified.labels(), rectified.gray(), decoderGray == null ? null : rectified.corrected(),
+                    width, height, camera.rectify(annotations), physicalPage,
+                    initialMeter, initialKey, standardViolin);
+            var score = (ScorePageInterpretation) result.get("score");
+            if (score.notes().size() < 12 || score.measures().size() < 2
+                    || !((List<?>) result.get("tablatureWarnings")).isEmpty()) return null;
+            CameraSourceProjection.restoreCurved(result, score, camera, width, height);
+            return result;
+        } catch (IllegalArgumentException | IOException unusableGeometry) {
             return null;
         }
     }
