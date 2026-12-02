@@ -612,6 +612,9 @@ public final class SheetInterpreter {
         notes = PrintedTapRhythm.recover(
                 notes, words, staffs, measures, meters,
                 annotationGray, width, height);
+        rhythm = CrossStaffSextuplets.read(notes, rhythm.rests(), measures, meters,
+                physicalStaffs, gray, width, height);
+        notes = rhythm.notes();
         var decoded =
                 TablatureDecoder.apply(
                         new ScorePageInterpretation(

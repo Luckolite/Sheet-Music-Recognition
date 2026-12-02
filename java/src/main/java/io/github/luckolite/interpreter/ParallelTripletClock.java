@@ -11,8 +11,11 @@ final class ParallelTripletClock {
     private ParallelTripletClock() {}
 
     static Clock find(ScoreNoteEvent target, List<ScoreNoteEvent> bar, double beats) {
-        if (target == null || bar == null || !Double.isFinite(beats) || beats < 2 || beats > 4)
+        if (target == null || bar == null || !Double.isFinite(beats) || beats < 1 || beats > 4)
             return null;
+        Clock sextuplet = CrossStaffSextuplets.clock(target, bar, beats);
+        if (sextuplet != null) return sextuplet;
+        if (beats < 2) return null;
         Clock aligned = findAlignedMixedTriplets(target, bar, beats);
         if (aligned != null) return aligned;
         Clock exchanged = findExchangedMixedTriplets(target, bar, beats);
@@ -918,7 +921,7 @@ final class ParallelTripletClock {
         return null;
     }
 
-    private record Attack(ScoreNoteEvent note, double onset) {}
+    record Attack(ScoreNoteEvent note, double onset) {}
 
     private static List<List<ScoreNoteEvent>> columns(List<ScoreNoteEvent> notes) {
         notes.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
