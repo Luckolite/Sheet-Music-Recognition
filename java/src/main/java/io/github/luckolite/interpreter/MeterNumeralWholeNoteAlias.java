@@ -25,6 +25,9 @@ final class MeterNumeralWholeNoteAlias {
     static Capture capture(List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
             byte[] labels, byte[] geometryGray, byte[] sourceGray, int width, int height,
             NumericReader numericReader) {
+        var opening = pairedOpening(notes, measures, labels, geometryGray, sourceGray, width, height);
+        if (opening != null) notes = opening.notes();
+        var openingMeters = opening == null ? List.<ScoreMeterChange>of() : opening.inlineMeters();
         var candidates = new ArrayList<Integer>();
         for (int i = 0; i < notes.size(); i++) {
             var note = notes.get(i);
@@ -33,10 +36,10 @@ final class MeterNumeralWholeNoteAlias {
                     && note.measureIndex() > 0 && beginsStaff(measures, note.measureIndex()))
                 candidates.add(i);
         }
-        if (candidates.isEmpty()) return new Capture(notes, List.of());
+        if (candidates.isEmpty()) return new Capture(notes, openingMeters);
         var cropCandidates = MeterChangeDetector.candidates(labels, geometryGray, width, height);
         var removed = new java.util.HashSet<Integer>();
-        var inlineMeters = new ArrayList<ScoreMeterChange>();
+        var inlineMeters = new ArrayList<>(openingMeters);
         for (int i : candidates) {
             var note = notes.get(i);
             int bar = note.measureIndex();
@@ -100,13 +103,118 @@ final class MeterNumeralWholeNoteAlias {
                 break;
             }
         }
-        if (removed.isEmpty()) return new Capture(notes, List.of());
+        if (removed.isEmpty()) return new Capture(notes, openingMeters);
         var retained = new ArrayList<ScoreNoteEvent>(notes.size() - removed.size());
         for (int i = 0; i < notes.size(); i++) {
             if (removed.contains(i)) continue;
             retained.add(notes.get(i));
         }
         return new Capture(List.copyOf(retained), List.copyOf(inlineMeters));
+    }
+
+    /** Two independent opening signature copies can both be mistaken for note heads. */
+    private static Capture pairedOpening(List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
+            byte[] labels, byte[] gray, byte[] source, int width, int height) {
+        if (measures.isEmpty() || width <= 0 || height <= 0 || labels == null || gray == null || source == null
+                || labels.length != (long) width * height
+                || labels.length != gray.length || labels.length != source.length) return null;
+        var measure = measures.get(0);
+        var opening = new ScoreNoteEvent[2];
+        for (var note : notes) {
+            if (note.measureIndex() != 0) continue;
+            if (note.staffCount() != 2 || !Float.isFinite(note.positionInMeasure() + note.pageY())) return null;
+            int staff = note.staffIndex();
+            if (staff < 0 || staff > 1) return null;
+            if (opening[staff] == null || note.positionInMeasure() < opening[staff].positionInMeasure())
+                opening[staff] = note;
+        }
+        for (var note : opening)
+            if (note == null || note.positionInMeasure() < 0 || note.positionInMeasure() > .13f
+                    || !headerNumeralHead(note)) return null;
+
+        var staffs = RawStaffLineDetector.detect(gray, width, height);
+        float center = (printedX(opening[0], measure, width) + printedX(opening[1], measure, width)) * .5f;
+        var crops = new MeterChangeDetector.Crop[2];
+        String reading = null;
+        for (int i = 0; i < 2; i++) {
+            var note = opening[i];
+            float x = printedX(note, measure, width), y = note.pageY() * height;
+            RawStaffLineDetector.StaffLines staff = null;
+            for (var lines : staffs) {
+                if (lines.top() < measure.top() * height || lines.bottom() > measure.bottom() * height
+                        || y < lines.top() || y > lines.bottom()) continue;
+                if (staff != null) return null;
+                staff = lines;
+            }
+            if (staff == null) return null;
+            float gap = staff.gap();
+            float inset = x - measure.left() * width;
+            if (gap < 8 || gap > 32 || inset < .3f * gap || inset > 2f * gap
+                    || Math.abs(x - center) > .4f * gap) return null;
+            int left = Math.round(center - .92f * gap), right = Math.round(center + 1.42f * gap);
+            int top = staff.top() - Math.round(.2f * gap), bottom = staff.top() + Math.round(4.25f * gap);
+            if (left < 0 || right > width || top < 0 || bottom > height) return null;
+            var crop = new MeterChangeDetector.Crop(left, top, right, bottom, staff.top(), gap);
+            if (i == 1 && crop.top() < crops[0].bottom()) return null;
+            if (!connectedToNoteheadLabels(labels, gray, width, crop, x, y)) return null;
+            var detected = MeterFontMatcher.readCrop(gray, width, height, crop);
+            var original = MeterFontMatcher.readCrop(source, width, height, crop);
+            if (!clearPairedReading(detected) || !clearPairedReading(original)
+                    || !detected.text().equals(original.text())
+                    || reading != null && !reading.equals(detected.text())) return null;
+            reading = detected.text();
+            crops[i] = crop;
+        }
+
+        var removed = new java.util.HashSet<ScoreNoteEvent>();
+        var entries = new float[]{Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY};
+        var openingRests = new float[2];
+        for (var note : notes) {
+            if (note.measureIndex() != 0 || note.staffCount() != 2) continue;
+            int i = note.staffIndex();
+            var crop = crops[i];
+            float x = printedX(note, measure, width), y = note.pageY() * height;
+            if (x < crop.left()) return null;
+            if (x >= crop.right()) {
+                entries[i] = Math.min(entries[i], note.positionInMeasure());
+                continue;
+            }
+            if (y < crop.top() || y >= crop.bottom() || !headerNumeralHead(note)
+                    || !connectedToNoteheadLabels(labels, gray, width, crop, x, y)) return null;
+            removed.add(note);
+            openingRests[i] = Math.max(openingRests[i], note.leadingRestBeats() + note.followingRestBeats());
+        }
+        float widthOfMeasure = (measure.right() - measure.left()) * width;
+        for (int i = 0; i < 2; i++) {
+            float next = measure.left() * width + entries[i] * widthOfMeasure;
+            if (!removed.contains(opening[i]) || !Float.isFinite(next)
+                    || next - crops[i].right() < .75f * crops[i].gap()) return null;
+        }
+        var retained = new ArrayList<ScoreNoteEvent>(notes.size() - removed.size());
+        for (var note : notes) {
+            if (removed.contains(note)) continue;
+            if (note.measureIndex() == 0 && note.staffCount() == 2
+                    && note.positionInMeasure() - entries[note.staffIndex()] <= .015f
+                    && openingRests[note.staffIndex()] > note.leadingRestBeats())
+                note = note.withLeadingRest(openingRests[note.staffIndex()]);
+            retained.add(note);
+        }
+        String[] digits = reading.split("/");
+        var meter = new ScoreMeterChange(0, Integer.parseInt(digits[0]), Integer.parseInt(digits[1]));
+        return new Capture(List.copyOf(retained), List.of(meter));
+    }
+
+    private static boolean headerNumeralHead(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.stemDirection() == 0 && note.beamCount() == 0 && note.augmentationDots() == 0
+                && (note.unbeamedDurationBeats() == 1 || note.unbeamedDurationBeats() == 4)
+                && note.tupletDivisor() == 1 && !note.crossStaffBeam() && !note.tiedFromPrevious()
+                // A ruled numeral can leave an unconfirmed incoming cue at the bar edge.
+                && (note.boundaryTies() & 0b1100) == 0;
+    }
+
+    private static boolean clearPairedReading(MeterFontMatcher.Reading reading) {
+        return reading.topScore() >= .855f && reading.bottomScore() >= .855f && proved(reading);
     }
 
     /** A system-opening meter can supply a false stemless quarter on the upper numeral. */
