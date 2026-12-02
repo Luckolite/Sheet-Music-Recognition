@@ -8417,7 +8417,10 @@ final class OmrScoreInterpreter {
                             float cueTop = staff.pitchBottom - 3 * staff.pitchGap - cueGap;
                             Staff cueStaff = new Staff(cueTop, cueTop + 4 * cueGap, cueGap);
                             Component cueBass = joinCueBassTail(original, glyphs, cueStaff);
-                            if (rawBassClef(cueBass, labels, gray, width, height, cueStaff)) {
+                            // The narrow cue window can crop two near-note edges into a false pair.
+                            // Require the distinct dots in the padded source crop as well.
+                            if (rawBassClef(cueBass, labels, gray, width, height, cueStaff)
+                                    && rawBassClef(cueBass, gray, width, height, cueStaff, true)) {
                                 glyph = cueBass;
                                 clef = ScoreNoteEvent.CLEF_BASS;
                                 break;
