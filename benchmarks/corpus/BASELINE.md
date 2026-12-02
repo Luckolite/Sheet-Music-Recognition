@@ -42,4 +42,27 @@ baseline. The Windows test used a Core i9-10900K with two inference threads
 and a two-processor JVM limit. It used one timed read per input while other
 workloads were active, so comparative latency requires an isolated run.
 
+## Same corpus after recognition and export fixes
+
+The candidate used the same frozen inputs and note scorer. [Candidate source 5881dea8](https://github.com/Luckolite/Sheet-Music-Recognition/commit/5881dea8cc9064764b6e45556b665c7d1968e84c)
+
+| Input | MusicXML exports | Reference notes | Exact matches | Exact-note F1 |
+| --- | ---: | ---: | ---: | ---: |
+| Engraved string parts | 11/12 → 12/12 | 1,595 | 749 → 1,462 | 49.2% → 91.5% |
+| Flat phone photos | 0/6 → 6/6 | 835 | 0 → 400 | 0.0% → 41.5% |
+| Challenging phone photos | 1/6 → 6/6 | 835 | 151 → 198 | 30.6% → 22.0% |
+| Scanned piano systems | 10/12 → 12/12 | 633 | 219 → 263 | 37.2% → 40.7% |
+| All 36 inputs | 22/36 → 36/36 | 3,898 | 1,119 → 2,323 | 37.0% → 56.5% |
+
+Challenging photos produced 771 extra notes, up from 2 on the baseline.
+Two of the newly exported photos matched zero notes. The previously readable
+music-stand photo retained 151/153 exact matches, and every input retained or
+increased its exact-match count. The camera sample is small and paired across
+capture conditions. Timing was measured while other work was running.
+
+On the separate 12 piano systems, the candidate exported 12/12
+with 334/596 notes matched exactly, 55.9% exact-note F1,
+and mean OMR-NED 0.5305. Audiveris retained a lower
+notation edit distance on this sample. Sheetly led on both metrics.
+
 [Reproduce the benchmarks and scoring](README.md)
