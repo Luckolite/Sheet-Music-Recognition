@@ -14,8 +14,9 @@ import sys
 from time import perf_counter
 from zipfile import ZipFile
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "heldout"))
-from run import compare, summarize, written_notes
+BENCHMARKS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(BENCHMARKS))
+from heldout.run import compare, summarize, written_notes
 
 
 def hash_file(path):
@@ -165,7 +166,7 @@ def main():
     args.output.mkdir(parents=True, exist_ok=False)
     run = {"label": args.label, "sourceRevision": args.source_revision,
            "manifestSha256": hash_file(args.manifest), "runnerSha256": hash_file(Path(__file__)),
-           "scorerSha256": hash_file(Path(sys.path[0]) / "run.py"), "repeats": args.repeats}
+           "scorerSha256": hash_file(BENCHMARKS / "heldout" / "run.py"), "repeats": args.repeats}
     if not args.predictions:
         engine, writer, environment = read_engine(args.threads)
         run.update(environment)

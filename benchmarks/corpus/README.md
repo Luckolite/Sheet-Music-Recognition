@@ -75,9 +75,18 @@ micro F1 (pool notes across inputs), macro F1 (average the input scores),
 precision, recall and export coverage. The camera comparison pairs each flat
 image with a harder capture of the same printed sheet.
 
-These metrics cover written pitched notes that have durations in MusicXML.
-They do not measure rests, grace notes, ties as links, expression, lyrics,
-enharmonic spelling, structural edit distance or playback accuracy.
+The note scores cover written pitched notes with durations in MusicXML.
+For notation beyond the note scores, use the authors' [MusicDiff
+OMR-NED](https://github.com/gregchapman-dev/musicdiff) implementation. The
+runner reads the same exported scores and verifies them against the note
+results. OMR-NED is a normalized edit distance, with 0 for identical
+notation. The report averages it across inputs and assigns 1.0 to missing
+or unscorable outputs. Playback accuracy requires a separate evaluation.
+
+```sh
+python -m pip install musicdiff==5.2
+python benchmarks/corpus/notation.py build/corpus/manifest.json build/score-reader/results.json build/score-reader build/score-reader/notation.json
+```
 
 Recognition timing ends when the interpreter returns its document. The second
 timer ends at MusicXML export. Startup and optional warmup are recorded
