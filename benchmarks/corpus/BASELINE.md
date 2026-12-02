@@ -83,4 +83,13 @@ scanned piano systems. The independent scan suite includes works inspected
 while developing the fixes. Use a disjoint selection to measure generalization.
 Timing was collected while other work was running. [Baseline revision](https://github.com/Luckolite/Sheet-Music-Recognition/commit/5881dea8cc9064764b6e45556b665c7d1968e84c) · [Candidate revision](https://github.com/Luckolite/Sheet-Music-Recognition/commit/17a2b03a013186eb92d8096b938e564feb03059d)
 
+## Separate piano generalization check
+
+The next timing candidate raised the earlier piano holdout from 55.8%
+to 63.6% exact-note F1, with 886 exact matches and all 24 exports. It produced
+the same predictions as the previous revision on a fresh 24-work selection,
+where both scored 45.6% exact-note F1 and exported 21 systems. That fresh
+selection scores first systems at 47.4% and interior systems at 44.7%.
+[Timing candidate revision](https://github.com/Luckolite/Sheet-Music-Recognition/commit/39c163f4)
+
 [Reproduce the benchmarks and scoring](README.md)
