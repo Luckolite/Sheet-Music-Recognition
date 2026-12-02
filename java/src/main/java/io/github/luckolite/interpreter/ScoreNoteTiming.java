@@ -755,7 +755,8 @@ public final class ScoreNoteTiming {
             }
         }
         if (completePrintedRestRhythm(groups, safeBeats)
-                || sharedShortRestRhythm(target, notes, groups, safeBeats)) {
+                || sharedShortRestRhythm(target, notes, groups, safeBeats)
+                || repeatedParallelChordClock(target, notes, groups, safeBeats)) {
             double onset = leadingRest(groups);
             for (RhythmGroup group : groups) {
                 if (group.contains(target)) return onset;
@@ -1485,6 +1486,55 @@ public final class ScoreNoteTiming {
             span += written + followingRest(group);
         }
         return span;
+    }
+
+    /** Nearby two-staff chord patterns can prove an opening when detection shifts the bar edge. */
+    private static boolean repeatedParallelChordClock(
+            ScoreNoteEvent target, List<ScoreNoteEvent> notes, List<RhythmGroup> groups, double beats) {
+        if (target.staffCount() != 2 || target.measureIndex() < 2 || groups.size() != 2
+                || groups.get(0).position <= MAX_ORDINARY_MEASURE_INSET
+                || groups.get(0).position > .21f) return false;
+        double first = uniformLiteralDuration(groups.get(0));
+        double last = uniformLiteralDuration(groups.get(1));
+        if (!Double.isFinite(first + last) || first + last >= beats - .25) return false;
+        ScoreNoteEvent opposite = null;
+        for (var note : measureNotes(target, notes)) {
+            if (note.staffIndex() != target.staffIndex() && !grace(note)) {
+                opposite = note;
+                break;
+            }
+        }
+        if (opposite == null
+                || !parallelChordPair(groups, rhythmGroups(measureVoice(opposite, notes)), first, last))
+            return false;
+        int anchors = 0;
+        for (int bar = target.measureIndex() - 1; bar >= Math.max(0, target.measureIndex() - 3); bar--) {
+            var near = rhythmGroups(measureVoice(bar, target, notes));
+            var other = rhythmGroups(measureVoice(bar, opposite, notes));
+            if (!parallelChordPair(near, other, first, last)) continue;
+            if (near.get(0).position <= MAX_ORDINARY_MEASURE_INSET
+                    && other.get(0).position <= MAX_ORDINARY_MEASURE_INSET && ++anchors == 2)
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean parallelChordPair(
+            List<RhythmGroup> left, List<RhythmGroup> right, double first, double last) {
+        if (left.size() != 2 || right.size() != 2
+                || left.get(0).position > .21f || right.get(0).position > .21f
+                || left.get(1).position < .55f || right.get(1).position < .55f
+                || leadingRest(left) != 0 || leadingRest(right) != 0) return false;
+        for (int i = 0; i < 2; i++) {
+            var one = left.get(i);
+            var two = right.get(i);
+            double duration = i == 0 ? first : last;
+            if (Math.abs(one.position - two.position) > CROSS_STAFF_ONSET_POSITION
+                    || one.notes.size() + two.notes.size() < 3
+                    || !(Math.abs(uniformLiteralDuration(one) - duration) < .001)
+                    || !(Math.abs(uniformLiteralDuration(two) - duration) < .001)) return false;
+        }
+        return true;
     }
 
     /** Quarter-note beats encoded by flags/beams and one or two augmentation dots. */

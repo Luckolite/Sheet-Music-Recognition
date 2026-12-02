@@ -4,11 +4,55 @@ package io.github.luckolite.interpreter;
 
 import org.junit.Test;
 
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 
 public final class ScoreNoteTimingTest {
+    @Test
+    public void repeatedParallelChordsDoNotAcquireAnOpeningRest() {
+        var notes = new ArrayList<ScoreNoteEvent>();
+        addParallelChordPair(notes, 0, .12f, .74f, 0);
+        addParallelChordPair(notes, 1, .13f, .70f, 0);
+        addParallelChordPair(notes, 2, .18f, .66f, 0);
+
+        assertEquals(0, ScoreNoteTiming.beatInMeasure(notes.get(12), notes, 4), .0001);
+        assertEquals(0, ScoreNoteTiming.beatInMeasure(notes.get(16), notes, 4), .0001);
+        assertEquals(1, ScoreNoteTiming.beatInMeasure(notes.get(14), notes, 4), .0001);
+        assertEquals(1, ScoreNoteTiming.beatInMeasure(notes.get(17), notes, 4), .0001);
+
+        var withoutTwoAnchors = notes.subList(6, notes.size());
+        assertEquals(.75, ScoreNoteTiming.beatInMeasure(notes.get(12), withoutTwoAnchors, 4), .0001);
+    }
+
+    @Test
+    public void parallelChordsWithALiteralOpeningRestKeepTheirSilence() {
+        var notes = new ArrayList<ScoreNoteEvent>();
+        addParallelChordPair(notes, 0, .12f, .74f, 0);
+        addParallelChordPair(notes, 1, .13f, .70f, 0);
+        addParallelChordPair(notes, 2, .18f, .66f, .75f);
+
+        assertEquals(.75, ScoreNoteTiming.beatInMeasure(notes.get(12), notes, 4), .0001);
+        assertEquals(.75, ScoreNoteTiming.beatInMeasure(notes.get(16), notes, 4), .0001);
+    }
+
+    private static void addParallelChordPair(
+            List<ScoreNoteEvent> notes, int measure, float first, float last, float openingRest) {
+        int pitch = measure * 2;
+        for (int staff = 0; staff < 2; staff++) {
+            float y = staff == 0 ? .3f : .7f;
+            int chordSize = staff == 0 ? 2 : 1;
+            for (int head = 0; head < chordSize; head++)
+                notes.add(new ScoreNoteEvent(measure, first, pitch + head * 2, staff, 2, y,
+                        false, 0, 0, ScoreNoteEvent.ACCIDENTAL_FROM_KEY, ScoreNoteEvent.DURATION_QUARTER)
+                        .withLeadingRest(openingRest));
+            for (int head = 0; head < chordSize; head++)
+                notes.add(new ScoreNoteEvent(measure, last, pitch + 1 + head * 2, staff, 2, y,
+                        false, 0, 1));
+        }
+    }
+
     @Test
     public void simultaneousChordsKeepTheirWrittenClockWhenMeterLeavesExtraRoom() {
         var upper = new ScoreNoteEvent(0, .67f, 0, 0, 2, .3f, false, 1, 0,
