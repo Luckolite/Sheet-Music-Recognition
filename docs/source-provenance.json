@@ -1,4 +1,14 @@
 {
+  "shared_meter_staff_reuse_review": {
+    "reviewed_app_commit": "8d297d17242c0a0c62c19603eb092455af6e0863",
+    "standalone_parent": "0a966edf5f1b6c20425b6421327d27c6acd5670c",
+    "shared_sections_lf_sha256": {
+      "local_meter_windows": "f50dc04e66873fa1d87cc15f9b11bbf682ef3a26161718a9683e950f9e2d92a1",
+      "signature_staff_geometry": "66b91c22801484670eb9e080f1309c2173558e5239111a763d065032c0ca646b",
+      "double_rule_supplement": "cb01f62a14f209acb137f32b2b4d7b79f7f3a040ca107441bebb81635ab6bca0"
+    },
+    "scope": "Pass raw staff lines unchanged from meter candidates to the double-rule supplement. Android and the Windows worker use the combined raster and crop entry point already used by standalone. Reader admission, opening fallback, and standalone boundary evidence remain specific to their existing callers."
+  },
   "shared_meter_double_rule_trim_review": {
     "reviewed_app_commit": "00a14940b3566f7ab0199c970f4c22a9783c4b07",
     "app_path": "app/src/main/java/com/musicsheets/app/pdf/MeterDoubleRuleCrop.java",

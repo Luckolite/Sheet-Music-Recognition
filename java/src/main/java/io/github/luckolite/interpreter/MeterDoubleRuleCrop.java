@@ -15,12 +15,21 @@ final class MeterDoubleRuleCrop {
     static List<MeterChangeDetector.Crop> supplement(
             List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
-        return supplement(existing, labels, gray, width, height, measures, notes, TrimMode.CONNECTED_PAIR);
+        return supplement(existing, labels, gray, width, height, measures, notes, null);
+    }
+
+    static List<MeterChangeDetector.Crop> supplement(
+            List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            List<RawStaffLineDetector.StaffLines> rawStaffs) {
+        return supplement(existing, labels, gray, width, height, measures, notes,
+                rawStaffs, TrimMode.CONNECTED_PAIR);
     }
 
     private static List<MeterChangeDetector.Crop> supplement(
             List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
-            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, TrimMode mode) {
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            List<RawStaffLineDetector.StaffLines> rawStaffs, TrimMode mode) {
         if (gray == null || labels == null || gray.length != (long) width * height
                 || labels.length != gray.length || measures.size() < 2 || notes.isEmpty())
             return existing;
@@ -33,7 +42,7 @@ final class MeterDoubleRuleCrop {
             if (first[bar] == null || note.positionInMeasure() < first[bar].positionInMeasure())
                 first[bar] = note;
         }
-        List<RawStaffLineDetector.StaffLines> staffs = null;
+        var staffs = rawStaffs;
         for (int i = 1; i < measures.size() && result.size() < 48; i++) {
             var note = first[i];
             if (note == null || note.staffStep() < -2 || note.staffStep() > 10) continue;

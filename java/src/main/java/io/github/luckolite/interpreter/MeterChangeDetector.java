@@ -103,7 +103,8 @@ public final class MeterChangeDetector {
                 || labels.length != width * height
                 || gray.length != width * height) return List.of();
         var readings = new java.util.TreeMap<Integer, java.util.Set<ScoreMeterChange>>();
-        var staffs = signatureStaffs(labels, gray, width, height);
+        var rawStaffs = RawStaffLineDetector.detect(gray, width, height);
+        var staffs = signatureStaffs(labels, gray, width, height, rawStaffs);
         for (var geometry : staffs)
             for (var reading :
                     CommonTimeMeter.candidates(
@@ -133,7 +134,7 @@ public final class MeterChangeDetector {
                         .add(new ScoreMeterChange(proof.measureIndex(), 4, 4));
         }
         if (numeric) {
-            var crops = eligibleCrops(labels, gray, width, height, measures, notes, staffs,
+            var crops = eligibleCrops(labels, gray, width, height, measures, notes, rawStaffs, staffs,
                     retained == null ? null : retained.boundarySeeds());
             if (retained != null) retained.candidates().addAll(crops);
             for (var crop : crops) {
@@ -383,13 +384,18 @@ public final class MeterChangeDetector {
             int height,
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes) {
-        return eligibleCrops(labels, gray, width, height, measures, notes, null, null);
+        return eligibleCrops(labels, gray, width, height, measures, notes, null, null, null);
     }
 
     private static List<Crop> eligibleCrops(
             byte[] labels, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
-            List<SignatureStaff> staffs, Set<Crop> boundarySeeds) {
+            List<RawStaffLineDetector.StaffLines> rawStaffs, List<SignatureStaff> staffs,
+            Set<Crop> boundarySeeds) {
+        if (labels == null || gray == null
+                || labels.length != width * height || gray.length != width * height) return new ArrayList<>();
+        if (rawStaffs == null) rawStaffs = RawStaffLineDetector.detect(gray, width, height);
+        if (staffs == null) staffs = signatureStaffs(labels, gray, width, height, rawStaffs);
         java.util.function.Predicate<Crop> eligible = crop -> {
             int measure = followingMeasure(crop, width, height, measures);
             return measure >= 0
@@ -403,7 +409,7 @@ public final class MeterChangeDetector {
             addCandidate(result, crop, eligible);
             if (result.size() >= 48) break;
         }
-        return MeterDoubleRuleCrop.supplement(result, labels, gray, width, height, measures, notes);
+        return MeterDoubleRuleCrop.supplement(result, labels, gray, width, height, measures, notes, rawStaffs);
     }
 
     /** A new clef and meter can restart the staff after an inline double bar and blank strip. */
@@ -493,7 +499,8 @@ public final class MeterChangeDetector {
                 || gray == null
                 || labels.length != width * height
                 || gray.length != width * height) return result;
-        if (staffs == null) staffs = signatureStaffs(labels, gray, width, height);
+        if (staffs == null)
+            staffs = signatureStaffs(labels, gray, width, height, RawStaffLineDetector.detect(gray, width, height));
         var windows = localWindows(gray, width, height, staffs);
         for (var window : windows) {
             var geometry = window.geometry();
@@ -959,9 +966,10 @@ public final class MeterChangeDetector {
 
     /** Faded rules can retain semantic staff evidence while falling below the raw ink cutoff. */
     private static List<SignatureStaff> signatureStaffs(
-            byte[] labels, byte[] gray, int width, int height) {
+            byte[] labels, byte[] gray, int width, int height,
+            List<RawStaffLineDetector.StaffLines> rawStaffs) {
         var staffs = new ArrayList<SignatureStaff>();
-        for (var raw : RawStaffLineDetector.detect(gray, width, height))
+        for (var raw : rawStaffs)
             staffs.add(new SignatureStaff(raw, 0));
         float slope = OmrMeasurePostProcessor.estimateStaffSlope(labels, width, height);
         int[] strength = new int[height];
