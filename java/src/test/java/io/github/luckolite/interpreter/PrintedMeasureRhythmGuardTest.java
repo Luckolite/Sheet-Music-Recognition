@@ -7,6 +7,39 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class PrintedMeasureRhythmGuardTest {
+    @Test public void restoredCutThroughNoteShaftNeedsASeparatePrintedRule() {
+        int width = 1000, height = 240;
+        byte[] labels = new byte[width * height], gray = new byte[labels.length];
+        java.util.Arrays.fill(gray, (byte) 255);
+        for (int y = 92; y <= 140; y += 12)
+            java.util.Arrays.fill(gray, y * width + 80, y * width + 960, (byte) 0);
+        for (int y = 92; y <= 151; y++)
+            java.util.Arrays.fill(gray, y * width + 420, y * width + 423, (byte) 0);
+        for (int y = 84; y <= 96; y++) {
+            for (int x = 421; x <= 437; x++) {
+                if (Math.pow((x - 429) / 9f, 2) + Math.pow((y - 90) / 7f, 2) > 1) continue;
+                gray[y * width + x] = 0;
+                labels[y * width + x] = OmrMeasurePostProcessor.NOTEHEAD;
+            }
+        }
+        for (int y : new int[]{139, 140, 148, 149, 150, 151})
+            java.util.Arrays.fill(gray, y * width + 420, y * width + 565, (byte) 0);
+
+        float top = 68f / height, bottom = 166f / height;
+        var left = new MeasureRegion(.10f, .412f, top, bottom);
+        var middle = new MeasureRegion(.428f, .690f, top, bottom);
+        var right = new MeasureRegion(.710f, .950f, top, bottom);
+        var raw = List.of(left, middle, right);
+        var fitted = List.of(new MeasureRegion(.10f, .690f, top, bottom), right);
+        assertEquals(fitted, PrintedMeasureRhythmGuard.preservePrintedBoundaries(
+                raw, fitted, labels, gray, width, height));
+
+        for (int y = 92; y <= 140; y++)
+            java.util.Arrays.fill(gray, y * width + 413, y * width + 415, (byte) 0);
+        assertEquals(raw, PrintedMeasureRhythmGuard.preservePrintedBoundaries(
+                raw, fitted, labels, gray, width, height));
+    }
+
     @Test
     public void preservesDoubleRuleInsidePaddedSingleStaff() {
         byte[] gray = paper();

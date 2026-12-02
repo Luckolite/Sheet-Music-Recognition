@@ -1286,8 +1286,90 @@ final class PrintedMeasureRhythmGuard {
             if (complete) result.addAll(pieces);
             else result.add(region);
         }
+        return collapseRestoredStemCuts(result, fitted, labels, gray, width, height);
+    }
+
+    private static List<MeasureRegion> collapseRestoredStemCuts(
+            List<MeasureRegion> restored, List<MeasureRegion> fitted,
+            byte[] labels, byte[] gray, int width, int height) {
+        if (restored.size() == fitted.size() || labels == null || labels.length != gray.length)
+            return List.copyOf(restored);
+        var result = new ArrayList<MeasureRegion>();
+        for (int from = 0; from < restored.size();) {
+            var first = restored.get(from);
+            int end = from + 1;
+            while (end < restored.size() && sameRow(first, restored.get(end))) end++;
+            long excess = end - from - fitted.stream().filter(region -> sameRow(first, region)).count();
+            var left = first;
+            for (int i = from + 1; i < end; i++) {
+                var right = restored.get(i);
+                if (excess > 0 && ownedStemCut(left, right, labels, gray, width, height)) {
+                    left = new MeasureRegion(left.left(), right.right(), Math.min(left.top(), right.top()),
+                            Math.max(left.bottom(), right.bottom()));
+                    excess--;
+                } else {
+                    result.add(left);
+                    left = right;
+                }
+            }
+            result.add(left);
+            from = end;
+        }
         return List.copyOf(result);
     }
+
+    private static boolean ownedStemCut(MeasureRegion left, MeasureRegion right, byte[] labels,
+            byte[] gray, int width, int height) {
+        float gap = (left.bottom() - left.top()) * height / 8.2f;
+        int first = Math.round(left.right() * width), last = Math.round(right.left() * width);
+        int cut = (first + last) / 2;
+        if (gap < 8 || gap > 28 || first < 0 || last >= width || last <= first || last - first > gap * 1.4f
+                || left.cadenceQuarterBeats() != 0 || right.cadenceQuarterBeats() != 0) return false;
+        float hint = left.bottom() * height - 2.05f * gap;
+        var rules = PrintedDirectionStaff.printedRules(gray, width, height, cut + 2 * gap, hint, gap);
+        if (rules == null) rules = PrintedDirectionStaff.printedRules(gray, width, height, cut - 2 * gap, hint, gap);
+        if (rules == null) rules = PrintedDirectionStaff.printedRules(gray, width, height, cut - 4 * gap, hint, gap);
+        if (rules == null) return false;
+
+        gap = rules[1];
+        int top = Math.round(rules[0] - 4 * gap), bottom = Math.round(rules[0]);
+        if (top < 0 || bottom >= height) return false;
+        int reach = Math.round(gap * 1.5f);
+        int headLeft = width, headRight = -1, headTop = height, headBottom = -1, pixels = 0;
+        for (int y = Math.max(0, top - reach); y <= Math.min(height - 1, bottom + reach); y++) {
+            for (int x = Math.max(0, cut - reach); x <= Math.min(width - 1, cut + reach); x++) {
+                if (labels[y * width + x] != OmrMeasurePostProcessor.NOTEHEAD) continue;
+                headLeft = Math.min(headLeft, x);
+                headRight = Math.max(headRight, x);
+                headTop = Math.min(headTop, y);
+                headBottom = Math.max(headBottom, y);
+                pixels++;
+            }
+        }
+        if (pixels < .22f * gap * gap || headRight - headLeft + 1 < .65f * gap
+                || headRight - headLeft + 1 > 1.65f * gap || headBottom - headTop + 1 > 1.45f * gap)
+            return false;
+        var shafts = PrintedBeamShafts.at(gray, width, height, (headLeft + headRight) * .5f,
+                (headTop + headBottom) * .5f, gap, new PrintedBeamShafts.Budget(100_000));
+        if (shafts.size() != 1) return false;
+        var shaft = shafts.get(0);
+        int tolerance = Math.max(1, Math.round(gap * .16f));
+        if (shaft.right() < first || shaft.left() > last || shaft.right() < headLeft - 1
+                || shaft.left() > headRight + 1 || shaft.startY() < headTop
+                || shaft.startY() > headBottom || Math.abs((shaft.left() + shaft.right()) * .5f - cut)
+                        > gap * .45f) return false;
+        // A separate, unowned vertical rule still controls the boundary.
+        for (int x = first; x <= last; x++) {
+            if (x >= shaft.left() - tolerance && x <= shaft.right() + tolerance) continue;
+            // The wider rule probe can report the halo of this same shaft.
+            int dark = 0;
+            for (int y = top; y <= bottom; y++) if ((gray[y * width + x] & 255) < 180) dark++;
+            if (dark >= (bottom - top + 1) * .72f
+                    && OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, top, bottom, gap)) return false;
+        }
+        return true;
+    }
+
 
     /** Preserve a separate quarter-note octave after a literal three-beat double-stop run. */
     private static boolean provesClosedOctaveQuarter(
