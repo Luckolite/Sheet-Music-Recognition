@@ -3036,3 +3036,18 @@ Standalone MIDI and audio use the existing source-owned numeric tempo clock in l
 The compact meter table contains only Bravura digits rendered from the bundled SIL OFL font by `scripts/GenerateMeterGlyphAtlas.java`. The decoder verifies both the font and mask checksums and uses the table only on Windows JDK builds whose masks match the ordinary renderer. Other runtimes and sizes use the ordinary renderer.
 
 After building the Java core, compile the generator against `src/sheet_music_recognition/interpreter.jar` with `javac --release 17 -d <classes>`. Run `io.github.luckolite.interpreter.GenerateMeterGlyphAtlas` with the classes and JAR on the classpath, passing `java/assets/Bravura.otf` and the output path. A verified generator run reproduces the table hash in the glyph manifest.
+
+## Verified decoder and segmentation optimizations
+
+The standalone source carries the following reviewed Music Sheets changes. Paired checks used fixed thread settings and compared complete score outputs on the affected runtimes. Coverage and timing claims apply to the measured stages. The verified inputs from private libraries remain outside the repository.
+
+| Scope | Reviewed Music Sheets source |
+| --- | --- |
+| Prepared-page staff evidence and bright-paper proof | `72ea9013ad2978b65c4a24f53c7365cbca179b25`, `eb9da2a2ec2c6776b7d9b15c8c675d8d5bc06155` |
+| Quarter-rest contrast and page-local rest buffer reuse | `de468ad332b5374204a6919e8aa8f1b6a92d6b9e`, `eb09d2c8ec6eab163caaee6804cca28ae56d6dee` |
+| Bounded faint-accent flood and printed tuplet rescans | `4904186b8a10e527bc4e0ce48e1c8a8f7a65e14f`, `456d261c10f9ed1beb64cc705ee0a6b04433e686` |
+| OCR region masks and integer-aligned horizontal sampling | `009733267bdfac977d05e6e74d6fd0ee15655082`, `adb2efb0f43f15cba9cdec5cc2150b6b8bcb598c` |
+| Wider tie retries after ordinary proof fails | `9ce1343549eac7a30ea484182b81b0a4069f4591` |
+| Optional cropped DirectML graph in the Windows worker | `b4fba98e09f61f58c3f7343e8a819dac945faedf`, `b898d3eedbb4ac2a32e1cba23fb4c364603b05cf` |
+
+The standalone Java OCR region scan uses packed words. Android and the Java Windows worker use a bit set with the same visit and acceptance rules. The cropped DirectML path is opt-in and reuses the pinned model weights. The standalone fallback preserves the ordinary full-tile path.
