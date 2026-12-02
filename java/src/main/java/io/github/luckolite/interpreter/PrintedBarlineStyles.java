@@ -92,6 +92,10 @@ final class PrintedBarlineStyles {
         return List.copyOf(result);
     }
 
+    static boolean terminalRule(byte[] gray, int width, int height, float right, float[] rails) {
+        return "light-heavy".equals(styleAt(gray, width, height, right, right, false, rails, false));
+    }
+
     private static String styleAt(byte[] gray, int width, int height, float boundary,
             float regionRight, boolean interior, float[] rails, boolean compactCadence) {
         float gap = rails[1], bottom = rails[0], top = bottom - 4 * gap;

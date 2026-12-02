@@ -15,9 +15,15 @@ final class WrittenThreeBeatSpans {
 
     static void apply(ScorePageInterpretation score, byte[] gray, byte[] source,
             int width, int height, float[] spans) {
-        if (!score.meterChanges().isEmpty() || spans.length < 4
-                || gray == null || source == null || gray.length != (long) width * height
-                || source.length != gray.length) return;
+        if (!score.meterChanges().isEmpty() || gray == null || source == null
+                || gray.length != (long) width * height
+                || source.length != gray.length || spans.length != score.measures().size()) return;
+        if (spans.length >= 4) applyCompleteRows(score, gray, source, width, height, spans);
+        applyTerminalDottedHalf(score, gray, source, width, height, spans);
+    }
+
+    private static void applyCompleteRows(ScorePageInterpretation score, byte[] gray, byte[] source,
+            int width, int height, float[] spans) {
 
         List<List<ScoreNoteEvent>> bars = new ArrayList<>(spans.length);
         boolean[][] rests = new boolean[spans.length][2];
@@ -40,6 +46,94 @@ final class WrittenThreeBeatSpans {
                 Arrays.fill(spans, start, end, 3);
             start = end;
         }
+    }
+
+    /** A final, fermata-marked attack may write fewer beats than the surrounding meter. */
+    private static void applyTerminalDottedHalf(ScorePageInterpretation score, byte[] gray, byte[] source,
+            int width, int height, float[] spans) {
+        int last = spans.length - 1;
+        if (last < 1 || spans[last] != 4 || spans[last - 1] != 4) return;
+        var bar = score.measures().get(last);
+        var previous = score.measures().get(last - 1);
+        if (!sameRow(previous, bar) || score.rests().stream().anyMatch(r -> r.measureIndex() == last))
+            return;
+        var notes = score.notes().stream().filter(n -> n.measureIndex() == last).toList();
+        if (notes.stream().anyMatch(n -> n.staffCount() != 2 || n.staffIndex() < 0 || n.staffIndex() > 1
+                || n.kind() != ScoreNoteEvent.Kind.PITCHED || n.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                || n.crossStaffBeam() || n.tiedFromPrevious() || n.stemDirection() == 0
+                || n.tupletDivisor() != 1 || (n.articulations() & NoteOrnament.GRACE) != 0
+                || n.beamCount() != 0 || n.unbeamedDurationBeats() != 2 || literal(n) != 3))
+            return;
+        var upper = lane(notes, 0);
+        var lower = lane(notes, 1);
+        if (upper.size() < 2 || lower.size() < 2) return;
+        float gap = (bar.bottom() - bar.top()) * height / 20;
+        float barWidth = (bar.right() - bar.left()) * width;
+        float first = Math.min(upper.get(0).positionInMeasure(), lower.get(0).positionInMeasure());
+        float finalHead = Math.max(upper.get(upper.size() - 1).positionInMeasure(),
+                lower.get(lower.size() - 1).positionInMeasure());
+        if (gap < 6 || gap > 30 || (finalHead - first) * barWidth > gap * .33f
+                || first * barWidth < gap * 1.55f || (1 - finalHead) * barWidth < gap * 2)
+            return;
+        boolean fermata = score.expressiveEvents().stream().anyMatch(e -> e.staffIndex() == 0
+                && ScoreFermataDetector.owns(e)
+                && ScoreFermataDetector.targetIndices(score, e).stream()
+                        .anyMatch(i -> score.notes().get(i).measureIndex() == last));
+        if (!fermata) return;
+        float leftRule = (previous.right() + bar.left()) * .5f;
+        if (!separator(bar, leftRule, gray, source, width, height)) return;
+        if (!terminalLane(upper, bar, gray, source, width, height, gap, first, true)
+                || !terminalLane(lower, bar, gray, source, width, height, gap, first, false)) return;
+        spans[last] = 3;
+    }
+
+    private static boolean terminalLane(List<ScoreNoteEvent> lane, MeasureRegion bar, byte[] gray,
+            byte[] source, int width, int height, float gap, float first, boolean requireOpeningSilence) {
+        for (var note : lane) {
+            float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+            float y = note.pageY() * height;
+            float bottom = y + note.staffStep() * gap * .5f;
+            float right = bar.right() * width;
+            var a = PrintedDirectionStaff.printedRules(gray, width, height, x + 2 * gap, bottom, gap);
+            var b = PrintedDirectionStaff.printedRules(source, width, height, x + 2 * gap, bottom, gap);
+            if (a == null || b == null || Math.abs(a[0] - b[0]) > gap * .2f
+                    || Math.abs(a[1] - b[1]) > gap * .08f
+                    || !PrintedCadenceDurations.hollowPocket(gray, width, height, x, y, a[1])
+                    || !PrintedCadenceDurations.hollowPocket(source, width, height, x, y, b[1])) continue;
+            var effectiveDot = WrappedTripletDotInk.dottedHalfCore(gray, width, height, x, y, right, a[1]);
+            var originalDot = WrappedTripletDotInk.dottedHalfCore(source, width, height, x, y, right, b[1]);
+            if (effectiveDot == null || originalDot == null
+                    || Math.abs(effectiveDot.x() - originalDot.x()) > gap * .18f
+                    || Math.abs(effectiveDot.y() - originalDot.y()) > gap * .18f) continue;
+            if (!PrintedBarlineStyles.terminalRule(gray, width, height, right, a)
+                    || !PrintedBarlineStyles.terminalRule(source, width, height, right, b)) return false;
+            if (!requireOpeningSilence) return true;
+            float attack = (bar.left() + first * (bar.right() - bar.left())) * width;
+            return clearOpening(gray, width, height, bar.left() * width, attack, a)
+                    && clearOpening(source, width, height, bar.left() * width, attack, b);
+        }
+        return false;
+    }
+
+    private static boolean clearOpening(byte[] gray, int width, int height,
+            float left, float attack, float[] rails) {
+        float bottom = rails[0], gap = rails[1];
+        int start = Math.max(0, Math.round(left + gap * .18f));
+        int end = Math.min(width - 1, Math.round(attack - gap * .85f));
+        if (end - start < gap * .65f) return false;
+        int top = Math.max(0, Math.round(bottom - gap * 4.6f));
+        int last = Math.min(height - 1, Math.round(bottom + gap * .6f));
+        int inkRun = Math.max(3, Math.round(gap * .23f));
+        for (int x = start; x <= end; x++) {
+            int run = 0;
+            for (int y = top; y <= last; y++) {
+                float line = (bottom - y) / gap;
+                if (line >= -.16f && line <= 4.16f && Math.abs(line - Math.round(line)) <= .16f
+                        || (gray[y * width + x] & 255) >= 175) run = 0;
+                else if (++run >= inkRun) return false;
+            }
+        }
+        return true;
     }
 
     private static boolean qualifies(List<MeasureRegion> regions, List<List<ScoreNoteEvent>> bars,
