@@ -3590,6 +3590,39 @@ final class OmrScoreInterpreter {
                                         height));
             }
         }
+        List<ScoreRestEvent> loweredLeadingRests = new ArrayList<>();
+        if (gray != null) {
+            var loweredRestAliases = new ArrayList<DetectedNote>();
+            for (DetectedNote note : joined) {
+                Component head = note.head;
+                float gap = note.staffGap;
+                var event = note.event;
+                if (event.kind() != ScoreNoteEvent.Kind.PITCHED || event.beamCount() != 1
+                        || event.crossStaffBeam() || head.maxX - head.minX + 1 > gap * .85f
+                        || head.maxY - head.minY + 1 > gap * .85f || head.area > gap * gap * .45f
+                        || !restOwnership.mayRemove(head)
+                        || attachedRawStem(gray, width, height, head, gap * .65f) != null) continue;
+                for (var staff : restStaffs) {
+                    if (staff.index() != event.staffIndex() || staff.count() != event.staffCount()
+                            || Math.abs(staff.bottom() - head.centerY) > gap * 1.3f) continue;
+                    var rest = SixteenthRestDetector.loweredLeadingEighth(
+                            gray, width, height, measures, result, staff, event, head.centerX);
+                    if (rest == null) continue;
+                    loweredRestAliases.add(note);
+                    loweredLeadingRests.add(rest);
+                    break;
+                }
+            }
+            if (!loweredRestAliases.isEmpty()) {
+                joined.removeAll(loweredRestAliases);
+                for (DetectedNote note : loweredRestAliases) {
+                    result.remove(note.event);
+                    heads.remove(note.head);
+                }
+                rests = new ArrayList<>(rests);
+                rests.addAll(loweredLeadingRests);
+            }
+        }
         List<ScoreKeyChange> keyChanges =
                 detectKeyChangesWithHeaders(
                         labels,
