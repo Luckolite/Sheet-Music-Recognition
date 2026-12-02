@@ -3595,10 +3595,12 @@
     },
     "DetachedAnnotationInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DetachedAnnotationInk.java",
-      "source_sha256": "2aedfbe722c7d8508a3e3ea749fc5ed6fb863fcb58120565c4f9b38791950532",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "2aedfbe722c7d8508a3e3ea749fc5ed6fb863fcb58120565c4f9b38791950532",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DetachedAnnotationInk.java"
+      "source_sha256": "fab1c15ada9431b366e14cd3220fc33bc9139b4c80133364809c094e93f8c712",
+      "reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
+      "source_normalized_sha256": "fab1c15ada9431b366e14cd3220fc33bc9139b4c80133364809c094e93f8c712",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DetachedAnnotationInk.java",
+      "standalone_sha256": "5129961306a6201fddf7cd4d6bcfa34b13584ce46ad1326c4044a2fc1fac87fe",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "DetachedBeamTailCap.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DetachedBeamTailCap.java",
@@ -3965,10 +3967,12 @@
     },
     "ExplicitEmptySignature.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ExplicitEmptySignature.java",
-      "source_sha256": "d75e36315a95241892e3ce05f895ec711ec11cc83e9e70bb57684074e7058ece",
-      "reviewed_app_commit": "85c67c707d1bac8c1ce609f0ff5c854b2aa52872",
-      "source_normalized_sha256": "354962a0a2c441c4a343b4ea4c64e41fa2dd01c1cc5c5525aa96734f0d5b8451",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ExplicitEmptySignature.java"
+      "source_sha256": "a046923fc8b41f4579af8ba8bca521857e496c590d0ecd82bfb38e483a357b20",
+      "reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
+      "source_normalized_sha256": "a046923fc8b41f4579af8ba8bca521857e496c590d0ecd82bfb38e483a357b20",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ExplicitEmptySignature.java",
+      "standalone_sha256": "2e9141d889eddbf37e43d71c88fa33e30b70b71627ea813788acb1981a38fd04",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ExpressiveDirectionText.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ExpressiveDirectionText.java",
@@ -10452,13 +10456,13 @@
     },
     "ShadedInkWindow.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedInkWindow.java",
-      "source_sha256": "1c15cc01b7230d22631be7329aacb88b4601e4a15361dc25120752f611def07a",
-      "source_normalized_sha256": "e9ebd708e58adf18faa2d4154563a8fb5b733d1347c21ee288c4ae4e6d44ac91",
-      "reviewed_app_commit": "f4fca934fee0c72545a3761a485a87cb0f32af1d",
+      "source_sha256": "50b5c0c1fe700a256d0eea452fccae93b27ce7ccd90acf2206113a416a9ce184",
+      "source_normalized_sha256": "50b5c0c1fe700a256d0eea452fccae93b27ce7ccd90acf2206113a416a9ce184",
+      "reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
       "reviewed_source_state": "Reviewed recognition11 working-tree port; app commit identifies the preserved base, not a committed working-tree delta.",
       "review_note": "Reviewed global raw-ink/staff/shaft/beam/head/rest/accidental/tie/octave/articulation ownership with original generated positive and rejection controls. Complete native/standalone executable-token parity accounts for existing package/diagnostic/stream adapters. New helpers use only existing interpreter APIs and JDK arrays/collections. No private score samples, platform adapter, dependency, model or physical guide282 layout change.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedInkWindow.java",
-      "standalone_sha256": "e23f5d308afa48d68b33f8cb9219e494309da39a5e873c2e6b5bc9a7232b890e",
+      "standalone_sha256": "3c8578b026655188b33ed2346d18bb437a10998acf11650b14a9122f859cd3ac",
       "literal_faint_eighth_review": {
         "documentation": "docs/literal-faint-eighth-recovery.md",
         "reviewed_app_base_commit": "15cc63b2cac8eeb2c95dd01986367301caa09049",
@@ -10467,7 +10471,8 @@
         "scope": "Complete literal late eighth proof in genuine retained view/full mapped-source context; actual original64M/64M invocation pool, completed-prior atomic fallback, exact final secondary bounds, same source/frame/raw/meter, all rival/old-priority controls. Parent hook preserved. No native/assembled-clock authority.",
         "rollout": "Source only; matching cumulative packaging deferred during active goal.",
         "app_commit": "b55d17a49272925c65fddbf5c41c14a49b75535a"
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "ShadedItalicFCap.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedItalicFCap.java",
@@ -11418,14 +11423,15 @@
     },
     "TabNotation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabNotation.java",
-      "source_sha256": "eca37d5f2659a27c61e29dcdd4d9d660da6fbec806afdce659d0385fde594ed3",
-      "reviewed_app_commit": "40d9330c0300e39385b11f88ffa3f41da3c15bdd",
-      "source_normalized_sha256": "c0792eaacad23be0a04365bd59ac69a1765ce493a4f9328521340bf8e340d56a",
-      "scoped_reviewed_app_commit": "a98938bbdb719ccddfc50216ef5aa1aced11dc16",
+      "source_sha256": "2f5ef43abcc8a24ea9eef2254d15596d7ccdbbbba4c37dd6f160c515b87f4206",
+      "reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
+      "source_normalized_sha256": "2f5ef43abcc8a24ea9eef2254d15596d7ccdbbbba4c37dd6f160c515b87f4206",
+      "scoped_reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
       "reviewed_source_state": "App943 /1.18.470; complete package-adapted AOSP parity for tab rhythm, technique and tuning repairs; recognition27 with unchanged guide284 records.",
       "review_note": "Reviewed labelled bend/bar arrow ownership, fractional pitch encoding, explicit strum ranks and recognition86; original synthetic regressions. Java helpers differ only by package where applicable. Existing guide291 physical layout and legacy integer effect semantics preserved. No private score, weights or third-party dependency changes.",
-      "standalone_sha256": "589cf9844e2e85c5d419f11690826f1e63119eeae0b2e40112d1fd809303872e",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabNotation.java"
+      "standalone_sha256": "cbf60e916cee70cefb4fdc7d03d0567659c90abfecffdf38f0bdf3920d31c471",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabNotation.java",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "TabPdfWords.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabPdfWords.java",
@@ -11884,13 +11890,14 @@
     },
     "TupletSixGlyph.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletSixGlyph.java",
-      "source_sha256": "9a1891e6173e11a83daa8f15efe7237131bcb8cf8c10c7bb3377780a229e9777",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "592371cd8e7a88dd90743286e8f1380563286b47ee609c8e02db6ccaf162d421",
-      "standalone_sha256": "7eff51e984278806079eb27918812b657cdbed42759c94fdd4adb8c90ea115cc",
+      "source_sha256": "c4ce74f1bee224408196032c27f08e4e8c6d328e97773aed8786cfbd5930426f",
+      "reviewed_app_commit": "87692004cd6748fbad6a8357d4c3ad4551acc46e",
+      "source_normalized_sha256": "c4ce74f1bee224408196032c27f08e4e8c6d328e97773aed8786cfbd5930426f",
+      "standalone_sha256": "24b7593dc4958a5378c1f62ec81ad7d6afa623f122435106aaff23ae8eb97b40",
       "reviewed_source_state": "working-tree",
       "review_note": "Retain short upper returns in a printed six using a height-scaled pocket bound. Extend fully connected bounded secondary-beam and owned-numeral proof to ten staff gaps. Original hooked-six and tall-rail positive/reject, timing/grid, mirrored/sloped/partial-beam controls; no score-specific rules.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletSixGlyph.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletSixGlyph.java",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "TwoLaneTileExecutor.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TwoLaneTileExecutor.java",
