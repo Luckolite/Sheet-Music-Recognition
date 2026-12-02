@@ -79,6 +79,15 @@ python benchmarks/corpus/run.py build/piano-holdout/manifest.json build/piano-ho
 
 Compare the generated manifest with the [frozen holdout](piano-holdout-manifest.json).
 
+Once you inspect holdout cases to develop a fix, keep their scores for
+regression checks and use a fresh set of works to measure generalization.
+Freeze the seed, excluded manifests and new manifest before inspecting the
+new scores. To reproduce the second 24-work selection:
+
+```sh
+python benchmarks/corpus/prepare_piano_holdout.py build/piano-blind-v2 olimpic-1.0-scanned.2024-02-12.tar.gz --seed score-reader-piano-holdout-v2 --exclude-manifest benchmarks/corpus/piano-holdout-manifest.json
+```
+
 ## Comparing decoder revisions
 
 Compare two corpus reports to check aggregate scores and individual cases.
