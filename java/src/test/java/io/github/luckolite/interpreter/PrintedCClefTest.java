@@ -101,6 +101,46 @@ public class PrintedCClefTest {
     }
 
     @Test
+    public void pitchedNotesUseTheCClefAtItsTrackedColumn() throws Exception {
+        float gap = 17;
+        var full = glyph('\ue05c', gap, 2, 0, true);
+        float pooledBottom = full.staffBottom - gap;
+        assertEquals(ScoreNoteEvent.CLEF_UNKNOWN, PrintedCClef.detect(
+                full.gray, W, H, full.left, full.right, full.top, full.bottom, pooledBottom, gap));
+
+        String owner = OmrScoreInterpreter.class.getName();
+        Class<?> staffType = Class.forName(owner + "$Staff");
+        var staffFactory = staffType.getDeclaredConstructors()[0];
+        staffFactory.setAccessible(true);
+        Object staff = staffFactory.newInstance(pooledBottom - 4 * gap, pooledBottom, gap);
+        var track = staffType.getDeclaredField("pitchTrack");
+        track.setAccessible(true);
+        track.set(staff, StaffPitchTrack.fromVerifiedSamples(java.util.List.of(
+                new float[] {0, full.staffBottom, gap}, new float[] {W - 1, full.staffBottom, gap})));
+
+        Class<?> component = Class.forName(owner + "$Component");
+        var components = component.getDeclaredConstructors()[0];
+        components.setAccessible(true);
+        Object clef = components.newInstance(700, full.left, full.right, full.top, full.bottom,
+                (full.left + full.right) * .5f, (full.top + full.bottom) * .5f);
+        Object head = components.newInstance(120, 165, 178, 108, 122, 171f, 115f);
+        var notes = Class.forName(owner + "$DetectedNote");
+        var noteFactory = notes.getDeclaredConstructors()[0];
+        noteFactory.setAccessible(true);
+        var note = noteFactory.newInstance(new ScoreNoteEvent(0, .6f, 4, 0, 1, 115f / H, false), head, gap);
+        var apply = OmrScoreInterpreter.class.getDeclaredMethod("applyPrintedClefs",
+                java.util.List.class, java.util.List.class, java.util.List.class,
+                byte[].class, byte[].class, int.class, int.class);
+        apply.setAccessible(true);
+        var result = (java.util.List<?>) apply.invoke(null, java.util.List.of(note),
+                java.util.List.of(staff), java.util.List.of(clef), new byte[W * H], full.gray, W, H);
+        var event = notes.getDeclaredMethod("event");
+        event.setAccessible(true);
+        assertEquals(ScoreNoteEvent.CLEF_ALTO,
+                ((ScoreNoteEvent) event.invoke(result.get(0))).clefBottomDiatonic());
+    }
+
+    @Test
     public void cClefSemanticsSurviveCopies() {
         var note = new ScoreNoteEvent(0, .25f, 4, 2, 4, .5f, false);
         assertEquals(28, note.withClef(ScoreNoteEvent.CLEF_ALTO).diatonicPitchIdentity());

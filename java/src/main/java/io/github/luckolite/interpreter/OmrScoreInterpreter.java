@@ -8317,6 +8317,13 @@ final class OmrScoreInterpreter {
                                     original.maxY,
                                     staff.pitchBottom,
                                     staff.pitchGap);
+                    if (cClef == ScoreNoteEvent.CLEF_UNKNOWN && staff.pitchTrack != null) {
+                        // On a sloped staff the whole C clef can sit a line away
+                        // from the page-wide pitch phase at its printed column.
+                        float[] local = staff.pitchTrack.at(original.centerX);
+                        cClef = PrintedCClef.detect(gray, width, height, original.minX,
+                                original.maxX, original.minY, original.maxY, local[0], local[1]);
+                    }
                     if (cClef != ScoreNoteEvent.CLEF_UNKNOWN) clef = cClef;
                 }
                 if (clef == ScoreNoteEvent.CLEF_UNKNOWN
