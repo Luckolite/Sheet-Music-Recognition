@@ -9748,6 +9748,7 @@ final class OmrScoreInterpreter {
         for (int measureIndex = 0; measureIndex < measures.size(); measureIndex++) {
             MeasureRegion measure = measures.get(measureIndex);
             Map<Integer, Integer> votes = new HashMap<>();
+            boolean fullOpeningSharps = false;
             int emptyWideMeterCopies = 0;
             Integer prior = result.isEmpty() ? null : result.get(result.size() - 1).fifths();
             Integer courtesy =
@@ -9839,6 +9840,12 @@ final class OmrScoreInterpreter {
                 if (Float.isFinite(firstHead))
                     right = Math.min(right, firstHead - staff.gap * .28f);
                 if (right <= left) continue;
+                if (measureIndex == 0 && firstInRow && staff.count == 2 && staff.index == 0
+                        && clef != null && completeHeaderTreble(clef, staff) && rawHeader.size() == 3
+                        && firstHead >= boundary + staff.gap * 2f)
+                    fullOpeningSharps = recoveredOpeningSharpRun(gray, repeatedSharpSource,
+                            width, height, staff, clef, left, boundary);
+
 
                 if (headerAccidentals != null && firstInRow && clef == null && prior != null)
                     retainRepeatedHeaderAcrossBarEdge(labels, gray, annotationRaw, width, height, headerAccidentals,
@@ -10265,6 +10272,10 @@ final class OmrScoreInterpreter {
                     && pairedOpeningBassSharps(gray, repeatedSharpSource, width, height, measure,
                             staffs, candidates, heads))
                 votes.put(2, 2);
+            if (fullOpeningSharps && votes.size() == 1 && votes.containsKey(2)) {
+                votes.remove(2);
+                votes.put(4, 1);
+            }
             int bestFifths = 0, bestVotes = 0;
             for (Map.Entry<Integer, Integer> vote : votes.entrySet())
                 if (vote.getValue() > bestVotes) {
@@ -11280,6 +11291,55 @@ final class OmrScoreInterpreter {
             }
         }
         return rejected;
+    }
+
+    /** A displaced staff frame can merge neighboring sharps in a dense opening run. */
+    private static boolean recoveredOpeningSharpRun(byte[] gray, byte[] source, int width, int height,
+            Staff staff, Component clef, float left, float boundary) {
+        if (gray == null || source == null || boundary - left < staff.gap * 4
+                || boundary - left > staff.gap * 6) return false;
+        float gap = staff.gap;
+        float hint = staff.bottom - gap * .85f;
+        float sample = boundary + gap * 1.4f;
+        var first = PrintedDirectionStaff.printedRules(gray, width, height, sample, hint, gap);
+        var second = PrintedDirectionStaff.printedRules(gray, width, height, sample + gap * 1.1f, hint, gap);
+        if (first == null || second == null || Math.abs(first[0] - second[0]) > gap * .24f
+                || Math.abs(first[1] - second[1]) > gap * .08f
+                || staff.bottom - first[0] < gap * .63f || staff.bottom - first[0] > gap * 1.15f)
+            return false;
+        var printed = new Staff(first[0] - 4 * first[1], first[0], first[1]);
+        float right = boundary - gap * .15f;
+        var a = completeOpeningSharpRun(gray, width, height, printed, clef, left, right);
+        var b = completeOpeningSharpRun(source, width, height, printed, clef, left, right);
+        if (a.size() != 4 || b.size() != 4) return false;
+        for (int i = 0; i < a.size(); i++)
+            if (Math.abs(a.get(i).x - b.get(i).x) > gap * .22f
+                    || Math.abs(a.get(i).pitchY - b.get(i).pitchY) > gap * .22f) return false;
+        return true;
+    }
+
+    private static List<SignatureGlyph> completeOpeningSharpRun(byte[] gray, int width, int height,
+            Staff staff, Component clef, float left, float right) {
+        var glyphs = new ArrayList<>(printedHeaderSymbols(gray, width, height, left, right, staff));
+        glyphs.sort(Comparator.comparingDouble(SignatureGlyph::x));
+        if (glyphs.size() != 3 || glyphs.stream().anyMatch(g ->
+                g.accidental != ScoreNoteEvent.ACCIDENTAL_SHARP || g.printedBody == null)) return List.of();
+        float gap = staff.gap;
+        if (glyphs.get(1).x - glyphs.get(0).x < gap * .75f
+                || glyphs.get(1).x - glyphs.get(0).x > gap * 1.35f) return List.of();
+        float slot = glyphs.get(2).x - glyphs.get(1).x;
+        if (slot < gap * 1.76f || slot > gap * 2.42f) return List.of();
+        float center = (glyphs.get(1).x + glyphs.get(2).x) * .5f;
+        float slotLeft = Math.max(center - gap * .64f, glyphs.get(1).printedBody.maxX + 1);
+        float slotRight = Math.min(center + gap * .72f, glyphs.get(2).printedBody.minX + 1);
+        if (slotRight - slotLeft < gap * .85f) return List.of();
+        var missing = printedHeaderSymbols(gray, width, height, slotLeft, slotRight, staff);
+        if (missing.size() != 1 || missing.get(0).accidental != ScoreNoteEvent.ACCIDENTAL_SHARP
+                || Math.abs(missing.get(0).x - center) > gap * .26f) return List.of();
+        glyphs.add(2, missing.get(0));
+        if (!firstPrintedHeaderSharp(glyphs.get(0), clef, staff)
+                || !orderedPrintedSharpPitches(glyphs, staff)) return List.of();
+        return glyphs;
     }
 
     private static List<SignatureGlyph> printedHeaderSymbols(
