@@ -39206,9 +39206,11 @@ final class OmrScoreInterpreter {
                 return count;
             if (own != null && Math.abs(own[1] - head.centerY) < staff.gap * 8.5f)
                 for (Component other : heads) {
+                    float distance = Math.abs(other.centerX - head.centerX);
                     if (other == head
-                            || Math.abs(other.centerX - head.centerX) < staff.gap * .95f
-                            || Math.abs(other.centerX - head.centerX) > staff.gap * 4
+                            || distance < staff.gap * .95f
+                            || distance > staff.gap * WideTripleBeamInk.MAX_FOUR_RAIL_SPAN_GAPS
+                            || (distance > staff.gap * 4 && count != 3)
                             || Math.abs(other.centerY - head.centerY) > staff.gap * 2
                             || other.maxX - other.minX + 1 <= staff.gap * 1.05f) continue;
                     int[] pair =
@@ -39224,10 +39226,10 @@ final class OmrScoreInterpreter {
                         continue;
                     if (WideTripleBeamInk.countFour(gray, width, height, own, pair, staff.gap) == 4)
                         return 4;
-                    if (count < 2 && Math.abs(other.centerX - head.centerX) > staff.gap * 3)
+                    if (distance > staff.gap * 4 || (count < 2 && distance > staff.gap * 3))
                         continue;
                     int paired =
-                            Math.abs(other.centerX - head.centerX) > staff.gap * 3
+                            distance > staff.gap * 3
                                     ? WideTripleBeamInk.count(
                                             gray, width, height, own, pair, staff.gap)
                                     : PairedGraceBeamInk.countFullSize(

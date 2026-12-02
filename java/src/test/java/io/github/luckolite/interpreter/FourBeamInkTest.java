@@ -16,7 +16,11 @@ public class FourBeamInkTest {
     }
 
     void beams(int count, int fourthThickness) {
-        for (int x = 60; x <= 90; x++)
+        beams(count, fourthThickness, 90);
+    }
+
+    void beams(int count, int fourthThickness, int endX) {
+        for (int x = 60; x <= endX; x++)
             for (int b = 0; b < count; b++)
                 for (int y = 50 + b * 9; y < 50 + b * 9 + (b == 3 ? fourthThickness : 5); y++)
                     pixels[y * W + x] = 20;
@@ -31,6 +35,19 @@ public class FourBeamInkTest {
     public void fourCoresNeedThreeMatchingColumns() {
         beams(4, 5);
         assertEquals(4, count());
+    }
+
+    @Test
+    public void widelyEngravedFourCoresPreserveOriginalThreeRailLimit() {
+        int[] left = {60, 50, -1};
+        int[] right = {126, 50, -1};
+        beams(4, 5, 135);
+        assertEquals(4, WideTripleBeamInk.countFour(pixels, W, H, left, right, 12));
+        assertEquals(0, WideTripleBeamInk.countFour(pixels, W, H, left, new int[] {135, 50, -1}, 12));
+        Arrays.fill(pixels, (byte) 240);
+        beams(3, 5, 126);
+        assertEquals(0, WideTripleBeamInk.count(pixels, W, H, left, right, 12));
+        assertEquals(0, WideTripleBeamInk.countFour(pixels, W, H, left, right, 12));
     }
 
     @Test

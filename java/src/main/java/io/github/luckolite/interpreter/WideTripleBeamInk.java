@@ -4,6 +4,8 @@ package io.github.luckolite.interpreter;
 
 /** Three independent aligned cores across a slightly wider full-size beam pair. */
 final class WideTripleBeamInk {
+    static final float MAX_FOUR_RAIL_SPAN_GAPS = 6;
+
     private WideTripleBeamInk() {}
 
     static int count(byte[] gray, int w, int h, int[] a, int[] b, float gap) {
@@ -38,7 +40,7 @@ final class WideTripleBeamInk {
                 || b[1] >= h - 1) return 0;
         int span = Math.abs(a[0] - b[0]);
         if (span < gap * (expected == 4 ? 1.2f : 3)
-                || span > gap * 4
+                || span > gap * (expected == 4 ? MAX_FOUR_RAIL_SPAN_GAPS : 4)
                 || Math.abs(a[1] - b[1]) > gap * .75f) return 0;
         int[] thresholds = new int[3], darkestTones = new int[3];
         int prepared = 0;
