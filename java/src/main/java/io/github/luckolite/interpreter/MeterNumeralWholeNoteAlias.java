@@ -128,9 +128,15 @@ final class MeterNumeralWholeNoteAlias {
             if (opening[staff] == null || note.positionInMeasure() < opening[staff].positionInMeasure())
                 opening[staff] = note;
         }
-        for (var note : opening)
-            if (note == null || note.positionInMeasure() < 0 || note.positionInMeasure() > .13f
-                    || !headerNumeralHead(note)) return null;
+        boolean firstAlias = opening[0] != null && opening[0].positionInMeasure() >= 0
+                && opening[0].positionInMeasure() <= .13f && headerNumeralHead(opening[0]);
+        boolean secondAlias = opening[1] != null && opening[1].positionInMeasure() >= 0
+                && opening[1].positionInMeasure() <= .13f && headerNumeralHead(opening[1]);
+        if (!firstAlias || !secondAlias) {
+            if (opening[0] == null || opening[1] == null || firstAlias == secondAlias) return null;
+            return pairedSingleAlias(notes, measures, labels, gray, source, width, height,
+                    opening[firstAlias ? 0 : 1]);
+        }
 
         var staffs = RawStaffLineDetector.detect(gray, width, height);
         float center = (printedX(opening[0], measure, width) + printedX(opening[1], measure, width)) * .5f;
@@ -202,6 +208,96 @@ final class MeterNumeralWholeNoteAlias {
         String[] digits = reading.split("/");
         var meter = new ScoreMeterChange(0, Integer.parseInt(digits[0]), Integer.parseInt(digits[1]));
         return new Capture(List.copyOf(retained), List.of(meter));
+    }
+
+
+    /**
+     * Both staves can print the meter even when only one numeral is segmented as a note.
+     * Each copy needs its own five-rule frame and must agree on both source rasters.
+     */
+    private static Capture pairedSingleAlias(
+            List<ScoreNoteEvent> notes, List<MeasureRegion> measures, byte[] labels, byte[] gray,
+            byte[] source, int width, int height, ScoreNoteEvent alias) {
+        if (alias.leadingRestBeats() != 0 || alias.followingRestBeats() != 0) return null;
+        var region = measures.get(0);
+        float x = printedX(alias, region, width), y = alias.pageY() * height;
+        float inset = x - region.left() * width;
+        float systemHeight = (region.bottom() - region.top()) * height;
+        if (inset < systemHeight * .01f || inset > systemHeight * .25f) return null;
+        var retained = notes.stream().filter(note -> note != alias).toList();
+        var seedCrops = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, notes).crops();
+        var seeds = new ArrayList<MeterChangeDetector.Crop>();
+        for (var crop : seedCrops) {
+            float gap = crop.gap();
+            if (gap < 8 || gap > 32 || crop.right() - crop.left() < gap
+                    || crop.right() - crop.left() > gap * 2.4f
+                    || x < crop.left() - gap * .2f || x > crop.right() + gap * .45f
+                    || MeterChangeDetector.followingMeasure(crop, width, height, measures) != 0
+                    || !MeterChangeDetector.precedesNotes(crop, labels, gray, width, height, 0, measures, retained))
+                continue;
+            seeds.add(crop);
+        }
+        String accepted = null;
+        for (var owner : seeds) for (var other : seeds) {
+            float gap = owner.gap();
+            float separation = (other.firstLine() - owner.firstLine()) * (alias.staffIndex() == 0 ? 1 : -1);
+            if (separation < gap * 6.5f || separation > gap * 12.5f
+                    || Math.abs(owner.left() - other.left()) > gap * .23f
+                    || y < owner.top() - gap * .4f || y > owner.bottom() + gap * .4f) continue;
+            int left = Math.max(0, (int) (Math.min(owner.left(), other.left()) - gap * .22f));
+            int right = Math.min(width, Math.max(owner.right(), other.right()));
+            String a = pairedPhysicallyRead(owner, left, right, labels, gray, source, width, height,
+                    measures, retained, x, y);
+            if (a == null) continue;
+            String b = pairedPhysicallyRead(other, left, right, labels, gray, source, width, height,
+                    measures, retained, Float.NaN, Float.NaN);
+            if (!a.equals(b)) continue;
+            if (accepted != null && !a.equals(accepted)) return null;
+            accepted = a;
+        }
+        if (accepted == null) return null;
+        String[] digits = accepted.split("/");
+        var meter = new ScoreMeterChange(0, Integer.parseInt(digits[0]), Integer.parseInt(digits[1]));
+        return new Capture(retained, List.of(meter));
+    }
+
+    private static String pairedPhysicallyRead(
+            MeterChangeDetector.Crop seed, int left, int right, byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            float aliasX, float aliasY) {
+        float hint = seed.firstLine() + 4 * seed.gap();
+        float[] rules = null;
+        for (float distance : new float[] {2f, 1.75f}) {
+            float prefix = seed.left() - distance * seed.gap();
+            rules = PrintedDirectionStaff.printedRules(gray, width, height, prefix, hint, seed.gap());
+            if (rules == null)
+                rules = PrintedDirectionStaff.printedRules(
+                        gray, width, height, prefix, hint - seed.gap() * .55f, seed.gap());
+            if (rules != null) break;
+        }
+        if (rules == null || Math.abs(rules[1] - seed.gap()) > seed.gap() * .10f) return null;
+        float gap = rules[1];
+        int first = Math.round(rules[0] - 4 * gap);
+        String accepted = null;
+        for (int offset = 0; offset <= Math.round(gap * .12f); offset++) {
+            int top = first + offset;
+            int bottom = Math.round(top + 4.1f * gap);
+            if (top < 0 || bottom > height) continue;
+            var crop = new MeterChangeDetector.Crop(left, top, right, bottom, top, gap);
+            if (MeterChangeDetector.followingMeasure(crop, width, height, measures) != 0
+                    || !MeterChangeDetector.precedesNotes(crop, labels, gray, width, height, 0, measures, notes)
+                    || !MeterChangeDetector.precedesNotes(crop, labels, source, width, height, 0, measures, notes))
+                continue;
+            if (Float.isFinite(aliasX) && (aliasX < left || aliasX >= right || aliasY < top || aliasY >= bottom
+                    || !connectedToNoteheadLabels(labels, gray, width, crop, aliasX, aliasY))) continue;
+            var a = MeterFontMatcher.readCrop(gray, width, height, crop);
+            if (!clearPairedReading(a)) continue;
+            var b = MeterFontMatcher.readCrop(source, width, height, crop);
+            if (!clearPairedReading(b) || !a.text().equals(b.text())) continue;
+            if (accepted != null && !a.text().equals(accepted)) return null;
+            accepted = a.text();
+        }
+        return accepted;
     }
 
     private static boolean headerNumeralHead(ScoreNoteEvent note) {
