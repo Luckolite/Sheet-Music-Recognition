@@ -66,6 +66,22 @@ class MusicXmlGraceTests(unittest.TestCase):
         doc=document();before=copy.deepcopy(doc['pages'][0]['events']);self.export(doc)
         self.assertEqual(before,doc['pages'][0]['events'])
 
+    def test_unrelated_source_owned_overrun_preserves_grace_group(self):
+        doc = document()
+        page = doc['pages'][0]
+        head = dict(measureIndex=0, staffIndex=0, staffCount=1, articulations=0)
+        page['score']['notes'].append(head)
+        extra = dict(head, midi=65, startBeat=4, durationBeats=.25, sourceNoteIndex=3,
+                     writtenPlacement=dict(onsetBeats=4, durationBeats=.25, principalIndex=-1,
+                                           ordinal=-1, afterGrace=False, stealPercent=0))
+        page['events'].append(extra)
+        root = self.export(doc)
+        self.assertEqual(2, len(root.findall('.//note/grace')))
+        self.assertEqual('F', root.findall('.//note/pitch/step')[-1].text)
+        extra['writtenPlacement']['durationBeats'] = .5
+        with self.assertRaisesRegex(ValueError, 'Grace written clock outside measure'):
+            self.export(doc)
+
     def test_unowned_or_legacy_grace_reports_missing_metadata(self):
         doc=document();doc['pages'][0]['events'][0].pop('writtenPlacement')
         with self.assertRaisesRegex(ValueError,'retained written placement'):self.export(doc)

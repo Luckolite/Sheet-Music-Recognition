@@ -16,6 +16,7 @@ def plan(page, ticks):
     for i in range(len(events)):
         source_flags(page, i)  # Validate signed flags before interpreting the grace bit.
     result, groups, budgets = {}, defaultdict(list), defaultdict(float)
+    ordinary_overruns = set()
     beat_starts = [0.0]
     for beats in page['measureBeats']:
         beat_starts.append(beat_starts[-1]+beats)
@@ -48,7 +49,10 @@ def plan(page, ticks):
         absolute = ticks(beat_starts[m]) + onset
         if ((not grace or not p['afterGrace']) and onset > ticks(page['measureBeats'][m])
                 or absolute > page_end or not grace and absolute+duration > page_end+2):
-            raise ValueError('Grace written clock outside measure')
+            if (grace or event.get('sourceNoteIndex') != i
+                    or absolute != ticks(event['startBeat']) or duration != ticks(event['durationBeats'])):
+                raise ValueError('Grace written clock outside measure')
+            ordinary_overruns.add(i)
         if not grace and (p['principalIndex'] != -1 or p['ordinal'] != -1 or p['afterGrace'] or p['stealPercent'] != 0):
             raise ValueError('Metrical note has contradictory grace ownership')
         if grace and (not 0 <= p['principalIndex'] < len(events) or p['principalIndex'] == i
@@ -61,6 +65,8 @@ def plan(page, ticks):
             groups[p['principalIndex'], p['afterGrace']].append(i)
             budgets[p['principalIndex']] += p['stealPercent']
     for (principal, after), members in groups.items():
+        if principal in ordinary_overruns:
+            raise ValueError('Grace written clock outside measure')
         owner = result[principal]
         if owner['grace'] or event_kind(events[principal]) != 'PITCHED':
             raise ValueError('Grace principal must be a metrical pitched head')
@@ -74,6 +80,10 @@ def plan(page, ticks):
     for budget in budgets.values():
         if budget > 100+1e-7:
             raise ValueError('Grace group exceeds principal playback budget')
+    # A duplicate ordinary clock should not block unrelated valid grace groups.
+    # The main exporter owns the bounds and recovery rules for ordinary notes.
+    for i in ordinary_overruns:
+        del result[i]
     return result
 
 
