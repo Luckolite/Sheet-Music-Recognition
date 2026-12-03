@@ -7194,6 +7194,12 @@
       "shared_gray_crop_review": {
         "scope": "Common grayscale crop materializer for padded system numbers and Android staff OCR.",
         "validation": "On both Windows and x86 Android ART, 1024 padded and 1024 unpadded crops matched. Forty-two private and forty-four standalone focused tests passed."
+      },
+      "shared_number_crop_review": {
+        "app_commit": "7f4210b9003127ad4fff815532e42edff86859fb",
+        "standalone_base_commit": "aa5676034e7af901b6d7b1c34f16a139a52c2998",
+        "normalized_scope_sha256": "6543285b09a935fd26036d3ddbd61cbad3a2c9d625b592f9a9fa16ff961a22ed",
+        "scope": "The exact standalone materialized grayscale crop uses integer nearest-neighbor samples and repeats each prepared row. Existing encoded OCR inputs still use their prior routes."
       }
     },
     "PortableOcrProbe.java": {
@@ -8496,6 +8502,12 @@
         "scope": "The padded raster producer delegates to the shared gray materializer. The prior standalone whole-file pin remains historical.",
         "validation": "On both Windows and x86 Android ART, 1024 padded and 1024 unpadded crops matched. Forty-two private and forty-four standalone focused tests passed.",
         "standalone_raster_scope_sha256": "bb770b514450abdbde73db202539dc49be8c1a57f816decbf6e30ea6649f1996"
+      },
+      "shared_number_crop_review": {
+        "app_commit": "7f4210b9003127ad4fff815532e42edff86859fb",
+        "standalone_base_commit": "aa5676034e7af901b6d7b1c34f16a139a52c2998",
+        "normalized_scope_sha256": "633f988671f73cf8be443a771d05e3fc5727b67362e8638e6e954217204240d9",
+        "scope": "Crop-edge connectivity, prepared raster, and numeric agreement share exact source, including the full-column border rejection. The previous candidate selection loop is preserved in the paired app. Reader reuse and number ownership retain the existing runtime entry points."
       }
     },
     "PrintedSystemNumberOcrAnchorSupplementTest.java": {
@@ -8512,13 +8524,15 @@
     "PrintedSystemNumberOcrCropRepairTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedSystemNumberOcrCropRepairTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/PrintedSystemNumberOcrCropRepairTest.java",
-      "source_sha256": "d279d646d9a8488299e3fa66b560c4e51e877397b9b30c799b33cdf7e48eee7e",
-      "source_normalized_sha256": "d279d646d9a8488299e3fa66b560c4e51e877397b9b30c799b33cdf7e48eee7e",
-      "standalone_sha256": "0c9500c5e75b8cfd4234d840ecf7fced90cce3328cd0ef794ed9f6b62c6d1fcd",
+      "source_sha256": "eee900c4b0c045f011f8b19f159a6b5b34cdded6caecb5de185c7363da5587a9",
+      "source_normalized_sha256": "eee900c4b0c045f011f8b19f159a6b5b34cdded6caecb5de185c7363da5587a9",
+      "standalone_sha256": "64d3362c980e2aa043fe75891764fa8b4899350a90f0bb008105da8965cb902a",
       "license": "Apache-2.0",
       "recognition101_review_note": "Complete independently owned rehearsal frames retain bounded cap fringes and full capital-F topology without changing unboxed dynamic recognition. Missing printed system-number crops retain complete clipped components and require full numeric OCR text, one element and overlapping source boxes at two scales before supplementing existing tokens. Conflicting original tokens remain unchanged. General procedural regressions; no song-specific rule, private score image, model or record-layout change.",
-      "reviewed_app_commit": "d993f7efd0ace0b3f4cbcb80dd89a3c6e1fbd861",
-      "reviewed_app_state": "Reviewed recognition101 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_commit": "7f4210b9003127ad4fff815532e42edff86859fb",
+      "reviewed_app_state": "Reviewed recognition101 source committed; cumulative matched rollout deferred during active goal.",
+      "standalone_normalized_sha256": "64d3362c980e2aa043fe75891764fa8b4899350a90f0bb008105da8965cb902a",
+      "shared_number_crop_review": "Asserts an independent crossing glyph survives when both ends of the edge column carry disconnected ink."
     },
     "PrintedSystemSlurJoins.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemSlurJoins.java",

@@ -98,6 +98,15 @@ final class PrintedSystemNumberOcr {
         if (regionWidth <= 0 || regionHeight <= 0) return crop;
         long area = (long) regionWidth * regionHeight;
         if (area > 1_000_000) return crop;
+        // A fully inked edge column belongs to a single component touching the halo.
+        // Any component crossing the crop edge must visit this column.
+        int edge = haloTop * width + crop.left;
+        int lastEdge = (haloBottom - 1) * width + crop.left;
+        if ((gray[edge] & 255) < 145 && (gray[lastEdge] & 255) < 145) {
+            int at = edge + width;
+            while (at < lastEdge && (gray[at] & 255) < 145) at += width;
+            if (at >= lastEdge) return crop;
+        }
         boolean[] seen = null;
         int[] queue = null;
         int expandedLeft = -1;

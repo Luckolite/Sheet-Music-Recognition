@@ -93,6 +93,17 @@ public final class PrintedSystemNumberOcrCropRepairTest {
     }
 
     @Test
+    public void separatedEdgeInkStillAllowsAnIndependentCrossingNumber() {
+        Page p = page();
+        var before = crop(p);
+        int x = before.left(), y = before.top();
+        inkBox(p, x, y, 1, 3);
+        inkBox(p, x, before.bottom() - 3, 1, 3);
+        seven(p, x - 5, y + 8);
+        assertEquals(x - 6, crop(p).left());
+    }
+
+    @Test
     public void noncrossingHaloInkCannotExpandCrop() {
         Page p = page();
         var before = crop(p);
