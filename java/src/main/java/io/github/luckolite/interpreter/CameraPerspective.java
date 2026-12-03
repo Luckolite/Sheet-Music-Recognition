@@ -51,6 +51,11 @@ final class CameraPerspective {
 
     static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl,
             double frameAspect, double minimumVisibleHeight) {
+        return fromObliqueCorners(tl, tr, br, bl, frameAspect, minimumVisibleHeight, false);
+    }
+
+    static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl,
+            double frameAspect, double minimumVisibleHeight, boolean transposedEdge) {
         double top = tr.x - tl.x, bottom = br.x - bl.x;
         double left = bl.y - tl.y, right = br.y - tr.y;
         if (!(Math.min(top, bottom) > 0 && Math.min(left, right) > 0)) return null;
@@ -63,9 +68,11 @@ final class CameraPerspective {
         if (Math.min(topLength, bottomLength) < .40 || Math.min(leftLength, rightLength) < minimumVisibleHeight) return null;
         double widthRatio = Math.min(top, bottom) / Math.max(top, bottom);
         double heightRatio = Math.min(left, right) / Math.max(left, right);
-        if (widthRatio < .62 || heightRatio < .62) return null;
+        if (widthRatio < (transposedEdge ? .53 : .62) || heightRatio < .62) return null;
         // Camera roll can hide a real near/far length difference in the axis projections.
         double horizontalLengthRatio = Math.min(topLength, bottomLength) / Math.max(topLength, bottomLength);
+        // Only a separately witnessed, near-equal physical edge can offset its foreshortened projection.
+        if (transposedEdge && horizontalLengthRatio < .83) return null;
         double verticalLengthRatio = Math.min(leftLength, rightLength) / Math.max(leftLength, rightLength);
         if (Math.min(widthRatio, heightRatio) > .87
                 && Math.min(horizontalLengthRatio, verticalLengthRatio) > .87) return null;

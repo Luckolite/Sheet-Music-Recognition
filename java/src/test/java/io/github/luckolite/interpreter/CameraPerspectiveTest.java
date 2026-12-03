@@ -211,6 +211,26 @@ public final class CameraPerspectiveTest {
         assertNull(CameraPaperBoundary.perspective(polygon(levelEdge), WIDTH, HEIGHT));
     }
 
+    @Test
+    public void recoversShortRolledPaperEdgeFromItsLongerProjection() {
+        double[][] paper = {{.100, .446}, {.324, .090}, {.900, .597}, {.496, .910}};
+        double[][] mirror = {{.676, .090}, {.900, .446}, {.504, .910}, {.100, .597}};
+        for (var shape : List.of(paper, mirror)) {
+            var map = CameraPaperBoundary.perspective(polygon(shape), WIDTH, HEIGHT);
+            assertNotNull(map);
+            var corners = new CameraPerspective.Point[]{
+                    map.source(0, 0), map.source(1, 0), map.source(1, 1), map.source(0, 1)};
+            for (int i = 0; i < corners.length; i++) {
+                assertEquals(shape[i][0], corners[i].x(), .013);
+                assertEquals(shape[i][1], corners[i].y(), .013);
+            }
+        }
+        double[][] flat = {{.488, .188}, {.900, .412}, {.512, .813}, {.100, .588}};
+        assertNull(CameraPaperBoundary.perspective(polygon(flat), WIDTH, HEIGHT));
+        for (var corner : paper) corner[0] -= .134;
+        assertNull(CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT));
+    }
+
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);

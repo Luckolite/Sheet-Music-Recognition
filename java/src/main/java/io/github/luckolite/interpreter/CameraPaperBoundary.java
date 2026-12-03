@@ -116,24 +116,28 @@ final class CameraPaperBoundary {
         // At strong roll the geometric sides occupy disjoint sections of the scan.
         // The neighboring side can otherwise win an independent scan with longer support.
         Edge[][] edges = new Edge[2][4];
-        EdgeTransitions[] horizontal = new EdgeTransitions[2];
+        EdgeTransitions[] transitionsBySide = new EdgeTransitions[4];
         for (int side = 0; side < 4; side++) {
             var transitions = edgeTransitions(grid, side, 70, 9, 55);
-            if (side < horizontal.length) horizontal[side] = transitions;
+            transitionsBySide[side] = transitions;
             int sign = side == 0 || side == 3 ? 1 : -1;
             edges[0][side] = fitEdge(transitions, 1.30, 9, sign, 15, 30);
             edges[1][side] = fitEdge(transitions, 1.30, 9, -sign, 15, 30);
         }
-        CameraPerspective positive = provedSteepPaper(grid, edges[0], width, height, false);
-        CameraPerspective negative = provedSteepPaper(grid, edges[1], width, height, false);
+        CameraPerspective positive = provedSteepPaper(grid, edges[0], width, height, false, false);
+        CameraPerspective negative = provedSteepPaper(grid, edges[1], width, height, false, false);
         if (positive == null && negative == null) {
-            positive = steepPaperWithLevelEdge(grid, horizontal, edges[0], width, height);
-            negative = steepPaperWithLevelEdge(grid, horizontal, edges[1], width, height);
+            positive = steepPaperWithLevelEdge(grid, transitionsBySide, edges[0], width, height);
+            negative = steepPaperWithLevelEdge(grid, transitionsBySide, edges[1], width, height);
+        }
+        if (positive == null && negative == null) {
+            positive = steepPaperWithTransposedEdge(grid, transitionsBySide, edges[0], true, width, height);
+            negative = steepPaperWithTransposedEdge(grid, transitionsBySide, edges[1], false, width, height);
         }
         return positive == null ? negative : negative == null ? positive : null;
     }
 
-    private static CameraPerspective steepPaperWithLevelEdge(int[][] grid, EdgeTransitions[] horizontal,
+    private static CameraPerspective steepPaperWithLevelEdge(int[][] grid, EdgeTransitions[] transitions,
             Edge[] edges, int width, int height) {
         // Compound tilt can cancel the roll on one short edge. Refit that edge only after
         // the opposite edge and both flanks provide independent signed transitions.
@@ -142,12 +146,35 @@ final class CameraPaperBoundary {
         Edge level = edges[levelSide], opposite = edges[1 - levelSide];
         if (level != null && Math.abs(level.slope()) > .10
                 || opposite == null || Math.abs(opposite.slope()) < .20) return null;
-        edges[levelSide] = fitEdge(horizontal[levelSide], .10, 9, 0, 15, 30);
-        return provedSteepPaper(grid, edges, width, height, true);
+        edges = edges.clone();
+        edges[levelSide] = fitEdge(transitions[levelSide], .10, 9, 0, 15, 30);
+        return provedSteepPaper(grid, edges, width, height, true, false);
+    }
+
+    private static CameraPerspective steepPaperWithTransposedEdge(int[][] grid, EdgeTransitions[] transitions,
+            Edge[] edges, boolean positiveRoll, int width, int height) {
+        if (edges[2] == null || edges[3] == null || (edges[0] == null) == (edges[1] == null)) return null;
+        int missing = edges[0] == null ? 0 : 1;
+        if (Math.abs(edges[1 - missing].slope()) < .45) return null;
+
+        // The short horizontal projection may still give a long, signed edge in row scans.
+        // The two edges on that flank have opposite signed slopes.
+        boolean scanFromRight = positiveRoll == (missing == 0);
+        Edge transposed = fitEdge(transitions[scanFromRight ? 3 : 2], .77, 9,
+                missing == 0 ? -1 : 1, 19, 40);
+        if (transposed == null || Math.abs(transposed.slope()) < .45
+                || Math.abs(transposed.slope()) > .77) return null;
+        double inward = scanFromRight ? -1 : 1;
+        double slope = inward / transposed.slope();
+        double intercept = ((scanFromRight ? LAST : 0) - transposed.intercept())
+                / transposed.slope();
+        edges = edges.clone();
+        edges[missing] = missing == 0 ? new Edge(slope, intercept) : new Edge(-slope, LAST - intercept);
+        return provedSteepPaper(grid, edges, width, height, false, true);
     }
 
     private static CameraPerspective provedSteepPaper(int[][] grid, Edge[] edges, int width, int height,
-            boolean levelEdge) {
+            boolean levelEdge, boolean transposedEdge) {
         for (var edge : edges) if (edge == null) return null;
         double rollX = Math.abs(edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
         double rollY = Math.abs(edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
@@ -179,7 +206,7 @@ final class CameraPaperBoundary {
             if (witnesses < 4) return null;
         }
         return CameraPerspective.fromObliqueCorners(
-                corners[0], corners[1], corners[2], corners[3], height / (double) width, .42);
+                corners[0], corners[1], corners[2], corners[3], height / (double) width, .42, transposedEdge);
     }
 
     private static CameraPerspective perspective(Edge top, Edge bottom, Edge left, Edge right,
