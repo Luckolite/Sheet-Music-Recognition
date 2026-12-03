@@ -297,6 +297,32 @@ public final class CameraPerspectiveTest {
         assertNull(CameraPaperBoundary.perspective(polygon(paper, width, height), width, height));
     }
 
+    @Test
+    public void recoversAsymmetricRollWhenAllFourPaperEdgesAreLong() {
+        int width = 768, height = 1024;
+        double[][][] pages = {
+            {{409, 270}, {691, 461}, {374, 754}, {77, 672}},
+            {{394, 270}, {691, 352}, {359, 754}, {77, 563}},
+        };
+        for (var paper : pages) {
+            for (var corner : paper) {
+                corner[0] = .5 + (corner[0] / width - .5) * 1.025;
+                corner[1] = .5 + (corner[1] / height - .5) * 1.025;
+            }
+            var camera = CameraPaperBoundary.perspective(polygon(paper, width, height), width, height);
+            assertNotNull(camera);
+            var corners = new CameraPerspective.Point[]{
+                    camera.source(0, 0), camera.source(1, 0), camera.source(1, 1), camera.source(0, 1)};
+            for (int i = 0; i < corners.length; i++) {
+                assertEquals(paper[i][0], corners[i].x(), .013);
+                assertEquals(paper[i][1], corners[i].y(), .013);
+                paper[i][0] = .5 + (paper[i][0] - .5) * .9;
+                paper[i][1] = .5 + (paper[i][1] - .5) * .9;
+            }
+            assertNull(CameraPaperBoundary.perspective(polygon(paper, width, height), width, height));
+        }
+    }
+
     private static byte[] polygon(double[][] quad) {
         return polygon(quad, WIDTH, HEIGHT);
     }

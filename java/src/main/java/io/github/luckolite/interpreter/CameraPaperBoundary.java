@@ -22,6 +22,8 @@ final class CameraPaperBoundary {
     private static final double STAFF_BAND_HEIGHT = .025;
     private static final double ALTERNATE_FRAME_ANGLE = Math.toRadians(16);
     private static final double COMPLETE_EDGE_FRAME_ANGLE = Math.toRadians(24);
+    private static final double STRONG_SOURCE_ROLL = .52;
+    private static final double MAX_ROLL_DISAGREEMENT = .42;
 
     private final Edge[] edges;
     private final int tightSide;
@@ -198,7 +200,7 @@ final class CameraPaperBoundary {
         double rollX = Math.abs(edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
         double rollY = Math.abs(edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
         if (rollX < (levelEdge ? .12 : .23) || rollY < (levelEdge ? .40 : .23)
-                || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > .42) return null;
+                || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > MAX_ROLL_DISAGREEMENT) return null;
         if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return null;
         var corners = paperCorners(edges[0], edges[1], edges[2], edges[3]);
         int sideProof = minimumSideWitnesses(grid, corners);
@@ -233,13 +235,23 @@ final class CameraPaperBoundary {
         double down = Math.atan2((tl.x() - bl.x() + tr.x() - br.x()) * width,
                 (bl.y() - tl.y() + br.y() - tr.y()) * height);
         double sign = Math.signum(angle);
-        if (sign * across < .52 || sign * down < .52) return null;
+        across *= sign;
+        down *= sign;
+        double weakerAxis = Math.min(across, down);
+        boolean strongAcrossBothAxes = weakerAxis >= STRONG_SOURCE_ROLL;
+        if (!strongAcrossBothAxes && (weakerAxis <= 0 || (across + down) * .5 < STRONG_SOURCE_ROLL
+                || Math.abs(across - down) > MAX_ROLL_DISAGREEMENT)) return null;
 
         // Interpolation and out-of-frame padding can propose a line, but cannot
         // establish a new paper edge. Check the original samples before rectifying.
-        if (minimumSideWitnesses(grid, new CameraPerspective.Point[] {tl, tr, br, bl})
-                < requiredSourceWitnesses) return null;
-        return CameraPerspective.checkedCorners(tl, tr, br, bl);
+        int witnesses = minimumSideWitnesses(grid, new CameraPerspective.Point[] {tl, tr, br, bl});
+        if (strongAcrossBothAxes) {
+            return witnesses < requiredSourceWitnesses ? null : CameraPerspective.checkedCorners(tl, tr, br, bl);
+        }
+
+        // Compound convergence can counteract rotation more on one axis. The combined
+        // estimate needs every source witness and must still meet the oblique size checks.
+        return witnesses == 5 ? CameraPerspective.fromObliqueCorners(tl, tr, br, bl, aspect, .42) : null;
     }
 
     private record RotatedFrame(double cos, double sinByAspect, double sinOverAspect) {
