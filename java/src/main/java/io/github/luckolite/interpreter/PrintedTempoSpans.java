@@ -90,7 +90,7 @@ final class PrintedTempoSpans {
                 events.add(event);
                 continue;
             }
-            var measure = ScoreExpressionDetector.measureOf(event);
+            var measure = ExpressionColumns.measureOf(event);
             if (measure.isEmpty() || grandStaff && (event.staffIndex() != 0 || event.staffCount() != 2)) {
                 events.add(event);
                 continue;
@@ -262,7 +262,7 @@ final class PrintedTempoSpans {
 
     private static Claim claim(ScoreExpressiveEvent event, int[] row) {
         if (!PrintedTempoSpanOwnership.gradual(event.kind()) && !bareFaster(event)) return null;
-        var measure = ScoreExpressionDetector.measureOf(event);
+        var measure = ExpressionColumns.measureOf(event);
         if (measure.isEmpty() || measure.getAsInt() >= row.length) return null;
         var sourceTexts = new HashSet<String>();
         for (var evidence : event.evidence())

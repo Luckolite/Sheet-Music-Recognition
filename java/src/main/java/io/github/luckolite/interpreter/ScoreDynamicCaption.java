@@ -30,7 +30,7 @@ public final class ScoreDynamicCaption {
                                 && e.scope() != ScoreExpressiveEvent.Scope.UNRESOLVED)
                         || e.staffIndex() != d.staffIndex()
                         || e.staffCount() != d.staffCount()
-                        || !ScoreExpressionDetector.owns(e)
+                        || !ExpressionColumns.owns(e)
                         || !e.targetEventId().orElse("").startsWith("expression-column:")) continue;
                 var owners = ScoreExpressionDetector.targetIndices(score, e);
                 if (owners.isEmpty()

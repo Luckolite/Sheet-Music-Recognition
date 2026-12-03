@@ -27,7 +27,7 @@ public class InheritedTempoSpanTest extends TempoSpanResolutionTest {
                         e.strength(),
                         e.qualifierText(),
                         evidence);
-        if (offset > 0) e = ScoreExpressionDetector.offsetEvidence(e, offset, 1);
+        if (offset > 0) e = ExpressionColumns.offsetEvidence(e, offset, 1);
         return new ScorePageInterpretation(
                         base.measures(),
                         base.notes(),

@@ -115,7 +115,7 @@ public class RestExpressionOwnershipTest {
         var shifted = ScoreDynamicContinuation.offsetEvidence(e, 7, 2);
         assertTrue(shifted.targetEventId().orElseThrow().startsWith("expression-rest-column:7:"));
         assertEquals(2, shifted.evidence().get(0).pageIndex());
-        assertTrue(ScoreExpressionDetector.owns(shifted));
+        assertTrue(ExpressionColumns.owns(shifted));
     }
 
     @Test

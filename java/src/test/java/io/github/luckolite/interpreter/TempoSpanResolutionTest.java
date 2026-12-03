@@ -62,7 +62,7 @@ public class TempoSpanResolutionTest {
 
     @Test
     public void pageOffsetKeepsBothAnchors() {
-        var shifted = ScoreExpressionDetector.offsetEvidence(event(true, 0), 2, 1);
+        var shifted = ExpressionColumns.offsetEvidence(event(true, 0), 2, 1);
         var result = resolve(shifted);
         assertEquals(Optional.of(new ScoreAnchor(2, 0)), result.start());
         assertEquals(Optional.of(new ScoreAnchor(3, 0)), result.end());

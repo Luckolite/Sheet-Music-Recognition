@@ -53,7 +53,7 @@ final class PrintedTempoSpanPages {
                     && openings.stream().map(ScoreTempoChange::bpm).distinct().count() == 1) {
                 var events = new ArrayList<ScoreExpressiveEvent>();
                 for (var event : page.expressiveEvents()) {
-                    var measure = ScoreExpressionDetector.measureOf(event);
+                    var measure = ExpressionColumns.measureOf(event);
                     if (!PrintedTempoSpanOwnership.hasOpen(event) || measure.isEmpty()) {
                         events.add(event);
                         continue;
@@ -101,7 +101,7 @@ final class PrintedTempoSpanPages {
                                                                             Kind.TEMPO_PRIMO, Kind.TEMPO_MARKING,
                                                                             Kind.METRIC_MODULATION)
                                                                     .contains(e.kind())
-                                                            && ScoreExpressionDetector.measureOf(e)
+                                                            && ExpressionColumns.measureOf(e)
                                                                             .orElse(-1)
                                                                     >= measure.getAsInt());
                     if (delta <= 0

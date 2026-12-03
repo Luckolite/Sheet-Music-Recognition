@@ -202,7 +202,7 @@ public final class CurrentRestAudioContext {
                 owner = owners.get(0);
                 scope = Scope.REST;
             } else {
-                var target = ScoreExpressionDetector.currentRestTarget(current, event);
+                var target = ExpressionColumns.currentRestTarget(current, event);
                 if (target.isEmpty())
                     throw new IllegalArgumentException(
                             "Unsupported dependent Current rest evidence or grammar");
