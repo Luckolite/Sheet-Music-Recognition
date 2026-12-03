@@ -66,7 +66,7 @@ final class CameraPaperBoundary {
             known++;
             steep |= Math.abs(edge.slope()) >= .42;
         }
-        if (known < 2 || known == 4 && !steep) return null;
+        if (known < 2 || known == 4 && !steep) return rolledPaper(grid, width, height);
         // A strongly rolled view can push a real border past the ordinary
         // depth or slope window. Retry only after finding other paper edges.
         top = findEdge(grid, 0, 47, .70);
@@ -80,6 +80,25 @@ final class CameraPaperBoundary {
             if (top == null && bottom != null) top = findEdge(grid, 0, 52, .84, 19, 45);
             else if (bottom == null && top != null) bottom = findEdge(grid, 1, 52, .84, 19, 45);
         }
+        CameraPerspective expanded = perspective(top, bottom, left, right, width, height);
+        return expanded != null ? expanded : rolledPaper(grid, width, height);
+    }
+
+    /** Prove a bright paper interior and four edges before widening the search for strong roll. */
+    private static CameraPerspective rolledPaper(int[][] grid, int width, int height) {
+        int interior = grid[64][64];
+        if (interior < 145
+                || interior - grid[8][8] < 28 || interior - grid[8][119] < 28
+                || interior - grid[119][8] < 28 || interior - grid[119][119] < 28) return null;
+        Edge top = findEdge(grid, 0, 61, 1.05, 17, 47);
+        Edge bottom = findEdge(grid, 1, 61, 1.05, 17, 47);
+        Edge left = findEdge(grid, 2, 61, 1.05, 17, 47);
+        Edge right = findEdge(grid, 3, 61, 1.05, 17, 47);
+        if (top == null || bottom == null || left == null || right == null) return null;
+        double rollX = (top.slope() - bottom.slope()) * height / (2.0 * width);
+        double rollY = (left.slope() - right.slope()) * width / (2.0 * height);
+        if (rollX * rollY >= 0 || Math.min(Math.abs(rollX), Math.abs(rollY)) < .23
+                || Math.abs(rollX + rollY) > .15) return null;
         return perspective(top, bottom, left, right, width, height);
     }
 

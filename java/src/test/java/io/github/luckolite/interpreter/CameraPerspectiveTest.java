@@ -159,6 +159,24 @@ public final class CameraPerspectiveTest {
                 HEIGHT / (double) WIDTH);
         assertNotNull(transform);
     }
+    @Test
+    public void completePaperCanRecoverTiltWithTwentySixDegreesOfRoll() {
+        double[][] oblique = {{.1000, .2240}, {.5799, .1384}, {.9000, .6306}, {.5146, .8616}};
+        double[][] forward = {{.1000, .3537}, {.5530, .1880}, {.9000, .5992}, {.3183, .8120}};
+        for (var quad : List.of(oblique, forward)) {
+            var map = CameraPaperBoundary.perspective(polygon(quad), WIDTH, HEIGHT);
+            assertNotNull(map);
+            var actual = new CameraPerspective.Point[]{
+                    map.source(0, 0), map.source(1, 0), map.source(1, 1), map.source(0, 1)};
+            for (int i = 0; i < quad.length; i++) {
+                assertEquals(quad[i][0], actual[i].x(), .013);
+                assertEquals(quad[i][1], actual[i].y(), .013);
+            }
+        }
+        double[][] flat = {{.1000, .3517}, {.5905, .1723}, {.9000, .6483}, {.4095, .8277}};
+        assertNull(CameraPaperBoundary.perspective(polygon(flat), WIDTH, HEIGHT));
+    }
+
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);
