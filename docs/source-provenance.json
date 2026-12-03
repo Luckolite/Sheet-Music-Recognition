@@ -10111,6 +10111,17 @@
       "review_note": "Global full-measure rest classification requires independently proved raw voice ownership; literal legacy rests remain literal. Complete joined beam/shaft/numeral ownership recovers triplets. Adjacent complete homologous systems and returning raw bows prove incoming ties without widening ordinary distance caps. Guide283 appends actual rest Kind to33-byte records; analysis marker-24, audio77 and recognition25 are implemented, strict and legacy-compatible. Original Apache-2.0 controls; no source scans, private logs, model or dependency changes.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreRestTiming.java"
     },
+    "RhythmicFeelBarline.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RhythmicFeelBarline.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RhythmicFeelBarline.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "63313a7bffcdbd159f8d377c5e6d6939e0d1abb4",
+      "shared_technique_review": "Namespace-equivalent ownership of printed feel captions. The callers preserve their own recognized phrases and scope.",
+      "source_sha256": "64c364d9cac340f347fccbfd9aae24ebc2b1c0c24d6df573d29725a4ba1ca11d",
+      "source_normalized_sha256": "64c364d9cac340f347fccbfd9aae24ebc2b1c0c24d6df573d29725a4ba1ca11d",
+      "standalone_sha256": "3245095187ce88d2236e2940c3cd831ff04bbab897c55b3cb740ac47f7b28aeb",
+      "standalone_normalized_sha256": "3245095187ce88d2236e2940c3cd831ff04bbab897c55b3cb740ac47f7b28aeb"
+    },
     "ScoreRhythmicFeel.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmicFeel.java",
       "source_sha256": "15a771a98d66a8088aa95f52b404fb55ac6bcb74efe1e20ac2694e63774a279f",
