@@ -13611,6 +13611,11 @@ final class OmrScoreInterpreter {
                 result.addAll(displacedThirds);
                 continue;
             }
+            var upstemThirds = splitUpstemDisplacedThirds(labels, gray, width, height, component, staff);
+            if (!upstemThirds.isEmpty()) {
+                result.addAll(upstemThirds);
+                continue;
+            }
             List<Component> filled =
                     splitTouchingFilledVoices(labels, gray, width, height, component, staff);
             if (!filled.isEmpty()) {
@@ -14389,6 +14394,48 @@ final class OmrScoreInterpreter {
         }
         return List.of();
     }
+
+    /** An upstem ledger chord can fuse three aligned thirds and a right-displaced top second. */
+    private static List<Component> splitUpstemDisplacedThirds(
+            byte[] labels, byte[] gray, int width, int height, Component head, Staff staff) {
+        if (gray == null || staff == null || staff.count != 2) return List.of();
+        float gap = staff.pitchGap;
+        int w = head.maxX - head.minX + 1, h = head.maxY - head.minY + 1;
+        if (w < gap * 2.2f || w > gap * 3.2f || h < gap * 3.2f || h > gap * 4.7f
+                || head.maxY <= staff.pitchBottom + gap * 2
+                || Math.abs(head.minY - staff.pitchBottom) > gap * .85f) return List.of();
+        int probe = Math.round(gap * 2.1f), end = head.minY - probe;
+        if (end < 0) return List.of();
+        int middle = (head.minX + head.maxX) / 2;
+        int margin = Math.round(gap * .24f);
+        for (int x = middle - margin; x <= middle + margin; x++) {
+            int ink = 0;
+            for (int y = end; y < head.minY; y++)
+                if ((gray[y * width + x] & 255) < 165) ink++;
+            if (ink < probe * .92f || !thinShaftRun(gray, width, height, head, x, end, -1, gap, 165))
+                continue;
+            var displacedSide = horizontalHeadSlice(labels, width, head, x + 1, head.maxX);
+            var displaced = displacedSide == null ? null : componentSlice(labels, width, displacedSide,
+                    head.minY, head.minY + Math.round(gap * 1.25f));
+            var stack = horizontalHeadSlice(labels, width, head, head.minX, x);
+            if (displaced == null || stack == null || !printedFilledOval(gray, width, displaced, gap)) continue;
+            var fitted = splitRegularStack(labels, width, stack, staff);
+            if (fitted.size() != 3) continue;
+            var thirds = fitted.stream().map(part -> trimFilledLobe(labels, gray, width, part, gap)).toList();
+            if (thirds.stream().filter(part -> printedFilledOval(gray, width, part, gap)).count() < 2
+                    || thirds.stream().anyMatch(part -> !filledThirdCore(labels, gray, width, part, gap))) continue;
+            var highest = thirds.get(0);
+            float dx = displaced.centerX - highest.centerX, dy = highest.centerY - displaced.centerY;
+            if (dx < gap * .9f || dx > gap * 1.6f || dy < gap * .30f || dy > gap * .78f
+                    || Math.abs(thirds.get(1).centerX - highest.centerX) > gap * .25f
+                    || Math.abs(thirds.get(2).centerX - highest.centerX) > gap * .25f) continue;
+            var split = new ArrayList<>(thirds);
+            split.add(displaced);
+            return split;
+        }
+        return List.of();
+    }
+
 
     private static boolean filledThirdCore(byte[] labels, byte[] gray, int width, Component head, float gap) {
         int cx = Math.round(head.centerX), cy = Math.round(head.centerY);
