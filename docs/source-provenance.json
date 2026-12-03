@@ -10673,6 +10673,17 @@
       "reviewed_app_commit": "5a6d7d379467cee1a56de3049d00349b67f0185e",
       "reviewed_app_state": "Shared early monophonic rail shadow proof and paper gutter check. Android OmrMeasureAnalyzer and desktop NativePageGuide both call the shared-shaft family."
     },
+    "ParentheticalFingeringGlyphs.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalFingeringGlyphs.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalFingeringGlyphs.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a629a74f66d696e447e02914ec1f4b408d0e5cb6",
+      "fingering_sharing_review": "Namespace-equivalent crop, glyph and curve recognition. Standalone detached quartet callers retain their compact-closing admission.",
+      "source_sha256": "ca460dd5d88cfda9ebce4d0f18829094e970b303f1d4ea74b71d25e53cb1464b",
+      "source_normalized_sha256": "ca460dd5d88cfda9ebce4d0f18829094e970b303f1d4ea74b71d25e53cb1464b",
+      "standalone_sha256": "37b3e8b5272b1bb0690d083929b3a1abd3545a663c679506f08850abea9bf823",
+      "standalone_normalized_sha256": "37b3e8b5272b1bb0690d083929b3a1abd3545a663c679506f08850abea9bf823"
+    },
     "ParentheticalFingerings.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalFingerings.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalFingerings.java",

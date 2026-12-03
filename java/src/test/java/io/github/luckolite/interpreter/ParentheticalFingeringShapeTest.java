@@ -105,9 +105,6 @@ public class ParentheticalFingeringShapeTest {
     private static int direction(byte[] ink, BitSet rule) throws ReflectiveOperationException {
         var component = RawNumeralComponents.capture(ink, WIDTH, HEIGHT, 0, 0, WIDTH - 1, HEIGHT - 1,
                 () -> {}, () -> {}).components().get(0);
-        Method method = ParentheticalFingerings.class.getDeclaredMethod("curve",
-                RawNumeralComponents.Component.class, int.class, float.class, BitSet.class);
-        method.setAccessible(true);
-        return (int)method.invoke(null, component, WIDTH, 16f, rule);
+        return ParentheticalFingeringGlyphs.curve(component, WIDTH, 16f, rule, false);
     }
 }

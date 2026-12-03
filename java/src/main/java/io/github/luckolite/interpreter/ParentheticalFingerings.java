@@ -2,8 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import io.github.luckolite.interpreter.ParentheticalFingeringGlyphs.Box;
+import io.github.luckolite.interpreter.ParentheticalFingeringGlyphs.Glyph;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.BitSet;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -16,11 +17,6 @@ final class ParentheticalFingerings {
 
     record Group(int startNoteIndex, int endNoteIndex, PrintedFingeringDigits.Placement placement) {}
     record Result(List<PrintedFingeringDigits.Mark> marks, List<Group> groups) {}
-    private record Box(int left, int top, int right, int bottom) {
-        int width() { return right - left + 1; }
-        int height() { return bottom - top + 1; }
-    }
-    private record Glyph(Box digit, Box curve, boolean opening, boolean ruleClipped) {}
     private record Owner(int index, int measure, float x, float gap, Glyph glyph, PrintedFingeringDigits.Placement side) {}
 
     static Result capture(List<PrintedFingeringDigits.Mark> existing, ScorePageInterpretation score,
@@ -282,7 +278,7 @@ final class ParentheticalFingerings {
                 || Math.abs(x - (digit.left + digit.right) * .5f) > .32f * gap
                 || gapBetween < .15f * gap || gapBetween > .48f * gap
                 || parenthesis.top > digit.top - (dotted ? .12f : .15f) * gap || parenthesis.bottom < digit.bottom + (dotted ? -.12f : .20f) * gap
-                || curve(parenthesis, width, gap, new BitSet()) != (opening ? 1 : -1)
+                || ParentheticalFingeringGlyphs.curve(parenthesis, width, gap, new BitSet(), false) != (opening ? 1 : -1)
                 || box.width() < .63f * gap || box.width() > .98f * gap
                 || box.height() < .93f * gap || box.height() > (dotted ? 1.32f : 1.27f) * gap) return null;
         var fit = JoinedDigitTemplates.inspect(ink, width, height, new BitSet(),
@@ -388,7 +384,7 @@ final class ParentheticalFingerings {
         int left = center - Math.round(1.65f * gap), right = center + Math.round(1.4f * gap);
         int top = Math.round(floor + (above ? opening ? -8.03f : -7.79f : .045f) * gap);
         int bottom = Math.round(floor + (above ? opening ? -6.32f : -5.98f : 1.76f) * gap);
-        var glyph = read(ink, width, height, left, top, right, bottom,
+        var glyph = ParentheticalFingeringGlyphs.read(ink, width, height, left, top, right, bottom,
                 opening, floor, gap, List.of(), false, above && !opening);
         if (glyph == null || glyph.ruleClipped() == above
                 || Math.abs(x - (glyph.digit().left() + glyph.digit().right()) * .5f) > .46f * gap)
@@ -660,118 +656,7 @@ final class ParentheticalFingerings {
         int right = Math.round(word.right() * width + .18f * gap);
         int top = Math.round(word.top() * height - .18f * gap);
         int bottom = Math.round(word.bottom() * height + .18f * gap);
-        return read(image, width, height, left, top, right, bottom,
+        return ParentheticalFingeringGlyphs.read(image, width, height, left, top, right, bottom,
                 orientation(word.text()) > 0, floor, gap, references, normalized, false);
-    }
-
-    private static Glyph read(byte[] image, int width, int height, int left, int top, int right, int bottom,
-            boolean opening, float floor, float gap, List<MatchedDetachedThreeShape.Reference> references,
-            boolean normalized, boolean compactClosingCurve) {
-        int flank = Math.round(.9f * gap);
-        if (left < flank || right + flank >= width || top < 0 || bottom >= height) return null;
-        int stride = right - left + 1, tall = bottom - top + 1;
-        if ((long) stride * tall > 16384) return null;
-        var copied = new byte[stride * tall];
-        var rule = new BitSet(tall);
-        for (int y = top; y <= bottom; y++) {
-            System.arraycopy(image, y * width + left, copied, (y - top) * stride, stride);
-            if (Math.abs(y - floor) > .26f * gap) continue;
-            int a = 0, b = 0;
-            for (int x = 1; x <= flank; x++) {
-                if ((image[y * width + left - x] & 255) < 165) a++;
-                if ((image[y * width + right + x] & 255) < 165) b++;
-            }
-            if (Math.max(a, b) < .65f * flank) continue;
-            Arrays.fill(copied, (y - top) * stride, (y - top + 1) * stride, (byte)255);
-            rule.set(y - top);
-        }
-        var cc = RawNumeralComponents.capture(copied, stride, tall, 0, 0, stride - 1, tall - 1, () -> {}, () -> {});
-        var curves = new ArrayList<Box>();
-        var digits = new ArrayList<Box>();
-        boolean clipped = false;
-        for (var c : cc.components()) {
-            var box = new Box(left + c.left, top + c.top, left + c.right, top + c.bottom);
-            int direction = curve(c, stride, gap, rule, compactClosingCurve);
-            if (direction == (opening ? 1 : -1)) {
-                curves.add(box);
-                clipped = c.top > 0 && rule.get(c.top - 1);
-            }
-            if (box.width() < .50f * gap || box.width() > 1.1f * gap
-                    || box.height() < .80f * gap || box.height() > 1.4f * gap || c.size() < box.width() * box.height() * .25f)
-                continue;
-            var fit = JoinedDigitTemplates.inspect(image, width, height, new BitSet(),
-                    box.left(), box.top(), box.right(), box.bottom(), () -> {});
-            boolean openLobes = FingeringThreeInk.opening(image, width, null, box.left(), box.top(),
-                    box.width(), box.height(), .17f, .46f)
-                    && FingeringThreeInk.opening(image, width, null, box.left(), box.top(),
-                            box.width(), box.height(), .57f, .83f);
-            boolean literal = openLobes && fit != null && fit.scores()[3] >= .62f
-                    && fit.scores()[3] >= fit.best() - .10f;
-            if (literal || matchesFont(image, width, box, references, normalized)) digits.add(box);
-        }
-        if (curves.size() != 1 || digits.size() != 1) return null;
-        var curve = curves.get(0);
-        var digit = digits.get(0);
-        int separation = opening ? digit.left() - curve.right() : curve.left() - digit.right();
-        if (separation < -1 || separation > .42f * gap
-                || curve.bottom() - digit.top() < .7f * digit.height()
-                || Math.abs(curve.bottom() - digit.bottom()) > .5f * gap) return null;
-        return new Glyph(digit, curve, opening, clipped);
-    }
-
-    private static boolean matchesFont(byte[] image, int width, Box box,
-            List<MatchedDetachedThreeShape.Reference> references, boolean normalized) {
-        var shape = MatchedDetachedThreeShape.vector(image, width, box.left(), box.top(), box.right(), box.bottom());
-        float required = Math.max(.84f, JoinedDigitTemplates.maxEightSimilarity(shape) + .12f);
-        int matches = 0;
-        for (var reference : references) {
-            for (var variant : normalized ? reference.normalized() : reference.raw()) {
-                float dot = 0;
-                for (int i = 0; i < shape.length; i++) dot += shape[i] * variant[i];
-                if (dot < required) continue;
-                matches++;
-                break;
-            }
-        }
-        return matches >= 2;
-    }
-
-    private static int curve(RawNumeralComponents.Component c, int stride, float gap, BitSet rule) {
-        return curve(c, stride, gap, rule, false);
-    }
-
-    private static int curve(RawNumeralComponents.Component c, int stride, float gap, BitSet rule,
-            boolean compactClosingCurve) {
-        int width = c.right - c.left + 1, height = c.bottom - c.top + 1;
-        if (width < .25f * gap || width > .72f * gap || c.size() < height * 1.7f
-                || c.size() > width * height * .65f) return 0;
-        float[] medians = new float[3];
-        for (int band = 0; band < 3; band++) {
-            int[] xs = new int[c.size()];
-            int count = 0;
-            for (int i = 0; i < c.size(); i++) {
-                int p = c.pixel(i), y = p / stride - c.top;
-                float fraction = y / (float) height;
-                boolean include = switch (band) {
-                    case 0 -> fraction < .25f;
-                    case 1 -> fraction >= .38f && fraction < .62f;
-                    default -> fraction >= .75f;
-                };
-                if (include) xs[count++] = p % stride;
-            }
-            if (count == 0) return 0;
-            Arrays.sort(xs, 0, count);
-            medians[band] = (xs[(count - 1) / 2] + xs[count / 2]) * .5f;
-        }
-        float bend = (medians[0] + medians[2]) * .5f - medians[1];
-        if (height >= 1.35f * gap && height <= 2.7f * gap) {
-            if (bend >= .10f * gap) return 1;
-            if (bend <= -.10f * gap) return -1;
-        }
-        if (compactClosingCurve && height >= 1.26f * gap && height < 1.35f * gap && bend <= -.10f * gap)
-            return -1;
-        if (height >= 1.15f * gap && height < 1.35f * gap && bend >= .08f * gap
-                && c.top > 0 && rule.get(c.top - 1)) return 1;
-        return 0;
     }
 }
