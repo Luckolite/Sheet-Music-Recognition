@@ -277,19 +277,43 @@ public final class CameraPerspectiveTest {
         assertNull(CameraPaperBoundary.perspective(polygon(flat), WIDTH, HEIGHT));
     }
 
+    @Test
+    public void recoversSteepPitchWhenTheFirstAlternateFrameMissesAnEdge() {
+        int width = 768, height = 1024;
+        double[][] paper = {{77, 564}, {448, 205}, {691, 563}, {426, 819}};
+        for (var corner : paper) {
+            corner[0] = (corner[0] - .5) / width;
+            corner[1] = (corner[1] - .5) / height;
+        }
+        var camera = CameraPaperBoundary.perspective(polygon(paper, width, height), width, height);
+        assertNotNull(camera);
+        var corners = new CameraPerspective.Point[]{
+                camera.source(0, 0), camera.source(1, 0), camera.source(1, 1), camera.source(0, 1)};
+        for (int i = 0; i < corners.length; i++) {
+            assertEquals(paper[i][0], corners[i].x(), .013);
+            assertEquals(paper[i][1], corners[i].y(), .013);
+        }
+        for (var corner : paper) corner[1] += .228;
+        assertNull(CameraPaperBoundary.perspective(polygon(paper, width, height), width, height));
+    }
+
     private static byte[] polygon(double[][] quad) {
-        byte[] gray = new byte[WIDTH * HEIGHT];
+        return polygon(quad, WIDTH, HEIGHT);
+    }
+
+    private static byte[] polygon(double[][] quad, int width, int height) {
+        byte[] gray = new byte[width * height];
         Arrays.fill(gray, (byte) 81);
-        for (int y = 0; y < HEIGHT; y++) {
-            for (int x = 0; x < WIDTH; x++) {
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
                 boolean inside = true;
                 for (int i = 0; i < quad.length && inside; i++) {
                     var a = quad[i];
                     var b = quad[(i + 1) % quad.length];
-                    inside = (b[0] - a[0]) * (y / (double) HEIGHT - a[1])
-                            >= (b[1] - a[1]) * (x / (double) WIDTH - a[0]);
+                    inside = (b[0] - a[0]) * (y / (double) height - a[1])
+                            >= (b[1] - a[1]) * (x / (double) width - a[0]);
                 }
-                if (inside) gray[y * WIDTH + x] = (byte) 235;
+                if (inside) gray[y * width + x] = (byte) 235;
             }
         }
         return gray;

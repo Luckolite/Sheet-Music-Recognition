@@ -21,6 +21,7 @@ final class CameraPaperBoundary {
     private static final double POSITION_TOLERANCE = .003;
     private static final double STAFF_BAND_HEIGHT = .025;
     private static final double ALTERNATE_FRAME_ANGLE = Math.toRadians(16);
+    private static final double COMPLETE_EDGE_FRAME_ANGLE = Math.toRadians(24);
 
     private final Edge[] edges;
     private final int tightSide;
@@ -102,8 +103,14 @@ final class CameraPaperBoundary {
 
         // The original frame can show a complete edge on too few scan rows or
         // columns when the page rolls far enough. Refit in both bounded orientations.
-        CameraPerspective positive = rotatedPaper(grid, width, height, ALTERNATE_FRAME_ANGLE);
-        CameraPerspective negative = rotatedPaper(grid, width, height, -ALTERNATE_FRAME_ANGLE);
+        CameraPerspective positive = rotatedPaper(grid, width, height, ALTERNATE_FRAME_ANGLE, 4);
+        CameraPerspective negative = rotatedPaper(grid, width, height, -ALTERNATE_FRAME_ANGLE, 4);
+        if (positive == null && negative == null) {
+            // A steep pitch can leave the short paper edges difficult to sample after
+            // the first reorientation. A wider turn requires every source witness.
+            positive = rotatedPaper(grid, width, height, COMPLETE_EDGE_FRAME_ANGLE, 5);
+            negative = rotatedPaper(grid, width, height, -COMPLETE_EDGE_FRAME_ANGLE, 5);
+        }
         return positive == null ? negative : negative == null ? positive : null;
     }
 
@@ -209,7 +216,8 @@ final class CameraPaperBoundary {
                 corners[0], corners[1], corners[2], corners[3], frameAspect, .42, true);
     }
 
-    private static CameraPerspective rotatedPaper(int[][] grid, int width, int height, double angle) {
+    private static CameraPerspective rotatedPaper(int[][] grid, int width, int height, double angle,
+            int requiredSourceWitnesses) {
         double aspect = height / (double) width;
         var frame = new RotatedFrame(Math.cos(angle), Math.sin(angle) * aspect, Math.sin(angle) / aspect);
         CameraPerspective fitted = rolledEdges(frame.samples(grid), width, height);
@@ -229,7 +237,8 @@ final class CameraPaperBoundary {
 
         // Interpolation and out-of-frame padding can propose a line, but cannot
         // establish a new paper edge. Check the original samples before rectifying.
-        if (minimumSideWitnesses(grid, new CameraPerspective.Point[] {tl, tr, br, bl}) < 4) return null;
+        if (minimumSideWitnesses(grid, new CameraPerspective.Point[] {tl, tr, br, bl})
+                < requiredSourceWitnesses) return null;
         return CameraPerspective.checkedCorners(tl, tr, br, bl);
     }
 
