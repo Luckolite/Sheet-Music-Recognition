@@ -11968,15 +11968,16 @@
     },
     "TupletNumeralInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletNumeralInk.java",
-      "source_sha256": "ec804386eae3f210abef9e964a6b1d3a529d9af119b68b4873f11d744a6b9931",
-      "reviewed_app_commit": "cddbd144d0d9ee40de9003832da9c0f283f74a93",
-      "source_normalized_sha256": "ec804386eae3f210abef9e964a6b1d3a529d9af119b68b4873f11d744a6b9931",
+      "source_sha256": "67052f57ff69133f762931b818af1db3f3d35bba6614ce1348a41fd768b4e8c7",
+      "reviewed_app_commit": "167982e33b3b81546395da215853f82fb6a296d3",
+      "source_normalized_sha256": "67052f57ff69133f762931b818af1db3f3d35bba6614ce1348a41fd768b4e8c7",
       "review_note": "Reviewed unreachable sloped-rule coverage rejection; original thresholds, rounding, and deletion order unchanged. Package-only standalone adapter, original synthetic parity regression, no private scores, new dependencies or model changes. Immutable app snapshot based on released 840.",
       "reviewed_app_snapshot": "music-sheets-rest-tuplet-841-source (retained provenance: public4af945db, 2026-10-05)",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletNumeralInk.java",
-      "standalone_sha256": "2e2c22805dead7ba758746f04c1c4521ff1286f1a28e62fc6843089e162f8afd",
-      "standalone_normalized_sha256": "2e2c22805dead7ba758746f04c1c4521ff1286f1a28e62fc6843089e162f8afd",
-      "app_optimization_port_review": "Repeated row classification and edge erasure proof use app-compatible packed byte equality and preserve its sloped-rule path."
+      "standalone_sha256": "f68765da959a6734e670d0d2568563d2c5c803d27905e819ced527edef2b8237",
+      "standalone_normalized_sha256": "f68765da959a6734e670d0d2568563d2c5c803d27905e819ced527edef2b8237",
+      "app_optimization_port_review": "Repeated row classification and edge erasure proof use app-compatible packed byte equality and preserve its sloped-rule path.",
+      "shared_tuplet_review": "Namespace-equivalent tuplet cleaning. Shares threshold and cleanup policy with backend-selected scalar or packed writes and sloped-rule indexing."
     },
     "TupletNumeralNeighbors.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletNumeralNeighbors.java",

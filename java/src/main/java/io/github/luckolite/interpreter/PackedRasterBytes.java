@@ -21,10 +21,16 @@ final class PackedRasterBytes {
     // Use packed white-run rejection on the JVM array-view backend.
     static final boolean PREFER_PACKED_REPEAT_DOT_SCAN = true;
 
+    static final boolean PREFER_PACKED_TUPLET_WINDOW = true;
+
     private PackedRasterBytes() {}
 
     static long readLittleEndian(byte[] raster, int offset) {
         return (long) WORDS.get(raster, offset);
+    }
+
+    static void writeLittleEndian(byte[] raster, int offset, long value) {
+        WORDS.set(raster, offset, value);
     }
 
     static boolean sameRange(byte[] raster, int first, int second, int length) {
