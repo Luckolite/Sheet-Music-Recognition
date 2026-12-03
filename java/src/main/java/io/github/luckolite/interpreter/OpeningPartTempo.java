@@ -3,15 +3,19 @@
 package io.github.luckolite.interpreter;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** A complete metronome equation below a printed part header can own the opening staff. */
 final class OpeningPartTempo {
-    // Reuse ScoreCreditsDetector's instrument/voice label vocabulary and its short part aliases.
-    private static final java.util.regex.Pattern INSTRUMENT = java.util.regex.Pattern.compile(
-            "(?iu)^(?:for\\h+)?(?:(?:soprano|alto|tenor|bass|treble|descant)\\h+)?(?:violin|viola|cello|piano|harp|guitar|flute|clarinet|oboe|bassoon|trumpet|trombone|horn|tuba|saxophone|recorder|percussion|drums|voices?|vocals?|vln[.]|vla[.]|vc[.]|fl[.]|cl[.]|ob[.]|bsn[.]|pno[.])(?:\\h+(?:solo|duet|part|[1-9]|I{1,3}))?$");
+    private static final class InstrumentLabels {
+        // Reuse ScoreCreditsDetector's instrument/voice label vocabulary and its short part aliases.
+        private static final Pattern INSTRUMENT = Pattern.compile(
+                "(?iu)^(?:for\\h+)?(?:(?:soprano|alto|tenor|bass|treble|descant)\\h+)?(?:violin|viola|cello|piano|harp|guitar|flute|clarinet|oboe|bassoon|trumpet|trombone|horn|tuba|saxophone|recorder|percussion|drums|voices?|vocals?|vln[.]|vla[.]|vc[.]|fl[.]|cl[.]|ob[.]|bsn[.]|pno[.])(?:\\h+(?:solo|duet|part|[1-9]|I{1,3}))?$");
+    }
 
     static boolean part(String value) {
-        return value != null && value.length() <= 80 && INSTRUMENT.matcher(value.strip()).matches();
+        return value != null && value.length() <= 80
+                && InstrumentLabels.INSTRUMENT.matcher(value.strip()).matches();
     }
 
     static boolean valid(PlayingTechniqueDetector.Word w) {

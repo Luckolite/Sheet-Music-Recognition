@@ -6725,7 +6725,12 @@
       "standalone_sha256": "7e58ea2c7469ac9d6e971fd5e328befe939338cc05f8d84afcf29a715e223e5f",
       "reviewed_source_state": "working-tree",
       "review_note": "Own an elevated complete opening metronome equation through an independently printed part caption, paired header rows, unique staff and clear corridor. Recover clipped meter crop staff geometry only with agreeing bilateral printed-rule witnesses and owned stacked ink. Add blank context around isolated OCR digits without changing source pixels, scale consensus or font thresholds. Sixty-six original procedural and licensed-font regressions; no private score assets, song predicates, model or wire-layout changes.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningPartTempo.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningPartTempo.java",
+      "shared_opening_part_review": {
+        "app_commit": "41087a5eb8ef8217de513ae0aeadd68444192c7a",
+        "normalized_shared_sha256": "acc236f5888d597e41810dd6aec7a74001342e45140f34267d3cdba403565939",
+        "scope": "Complete common opening owner and instrument label matcher outside the title ink scan. The app preserves its earlier ink scan after the per-pixel early exit slowed Windows."
+      }
     },
     "OpeningPickupContent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningPickupContent.java",
