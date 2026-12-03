@@ -84,7 +84,7 @@ final class CameraPerspective {
         return checkedCorners(tl, tr, br, bl, outputHeight);
     }
 
-    private static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl) {
+    static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl) {
         return checkedCorners(tl, tr, br, bl, 0);
     }
 

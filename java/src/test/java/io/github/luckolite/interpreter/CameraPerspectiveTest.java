@@ -249,6 +249,34 @@ public final class CameraPerspectiveTest {
         }
     }
 
+    @Test
+    public void recoversSevereSignedRollOnlyWithFourSourceEdges() {
+        double[][] paper = {{.104, .391}, {.440, .210}, {.898, .520}, {.693, .790}};
+        double[][] mirror = {{.560, .210}, {.896, .391}, {.307, .790}, {.102, .520}};
+        for (var shape : List.of(paper, mirror)) {
+            var map = CameraPaperBoundary.perspective(polygon(shape), WIDTH, HEIGHT);
+            assertNotNull(map);
+            var corners = new CameraPerspective.Point[]{
+                    map.source(0, 0), map.source(1, 0), map.source(1, 1), map.source(0, 1)};
+            for (int i = 0; i < corners.length; i++) {
+                assertEquals(shape[i][0], corners[i].x(), .013);
+                assertEquals(shape[i][1], corners[i].y(), .013);
+            }
+        }
+
+        for (var corner : paper) corner[0] -= .14;
+        assertNull(CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT));
+
+        double theta = Math.toRadians(48), aspect = HEIGHT / (double) WIDTH;
+        double[][] flat = {{-.215, -.275}, {.215, -.275}, {.215, .275}, {-.215, .275}};
+        for (var corner : flat) {
+            double x = corner[0], y = corner[1];
+            corner[0] = .5 + x * Math.cos(theta) - y * aspect * Math.sin(theta);
+            corner[1] = .5 + x * Math.sin(theta) / aspect + y * Math.cos(theta);
+        }
+        assertNull(CameraPaperBoundary.perspective(polygon(flat), WIDTH, HEIGHT));
+    }
+
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);

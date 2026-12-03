@@ -20,6 +20,7 @@ final class CameraPaperBoundary {
     private static final double WHOLE_MEASURE_MARGIN = .75;
     private static final double POSITION_TOLERANCE = .003;
     private static final double STAFF_BAND_HEIGHT = .025;
+    private static final double ALTERNATE_FRAME_ANGLE = Math.toRadians(16);
 
     private final Edge[] edges;
     private final int tightSide;
@@ -96,6 +97,17 @@ final class CameraPaperBoundary {
         if (interior < 145
                 || interior - grid[8][8] < 28 || interior - grid[8][119] < 28
                 || interior - grid[119][8] < 28 || interior - grid[119][119] < 28) return null;
+        CameraPerspective direct = rolledEdges(grid, width, height);
+        if (direct != null) return direct;
+
+        // The original frame can show a complete edge on too few scan rows or
+        // columns when the page rolls far enough. Refit in both bounded orientations.
+        CameraPerspective positive = rotatedPaper(grid, width, height, ALTERNATE_FRAME_ANGLE);
+        CameraPerspective negative = rotatedPaper(grid, width, height, -ALTERNATE_FRAME_ANGLE);
+        return positive == null ? negative : negative == null ? positive : null;
+    }
+
+    private static CameraPerspective rolledEdges(int[][] grid, int width, int height) {
         Edge top = findEdge(grid, 0, 61, 1.05, 17, 47);
         Edge bottom = findEdge(grid, 1, 61, 1.05, 17, 47);
         Edge left = findEdge(grid, 2, 61, 1.05, 17, 47);
@@ -182,31 +194,9 @@ final class CameraPaperBoundary {
                 || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > .42) return null;
         if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return null;
         var corners = paperCorners(edges[0], edges[1], edges[2], edges[3]);
-        for (var corner : corners) {
-            double x = corner.x() * GRID - .5, y = corner.y() * GRID - .5;
-            if (!(x >= 4 && x <= LAST - 4 && y >= 4 && y <= LAST - 4)) return null;
-        }
-        boolean completeSideProof = true;
-        for (int i = 0; i < corners.length; i++) {
-            var first = corners[i];
-            var last = corners[(i + 1) % corners.length];
-            double x = first.x() * GRID - .5, y = first.y() * GRID - .5;
-            double dx = (last.x() - first.x()) * GRID, dy = (last.y() - first.y()) * GRID;
-            double length = Math.hypot(dx, dy);
-            if (length < 30) return null;
-            double normal = 3 / length;
-            int witnesses = 0;
-            for (int step = 1; step <= 5; step++) {
-                double alongX = x + dx * step / 6, alongY = y + dy * step / 6;
-                int inside = grid[(int) Math.round(alongY + dx * normal)]
-                        [(int) Math.round(alongX - dy * normal)];
-                int outside = grid[(int) Math.round(alongY - dx * normal)]
-                        [(int) Math.round(alongX + dy * normal)];
-                if (inside >= 145 && inside - outside >= 28) witnesses++;
-            }
-            if (witnesses < 4) return null;
-            completeSideProof &= witnesses == 5;
-        }
+        int sideProof = minimumSideWitnesses(grid, corners);
+        if (sideProof < 4) return null;
+        boolean completeSideProof = sideProof == 5;
         if (levelEdge && rollX < .14 && !completeSideProof) return null;
         // A strong signed roll can shorten the horizontal projection even when all four
         // borders are directly visible. Require every side sample before using the edge-length gate.
@@ -217,6 +207,83 @@ final class CameraPaperBoundary {
             return projection;
         return CameraPerspective.fromObliqueCorners(
                 corners[0], corners[1], corners[2], corners[3], frameAspect, .42, true);
+    }
+
+    private static CameraPerspective rotatedPaper(int[][] grid, int width, int height, double angle) {
+        double aspect = height / (double) width;
+        var frame = new RotatedFrame(Math.cos(angle), Math.sin(angle) * aspect, Math.sin(angle) / aspect);
+        CameraPerspective fitted = rolledEdges(frame.samples(grid), width, height);
+        if (fitted == null) return null;
+
+        var tl = frame.source(fitted.source(0, 0));
+        var tr = frame.source(fitted.source(1, 0));
+        var br = frame.source(fitted.source(1, 1));
+        var bl = frame.source(fitted.source(0, 1));
+        // Both axes must confirm the direction of strong roll in the source.
+        double across = Math.atan2((tr.y() - tl.y() + br.y() - bl.y()) * height,
+                (tr.x() - tl.x() + br.x() - bl.x()) * width);
+        double down = Math.atan2((tl.x() - bl.x() + tr.x() - br.x()) * width,
+                (bl.y() - tl.y() + br.y() - tr.y()) * height);
+        double sign = Math.signum(angle);
+        if (sign * across < .52 || sign * down < .52) return null;
+
+        // Interpolation and out-of-frame padding can propose a line, but cannot
+        // establish a new paper edge. Check the original samples before rectifying.
+        if (minimumSideWitnesses(grid, new CameraPerspective.Point[] {tl, tr, br, bl}) < 4) return null;
+        return CameraPerspective.checkedCorners(tl, tr, br, bl);
+    }
+
+    private record RotatedFrame(double cos, double sinByAspect, double sinOverAspect) {
+        private CameraPerspective.Point source(CameraPerspective.Point point) {
+            double x = point.x() - .5, y = point.y() - .5;
+            return new CameraPerspective.Point(.5 + cos * x - sinByAspect * y,
+                    .5 + sinOverAspect * x + cos * y);
+        }
+
+        private int[][] samples(int[][] grid) {
+            int[][] rotated = new int[GRID][GRID];
+            for (int y = 0; y < GRID; y++) {
+                for (int x = 0; x < GRID; x++) {
+                    var point = source(new CameraPerspective.Point((x + .5) / GRID, (y + .5) / GRID));
+                    double px = point.x() * GRID - .5, py = point.y() * GRID - .5;
+                    int left = (int) Math.floor(px), top = (int) Math.floor(py);
+                    if (left < 0 || left >= LAST || top < 0 || top >= LAST) continue;
+                    double fx = px - left, fy = py - top;
+                    rotated[y][x] = (int) Math.round((grid[top][left] * (1 - fx) + grid[top][left + 1] * fx)
+                            * (1 - fy) + (grid[top + 1][left] * (1 - fx) + grid[top + 1][left + 1] * fx) * fy);
+                }
+            }
+            return rotated;
+        }
+    }
+
+    private static int minimumSideWitnesses(int[][] grid, CameraPerspective.Point[] corners) {
+        for (var corner : corners) {
+            double x = corner.x() * GRID - .5, y = corner.y() * GRID - .5;
+            if (!(x >= 4 && x <= LAST - 4 && y >= 4 && y <= LAST - 4)) return 0;
+        }
+        int minimumWitnesses = 5;
+        for (int i = 0; i < corners.length; i++) {
+            var first = corners[i];
+            var last = corners[(i + 1) % corners.length];
+            double x = first.x() * GRID - .5, y = first.y() * GRID - .5;
+            double dx = (last.x() - first.x()) * GRID, dy = (last.y() - first.y()) * GRID;
+            double length = Math.hypot(dx, dy);
+            if (length < 30) return 0;
+            double normal = 3 / length;
+            int witnesses = 0;
+            for (int step = 1; step <= 5; step++) {
+                double alongX = x + dx * step / 6, alongY = y + dy * step / 6;
+                int inside = grid[(int) Math.round(alongY + dx * normal)]
+                        [(int) Math.round(alongX - dy * normal)];
+                int outside = grid[(int) Math.round(alongY - dx * normal)]
+                        [(int) Math.round(alongX + dy * normal)];
+                if (inside >= 145 && inside - outside >= 28) witnesses++;
+            }
+            if (witnesses < 4) return 0;
+            minimumWitnesses = Math.min(minimumWitnesses, witnesses);
+        }
+        return minimumWitnesses;
     }
 
     private static CameraPerspective perspective(Edge top, Edge bottom, Edge left, Edge right,
