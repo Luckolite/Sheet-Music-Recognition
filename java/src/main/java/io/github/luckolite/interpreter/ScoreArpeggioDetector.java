@@ -677,6 +677,12 @@ public final class ScoreArpeggioDetector {
             int top,
             int bottom,
             float gap) {
+        return wave(ink, width, height, left, right, top, bottom, gap, 3.5f, null);
+    }
+
+    private static boolean wave(
+            byte[] ink, int width, int height, int left, int right, int top, int bottom, float gap,
+            float minStaffGaps, boolean[] supportedRules) {
         if (ink == null
                 || width <= 0
                 || height <= 0
@@ -687,15 +693,16 @@ public final class ScoreArpeggioDetector {
                 || top < 0
                 || bottom >= height
                 || right <= left
-                || bottom - top < gap * 3.5f) return false;
+                || bottom - top < gap * minStaffGaps) return false;
         int rows = 0, turns = 0, direction = 0, blank = 0, first = -1, last = -1;
         var leftTurns = new EdgeTurns(Math.max(.75, gap * .12));
         var rightTurns = new EdgeTurns(Math.max(.75, gap * .12));
         double extreme = Double.NaN, min = Double.POSITIVE_INFINITY, max = Double.NEGATIVE_INFINITY;
 
         for (int y = top; y <= bottom; y++) {
-            boolean rule =
-                    left >= gap
+            boolean rule = supportedRules != null
+                    ? supportedRules[y - top]
+                    : left >= gap
                             && right + gap < width
                             && dark(ink, width, Math.round(left - gap), y)
                             && dark(ink, width, Math.round(right + gap), y);
@@ -717,7 +724,9 @@ public final class ScoreArpeggioDetector {
             last = y;
             if (count > gap * .65f || hi - lo > gap * .75f) return false;
             // A separate shaft crossed by a wave yields disconnected runs away from crossings.
-            for (int x = lo; x <= hi; x++) if (!dark(ink, width, x, y)) return false;
+            for (int x = lo; x <= hi; x++)
+                if (!(supportedRules == null ? dark(ink, width, x, y) : traceDark(ink, width, x, y)))
+                    return false;
             leftTurns.add(lo);
             rightTurns.add(hi);
             double center = (lo + hi) * .5;
@@ -739,13 +748,44 @@ public final class ScoreArpeggioDetector {
         return first >= 0
                 && first <= top + gap * .4f
                 && last >= bottom - gap * .4f
-                && last - first >= gap * 3.5f
+                && last - first >= gap * minStaffGaps
                 && rows > (bottom - top) * .65f
                 && turns >= 6
                 && max - min >= gap * .15f
                 && leftTurns.turns >= 6
                 && rightTurns.turns >= 6;
     }
+
+    /** A tall, independently oscillating stroke can own an apparent quarter rest beside a chord. */
+    static boolean ownsQuarterRestBesideChord(byte[] ink, int width, int height, float restX,
+            float restTop, float restBottom, float chordTop, float chordBottom, float gap) {
+        if (ink == null || ink.length != (long) width * height || gap < 8
+                || !Float.isFinite(restX + restTop + restBottom + chordTop + chordBottom)) return false;
+        int left = Math.round(restX - gap * .55f), right = Math.round(restX + gap * .55f);
+        int top = Math.round(chordTop - gap * .57f), bottom = Math.round(chordBottom + gap * .48f);
+        int flank = Math.round(gap);
+        if (top < 0 || bottom >= height || bottom <= top || left < flank || right + flank >= width
+                || restTop < top - gap * .25f || restBottom > bottom + gap * .25f) return false;
+        byte[] rails = new byte[bottom - top + 1];
+        for (int row = top; row <= bottom; row++) {
+            int at = row * width;
+            int a = 0, b = 0;
+            for (int d = 1; d <= flank; d++) {
+                if ((ink[at + left - d] & 255) < 185) a++;
+                if ((ink[at + right + d] & 255) < 185) b++;
+            }
+            if (Math.min(a, b) >= gap * .65f) rails[row - top] = 2;
+            else if (Math.max(a, b) >= gap * .7f && Math.min(a, b) >= gap * .28f)
+                rails[row - top] = 1;
+        }
+        boolean[] knownRules = new boolean[rails.length];
+        for (int i = 0; i < rails.length; i++)
+            knownRules[i] = rails[i] == 2 || rails[i] == 1
+                    && (i > 0 && rails[i - 1] == 2 || i + 1 < rails.length && rails[i + 1] == 2);
+        return wave(ink, width, height, left, right, top, bottom, gap, 3.5f, knownRules);
+    }
+
+
 
     /** Both lateral edges must reverse; a straight shaft with periodic flags cannot qualify. */
     private static final class EdgeTurns {

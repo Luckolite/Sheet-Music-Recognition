@@ -3721,6 +3721,13 @@ final class OmrScoreInterpreter {
                 measures, restStaffs, result, rests);
         rests = SixteenthRestDetector.recoverAlignedDottedEighths(rests, result, measures, restStaffs,
                 labels, gray, annotationGray, width, height);
+        if (!dottedHollowChordHeads.isEmpty()) {
+            var distinctRests = new ArrayList<ScoreRestEvent>(rests.size());
+            for (var rest : rests)
+                if (!dottedHollowChordOwnsRest(rest, joined, dottedHollowChordHeads, measures,
+                        gray, annotationGray, width, height)) distinctRests.add(rest);
+            rests = distinctRests;
+        }
         List<ScoreNoteEvent> withRests = new ArrayList<>();
         for (DetectedNote note : joined) {
             ScoreNoteEvent event = note.event;
@@ -25511,6 +25518,34 @@ final class OmrScoreInterpreter {
                 }
             }
         }
+    }
+
+    private static boolean dottedHollowChordOwnsRest(ScoreRestEvent rest, List<DetectedNote> notes,
+            java.util.Set<Component> dottedHeads, List<MeasureRegion> measures, byte[] gray, byte[] raw,
+            int width, int height) {
+        if (dottedHeads.isEmpty() || rest.isFullMeasure() || rest.durationBeats() != 1
+                || rest.staffIndex() != 1 || rest.staffCount() != 2) return false;
+        var bar = measures.get(rest.measureIndex());
+        float x = (bar.left() + rest.positionInMeasure() * (bar.right() - bar.left())) * width;
+        float center = rest.pageY() * height, half = rest.pageHeight() * height / 2;
+        int members = 0;
+        float top = Float.POSITIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY, gap = 0;
+        for (var note : notes) {
+            var event = note.event;
+            if (event.measureIndex() != rest.measureIndex() || event.staffIndex() != rest.staffIndex()
+                    || event.staffCount() != rest.staffCount() || !dottedHeads.contains(note.head)) continue;
+            float distance = note.head.centerX - x;
+            if (distance < note.staffGap * 1.25f || distance > note.staffGap * 2.65f) continue;
+            top = Math.min(top, note.head.centerY);
+            bottom = Math.max(bottom, note.head.centerY);
+            gap = note.staffGap;
+            members++;
+        }
+        return members >= 3 && half >= gap && half <= gap * 1.9f
+                && ScoreArpeggioDetector.ownsQuarterRestBesideChord(
+                        gray, width, height, x, center - half, center + half, top, bottom, gap)
+                && (raw == gray || ScoreArpeggioDetector.ownsQuarterRestBesideChord(
+                        raw, width, height, x, center - half, center + half, top, bottom, gap));
     }
 
     private static boolean confirmedDotColumn(byte[] raw, int width, int left, int right, int top,
