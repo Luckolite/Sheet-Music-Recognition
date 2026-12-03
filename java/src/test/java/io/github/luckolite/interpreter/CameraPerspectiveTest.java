@@ -136,6 +136,7 @@ public final class CameraPerspectiveTest {
             {{.181, .187}, {.90, .322}, {.643, .813}, {.10, .711}},
             {{.397, .085}, {.893, .325}, {.741, .915}, {.107, .764}},
             {{.456, .085}, {.831, .382}, {.715, .915}, {.169, .659}},
+            {{.100, .231}, {.671, .175}, {.900, .712}, {.238, .825}},
         };
         for (var quad : pages) {
             byte[] gray = polygon(quad);
@@ -150,6 +151,14 @@ public final class CameraPerspectiveTest {
         }
     }
 
+    @Test
+    public void usesFullEdgeLengthsWhenRollMasksTheNearFarDifference() {
+        var transform = CameraPerspective.fromObliqueCorners(
+                new CameraPerspective.Point(.101, .2305), new CameraPerspective.Point(.6752, .1752),
+                new CameraPerspective.Point(.896, .7136), new CameraPerspective.Point(.237, .8231),
+                HEIGHT / (double) WIDTH);
+        assertNotNull(transform);
+    }
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);
