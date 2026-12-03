@@ -55,6 +55,78 @@ public final class ScoreNoteTiming {
         }
     }
 
+    private record OpeningBassClock(java.util.Map<ScoreNoteEvent, Double> beats, double length) {}
+
+    private static boolean literalOpeningAttack(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED
+                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && !grace(note) && !note.crossStaffBeam() && !note.tiedFromPrevious()
+                && note.boundaryTies() == 0 && note.leadingRestBeats() == 0
+                && note.followingRestBeats() == 0 && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && note.tupletNormalNotes() == 1
+                && Float.isFinite(note.positionInMeasure());
+    }
+
+    /** A dense written bass line can span the whole image of an unrecognized opening meter. */
+    private static OpeningBassClock openingBassClock(ScorePageInterpretation score) {
+        if (score.firstMeasureNumber() > 1 || score.openingPickup() || score.measures().isEmpty()
+                || score.measures().get(0).cadenceQuarterBeats() != 0
+                || score.meterChanges().stream().anyMatch(meter -> meter.measureIndex() == 0)
+                || score.rests().stream().anyMatch(rest -> rest.measureIndex() == 0
+                        && (rest.staffIndex() != 0 || rest.staffCount() != 2))) return null;
+        var upper = new ArrayList<ScoreNoteEvent>();
+        var lower = new ArrayList<ScoreNoteEvent>();
+        for (var note : score.notes()) {
+            if (note.measureIndex() != 0) continue;
+            if (note.staffCount() != 2) return null;
+            if (note.staffIndex() == 0) {
+                upper.add(note);
+                continue;
+            }
+            if (note.staffIndex() != 1 || !literalOpeningAttack(note)
+                    || note.stemDirection() != -1 || note.beamCount() != 3
+                    || writtenDurationBeats(note) != .125) return null;
+            lower.add(note);
+        }
+        if (lower.size() < 12) return null;
+        lower.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+        double first = lower.get(0).positionInMeasure();
+        double last = lower.get(lower.size() - 1).positionInMeasure();
+        double step = (last - first) / (lower.size() - 1);
+        if (first < 0 || last > 1 || step <= 0 || first > 1.3 * step || 1 - last > 1.3 * step)
+            return null;
+        for (int i = 1; i < lower.size(); i++) {
+            double gap = lower.get(i).positionInMeasure() - lower.get(i - 1).positionInMeasure();
+            if (gap < .80 * step || gap > 1.20 * step) return null;
+        }
+
+        // Independent upper-staff columns confirm two consecutive sixteenth pulses.
+        // A shared beam count in the bass alone cannot prove consecutive slots.
+        double tolerance = .25 * step;
+        double fourthSlot = lower.get(4).positionInMeasure();
+        if (score.rests().stream().anyMatch(rest -> rest.measureIndex() == 0
+                && rest.staffIndex() == 0 && rest.positionInMeasure() >= first - tolerance
+                && rest.positionInMeasure() <= fourthSlot + tolerance)) return null;
+        var anchors = upper.stream()
+                .filter(note -> note.positionInMeasure() >= first - tolerance
+                        && note.positionInMeasure() <= fourthSlot + tolerance)
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure))
+                .toList();
+        if (anchors.size() != 3 || anchors.get(0).stemDirection() == 0
+                || anchors.get(0).stemDirection() != anchors.get(1).stemDirection()) return null;
+        for (int i = 0; i < anchors.size(); i++) {
+            var anchor = anchors.get(i);
+            if (!literalOpeningAttack(anchor)
+                    || Math.abs(anchor.positionInMeasure() - lower.get(2 * i).positionInMeasure())
+                            > tolerance
+                    || (i < 2 && writtenDurationBeats(anchor) != .25)) return null;
+        }
+
+        var beats = new java.util.IdentityHashMap<ScoreNoteEvent, Double>();
+        for (int i = 0; i < lower.size(); i++) beats.put(lower.get(i), i * .125);
+        return new OpeningBassClock(beats, lower.size() * .125);
+    }
+
     private record OpeningDupleClock(java.util.Map<ScoreNoteEvent, Double> beats, double pickup) {}
 
     /** Printed 2/4 can align both opening staves even when its header shifts the playable edge. */
@@ -175,6 +247,7 @@ public final class ScoreNoteTiming {
         private final java.util.IdentityHashMap<ScoreNoteEvent, Double> tremoloAdvances;
         private final java.util.Map<ScoreNoteEvent, ScoreNoteEvent> tremoloPredecessors;
         private OpeningDupleClock openingDuple;
+        private OpeningBassClock openingBass;
 
         double provedOpeningDuplePickup() {
             return openingDuple == null ? Double.NaN : openingDuple.pickup();
@@ -182,6 +255,7 @@ public final class ScoreNoteTiming {
 
         private TimingSession() {
             openingDuple = previous == null ? null : previous.openingDuple;
+            openingBass = previous == null ? null : previous.openingBass;
             tremoloAdvances =
                     previous == null ? new java.util.IdentityHashMap<>() : previous.tremoloAdvances;
             tremoloPredecessors = previous == null ? java.util.Map.of() : previous.tremoloPredecessors;
@@ -204,6 +278,8 @@ public final class ScoreNoteTiming {
         private TimingSession(ScorePageInterpretation score) {
             this(score.notes(), score.tremoloSource());
             openingDuple = openingDupleClock(score);
+            openingBass = openingDuple == null && tremoloAdvances.isEmpty()
+                    ? openingBassClock(score) : null;
         }
 
         private Double get(List<ScoreNoteEvent> notes, TimingKey key) {
@@ -684,6 +760,11 @@ public final class ScoreNoteTiming {
         if (timing != null && timing.openingDuple != null) {
             Double anchored = timing.openingDuple.beats().get(target);
             if (anchored != null && anchored < beatsPerMeasure) return anchored;
+        }
+        if (timing != null && timing.openingBass != null
+                && timing.openingBass.length() <= .78 * beatsPerMeasure) {
+            Double anchored = timing.openingBass.beats().get(target);
+            if (anchored != null) return anchored;
         }
         var earlierEndpoint = timing == null ? null : timing.tremoloPredecessors.get(target);
         if (earlierEndpoint != null && !timing.tremoloPredecessors.containsKey(earlierEndpoint)
