@@ -44,10 +44,18 @@ final class CameraPerspective {
         return checkedCorners(tl, tr, br, bl);
     }
 
-    static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl) {
+    static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl,
+            double frameAspect) {
         double top = tr.x - tl.x, bottom = br.x - bl.x;
         double left = bl.y - tl.y, right = br.y - tr.y;
-        if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48) return null;
+        if (!(Math.min(top, bottom) > 0 && Math.min(left, right) > 0)) return null;
+        // An oblique edge can have a small projection even when its visible span
+        // is long. Convert the perpendicular components to the same pixel units.
+        double topLength = Math.hypot(top, (tr.y - tl.y) * frameAspect);
+        double bottomLength = Math.hypot(bottom, (br.y - bl.y) * frameAspect);
+        double leftLength = Math.hypot(left, (bl.x - tl.x) / frameAspect);
+        double rightLength = Math.hypot(right, (br.x - tr.x) / frameAspect);
+        if (Math.min(topLength, bottomLength) < .40 || Math.min(leftLength, rightLength) < .48) return null;
         double widthRatio = Math.min(top, bottom) / Math.max(top, bottom);
         double heightRatio = Math.min(left, right) / Math.max(left, right);
         if (widthRatio < .62 || heightRatio < .62 || Math.min(widthRatio, heightRatio) > .87)

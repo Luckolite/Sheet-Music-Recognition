@@ -98,7 +98,7 @@ final class CameraPaperBoundary {
         var br = intersection(bottomLine, rightLine);
         var bl = intersection(bottomLine, left);
         return sideTilt || forwardTilt ? CameraPerspective.fromCorners(tl, tr, br, bl, sideTilt)
-                : CameraPerspective.fromObliqueCorners(tl, tr, br, bl);
+                : CameraPerspective.fromObliqueCorners(tl, tr, br, bl, height / (double) width);
     }
 
     private static boolean nearlyLevel(Edge a, Edge b) {
