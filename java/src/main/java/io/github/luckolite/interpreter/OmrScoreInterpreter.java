@@ -15858,7 +15858,7 @@ final class OmrScoreInterpreter {
         }
         recoverFadedStaffAliases(gray, width, height, staffs, measures, semanticSlope);
         calibrateContrastedFadedStaffs(gray, width, height, staffs, semanticSlope);
-        removeCompressedOverlappingStaffAliases(staffs);
+        removeCompressedOverlappingStaffAliases(staffs, null, width, height);
         staffs.sort(Comparator.comparingDouble(staff -> staff.top));
         for (Staff staff : staffs) {
             if (!staff.printedPhase && !staff.printedSlope) {
@@ -16023,7 +16023,7 @@ final class OmrScoreInterpreter {
             staffs.add(recovered);
         }
         // Regional recovery can establish the real staff after the earlier alias cleanup.
-        removeCompressedOverlappingStaffAliases(staffs);
+        removeCompressedOverlappingStaffAliases(staffs, gray, width, height);
         staffs.sort(Comparator.comparingDouble(staff -> staff.top));
         for (int i = staffs.size() - 2; i >= 0; i--) {
             Staff upper = staffs.get(i), lower = staffs.get(i + 1);
@@ -16087,29 +16087,43 @@ final class OmrScoreInterpreter {
     }
 
     /** A compressed semantic alias can overlap a complete page-scale staff and steal its notes. */
-    private static void removeCompressedOverlappingStaffAliases(List<Staff> staffs) {
+    private static void removeCompressedOverlappingStaffAliases(
+            List<Staff> staffs, byte[] gray, int width, int height) {
         float[] gaps = new float[staffs.size()];
         for (int i = 0; i < staffs.size(); i++) gaps[i] = staffs.get(i).gap;
         float pageGap = gaps.length == 0 ? 0 : median(gaps);
         staffs.removeIf(
                 alias -> {
                     if (alias.gap >= pageGap * .6f) return false;
-                    for (Staff printed : staffs)
-                        if (printed != alias
-                                && printed.gap >= pageGap * .85f
-                                && printed.gap >= alias.gap * 1.6f
-                                && Math.min(printed.bottom, alias.bottom)
-                                                - Math.max(printed.top, alias.top)
-                                        >= alias.gap * 2f
-                                && Math.abs(
-                                                (printed.top
-                                                                + printed.bottom
-                                                                - alias.top
-                                                                - alias.bottom)
-                                                        * .5f)
-                                        <= printed.gap * 2.5f) return true;
+                    for (Staff printed : staffs) {
+                        if (printed == alias || printed.gap < pageGap * .85f
+                                || printed.gap < alias.gap * 1.6f) continue;
+                        float overlap = Math.min(printed.bottom, alias.bottom)
+                                - Math.max(printed.top, alias.top);
+                        if (overlap < alias.gap) continue;
+                        float centerDistance = Math.abs(
+                                (printed.top + printed.bottom - alias.top - alias.bottom) * .5f);
+                        if (overlap >= alias.gap * 2f && centerDistance <= printed.gap * 2.5f)
+                            return true;
+                        if (gray != null && alias.gap < pageGap * .5f
+                                && centerDistance <= printed.gap * 3f
+                                && unprintedStaffEdgeAlias(alias, printed, gray, width, height))
+                            return true;
+                    }
                     return false;
                 });
+    }
+
+    private static boolean unprintedStaffEdgeAlias(
+            Staff alias, Staff printed, byte[] gray, int width, int height) {
+        var aliasRails = PrintedStaffAdmission.railEvidence(gray, width, height, 0, width - 1,
+                alias.pitchGap, (line, x) -> staffRuleAt(alias, line, x, width));
+        if (aliasRails.alignedColumns() >= Math.max(4, Math.round(width * .02f))
+                || aliasRails.longestRun() >= aliasRails.minimumRun()) return false;
+        // Cross-staff engraving can seed a compressed band across only one outer rule.
+        // Remove it only when the overlapping staff independently has printed rails.
+        return PrintedStaffAdmission.railEvidence(gray, width, height, 0, width - 1,
+                printed.pitchGap, (line, x) -> staffRuleAt(printed, line, x, width)).printed();
     }
 
     /**
