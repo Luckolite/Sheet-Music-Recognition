@@ -45355,6 +45355,9 @@ final class OmrScoreInterpreter {
                 }
                 if (possible.isEmpty()) continue;
                 var bands = thickPairedRailBands(gray, raw, width, height, left.shaft, right.shaft, slope, gap);
+                boolean crossedStaffRule = bands.isEmpty();
+                if (crossedStaffRule) bands = pairedRailBandsAcrossStaffRule(gray, raw, width, height,
+                        staff, owners, index, slope);
                 if (bands.size() != 2) continue;
                 for (var head : possible) {
                     var borrowed = attachedRawStem(gray, width, height, head, gap, 2, 170);
@@ -45362,6 +45365,7 @@ final class OmrScoreInterpreter {
                             || borrowed != null && (borrowed[2] != 1
                                     || !returnsToRailHead(borrowed, left, gap)
                                             && !returnsToRailHead(borrowed, right, gap))) continue;
+                    if (crossedStaffRule && borrowed == null) continue;
                     if (railBandsOwnHead(labels, gray, raw, width, head, left.shaft, right.shaft, slope, bands, gap))
                         result.add(head);
                 }
@@ -45369,6 +45373,93 @@ final class OmrScoreInterpreter {
         }
         return result;
     }
+
+    /** A real staff rule can close one paper seam while the same two rails separate next to it. */
+    private static List<BeamInkBand> pairedRailBandsAcrossStaffRule(byte[] gray, byte[] raw,
+            int width, int height, Staff staff, List<RailHeadOwner> owners, int index, float slope) {
+        if (staff.pitchTrack == null) return List.of();
+        int[] left = owners.get(index - 1).shaft, right = owners.get(index).shaft;
+        float gap = staff.gap;
+        int inset = Math.round(gap * .24f), first = left[0] + inset, last = right[0] - inset;
+        int reach = Math.round(gap * 4.7f);
+        float witnessLeft = left[0] - reach, witnessRight = right[0] + reach;
+        float[] rulesLeft = null, rulesRight = null;
+        for (int nearby : new int[] {index + 1, index - 1}) {
+            if (nearby <= 0 || nearby >= owners.size()) continue;
+            int[] a = owners.get(nearby - 1).shaft, b = owners.get(nearby).shaft;
+            int span = b[0] - a[0];
+            if (span < gap * 1.5f || span > gap * 3.6f) continue;
+            float nearbySlope = (b[1] - a[1]) / (float) span;
+            if (Math.abs(nearbySlope - slope) > .15f) continue;
+            var rails = thickPairedRailBands(gray, raw, width, height, a, b, nearbySlope, gap);
+            if (rails.size() != 2 || !retainsRailCenters(gray, raw, width, height,
+                            left, slope, rails, first, last)) continue;
+            if (rulesLeft == null) {
+                rulesLeft = sourceRulesAt(gray, raw, width, height, staff, witnessLeft);
+                rulesRight = sourceRulesAt(gray, raw, width, height, staff, witnessRight);
+                if (rulesLeft == null || rulesRight == null || Math.abs(rulesLeft[1] - rulesRight[1]) > .5f)
+                    return List.of();
+            }
+            if (staffRuleBridgesRailSeam(gray, raw, width, height, left, slope, rails, first, last,
+                            witnessLeft, witnessRight, rulesLeft, rulesRight)) return rails;
+        }
+        return List.of();
+    }
+
+    private static float[] sourceRulesAt(byte[] gray, byte[] raw, int width, int height, Staff staff, float x) {
+        if (x < 0 || x >= width) return null;
+        var frame = headerPrintedFrame(staff, x);
+        float[] source = PrintedDirectionStaff.printedRules(raw, width, height, x, frame.bottom, Math.round(frame.gap));
+        if (source == null || raw == gray) return source;
+        float[] decoder = PrintedDirectionStaff.printedRules(gray, width, height, x, frame.bottom, Math.round(frame.gap));
+        return decoder != null && Math.abs(source[0] - decoder[0]) <= 1
+                && Math.abs(source[1] - decoder[1]) <= .5f ? source : null;
+    }
+
+    private static boolean retainsRailCenters(byte[] gray, byte[] raw, int width, int height,
+            int[] left, float slope, List<BeamInkBand> rails, int first, int last) {
+        for (var rail : rails) {
+            int depth = (rail.top + rail.bottom) / 2, ink = 0;
+            for (int x = first; x <= last; x++) {
+                int y = railAxis(left, slope, x) + depth;
+                if (y < 0 || y >= height) return false;
+                int at = y * width + x;
+                if ((gray[at] & 255) < 165 && (raw[at] & 255) < 165) ink++;
+            }
+            if (ink < (last - first + 1) * .90f) return false;
+        }
+        return true;
+    }
+
+    private static boolean staffRuleBridgesRailSeam(byte[] gray, byte[] raw, int width, int height,
+            int[] left, float slope, List<BeamInkBand> rails, int first, int last,
+            float witnessLeft, float witnessRight, float[] rulesLeft, float[] rulesRight) {
+        int cells = last - first + 1;
+        for (int depth = rails.get(0).bottom + 1; depth < rails.get(1).top; depth++) {
+            int paper = 0;
+            int[] onRule = new int[5];
+            for (int x = first; x <= last; x++) {
+                int y = railAxis(left, slope, x) + depth;
+                if (y < 0 || y >= height) return false;
+                int at = y * width + x;
+                if ((gray[at] & 255) >= 190 && (raw[at] & 255) >= 190) {
+                    paper++;
+                } else if ((gray[at] & 255) < 165 && (raw[at] & 255) < 165) {
+                    float ratio = (x - witnessLeft) / (witnessRight - witnessLeft);
+                    float bottom = rulesLeft[0] + ratio * (rulesRight[0] - rulesLeft[0]);
+                    float gap = rulesLeft[1] + ratio * (rulesRight[1] - rulesLeft[1]);
+                    int line = Math.round((bottom - y) / gap);
+                    if (line >= 0 && line < onRule.length && Math.abs(y - (bottom - line * gap)) <= 1.5f)
+                        onRule[line]++;
+                }
+            }
+            if (paper < cells * .20f) continue;
+            for (int ruled : onRule)
+                if (ruled >= cells * .35f && ruled + paper >= cells * .90f) return true;
+        }
+        return false;
+    }
+
 
     private record RailHeadOwner(Component head, int[] shaft) {}
     private record BeamInkBand(int top, int bottom) {}

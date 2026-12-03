@@ -23,6 +23,44 @@ public class GrandStaffPairedRailHeadTest {
         assertEquals(0, rejected(false, true));
     }
 
+    @Test
+    public void onlyARegisteredStaffRuleCanExplainTheClosedSeam() throws Exception {
+        assertEquals(true, seam(112));
+        assertEquals(false, seam(0));
+        assertEquals(false, seam(116));
+    }
+
+    private static boolean seam(int crossingRow) throws Exception {
+        byte[] ink = new byte[WIDTH * HEIGHT];
+        Arrays.fill(ink, (byte) 255);
+        int[] left = {55, 100, -1};
+        float slope = .053f;
+        for (int x = 60; x <= 130; x++) {
+            int axis = Math.round(left[1] + slope * (x - left[0]));
+            for (int depth = 0; depth <= 22; depth++) {
+                if (depth >= 10 && depth < 14) continue;
+                ink[(axis + depth) * WIDTH + x] = 0;
+            }
+            if (crossingRow > 0) {
+                ink[crossingRow * WIDTH + x] = 0;
+                ink[(crossingRow + 1) * WIDTH + x] = 0;
+            }
+        }
+        var host = OmrScoreInterpreter.class;
+        var band = Class.forName(host.getName() + "$BeamInkBand");
+        var create = band.getDeclaredConstructor(int.class, int.class);
+        create.setAccessible(true);
+        var rails = List.of(create.newInstance(0, 9), create.newInstance(14, 22));
+        var predicate = host.getDeclaredMethod("staffRuleBridgesRailSeam", byte[].class,
+                byte[].class, int.class, int.class, int[].class, float.class, List.class,
+                int.class, int.class, float.class, float.class, float[].class, float[].class);
+        predicate.setAccessible(true);
+        float[] staff = {184.5f, GAP};
+        return (boolean) predicate.invoke(null, ink, ink, WIDTH, HEIGHT, left, slope, rails,
+                60, 130, 30f, 160f, staff, staff);
+    }
+
+
     private static int rejected(boolean independentStem, boolean brokenSourceRail) throws Exception {
         byte[] ink = new byte[WIDTH * HEIGHT], labels = new byte[ink.length];
         Arrays.fill(ink, (byte) 255);
