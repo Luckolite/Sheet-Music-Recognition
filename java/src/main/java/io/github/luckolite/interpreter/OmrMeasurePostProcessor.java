@@ -2134,7 +2134,7 @@ final class OmrMeasurePostProcessor {
             float slope, StaffPitchTrack track, PrintedQuarterRestBoundary restBoundaries) {
         List<Integer> boundaries = new ArrayList<>();
         boundaries.add(left);
-        int minimumGap = Math.max(Math.round(gap * 2.5f), width / 55);
+        int minimumGap = minimumMeasureGap(width, gap);
         // Clip each run before taking its midpoint, including a run crossing a shortened right edge.
         int next = columns.nextSetBit(0);
         while (next >= 0 && next < right - left) {
@@ -2158,6 +2158,10 @@ final class OmrMeasurePostProcessor {
         // With no internal barline, the semantic staff extent is still one trustworthy measure;
         // unlike the retired detector, this never invents evenly spaced subdivisions.
         return boundaries.size() > 32 ? List.of() : List.copyOf(boundaries);
+    }
+
+    private static int minimumMeasureGap(int width, float gap) {
+        return Math.max(Math.round(gap * 2.5f), width / 55);
     }
 
     /** Merge only inner bars independently agreed by two printed five-rule frames. */
@@ -3705,6 +3709,9 @@ final class OmrMeasurePostProcessor {
                     || slope > .025f
                     || projected && Math.abs(upper.slope - lower.slope) > .007f) continue;
             int left = Math.max(upper.left, lower.left), right = Math.min(upper.right, lower.right);
+            // Both shafts of a repeat are one boundary. Keep the same minimum spacing as
+            // ordinary cuts when this projected pass supplies a previously missing rule.
+            float separation = projected ? minimumMeasureGap(width, gap) : gap * .7f;
             for (int x = left + Math.round(gap * 2); x < right - gap * 2; x++) {
                 if (!work.pay(
                         32L * (lower.bottom - upper.top + 1) + system.boundaries.size() * 3L + 32,
@@ -3713,7 +3720,7 @@ final class OmrMeasurePostProcessor {
                 for (int boundaryIndex = 0;
                         boundaryIndex < system.boundaries.size();
                         boundaryIndex++)
-                    existing |= Math.abs(system.boundaries.get(boundaryIndex) - x) < gap * .7f;
+                    existing |= Math.abs(system.boundaries.get(boundaryIndex) - x) < separation;
                 if (existing) continue;
                 float upperShift = projected ? upper.slope * (x - width * .5f) : 0f;
                 float lowerShift = projected ? lower.slope * (x - width * .5f) : 0f;
