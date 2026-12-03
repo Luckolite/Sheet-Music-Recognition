@@ -8407,6 +8407,9 @@ final class OmrScoreInterpreter {
         for (Staff staff : staffs) {
             List<ClefGlyph> clefs = new ArrayList<>();
             float gap = staff.gap;
+            float firstNoteX = width;
+            for (int i = 0; i < result.size(); i++)
+                if (noteStaffs[i] == staff) firstNoteX = Math.min(firstNoteX, result.get(i).head.minX);
             for (Component original : glyphs) {
                 Component glyph =
                         joinTrebleCurl(
@@ -8529,7 +8532,8 @@ final class OmrScoreInterpreter {
                                     printed);
                     // The header stage already rejoins semantic clef fragments
                     // in the verified local physical frame.
-                    candidate = joinHeaderClefFragments(candidate, glyphs, printed);
+                    if (original.maxX < firstNoteX)
+                        candidate = joinHeaderClefFragments(candidate, glyphs, printed);
                     float cg = printed.gap,
                             ch = candidate.maxY - candidate.minY + 1,
                             cw = candidate.maxX - candidate.minX + 1;
@@ -8609,9 +8613,6 @@ final class OmrScoreInterpreter {
             // A staff rule may split the printed upper loop into SYMBOL while
             // leaving the large lower curl in CLEF_OR_KEY. Use the same complete
             // bounded header proof as key recognition, only before the first note.
-            float firstNoteX = width;
-            for (int i = 0; i < result.size(); i++)
-                if (noteStaffs[i] == staff) firstNoteX = Math.min(firstNoteX, result.get(i).head.minX);
             if (staff.count == 2 && firstNoteX < width && gray != null && source != null)
                 excludeMergedOpeningSharps(clefs, glyphs, labels, gray, source, width, height,
                         gap, firstNoteX);
