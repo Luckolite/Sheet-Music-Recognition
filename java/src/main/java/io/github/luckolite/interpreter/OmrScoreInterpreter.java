@@ -825,6 +825,10 @@ final class OmrScoreInterpreter {
         }
         recoverFirstLedgerHalfCompanions(labels, gray, annotationGray, width, height, staffs,
                 rawHeadComponents, recoveredFadedHeads, unlabelledHalfShafts);
+        var dottedHollowChordHeads = java.util.Collections.newSetFromMap(
+                new java.util.IdentityHashMap<Component, Boolean>());
+        recoverDottedHollowBassChords(labels, gray, annotationGray, width, height, staffs, measures,
+                symbolComponents, rawHeadComponents, recoveredFadedHeads, unlabelledHalfShafts, dottedHollowChordHeads);
         var splitAccidentalProofs = new ArrayList<SourceLocalAccidental.SplitAccidental>();
         var originalAccidentalGlyphs = new ArrayList<Object>();
         originalAccidentalGlyphs.addAll(symbolComponents);
@@ -3015,6 +3019,12 @@ final class OmrScoreInterpreter {
                     && writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
                     && solidDownstemLedgerStepIsOneHigh(gray, annotationGray, width, height, head,
                             localBottom, localGap, step)) step--;
+            if (!unpitched && dottedHollowChordHeads.contains(head)) {
+                beamCount = 0;
+                augmentationDots = 1;
+                unbeamedDuration = ScoreNoteEvent.DURATION_HALF;
+                admissions.add("DOTTED_HOLLOW_CHORD");
+            }
             ScoreNoteEvent event =
                     new ScoreNoteEvent(
                                     measureIndex,
@@ -25446,6 +25456,211 @@ final class OmrScoreInterpreter {
                         gray, width, height, head.minX, head.minY, head.maxX, head.maxY, gap);
     }
 
+    /** A column of independently printed dots can recover the hollow bodies on one capped chord stem. */
+    private static void recoverDottedHollowBassChords(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, List<Staff> staffs, List<MeasureRegion> measures, List<Component> symbols,
+            List<Component> heads, List<Component> recovered, Map<Component, Integer> halfShafts,
+            java.util.Set<Component> dotted) {
+        if (raw == null || gray == null) return;
+        for (var staff : staffs) {
+            float gap = staff.gap;
+            if (staff.count != 2 || staff.index != 1 || gap < 14 || gap > 34) continue;
+            for (var bar : measures) {
+                if (staff.top < bar.top() * height || staff.bottom > bar.bottom() * height) continue;
+                int left = Math.round(bar.left() * width + gap * 1.65f);
+                int right = Math.min(Math.round(bar.right() * width), left + Math.round(gap * 3.7f));
+                int top = Math.max(0, Math.round(staff.top - gap * .48f));
+                int bottom = Math.min(height - 1, Math.round(staff.bottom + gap * 1.4f));
+                if (left < 1 || right >= width - 1 || right - left < gap * 2) continue;
+                long seeds = symbols.stream().filter(sym -> sym.centerX >= left && sym.centerX <= right
+                        && sym.centerY >= top && sym.centerY <= bottom && dottedChordMark(sym, gap))
+                        .limit(2).count();
+                if (seeds < 2) continue;
+                var marks = darkDotComponentsInBox(gray, width, left, right, top, bottom, gap, 165).stream()
+                        .filter(dot -> dottedChordMark(dot, gap)).toList();
+                if (marks.size() < 3 || marks.size() > 12) continue;
+                List<HollowChordBody> proof = List.of();
+                for (var anchor : marks) {
+                    var column = marks.stream().filter(dot -> Math.abs(dot.centerX - anchor.centerX) <= gap * .18f)
+                            .sorted(Comparator.comparingDouble(Component::centerY)).toList();
+                    if (column.size() < 3 || column.size() > 5) continue;
+                    // A second row of marks owns double-dot rhythm, outside this proof.
+                    if (column.stream().allMatch(dot -> marks.stream().anyMatch(other ->
+                            other.centerX - dot.centerX >= gap * .32f
+                                    && other.centerX - dot.centerX <= gap * .95f
+                                    && Math.abs(other.centerY - dot.centerY) <= gap * .18f))) continue;
+                    if (!proof.isEmpty()) continue;
+                    if (raw != gray && !confirmedDotColumn(raw, width, left, right, top, bottom, gap, column)) continue;
+                    var picks = new ArrayList<List<HollowChordBody>>(column.size());
+                    for (var dot : column)
+                        picks.add(hollowChordBodies(labels, gray, raw, width, height, dot, gap));
+                    var paths = new ArrayList<List<HollowChordBody>>();
+                    matchHollowChord(picks, 0, new ArrayList<>(), paths, gap);
+                    proof = paths.stream().max(Comparator.comparingDouble(path ->
+                            path.stream().mapToDouble(HollowChordBody::score).sum())).orElse(List.of());
+                }
+                if (proof.isEmpty()) continue;
+                for (var body : proof) {
+                    Component head = body.head();
+                    heads.removeIf(old -> Math.abs(old.centerX - head.centerX) < gap * .84f
+                            && Math.abs(old.centerY - head.centerY) < gap * .61f);
+                    heads.add(head);
+                    recovered.add(head);
+                    halfShafts.put(head, -body.stem()[2]);
+                    dotted.add(head);
+                }
+            }
+        }
+    }
+
+    private static boolean confirmedDotColumn(byte[] raw, int width, int left, int right, int top,
+            int bottom, float gap, List<Component> column) {
+        var marks = darkDotComponentsInBox(raw, width, left, right, top, bottom, gap, 165);
+        for (var dot : column)
+            if (marks.stream().noneMatch(other -> dottedChordMark(other, gap)
+                    && Math.abs(other.centerX - dot.centerX) <= gap * .17f
+                    && Math.abs(other.centerY - dot.centerY) <= gap * .17f)) return false;
+        return true;
+    }
+
+    private static boolean dottedChordMark(Component dot, float gap) {
+        int w = dot.maxX - dot.minX + 1, h = dot.maxY - dot.minY + 1;
+        return w >= gap * .31f && h >= gap * .31f && w <= gap * .63f && h <= gap * .63f
+                && Math.max(w, h) <= Math.min(w, h) * 1.37f && dot.area >= w * h * .56f;
+    }
+
+    private record HollowChordBody(Component head, int[] stem, float score) {}
+
+    private static List<HollowChordBody> hollowChordBodies(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component dot, float gap) {
+        var scores = new ArrayList<HollowChordBody>();
+        int stride = Math.max(1, Math.round(gap * .08f));
+        int center = Math.round(dot.centerX - gap * 1.48f), radius = Math.round(gap * .19f);
+        for (int y = Math.round(dot.centerY - gap * .65f);
+                y <= Math.round(dot.centerY + gap * .65f); y += stride) {
+            for (int x = center - radius; x <= center + radius; x += stride) {
+                float source = hollowChordBodyScore(gray, width, height, x, y, gap);
+                if (source < .60f) continue;
+                float other = raw == gray ? source : hollowChordBodyScore(raw, width, height, x, y, gap);
+                if (other < .60f) continue;
+                int l = Math.round(x - gap * .70f), r = Math.round(x + gap * .70f);
+                int t = Math.round(y - gap * .55f), b = Math.round(y + gap * .55f);
+                var head = new Component(Math.round(gap * gap * .44f), l, r, t, b, x, y);
+                int[] stem = dottedChordStem(gray, width, height, head, gap);
+                if (stem == null || !freeChordStemTip(gray, width, height, head, gap, stem)) continue;
+                if (raw != gray) {
+                    int[] rawStem = dottedChordStem(raw, width, height, head, gap);
+                    if (rawStem == null || rawStem[2] != stem[2]
+                            || Math.abs(rawStem[0] - stem[0]) > gap * .14f
+                            || Math.abs(rawStem[1] - stem[1]) > gap * .19f
+                            || !freeChordStemTip(raw, width, height, head, gap, rawStem)) continue;
+                }
+                if (!printedOpenOval(labels, gray, width, height, head, gap)) continue;
+                scores.add(new HollowChordBody(head, stem,
+                        Math.min(source, other) - .04f * Math.abs(y - dot.centerY) / gap));
+            }
+        }
+        scores.sort(Comparator.comparingDouble(HollowChordBody::score).reversed());
+        var distinct = new ArrayList<HollowChordBody>();
+        for (var candidate : scores) {
+            if (distinct.stream().anyMatch(other -> Math.abs(other.head().centerY - candidate.head().centerY)
+                    <= gap * .31f)) continue;
+            distinct.add(candidate);
+            if (distinct.size() == 3) break;
+        }
+        return distinct;
+    }
+
+    private static void matchHollowChord(List<List<HollowChordBody>> choices, int dot,
+            List<HollowChordBody> chain, List<List<HollowChordBody>> paths, float gap) {
+        if (dot == choices.size()) {
+            paths.add(List.copyOf(chain));
+            return;
+        }
+        for (var entry : choices.get(dot)) {
+            if (!chain.isEmpty()) {
+                var first = chain.get(0);
+                var prior = chain.get(chain.size() - 1);
+                if (entry.head().centerY - prior.head().centerY < gap * .70f
+                        || Math.abs(entry.head().centerX - first.head().centerX) > gap * .24f
+                        || entry.stem()[2] != first.stem()[2]
+                        || Math.abs(entry.stem()[0] - first.stem()[0]) > gap * .14f
+                        || Math.abs(entry.stem()[1] - first.stem()[1]) > gap * .21f) continue;
+            }
+            chain.add(entry);
+            matchHollowChord(choices, dot + 1, chain, paths, gap);
+            chain.remove(chain.size() - 1);
+        }
+    }
+
+    private static int[] dottedChordStem(byte[] gray, int width, int height, Component head, float gap) {
+        // The head nearest the common cap can have a shorter visible stem than its siblings.
+        return attachedRawStem(gray, width, height, head, gap,
+                Math.max(1, Math.round(gap * .16f)), 170, 9, null, 1.85f);
+    }
+
+    private static boolean freeChordStemTip(byte[] gray, int width, int height,
+            Component head, float gap, int[] stem) {
+        int x = stem[0], y = stem[1], dir = stem[2];
+        if (x < gap || x + gap >= width || y < gap || y + gap >= height
+                || (y - head.centerY) * dir < gap * 1.6f) return false;
+        int start = Math.max(2, Math.round(gap * .20f)), finish = Math.round(gap * .76f);
+        for (int atY = y - Math.round(gap * .45f); atY <= y + Math.round(gap * .45f); atY++) {
+            for (int side : new int[] {-1, 1}) {
+                int ink = 0;
+                for (int i = start; i <= finish; i++)
+                    if ((gray[atY * width + x + side * i] & 255) < 170) ink++;
+                if (ink >= (finish - start + 1) * .64f) return false;
+            }
+        }
+        return true;
+    }
+
+    private static float hollowChordBodyScore(byte[] gray, int width, int height,
+            int x, int y, float gap) {
+        int flank = Math.round(gap), rx = Math.round(gap * .84f), ry = Math.round(gap * .90f);
+        if (x < flank * 2 || x + flank * 2 >= width || y < ry || y + ry >= height) return 0;
+        int[] dark = new int[4], ring = new int[4];
+        int paper = 0, core = 0, outside = 0, outer = 0;
+        float xScale = 1f / (gap * .72f), yScale = 1f / (gap * .49f);
+        for (int dy = -ry; dy <= ry; dy++) {
+            int at = (y + dy) * width + x;
+            int left = 0, right = 0;
+            for (int dx = flank; dx < 2 * flank; dx++) {
+                if ((gray[at - dx] & 255) < 185) left++;
+                if ((gray[at + dx] & 255) < 185) right++;
+            }
+            if (left >= flank * .76f && right >= flank * .76f) continue;
+            for (int dx = -rx; dx <= rx; dx++) {
+                float u = dx * xScale, v = (dy + dx * .48f) * yScale, radius = u * u + v * v;
+                int value = gray[at + dx] & 255;
+                if (radius < .42f) {
+                    core++;
+                    if (value >= 190) paper++;
+                } else if (radius >= .52f && radius <= 1.15f) {
+                    int quadrant = (u > 0 ? 2 : 0) + (v > 0 ? 1 : 0);
+                    ring[quadrant]++;
+                    if (value < 165) dark[quadrant]++;
+                } else if (radius >= 1.30f && radius <= 1.92f) {
+                    outer++;
+                    if (value < 165) outside++;
+                }
+            }
+        }
+        if (core < gap * gap * .15f || paper < core * .67f) return 0;
+        float minimum = 1, total = 0;
+        for (int q = 0; q < 4; q++) {
+            if (ring[q] < gap * gap * .06f || dark[q] < ring[q] * .37f) return 0;
+            float fraction = (float) dark[q] / ring[q];
+            minimum = Math.min(minimum, fraction);
+            total += fraction;
+        }
+        return .5f * paper / core + .1375f * total + .15f * minimum
+                - .3f * outside / Math.max(1, outer);
+    }
+
+
+
     /** Labelled bottom-line half heads can own a second oval through the first ledger. */
     private static void recoverFirstLedgerHalfCompanions(
             byte[] labels, byte[] gray, byte[] raw, int width, int height, List<Staff> staffs,
@@ -36554,6 +36769,11 @@ final class OmrScoreInterpreter {
         // entire dot there; clipping its edge made the bounded-component guard discard it.
         int top = Math.max(0, Math.round(head.centerY - gap * .92f));
         int bottom = Math.min(height - 1, Math.round(head.centerY + gap * .92f));
+        return darkDotComponentsInBox(gray, width, left, right, top, bottom, gap, threshold);
+    }
+
+    private static List<Component> darkDotComponentsInBox(byte[] gray, int width,
+            int left, int right, int top, int bottom, float gap, int threshold) {
         int localWidth = right - left + 1, localHeight = bottom - top + 1;
         // No component can be enclosed by a window without an interior.
         if (localWidth < 3 || localHeight < 3) return List.of();
@@ -44821,6 +45041,21 @@ final class OmrScoreInterpreter {
             int inkThreshold,
             int maxStemGaps,
             int[] restBand) {
+        return attachedRawStem(gray, width, height, head, gap, maxBlank, inkThreshold, maxStemGaps,
+                restBand, 2.3f);
+    }
+
+    private static int[] attachedRawStem(
+            byte[] gray,
+            int width,
+            int height,
+            Component head,
+            float gap,
+            int maxBlank,
+            int inkThreshold,
+            int maxStemGaps,
+            int[] restBand,
+            float minimumLength) {
         if (gray == null) return null;
         // A photographed page can be darker than the fixed stem threshold.
         // Retain the pale-ink fallback on light paper; shaded paper must have
@@ -44866,7 +45101,7 @@ final class OmrScoreInterpreter {
         }
         // Touching seconds occupy opposite sides of their shared stem, so
         // the stem lies inside the fused head component rather than at its edge.
-        if (bestLength < gap * 2.3f
+        if (bestLength < gap * minimumLength
                 && head.maxX - head.minX + 1 >= gap * 1.8f
                 && head.maxX - head.minX + 1 <= gap * 3.2f
                 && head.maxY - head.minY + 1 >= gap * .95f
@@ -44901,7 +45136,7 @@ final class OmrScoreInterpreter {
                 }
             }
         }
-        return bestDirection != 0 && bestLength >= gap * 2.3f
+        return bestDirection != 0 && bestLength >= gap * minimumLength
                 ? new int[] {bestX, bestEnd, bestDirection} : null;
     }
 
