@@ -10,9 +10,14 @@ import java.util.List;
 final class MultiMeasureRestDetector {
     private MultiMeasureRestDetector() {}
 
-    record RestBarCandidate(int measureIndex, MeasureRegion region, boolean compoundOpening) {
+    record RestBarCandidate(int measureIndex, MeasureRegion region, boolean compoundOpening,
+            PrintedCClef.Courtesy courtesyClef) {
         RestBarCandidate(int measureIndex, MeasureRegion region) {
-            this(measureIndex, region, false);
+            this(measureIndex, region, false, null);
+        }
+
+        RestBarCandidate(int measureIndex, MeasureRegion region, boolean compoundOpening) {
+            this(measureIndex, region, compoundOpening, null);
         }
     }
 
@@ -261,6 +266,14 @@ final class MultiMeasureRestDetector {
                             - countGlyphHeads(
                                     countGlyph, labels, width, height, noteRegions.get(index))
                     > noteFreeLimit) {
+                if (index > 0 && index == measures.size() - 1 && countGlyph != null) {
+                    var clef = terminalRestClef(labels, gray, width, height, parent,
+                            noteRegions.get(index), noteheadPixels[index], countGlyph);
+                    if (clef != null) {
+                        result.add(new RestBarCandidate(index, parent, false, clef));
+                        continue;
+                    }
+                }
                 var possibleCounts = nearbyRestCounts(parent, tokens);
                 if (possibleCounts.size() < 2
                         || !hasThickHorizontalBar(gray, width, height, parent)) continue;
@@ -603,6 +616,60 @@ final class MultiMeasureRestDetector {
         if (!centeredCount(count, parent)) return false;
         var rest = cappedRestWindow(gray, width, height, parent);
         return rest != null && centeredCount(count, rest);
+    }
+
+    private static PrintedCClef.Courtesy terminalRestClef(
+            byte[] labels, byte[] gray, int width, int height, MeasureRegion parent,
+            MeasureRegion noteRegion, int heads, MeasureNumberReconciler.NumberToken count) {
+        float gap = (parent.bottom() - parent.top()) * height / 8.2f;
+        int left = Math.round(parent.left() * width), right = Math.round(parent.right() * width);
+        float countX = (count.left() + count.right()) * width * .5f;
+        if (count.value() != 2 || gap < 8 || gap > 31 || !centeredCount(count, parent)
+                || right - left < gap * 4.4f || right - left > gap * 9f) return null;
+        var rails = PrintedDirectionStaff.printedRules(gray, width, height, countX,
+                parent.bottom() * height - gap * 2.1f, gap);
+        if (rails == null) return null;
+        gap = rails[1];
+        float bottom = rails[0];
+        int top = Math.round(bottom - gap * 4);
+        if (!countAboveRule(count, labels, gray, width, height, top)
+                || top - count.bottom() * height > gap) return null;
+        int center = Math.round(countX), row = Math.round(bottom - gap * 2);
+        var ink = inkBand(gray, width, height, center, row);
+        if (ink == null || ink.thickness() < gap * .35f || ink.thickness() > gap * 1.05f) return null;
+        int a = walkRestBar(gray, width, height, center, ink.center(), left, -1, gap);
+        int b = walkRestBar(gray, width, height, center, ink.center(), right, 1, gap);
+        if (a < 0 || b < 0 || b - a < gap * 1.75f || b - a > gap * 3.8f
+                || Math.abs((a + b) * .5f - countX) > gap * .48f) return null;
+        var clef = PrintedCClef.findCourtesy(gray, width, height,
+                Math.round(b + gap * .55f), Math.round(right - gap * 1.55f), bottom, gap);
+        if (clef == null || !rightOfCourtesyClef(gray, width, top, Math.round(bottom), right, clef))
+            return null;
+        int numeral = countGlyphHeads(count, labels, width, height, noteRegion);
+        int explained = 0, dark = 0;
+        int topBound = Math.max(0, Math.round(clef.y() - clef.gap() * 1.7f));
+        int bottomBound = Math.min(height - 1, Math.round(clef.y() + clef.gap() * 1.7f));
+        for (int y = topBound; y <= bottomBound; y++)
+            for (int x = Math.round(clef.x()); x <= right; x++)
+                if (clef.ownsBowl(x, y) && labels[y * width + x] == OmrMeasurePostProcessor.NOTEHEAD) {
+                    explained++;
+                    if ((gray[y * width + x] & 255) < 165) dark++;
+                }
+        return explained > 0 && explained + numeral == heads && dark >= explained * .55f
+                ? clef : null;
+    }
+
+    private static boolean rightOfCourtesyClef(
+            byte[] gray, int width, int top, int bottom, int right, PrintedCClef.Courtesy clef) {
+        int from = Math.round(clef.x() + clef.gap() * 2.16f);
+        int to = Math.min(width - 2, Math.round(right + clef.gap() * .8f));
+        for (int x = from; x <= to; x++) {
+            int dark = 0;
+            for (int y = top; y <= bottom; y++)
+                if ((gray[y * width + x] & 255) < 150) dark++;
+            if (dark >= (bottom - top + 1) * .84f) return true;
+        }
+        return false;
     }
 
     private static List<MeasureNumberReconciler.NumberToken> nearbyRestCounts(

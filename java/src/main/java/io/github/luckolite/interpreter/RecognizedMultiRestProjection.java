@@ -45,6 +45,7 @@ final class RecognizedMultiRestProjection {
             }
         var added = new ArrayList<ScoreRestEvent>();
         var compoundAliases = new BitSet(measures.size());
+        var courtesyAliases = new ArrayList<ScoreNoteEvent>();
         boolean stackedOpeningKey = false;
         for (var entry : runs.entrySet()) {
             var parent = entry.getKey();
@@ -73,6 +74,21 @@ final class RecognizedMultiRestProjection {
             int x = Math.round((window.left() + window.right()) * .5f * w);
             float[] rows = member.physicalRows(x, w);
             if (rows == null) continue;
+            if (a.candidate().courtesyClef() != null) {
+                var groupNotes = score.notes().stream()
+                        .filter(note -> note.measureIndex() >= run.first && note.measureIndex() < run.end)
+                        .toList();
+                if (groupNotes.size() == 1) {
+                    var note = groupNotes.get(0);
+                    float noteX = (parent.left() + note.positionInMeasure()
+                            * (parent.right() - parent.left())) * w;
+                    if (note.staffIndex() == 0 && note.staffCount() == 1 && note.stemDirection() == 0
+                            && a.candidate().courtesyClef().ownsBowl(noteX, note.pageY() * h)) {
+                        notes[note.measureIndex()] = false;
+                        courtesyAliases.add(note);
+                    }
+                }
+            }
             boolean conflict = false, empty = true, complete = true;
             for (int i = run.first; i < run.end; i++) {
                 if (notes[i] || nonFull[i] || rests[i] > 1) conflict = true;
@@ -100,7 +116,7 @@ final class RecognizedMultiRestProjection {
                         ScoreRestEvent.fullMeasure(
                                 i, .5f, rows[2] / h, (rows[4] - rows[0]) / 4 / h, 0, 1));
         }
-        if (added.isEmpty()) return score;
+        if (added.isEmpty() && courtesyAliases.isEmpty()) return score;
         added.sort(Comparator.comparingInt(ScoreRestEvent::measureIndex));
         var result = new ArrayList<ScoreRestEvent>();
         int next = 0;
@@ -111,8 +127,10 @@ final class RecognizedMultiRestProjection {
             result.add(old);
         }
         while (next < added.size()) result.add(added.get(next++));
-        var keptNotes = compoundAliases.isEmpty() ? score.notes() : score.notes().stream()
-                .filter(note -> !compoundAliases.get(note.measureIndex())).toList();
+        var keptNotes = compoundAliases.isEmpty() && courtesyAliases.isEmpty()
+                ? score.notes() : score.notes().stream()
+                        .filter(note -> !compoundAliases.get(note.measureIndex()) && !courtesyAliases.contains(note))
+                        .toList();
         var keys = score.keyChanges();
         if (stackedOpeningKey) {
             keys = new ArrayList<>(keys);
