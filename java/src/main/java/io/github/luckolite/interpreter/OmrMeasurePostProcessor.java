@@ -4733,17 +4733,13 @@ final class OmrMeasurePostProcessor {
                                     playableRight,
                                     Math.round(headTop),
                                     Math.round(headBottom))
-                            <= Math.max(1, Math.round(system.gap * .1f))
-                    && countLabel(
-                                    labels,
-                                    width,
-                                    height,
-                                    STEM_OR_REST,
-                                    playableLeft,
-                                    playableRight,
-                                    Math.round(system.top),
-                                    Math.round(system.bottom))
-                            == 0) continue;
+                            <= Math.max(1, Math.round(system.gap * .1f))) {
+                int stemInk = countLabel(labels, width, height, STEM_OR_REST,
+                        playableLeft, playableRight, system.top, system.bottom);
+                if (stemInk == 0 || stemInk <= Math.round(system.gap * .3f)
+                        && pairedHeaderMeterAtCut(gray, width, height, system, rawRight))
+                    continue;
+            }
             if (index == 0 && boundaries.size() > 2
                     && outsideOpeningConnector(
                             labels, gray, width, height, system, rawLeft, rawRight,
@@ -4772,6 +4768,30 @@ final class OmrMeasurePostProcessor {
                 }
             }
         }
+    }
+
+    /** A few stray stem pixels can belong to a printed meter that was split into a false bar. */
+    private static boolean pairedHeaderMeterAtCut(
+            byte[] gray, int width, int height, SystemRun system, int cut) {
+        if (gray == null || system.members.size() != 2) return false;
+        float gap = system.gap;
+        int radius = Math.round(gap * .35f);
+        for (int x = cut - radius; x <= cut + radius; x++)
+            if (verticalRuleAt(gray, width, x, system.top, system.bottom, gap)) return false;
+        for (int x = cut - Math.round(gap * .65f); x < cut; x++)
+            if (staffHasThreeOverFour(gray, width, height, system.firstStaff, x)
+                    && staffHasThreeOverFour(gray, width, height, system.lastStaff, x))
+                return true;
+        return false;
+    }
+
+    private static boolean staffHasThreeOverFour(
+            byte[] gray, int width, int height, StaffRun staff, int x) {
+        float[] local = staff.track == null ? null : staff.track.at(x);
+        float gap = local == null ? staff.gap : local[1];
+        float bottom = local == null ? staff.bottom + staff.slope * (x - width * .5f) : local[0];
+        return threeOverFourCounters(gray, width, height, x,
+                Math.round(bottom - 4 * gap), Math.round(bottom), gap);
     }
 
     private static boolean outsideOpeningConnector(
