@@ -6729,13 +6729,24 @@
       "source_normalized_sha256": "f373692368e2ff32492927af8ae01bea35203c26a0c693c64862834c7c2d9a5d",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningMeasureLayout.java"
     },
+    "OpeningWordInkTest.java": {
+      "source_path": "app/src/test/java/com/musicsheets/app/pdf/OpeningWordInkTest.java",
+      "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/OpeningWordInkTest.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "e72dc01775e3b9e44f851c8b77507dbd59ae992c",
+      "source_sha256": "15a6514a9e5d66fe935e1855a5815b15d1c5d79f591c2d893a0522ebf0a0a2a4",
+      "source_normalized_sha256": "15a6514a9e5d66fe935e1855a5815b15d1c5d79f591c2d893a0522ebf0a0a2a4",
+      "standalone_sha256": "97dc9fabba4b390e899da8eac65970a5c7d77ccd4121c851a1ddad4799e6c620",
+      "standalone_normalized_sha256": "97dc9fabba4b390e899da8eac65970a5c7d77ccd4121c851a1ddad4799e6c620",
+      "review_note": "Original paired boundary controls cover exactly three-quarters ink, the first rejected extra pixel, and unaligned first and last packed pixels."
+    },
     "OpeningPartTempo.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningPartTempo.java",
       "license": "Apache-2.0",
       "origin": "Original project helper, first port in this reviewed working tree.",
-      "source_sha256": "55ef66509d455641ab3399dba567ef3aab0d03d0d9daedc34796d910b8c3f9fa",
-      "source_normalized_sha256": "ef1701827686a497912c0bdc508928509815cff49bdb486b6468dba325fbcaba",
-      "standalone_sha256": "7e58ea2c7469ac9d6e971fd5e328befe939338cc05f8d84afcf29a715e223e5f",
+      "source_sha256": "eb7f51549e65fcff48ec54aaf6990513a468ead52db181106a743407cd04a9e3",
+      "source_normalized_sha256": "eb7f51549e65fcff48ec54aaf6990513a468ead52db181106a743407cd04a9e3",
+      "standalone_sha256": "f637718f56142e67e6038f0ef97630c1e32ded2aa7ab26b58b316af1e82e1d06",
       "reviewed_source_state": "working-tree",
       "review_note": "Own an elevated complete opening metronome equation through an independently printed part caption, paired header rows, unique staff and clear corridor. Recover clipped meter crop staff geometry only with agreeing bilateral printed-rule witnesses and owned stacked ink. Add blank context around isolated OCR digits without changing source pixels, scale consensus or font thresholds. Sixty-six original procedural and licensed-font regressions; no private score assets, song predicates, model or wire-layout changes.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningPartTempo.java",
@@ -6743,7 +6754,10 @@
         "app_commit": "41087a5eb8ef8217de513ae0aeadd68444192c7a",
         "normalized_shared_sha256": "acc236f5888d597e41810dd6aec7a74001342e45140f34267d3cdba403565939",
         "scope": "Complete common opening owner and instrument label matcher outside the title ink scan. The app preserves its earlier ink scan after the per-pixel early exit slowed Windows."
-      }
+      },
+      "reviewed_app_commit": "e72dc01775e3b9e44f851c8b77507dbd59ae992c",
+      "standalone_normalized_sha256": "f637718f56142e67e6038f0ef97630c1e32ded2aa7ab26b58b316af1e82e1d06",
+      "shared_opening_ink_review": "Complete namespace-equivalent source. Equivalent scalar and packed rows preserve the dark-pixel threshold, density limits, and exact occupied bounds."
     },
     "OpeningPickupContent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningPickupContent.java",
