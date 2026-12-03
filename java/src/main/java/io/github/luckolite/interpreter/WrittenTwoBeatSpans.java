@@ -43,6 +43,11 @@ final class WrittenTwoBeatSpans {
                             || parallelEighthRow(score, bars, restBars, spans, start, musicEnd, end,
                                     gray, source, width, height)))
                 Arrays.fill(spans, start, musicEnd, 2);
+            else {
+                int span = WrittenAlternatingRestSpans.prove(score, bars, spans, start, musicEnd, end,
+                        gray, source, width, height);
+                if (span > 0) Arrays.fill(spans, start, musicEnd, span);
+            }
             start = end;
         }
     }
