@@ -4710,7 +4710,9 @@ final class OmrMeasurePostProcessor {
                     : track[0] - 4 * gap;
             boolean interrupted = !stackedBeam && precedingCut
                     && interruptedLedgerDownstem(labels, gray, width, height, x, top, gap);
-            if (!interrupted && !leaningLedgerBeamStem(labels, gray, width, height, x, top, gap, stackedBeam))
+            if (!interrupted && !leaningLedgerBeamStem(labels, gray, width, height, x, top, gap, stackedBeam)
+                    && (!precedingCut || stackedBeam
+                            || !leaningLedgerBeamStem(labels, gray, width, height, x, top, gap, true)))
                 continue;
             if (retained == null) retained = new ArrayList<>(own);
             retained.remove(Integer.valueOf(x));
@@ -4763,6 +4765,8 @@ final class OmrMeasurePostProcessor {
             float gap, float lean, boolean stackedBeam) {
         int ink = 0, uncovered = 0, interruptions = 0;
         int maxGap = stackedBeam ? Math.max(2, Math.round(gap * .55f)) : 2;
+        int maxBracketedGap = stackedBeam ? Math.round(gap * .80f) : maxGap;
+        boolean usedBracketedGap = false;
         for (int row = start; row <= foot; row++) {
             int x = Math.round(origin + lean * (row - middle));
             int pixel = row * width + x;
@@ -4771,9 +4775,17 @@ final class OmrMeasurePostProcessor {
                 // Faded portions end on independently dark ledger lines or at the beam.
                 if (uncovered > 2 && (++interruptions > 3
                         || !shaftMeetsHorizontalInk(gray, width, x, row, foot, gap))) return false;
+                if (uncovered > maxGap) {
+                    // A single long interruption needs independent ledger ink on both ends.
+                    int before = row - uncovered - 3;
+                    int beforeX = Math.round(origin + lean * (before - middle));
+                    if (usedBracketedGap || before < start
+                            || !shaftMeetsHorizontalInk(gray, width, beforeX, before, foot, gap)) return false;
+                    usedBracketedGap = true;
+                }
                 ink++;
                 uncovered = 0;
-            } else if (++uncovered > maxGap) return false;
+            } else if (++uncovered > maxBracketedGap) return false;
         }
         return uncovered <= 2 && ink >= (foot - start + 1) * (stackedBeam ? .80f : .94f);
     }
@@ -4792,7 +4804,7 @@ final class OmrMeasurePostProcessor {
         return false;
     }
 
-    /** An upper-staff shaft can enter a close beam stack before crossing the last rail. */
+    /** A ledger shaft can enter a close beam stack before crossing the last staff rail. */
     private static int stackedLedgerBeamFoot(
             byte[] gray, int width, int origin, int middle, int bottom, int cap,
             float gap, int reach, float lean) {

@@ -37,6 +37,23 @@ public class UpperLedgerBeamBarlineTest {
         assertFalse(owns(labels, gray));
     }
 
+    @Test public void aLongerShaftGapNeedsVisibleInkAtBothEnds() throws Exception {
+        byte[] labels = new byte[WIDTH * HEIGHT], gray = new byte[labels.length];
+        Arrays.fill(gray, (byte) 255);
+        rect(gray, SHAFT, SHAFT + 2, 38, 65, 0);
+        rect(gray, SHAFT, SHAFT + 2, 77, 143, 0);
+        rect(gray, SHAFT, SHAFT + 15, 36, 48, 0);
+        rect(labels, SHAFT, SHAFT + 15, 36, 48, OmrMeasurePostProcessor.NOTEHEAD);
+        rect(gray, 62, 100, 65, 65, 0);
+        rect(gray, 62, 100, 77, 77, 0);
+        rect(gray, 52, 110, 143, 149, 0);
+        rect(gray, 52, 110, 153, 159, 0);
+        assertTrue(owns(labels, gray));
+        rect(gray, 62, SHAFT - 1, 65, 65, 255);
+        rect(gray, SHAFT + 3, 100, 65, 65, 255);
+        assertFalse(owns(labels, gray));
+    }
+
     private static boolean owns(byte[] labels, byte[] gray) throws Exception {
         var proof = OmrMeasurePostProcessor.class.getDeclaredMethod("leaningLedgerBeamStem",
                 byte[].class, byte[].class, int.class, int.class, int.class, float.class, float.class,
