@@ -8530,10 +8530,15 @@ final class OmrScoreInterpreter {
                                     joinSmallTrebleFragments(original, glyphs, printed),
                                     glyphs,
                                     printed);
-                    // The header stage already rejoins semantic clef fragments
-                    // in the verified local physical frame.
-                    if (original.maxX < firstNoteX)
-                        candidate = joinHeaderClefFragments(candidate, glyphs, printed);
+                    Component joined = joinHeaderClefFragments(candidate, glyphs, printed);
+                    // A large addition above the first rule can borrow neighboring notation.
+                    // Keep small joins that complete an inline clef interrupted by the rule.
+                    if (original.maxX < firstNoteX
+                            || candidate.minY < printed.top - printed.gap * .25f
+                            || joined.minY >= printed.top - printed.gap
+                            || joined.area - candidate.area < printed.gap * printed.gap * .65f) {
+                        candidate = joined;
+                    }
                     float cg = printed.gap,
                             ch = candidate.maxY - candidate.minY + 1,
                             cw = candidate.maxX - candidate.minX + 1;
