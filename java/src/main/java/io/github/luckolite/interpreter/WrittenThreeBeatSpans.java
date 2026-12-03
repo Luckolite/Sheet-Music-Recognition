@@ -41,11 +41,124 @@ final class WrittenThreeBeatSpans {
         for (int start = 0; start < spans.length; ) {
             int end = start + 1;
             while (end < spans.length && sameRow(regions.get(end - 1), regions.get(end))) end++;
-            if (end - start >= 4 && qualifies(regions, bars, rests, spans, start, end,
-                    gray, source, width, height))
+            if (end - start >= 4 && (qualifies(regions, bars, rests, spans, start, end,
+                    gray, source, width, height)
+                    || mixedWrittenRow(regions, bars, score.rests(), spans, start, end,
+                            gray, source, width, height)))
                 Arrays.fill(spans, start, end, 3);
             start = end;
         }
+    }
+
+    private enum MixedClosure { NONE, HALF_AND_QUARTER, SHORT_DOTTED }
+
+    /** A complete row can combine long attacks, short rests and independent chord voices. */
+    private static boolean mixedWrittenRow(List<MeasureRegion> regions, List<List<ScoreNoteEvent>> bars,
+            List<ScoreRestEvent> rests, float[] spans, int start, int end, byte[] gray, byte[] source,
+            int width, int height) {
+        boolean upperLong = false, lowerLong = false;
+        int pairedMixed = 0;
+        boolean writtenRest = false;
+        for (int b = start; b < end; b++) {
+            final int barIndex = b;
+            var region = regions.get(b);
+            if (spans[b] != 4 || bars.get(b).stream().anyMatch(n -> n.staffCount() != 2
+                    || n.staffIndex() < 0 || n.staffIndex() > 1 || n.crossStaffBeam()
+                    || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.visualSize() != ScoreNoteEvent.VisualSize.FULL || n.tupletDivisor() != 1
+                    || (n.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(n.articulations()) != 0)) return false;
+            var barRests = rests.stream().filter(r -> r.measureIndex() == barIndex).toList();
+            if (barRests.stream().anyMatch(r -> r.kind() != ScoreRestEvent.Kind.LITERAL
+                    || r.staffCount() != 2 || r.staffIndex() < 0 || r.staffIndex() > 1
+                    || r.durationBeats() != .25)) return false;
+            var proof = new MixedClosure[2];
+            for (int staff = 0; staff < 2; staff++) {
+                final int staffIndex = staff;
+                var staffRests = barRests.stream().filter(r -> r.staffIndex() == staffIndex).toList();
+                proof[staff] = mixedWrittenLane(lane(bars.get(b), staff), staffRests, region,
+                        gray, source, width, height);
+                writtenRest |= proof[staff] == MixedClosure.SHORT_DOTTED && !staffRests.isEmpty();
+            }
+            if (proof[0] == MixedClosure.NONE && proof[1] == MixedClosure.NONE) return false;
+            upperLong |= proof[0] == MixedClosure.HALF_AND_QUARTER;
+            lowerLong |= proof[1] == MixedClosure.HALF_AND_QUARTER;
+            if (proof[0] == MixedClosure.SHORT_DOTTED && proof[1] == MixedClosure.SHORT_DOTTED)
+                pairedMixed++;
+            float cut = b + 1 < end ? (region.right() + regions.get(b + 1).left()) * .5f
+                    : region.right();
+            if (!separator(region, cut, gray, source, width, height)
+                    && (b + 1 < end || !separator(region, cut + .012f, gray, source, width, height)))
+                return false;
+        }
+        return upperLong && lowerLong && pairedMixed >= 2 && writtenRest;
+    }
+
+    private static MixedClosure mixedWrittenLane(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests,
+            MeasureRegion bar, byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() < 2 || notes.get(0).positionInMeasure() > .22f
+                || rests.size() > 1 || notes.stream().anyMatch(n -> n.leadingRestBeats() != 0))
+            return MixedClosure.NONE;
+        var columns = new ArrayList<List<ScoreNoteEvent>>(4);
+        for (int i = 0; i < notes.size(); ) {
+            int start = i++;
+            while (i < notes.size() && notes.get(i).positionInMeasure()
+                    - notes.get(start).positionInMeasure() <= CHORD) i++;
+            columns.add(notes.subList(start, i));
+            if (columns.size() > 4) return MixedClosure.NONE;
+        }
+        if (columns.size() == 2 && rests.isEmpty()) {
+            double first = shortestWritten(columns.get(0)), second = shortestWritten(columns.get(1));
+            if ((first == 1 && second == 2 || first == 2 && second == 1)
+                    && columns.get(0).stream().allMatch(n -> mixedWrittenDuration(n) == first)
+                    && columns.get(1).stream().allMatch(n -> mixedWrittenDuration(n) == second)
+                    && columns.get(1).get(0).positionInMeasure() >= .26f
+                    && (first == 2 ? columns.get(0) : columns.get(1)).stream().anyMatch(
+                            n -> physicalDuration(n, bar, gray, source, width, height, false)))
+                return MixedClosure.HALF_AND_QUARTER;
+        }
+        if (columns.size() != 4 || columns.get(3).get(0).positionInMeasure() < .65f) return MixedClosure.NONE;
+        double first = shortestWritten(columns.get(0)), second = shortestWritten(columns.get(1));
+        boolean hasRest = rests.size() == 1;
+        if (first + second + (hasRest ? .25 : 0) != 1
+                || first < .5 || first > .75 || second < .25 || second > .5
+                || shortestWritten(columns.get(3)) != .5) return MixedClosure.NONE;
+        if (hasRest && (rests.get(0).positionInMeasure() <= columns.get(0).get(0).positionInMeasure()
+                || rests.get(0).positionInMeasure() >= columns.get(1).get(0).positionInMeasure()))
+            return MixedClosure.NONE;
+        for (var note : columns.get(2)) {
+            if (mixedWrittenDuration(note) == 1.5
+                    && physicalDuration(note, bar, gray, source, width, height, true)) return MixedClosure.SHORT_DOTTED;
+        }
+        return MixedClosure.NONE;
+    }
+
+    private static double shortestWritten(List<ScoreNoteEvent> notes) {
+        double shortest = Double.POSITIVE_INFINITY;
+        for (var note : notes) shortest = Math.min(shortest, mixedWrittenDuration(note));
+        return shortest;
+    }
+
+    private static double mixedWrittenDuration(ScoreNoteEvent note) {
+        if (note.augmentationDots() > 1 || note.beamCount() > 2) return Double.NaN;
+        double base = note.beamCount() == 0 ? note.unbeamedDurationBeats()
+                : note.beamCount() == 1 ? .5 : .25;
+        return base <= 0 || base > 2 ? Double.NaN : base * (note.augmentationDots() == 1 ? 1.5 : 1);
+    }
+
+    private static boolean physicalDuration(ScoreNoteEvent note, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, boolean dotted) {
+        if (note.stemDirection() == 0) return false;
+        float gap = (bar.bottom() - bar.top()) * height / 20;
+        float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+        float y = note.pageY() * height;
+        if (gap < 10 || gap > 27) return false;
+        if (!dotted) return PrintedCadenceDurations.hollowPocket(gray, width, height, x, y, gap)
+                && PrintedCadenceDurations.hollowPocket(source, width, height, x, y, gap);
+        var a = WrappedTripletDotInk.singleAugmentationCore(gray, width, height, x, y, bar.right() * width, gap);
+        var b = WrappedTripletDotInk.singleAugmentationCore(source, width, height, x, y, bar.right() * width, gap);
+        return a != null && b != null && Math.abs(a.x() - b.x()) <= gap * .18f
+                && Math.abs(a.y() - b.y()) <= gap * .18f;
     }
 
     /** A final, fermata-marked attack may write fewer beats than the surrounding meter. */
