@@ -7189,10 +7189,23 @@ final class OmrScoreInterpreter {
                 for (var head : heads)
                     if (head.centerX >= mark.left && head.centerX <= mark.right
                             && head.minX >= mark.left - gap * .35f && head.maxX <= mark.right + gap * .35f
-                            && Math.abs(head.centerY - middle) <= gap * 1.3f) rejected.add(head);
+                            && Math.abs(head.centerY - middle) <= gap * 1.3f
+                            && !stemLeavesCommonTimeStaff(gray, width, height, head, mark.staff)
+                            && (source == gray || !stemLeavesCommonTimeStaff(
+                                    source, width, height, head, mark.staff))) rejected.add(head);
             }
         }
         return List.copyOf(rejected);
+    }
+
+    /** Staff rules and nearby beam ink can imitate paired C marks at a system opening. */
+    private static boolean stemLeavesCommonTimeStaff(byte[] gray, int width, int height,
+            Component head, Staff staff) {
+        if (gray == null) return false;
+        var local = headerPrintedFrame(staff, head.centerX);
+        int[] stem = attachedRawStem(gray, width, height, head, local.gap);
+        return stem != null && (stem[1] < local.top - local.gap * .25f
+                || stem[1] > local.bottom + local.gap * .25f);
     }
 
     private static OpeningCommonTime openingCommonTimeAlongside(byte[] gray, byte[] source, int width,
