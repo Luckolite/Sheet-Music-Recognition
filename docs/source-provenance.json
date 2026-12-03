@@ -3775,9 +3775,9 @@
     "DynamicOcrBounds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicOcrBounds.java",
       "source_sha256": "f423ba2c5bb1cece1a11632ad1705ecc4b5f6c31cb45fd9296323f721a8993ab",
-      "reviewed_app_commit": "5892775643aab31deaf730acd9b5e32605624985",
+      "reviewed_app_commit": "b6a62e8565212585e999cc55a7b3577cbab5e8b5",
       "source_normalized_sha256": "f423ba2c5bb1cece1a11632ad1705ecc4b5f6c31cb45fd9296323f721a8993ab",
-      "scoped_reviewed_app_commit": "458a5970892cf497b2e259abafe19847c27a5106",
+      "scoped_reviewed_app_commit": "b6a62e8565212585e999cc55a7b3577cbab5e8b5",
       "standalone_sha256": "be08c9ee46735409272a0606739edaed1ef61911c8f46fc768ad3394e05bc829",
       "review_note": "Refine an existing compound literal only to one complete connected component independently accepted as the same full text by the ordinary matcher. Preserve contrast, continuing-stem, ambiguity and bounded-work guards.",
       "reviewed_source_state": "committed",
@@ -3799,7 +3799,8 @@
           "standalone_sha256": "66dc226640d7433084ff69e6e0d6c53a56ffdea4f15564f7eb21578db90a5874"
         },
         "scope": "Shared glyph crop order, acceptance thresholds, overlap replacement and candidate bounds. Only calculate the stem crop after barline rejection. The callers keep their own matching backends and subsequent recognition behavior."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "DynamicStemCrop.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicStemCrop.java",
@@ -5110,8 +5111,9 @@
         "scope": "Shared portable source evidence with namespace and source-wire adaptation."
       },
       "standalone_normalized_sha256": "2bfd5913a29ad2770c8eef2bd6489abd141060169d597d84fe1cbdaa703f1b2b",
-      "reviewed_app_commit": "b5b0af81243bf6766a40bb9f927eda2dc6d1a89f",
-      "shared_sampler_review": "Package-only source adaptation. Strict and existing slender template modes retain identical readings and ordered budget callbacks. Both runtimes matched 896 synthetic comparisons and improved all four timed modes. Fifty-two focused standalone tests passed."
+      "reviewed_app_commit": "b6a62e8565212585e999cc55a7b3577cbab5e8b5",
+      "shared_sampler_review": "Package-only source adaptation. Strict and existing slender template modes retain identical readings and ordered budget callbacks. Both runtimes matched 896 synthetic comparisons and improved all four timed modes. Fifty-two focused standalone tests passed.",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "JoinedLaneWorkBudget.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/JoinedLaneWorkBudget.java",
