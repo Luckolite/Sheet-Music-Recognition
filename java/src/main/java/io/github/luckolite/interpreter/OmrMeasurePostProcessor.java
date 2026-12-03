@@ -4687,17 +4687,76 @@ final class OmrMeasurePostProcessor {
             int x = lower.get(i);
             float tolerance = staff.gap * .75f;
             if (nearStaffCut(upper, x, tolerance)
-                    || !nearStaffCut(upper, lower.get(i - 1), tolerance)
                     || !nearStaffCut(upper, lower.get(i + 1), tolerance)) continue;
+            boolean precedingCut = nearStaffCut(upper, lower.get(i - 1), tolerance);
+            boolean precedingOpening = i == 1
+                    && Math.abs(upper.get(0) - lower.get(0)) <= staff.gap * 1.65f;
+            if (!precedingCut && !precedingOpening) continue;
             float[] track = staff.track == null ? null : staff.track.at(x);
             float gap = track == null ? staff.gap : track[1];
             float top = track == null ? staff.top + staff.slope * (x - width * .5f)
                     : track[0] - 4 * gap;
-            if (!interruptedLedgerDownstem(labels, gray, width, height, x, top, gap)) continue;
+            boolean interrupted = precedingCut
+                    && interruptedLedgerDownstem(labels, gray, width, height, x, top, gap);
+            if (!interrupted && !leaningLedgerBeamStem(labels, gray, width, height, x, top, gap))
+                continue;
             if (retained == null) retained = new ArrayList<>(lower);
             retained.remove(Integer.valueOf(x));
         }
         return retained == null ? lower : List.copyOf(retained);
+    }
+
+    /** A high ledger head may own a narrow leaning shaft all the way to a broad beam. */
+    private static boolean leaningLedgerBeamStem(
+            byte[] labels, byte[] gray, int width, int height, int column, float top, float gap) {
+        if (labels == null || gray == null || gap < 8 || gap > 38) return false;
+        int first = Math.round(top - gap * 3.95f), last = Math.round(top - gap * 1.65f);
+        int bottom = Math.round(top + gap * 4), middle = Math.round(top + gap * 2);
+        int cap = Math.round(bottom + gap * .85f), radius = Math.max(1, Math.round(gap * .20f));
+        int reach = Math.round(gap * 1.10f), headHalf = Math.max(2, Math.round(gap * .25f));
+        int margin = Math.round(gap * 2.2f);
+        if (first <= headHalf || cap >= height || column <= margin || column + margin >= width)
+            return false;
+        for (int origin = column - radius; origin <= column + radius; origin++) {
+            for (int angle = -2; angle <= 2; angle++) {
+                float lean = angle * .04f;
+                int foot = ledgerBeamFoot(gray, width, origin, middle, bottom, cap, reach, lean);
+                if (foot < 0) continue;
+                for (int y = first; y <= last; y++) {
+                    int shaft = Math.round(origin + lean * (y - middle));
+                    int at = y * width + shaft;
+                    if ((gray[at] & 255) >= 175 || labels[at] != NOTEHEAD
+                            && labels[at + 1] != NOTEHEAD && labels[at + 2] != NOTEHEAD) continue;
+                    int owned = countLabel(labels, width, height, NOTEHEAD,
+                            shaft, shaft + reach, y - headHalf, y + headHalf);
+                    if (owned < gap * gap * .30f) continue;
+                    int ink = 0, uncovered = 0;
+                    for (int row = y + headHalf; row <= foot; row++) {
+                        int pixel = row * width + Math.round(origin + lean * (row - middle));
+                        if ((gray[pixel] & 255) < 175 || (gray[pixel - 1] & 255) < 165
+                                || (gray[pixel + 1] & 255) < 165) {
+                            ink++;
+                            uncovered = 0;
+                        } else if (++uncovered > 2) break;
+                    }
+                    if (uncovered <= 2 && ink >= (foot - y - headHalf + 1) * .94f) return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static int ledgerBeamFoot(
+            byte[] gray, int width, int origin, int middle, int bottom, int cap, int reach, float lean) {
+        for (int y = bottom + 2; y <= cap; y++) {
+            int at = y * width + Math.round(origin + lean * (y - middle));
+            if ((gray[at] & 255) >= 155) continue;
+            int ink = 0;
+            for (int dx = -reach; dx <= reach; dx++)
+                if ((gray[at + dx] & 255) < 155) ink++;
+            if (ink >= (2 * reach + 1) * .82f) return y;
+        }
+        return -1;
     }
 
     private static boolean nearStaffCut(List<Integer> boundaries, int x, float tolerance) {
