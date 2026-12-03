@@ -8032,11 +8032,20 @@ final class OmrScoreInterpreter {
         Staff staff = nearestHeadStaff(staffs, head.centerY);
         if (staff == null) return false;
         float gap = staff.gap;
-        if (head.area > gap * gap * .5f
+        float phase = (head.centerY - staff.top) / gap;
+        // A lower-staff denominator can be labelled as one tall head. Its
+        // complete repeated digit must be visible above the shared middle rule.
+        boolean denominator = staff.count == 2 && staff.index == 1
+                && phase >= 2.75f && phase <= 3.4f
+                && head.area <= gap * gap * .75f
+                && head.maxX - head.minX + 1 <= gap * .85f
+                && head.maxY - head.minY + 1 >= gap * 1.05f
+                && head.maxY - head.minY + 1 <= gap * 1.4f;
+        if (!denominator && (head.area > gap * gap * .5f
                 || head.maxX - head.minX + 1 > gap * .85f
                 || head.maxY - head.minY + 1 > gap
                 || head.centerY < staff.top + gap * .9f
-                || head.centerY > staff.top + gap * 2.2f) return false;
+                || head.centerY > staff.top + gap * 2.2f)) return false;
         int[] stem = attachedRawStem(gray, width, height, head, gap);
         // A numeral's vertical stroke stays inside the staff; an independent
         // note stem extending above or below it still protects the note.
@@ -8061,7 +8070,7 @@ final class OmrScoreInterpreter {
                     break;
                 }
             }
-        if (!opening) return false;
+        if (!opening || denominator && !nearLeft) return false;
         boolean compact = nearLeft
                 && head.area <= gap * gap * .3f
                 && head.maxX - head.minX + 1 <= gap * .65f
@@ -8075,15 +8084,24 @@ final class OmrScoreInterpreter {
                         && glyph.area >= gap * gap * .4f
                         && glyph.centerY >= staff.top - gap
                         && glyph.centerY <= staff.bottom + gap)) return false;
-        int left = Math.max(0, Math.round(head.minX - gap * 1.2f));
-        int right = Math.min(width - 1, Math.round(head.maxX + gap * .45f));
-        int top = Math.max(0, Math.round(compact ? head.centerY - gap * 1.45f : staff.top));
+        float proofTop = staff.top;
+        float proofGap = gap;
+        if (denominator) {
+            var local = PrintedDirectionStaff.printedRules(gray, width, height,
+                    head.centerX, staff.bottom, gap);
+            if (local == null || Math.abs(local[1] - gap) > gap * .12f) return false;
+            proofTop = local[0] - 4 * local[1];
+            proofGap = local[1];
+        }
+        int left = Math.max(0, Math.round(head.minX - proofGap * 1.2f));
+        int right = Math.min(width - 1, Math.round(head.maxX + proofGap * .45f));
+        int top = Math.max(0, Math.round(compact ? head.centerY - proofGap * 1.45f : proofTop));
         int bottom = Math.min(height - 1, Math.round(
-                compact ? head.centerY + gap * .4f : staff.top + gap * 2) - (compact ? 0 : 1));
-        if (right - left < gap * 1.1f || bottom - top < gap * 1.5f) return false;
-        for (int shift = Math.round(gap * (compact ? 2.05f : 1.9f));
-                shift <= Math.round(gap * (compact ? 2.4f : 2.15f)); shift++) {
-            if (bottom + shift >= height || bottom + shift > staff.bottom + gap * .4f) continue;
+                compact ? head.centerY + proofGap * .4f : proofTop + proofGap * 2) - (compact ? 0 : 1));
+        if (right - left < proofGap * 1.1f || bottom - top < proofGap * 1.5f) return false;
+        for (int shift = Math.round(proofGap * (compact ? 2.05f : 1.9f));
+                shift <= Math.round(proofGap * (compact ? 2.4f : 2.15f)); shift++) {
+            if (bottom + shift >= height || bottom + shift > staff.bottom + proofGap * .4f) continue;
             int overlap = 0,
                     union = 0,
                     upper = 0,
@@ -8093,8 +8111,8 @@ final class OmrScoreInterpreter {
                     minY = height,
                     maxY = -1;
             for (int y = top; y <= bottom; y++) {
-                if (!offHeaderStaffLine(y, staff.top, gap)
-                        || !offHeaderStaffLine(y + shift, staff.top, gap)) continue;
+                if (!offHeaderStaffLine(y, proofTop, proofGap)
+                        || !offHeaderStaffLine(y + shift, proofTop, proofGap)) continue;
                 for (int x = left; x <= right; x++) {
                     boolean a = (gray[y * width + x] & 255) < 155;
                     boolean b = (gray[(y + shift) * width + x] & 255) < 155;
@@ -8110,12 +8128,12 @@ final class OmrScoreInterpreter {
                     if (a && b) overlap++;
                 }
             }
-            float density = gap * gap * (compact ? .55f : .75f);
+            float density = proofGap * proofGap * (compact ? .55f : .75f);
             if (upper > density
                     && lower > density
-                    && maxX - minX > gap * (compact ? 1.1f : 1.35f)
-                    && maxY - minY > gap * (compact ? 1.2f : 1.4f)
-                    && overlap > union * (compact ? .77f : .8f)) return true;
+                    && maxX - minX > proofGap * (compact ? 1.1f : 1.35f)
+                    && maxY - minY > proofGap * (compact ? 1.2f : 1.4f)
+                    && overlap > union * (denominator ? .88f : compact ? .77f : .8f)) return true;
         }
         return false;
     }
