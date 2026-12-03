@@ -15,7 +15,7 @@ import re
 import subprocess
 import sys
 
-HERE = Path(__file__).resolve().parent
+FIXTURE_COUNT = 18
 
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
@@ -53,6 +53,21 @@ def run(command,cwd):
     return subprocess.run([str(x) for x in command],cwd=cwd,text=True,
             stdout=subprocess.PIPE,stderr=subprocess.PIPE,encoding='utf-8',errors='replace')
 
+def adapter_method(entry, body):
+    method, page = {
+        'android': ('android', 'sourcePageIndex'),
+        'native': ('nativeEntry', 'physicalPage'),
+        'public': ('publicEntry', 'physicalPage'),
+    }[entry]
+    return (
+        f'static ScorePageInterpretation {method}(ScorePageInterpretation finalInterpretation, '
+        'int firstMeasureNumber, List<MeasureNumberReconciler.NumberToken> numberTokens, '
+        'List<MeasureNumberReconciler.NumberToken> measureNumbers, '
+        'List<MeasureNumberReconciler.NumberToken> numbers, '
+        f'MeterChangeDetector.OpeningMeterOwnership openingMeter, int {page}) {{\n{body}\n}}'
+    )
+
+
 def main():
     parser=argparse.ArgumentParser()
     parser.add_argument('--app',type=Path)
@@ -85,13 +100,13 @@ def main():
         destination=source/(entry+'-exact-expression.txt');destination.write_bytes((expression+'\n').encode('utf-8'))
         slices[entry]={'source':str(path),'sourceSHA256':sha(path),'line':line,
                 'expression':expression,'expressionSHA256':hashlib.sha256(expression.encode()).hexdigest()}
-        method={'android':'android','native':'nativeEntry','public':'publicEntry'}[entry]
-        methods.append('static ScorePageInterpretation '+method+'(ScorePageInterpretation finalInterpretation, int firstMeasureNumber, List<MeasureNumberReconciler.NumberToken> numberTokens, List<MeasureNumberReconciler.NumberToken> measureNumbers, List<MeasureNumberReconciler.NumberToken> numbers) {\nreturn '+expression+';\n}')
+        methods.append(adapter_method(entry, 'return '+expression+';'))
     if not args.app:
-        # The unchanged authored fixture statically references all entry names.
+        # The authored fixture statically references all entry names.
         # Missing entries fail closed; they are never run or used as fake conditions.
-        for method in ['android','nativeEntry']:
-            methods.append('static ScorePageInterpretation '+method+'(ScorePageInterpretation score, int first, List<MeasureNumberReconciler.NumberToken> a, List<MeasureNumberReconciler.NumberToken> b, List<MeasureNumberReconciler.NumberToken> c) { throw new UnsupportedOperationException("Entry unavailable in public-only mode"); }')
+        for entry in ['android','native']:
+            methods.append(adapter_method(entry,
+                'throw new UnsupportedOperationException("Entry unavailable in public-only mode");'))
     adapter=source/'PickupIngressActualSlices.java'
     adapter.write_bytes(('package '+package+';\nimport java.util.*;\nfinal class PickupIngressActualSlices {\n'+'\n'.join(methods)+'\n}\n').encode('utf-8'))
     fixture_text=args.fixture.read_bytes().decode('utf-8')
@@ -113,7 +128,7 @@ def main():
         path=Path(item)
         if path.is_file():pins[str(path)]=sha(path)
     receipt={'scope':'ORIGINAL_ACTUAL_CALLER_SOURCE_SLICES_NO_ANDROID_RUNTIME_OR_SCORE_ASSETS',
-            'conditionCopiedVerbatim':True,'entrySlices':slices,'pins':pins,'fixtureCountPerEntry':15,
+            'conditionCopiedVerbatim':True,'entrySlices':slices,'pins':pins,'fixtureCountPerEntry':FIXTURE_COUNT,
             'mode':'app-native-public' if args.app else 'public-only',
             'corePackage':package,'fixtureOnlyRewrite':{'originalPackage':original_package,'selectedPackage':package},
             'canonicalWrites':False,'inferenceRuns':0,'results':{}}
@@ -132,7 +147,7 @@ def main():
                 _,name,case,expected,actual,number,first,status=row.split('\t')
                 cases.append({'case':case,'expected':expected=='true','actual':actual=='true','numberingProof':number=='true','derivedFirstMeasureNumber':int(first),'status':status})
         receipt['results'][entry]={'exitCode':tested.returncode,'cases':cases,'passed':sum(c['status']=='PASS'for c in cases),'behaviorRed':sum(c['status']=='BEHAVIOR_RED'for c in cases)}
-        if len(cases)!=15 or (tested.returncode and 'BEHAVIOR_RED' not in tested.stderr):
+        if len(cases)!=FIXTURE_COUNT or (tested.returncode and 'BEHAVIOR_RED' not in tested.stderr):
             receipt['status']='RUNTIME_OR_FIXTURE_ERROR_NOT_BEHAVIOR_RED'
             (args.out/'receipt.json').write_text(json.dumps(receipt,indent=2)+'\n',encoding='utf-8');print(tested.stderr);return 2
     failed=any(r['behaviorRed']for r in receipt['results'].values())

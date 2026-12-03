@@ -8,7 +8,14 @@ import java.util.*;
 public final class PickupIngressOriginalFixture {
     private record Scenario(String id, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests,
             List<ScoreMeterChange> meters, List<MeasureNumberReconciler.NumberToken> numbers,
-            boolean numberProof, boolean expected) {}
+            boolean numberProof, boolean expected, List<MeasureRegion> regions,
+            ScoreMeterChange ownedOpening, int physicalPage) {
+        Scenario(String id, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests,
+                List<ScoreMeterChange> meters, List<MeasureNumberReconciler.NumberToken> numbers,
+                boolean numberProof, boolean expected) {
+            this(id, notes, rests, meters, numbers, numberProof, expected, measures(), null, 0);
+        }
+    }
 
     private static List<MeasureRegion> measures() {
         var out = new ArrayList<MeasureRegion>();
@@ -59,14 +66,31 @@ public final class PickupIngressOriginalFixture {
             new Scenario("ordinary_numbering",List.of(),full,four,List.of(number(4,1),number(8,2)),false,false),
             new Scenario("continuation_numbering",List.of(),full,four,List.of(number(13,1),number(17,2)),false,false),
             new Scenario("one_number_not_independent",List.of(),full,four,List.of(number(3,1)),false,false),
-            new Scenario("contradictory_numbering",List.of(),full,four,List.of(number(3,1),number(7,2),number(12,3)),false,false));
+            new Scenario("contradictory_numbering",List.of(),full,four,List.of(number(3,1),number(7,2),number(12,3)),false,false),
+            silentOpening("paired_eighth_rests_on_first_page", true, 0, true),
+            silentOpening("paired_eighth_rests_on_continuation_page", true, 1, false),
+            silentOpening("paired_eighth_rests_without_owned_meter", false, 0, false));
+    }
+
+    private static Scenario silentOpening(String id, boolean owned, int page, boolean expected) {
+        var meter = new ScoreMeterChange(0, 6, 8);
+        var regions = List.of(new MeasureRegion(.30f, .40f, .13f, .81f),
+                new MeasureRegion(.44f, .69f, .13f, .81f),
+                new MeasureRegion(.70f, .97f, .13f, .81f));
+        var notes = List.of(
+                new ScoreNoteEvent(1, .15f, 4, 0, 2), new ScoreNoteEvent(1, .15f, 4, 1, 2),
+                new ScoreNoteEvent(2, .15f, 4, 0, 2), new ScoreNoteEvent(2, .15f, 4, 1, 2));
+        var rests = List.of(new ScoreRestEvent(0, .78f, .28f, .06f, 0, 2, .5),
+                new ScoreRestEvent(0, .79f, .68f, .06f, 1, 2, .5));
+        return new Scenario(id, notes, rests, List.of(meter), List.of(), false, expected,
+                regions, owned ? meter : null, page);
     }
 
     public static void main(String[] args) {
         String entry = args[0];
         int mismatch = 0, total = 0;
         for (Scenario fixture : scenarios()) {
-            var regions = measures();
+            var regions = fixture.regions();
             boolean numberProof = MeasureNumberReconciler.provesOpeningPickup(regions,fixture.numbers());
             if (numberProof != fixture.numberProof())
                 throw new IllegalStateException("FIXTURE_PREREQUISITE_FAILED "+fixture.id());
@@ -74,10 +98,13 @@ public final class PickupIngressOriginalFixture {
             var score = new ScorePageInterpretation(regions,fixture.notes(),first,List.of(),
                     List.of(),fixture.meters(),fixture.rests(),List.of(),List.of());
             var numbers = fixture.numbers();
+            var openingMeter = new MeterChangeDetector.OpeningMeterOwnership(
+                    score.notes(), fixture.ownedOpening());
+            int page = fixture.physicalPage();
             var result = switch (entry) {
-                case "android" -> PickupIngressActualSlices.android(score,first,numbers,numbers,numbers);
-                case "native" -> PickupIngressActualSlices.nativeEntry(score,first,numbers,numbers,numbers);
-                case "public" -> PickupIngressActualSlices.publicEntry(score,first,numbers,numbers,numbers);
+                case "android" -> PickupIngressActualSlices.android(score,first,numbers,numbers,numbers,openingMeter,page);
+                case "native" -> PickupIngressActualSlices.nativeEntry(score,first,numbers,numbers,numbers,openingMeter,page);
+                case "public" -> PickupIngressActualSlices.publicEntry(score,first,numbers,numbers,numbers,openingMeter,page);
                 default -> throw new IllegalArgumentException("Unknown entry "+entry);
             };
             if (!score.withOpeningPickup(false).equals(result.withOpeningPickup(false)))
