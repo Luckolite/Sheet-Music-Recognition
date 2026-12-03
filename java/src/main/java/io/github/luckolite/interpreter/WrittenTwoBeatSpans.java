@@ -38,11 +38,15 @@ final class WrittenTwoBeatSpans {
             if (end - start > 4 && bars.get(end - 1).isEmpty()
                     && widthOf(regions.get(end - 1)) < widthOf(regions.get(end - 2)) * .45f)
                 musicEnd--;
-            if (musicEnd - start >= 3
-                    && (mixedEighthQuarterRow(score, bars, restBars, spans, start, musicEnd, end, gray, source, width, height)
-                            || musicEnd - start >= 4 && (qualifies(score, bars, restBars, spans, start, musicEnd, end, gray, source, width, height)
+            int musicBars = musicEnd - start;
+            if (musicBars >= 3 && mixedEighthQuarterRow(score, bars, restBars, spans,
+                    start, musicEnd, end, gray, source, width, height)
+                    || musicBars >= 4 && (qualifies(score, bars, restBars, spans, start, musicEnd,
+                            end, gray, source, width, height)
                             || parallelEighthRow(score, bars, restBars, spans, start, musicEnd, end,
-                                    gray, source, width, height))))
+                                    gray, source, width, height)
+                            || opposedSixteenthRow(score, bars, restBars, spans, start, musicEnd, end,
+                                    gray, source, width, height)))
                 Arrays.fill(spans, start, musicEnd, 2);
             else {
                 int span = WrittenAlternatingRestSpans.prove(score, bars, spans, start, musicEnd, end,
@@ -52,6 +56,33 @@ final class WrittenTwoBeatSpans {
             start = end;
         }
     }
+
+    private static boolean opposedSixteenthRow(ScorePageInterpretation score, List<List<ScoreNoteEvent>> bars,
+            BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int upperClosed = 0;
+        int opposed = 0;
+        int paired = 0;
+        for (int i = start; i < end; i++) {
+            if (spans[i] != 4 || restBars.get(i)) return false;
+            var notes = bars.get(i);
+            var clock = OpposedSixteenthVoice.find(lane(notes, 1));
+            if (clock == null) return false;
+            var upper = lane(notes, 0);
+            if (upper.isEmpty() || upper.stream().anyMatch(n -> !ordinary(n))) return false;
+            if (clock.upperCloses(upper)) upperClosed++;
+            var bar = score.measures().get(i);
+            int rails = clock.printedRails(bar, gray, width, height);
+            if (gray != source) rails &= clock.printedRails(bar, source, width, height);
+            if (rails == 0) return false;
+            if ((rails & (rails >> 2)) != 0) opposed++;
+            if ((rails & 3) == 3 || (rails & 12) == 12) paired++;
+        }
+        int repeated = end - start - 1;
+        return upperClosed >= repeated && opposed >= repeated && paired >= repeated
+                && printedSeparators(score.measures(), start, end, rowEnd, gray, source, width, height);
+    }
+
 
     private static float widthOf(MeasureRegion bar) {
         return bar.right() - bar.left();

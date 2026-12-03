@@ -76,6 +76,9 @@ public final class ScoreNoteTiming {
         private final java.util.IdentityHashMap<
                         List<ScoreNoteEvent>, java.util.Map<StaffKey, SystemProfile>>
                 systemProfiles = new java.util.IdentityHashMap<>();
+        private final java.util.IdentityHashMap<List<ScoreNoteEvent>,
+                        java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement>> opposedSixteenths =
+                new java.util.IdentityHashMap<>();
         private int leadingInsetCalculations;
         private int metricalListCalculations;
         private int scoreIndexCalculations;
@@ -612,6 +615,8 @@ public final class ScoreNoteTiming {
             return onset + (grace.index < 0 ? budget : budget * grace.index / grace.count);
         }
         double safeBeats = Math.max(.125, Math.min(128, beatsPerMeasure));
+        var sixteenths = opposedSixteenthPlacement(target, notes, safeBeats);
+        if (sixteenths != null) return sixteenths.onset();
         var repeated = repeatedRhythm(target, notes, safeBeats);
         if (repeated != null) return repeated.onset();
         if (hasIndependentSustain(target)
@@ -658,6 +663,23 @@ public final class ScoreNoteTiming {
         double voiceOnset = voiceBeatInMeasure(target, notes, safeBeats);
         return alignedCrossStaffOnset(target, notes, safeBeats, voiceOnset);
     }
+
+    private static OpposedSixteenthVoice.Placement opposedSixteenthPlacement(
+            ScoreNoteEvent target, List<ScoreNoteEvent> notes, double beats) {
+        if (target == null || notes == null || beats != 2 || target.staffCount() != 2 || target.staffIndex() != 1)
+            return null;
+        var voice = measureVoice(target, notes);
+        var session = SESSION.get();
+        if (session == null) {
+            var clock = OpposedSixteenthVoice.find(voice);
+            return clock == null ? null : clock.placements().get(target);
+        }
+        return session.opposedSixteenths.computeIfAbsent(voice, lane -> {
+            var clock = OpposedSixteenthVoice.find(lane);
+            return clock == null ? java.util.Map.of() : clock.placements();
+        }).get(target);
+    }
+
 
     /** Builds the rhythmic clock for one staff without recursively applying cross-staff anchors. */
     private static double voiceBeatInMeasure(
@@ -1092,6 +1114,8 @@ public final class ScoreNoteTiming {
                             - budget * (grace.bothSides ? 2 : 1)
                     : budget / grace.count;
         }
+        var sixteenths = opposedSixteenthPlacement(target, notes, beatsPerMeasure);
+        if (sixteenths != null) return sixteenths.duration();
         var repeated = repeatedRhythm(target, notes, beatsPerMeasure);
         if (repeated != null) return repeated.duration();
         if (target != null && notes != null && Float.isFinite(beatsPerMeasure)) {
