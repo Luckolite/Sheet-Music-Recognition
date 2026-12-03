@@ -13,7 +13,6 @@ import java.util.stream.IntStream;
 final class ClosedArpeggioTriplets {
     private ClosedArpeggioTriplets() {}
 
-    private static final List<Integer> GROUP_STARTS = List.of(0, 3, 6, 10, 14);
 
     static ScorePageInterpretation restore(ScorePageInterpretation score, ScoreMeterChange initial,
             byte[] gray, byte[] raw, int width, int height) {
@@ -59,9 +58,9 @@ final class ClosedArpeggioTriplets {
             }
             if (row.size() != 14) continue;
             var music = row.stream().map(notes::get).toList();
-            if (!matchesNotes(music) || !matchesArpeggio(music)
-                    || !provesRails(gray, width, height, bar, music)
-                    || !provesRails(raw, width, height, bar, music)) continue;
+            if (!ClosedArpeggioTripletEvidence.matchesNotes(music) || !ClosedArpeggioTripletEvidence.matchesArpeggio(music)
+                    || !ClosedArpeggioTripletEvidence.provesRails(gray, width, height, bar, music)
+                    || !ClosedArpeggioTripletEvidence.provesRails(raw, width, height, bar, music)) continue;
             var updatedBeams = replaceGroups(beams, row);
             if (updatedBeams == beams) continue;
             beams = updatedBeams;
@@ -81,7 +80,7 @@ final class ClosedArpeggioTriplets {
         var owners = new ArrayList<>(row);
         ScoreNoteEvent alias = owners.size() == 15 ? notes.get(owners.remove(2)) : null;
         var music = owners.stream().map(notes::get).toList();
-        if (!matchesArpeggio(music)) return List.of();
+        if (!ClosedArpeggioTripletEvidence.matchesArpeggio(music)) return List.of();
         var first = music.get(0);
         if (first.augmentationDots() != 1 || music.get(3).augmentationDots() != 1) return List.of();
         for (int i = 0; i < music.size(); i++) {
@@ -132,7 +131,7 @@ final class ClosedArpeggioTriplets {
                 float advance = x - heads.get(i - 1).x();
                 var prior = axes.get(i - 1);
                 if (advance < 1.65f * gap || advance > 4.45f * gap
-                        || !(GROUP_STARTS.contains(i)
+                        || !(ClosedArpeggioTripletEvidence.GROUP_STARTS.contains(i)
                                 ? WrappedEighthTriplets.cutBetweenRecoveredGroups(ink, w, h, bar, prior, axis, gap)
                                 : WrappedEighthTriplets.matchesBeamRails(ink, w, h, prior, axis, gap, i < 6 ? 1 : 2)))
                     return false;
@@ -255,7 +254,7 @@ final class ClosedArpeggioTriplets {
             else if (!local.containsAll(column.members()) || column.members().size() != 1) return beam;
         }
         for (int group = 0; group < 4; group++) {
-            int start = GROUP_STARTS.get(group), end = GROUP_STARTS.get(group + 1);
+            int start = ClosedArpeggioTripletEvidence.GROUP_STARTS.get(group), end = ClosedArpeggioTripletEvidence.GROUP_STARTS.get(group + 1);
             var columns = anchors.subList(start, end).stream().map(a -> new ScoreBeamSource.Column(List.of(a))).toList();
             String id = "printed-beam:" + page + ":" + anchors.get(start).noteIndex();
             if (!ids.add(id)) return beam;
@@ -270,55 +269,6 @@ final class ClosedArpeggioTriplets {
         return new ScoreBeamSource(groups, detached, beam.noteOrigins());
     }
 
-
-    private static boolean matchesNotes(List<ScoreNoteEvent> row) {
-        var first = row.get(0);
-        for (int i = 0; i < row.size(); i++) {
-            var note = row.get(i);
-            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.staffCount() != 1 || note.staffIndex() != 0
-                    || note.beamCount() != (i < 6 ? 1 : 2) || Math.abs(note.stemDirection()) != 1
-                    || first.stemDirection() != note.stemDirection() || note.unbeamedDurationBeats() != 0
-                    || note.tupletDivisor() != 1 || note.tupletNormalNotes() != 1 || note.augmentationDots() != 0
-                    || (note.articulations() & NoteOrnament.GRACE) != 0 || note.tiedFromPrevious()
-                    || note.boundaryTies() != 0 || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
-                    || note.crossStaffBeam() || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
-                    || note.harmonicSemitones() != 0 || note.openStringTouch() != null
-                    || note.octaveShift() != first.octaveShift()) return false;
-        }
-        return true;
-    }
-
-    private static boolean matchesArpeggio(List<ScoreNoteEvent> row) {
-        int[] steps = row.stream().mapToInt(ScoreNoteEvent::staffStep).toArray();
-        return steps[0] == steps[6] && steps[1] == steps[5] && steps[2] == steps[4]
-                && steps[3] == steps[10] && steps[8] == steps[12] && steps[9] == steps[11]
-                && steps[0] < steps[1] && steps[1] < steps[2] && steps[2] < steps[3]
-                && steps[6] < steps[7] && steps[7] < steps[8] && steps[8] < steps[9]
-                && steps[9] < steps[10] && steps[13] < steps[12];
-    }
-
-    private static boolean provesRails(byte[] ink, int w, int h, MeasureRegion bar, List<ScoreNoteEvent> row) {
-        float gap = (bar.bottom() - bar.top()) * h / 8.2f;
-        if (gap < 10 || gap > 25 || !ClosedDottedSixteenths.hasClosingRule(ink, w, h, bar)) return false;
-        var budget = new PrintedBeamShafts.Budget(400_000);
-        PrintedBeamShafts.Shaft previous = null;
-        float previousX = 0;
-        for (int i = 0; i < row.size(); i++) {
-            var note = row.get(i);
-            float x = (bar.left() + (bar.right() - bar.left()) * note.positionInMeasure()) * w;
-            if (i > 0 && (x - previousX < 1.5f * gap || x - previousX > 4.5f * gap)) return false;
-            var axes = PrintedBeamShafts.at(ink, w, h, x, note.pageY() * h, gap, budget);
-            if (axes.size() != 1 || axes.get(0).direction() != -note.stemDirection()) return false;
-            var shaft = axes.get(0);
-            if (i > 0 && !(GROUP_STARTS.contains(i)
-                    ? WrappedEighthTriplets.cutBetweenRecoveredGroups(ink, w, h, bar, previous, shaft, gap)
-                    : WrappedEighthTriplets.matchesBeamRails(ink, w, h, previous, shaft, gap, i < 6 ? 1 : 2)))
-                return false;
-            previous = shaft;
-            previousX = x;
-        }
-        return !budget.refused() && bar.right() * w - previousX >= .9f * gap;
-    }
 
     static int unnumberedOpenings(byte[] ink, int width, int height, MeasureRegion bar,
             UnnumberedTripletInk.Rows rows, List<ScoreNoteEvent> notes) {

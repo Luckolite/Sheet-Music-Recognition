@@ -1918,6 +1918,18 @@
         }
       }
     },
+    "ClosedArpeggioTripletEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedArpeggioTripletEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClosedArpeggioTripletEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f7bf8dfcc9d35edbcfeed311106c4dd4ba0840c2",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Namespace-equivalent closed tuplet pitch-order and rail proof; callers retain their distinct dotted transitions.",
+      "source_sha256": "003a619e05f95e6e0a27bde6a4ac4c73f32b42d2258d00d8992a29c7ed48a096",
+      "source_normalized_sha256": "003a619e05f95e6e0a27bde6a4ac4c73f32b42d2258d00d8992a29c7ed48a096",
+      "standalone_sha256": "38b080758713b0001a5c74c42edfbfcb0f0e54fc3e814151121e5e920d43cc8b",
+      "standalone_normalized_sha256": "38b080758713b0001a5c74c42edfbfcb0f0e54fc3e814151121e5e920d43cc8b"
+    },
     "ClosedArpeggioTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedArpeggioTriplets.java",
       "source_sha256": "10804ba14653975ea41937834c77c248e48509897b00b267678b994c3a624e98",
@@ -3428,6 +3440,18 @@
       "review_note": "Whole-file executable token parity; package and optional diagnostics adapter only. Original generated positive/rejection controls; JDK only; no private score, model or dependency change. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged. Explicit PITCHED/UNPITCHED kind preserves all22 prior fields and source occurrence ownership; unpitched heads do not supply tonal identity. Actual standalone port and original synthetic regression are selected for the same batch. Physical typed analysis marker-23, guide282/80-byte note and recognition revision4 are reviewed separately from the unchanged protocol1. Models and production dependencies are unchanged.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossRowPortamento.java"
+    },
+    "CourtesyTailOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CourtesyTailOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CourtesyTailOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f7bf8dfcc9d35edbcfeed311106c4dd4ba0840c2",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Namespace-equivalent repeat, digit-fragment and timed-owner proofs; callers retain their distinct meter and terminal rules.",
+      "source_sha256": "80b34bcbd366a83ffe1cd181efab0ad5496f5c621be7f8d54ff12c076ec1ac76",
+      "source_normalized_sha256": "80b34bcbd366a83ffe1cd181efab0ad5496f5c621be7f8d54ff12c076ec1ac76",
+      "standalone_sha256": "b4b1eca95645b53469ef95d6af33e5882200816e023da8f88d4c78901b9a402a",
+      "standalone_normalized_sha256": "b4b1eca95645b53469ef95d6af33e5882200816e023da8f88d4c78901b9a402a"
     },
     "CrossStaffBeamDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffBeamDetector.java",
@@ -8061,12 +8085,16 @@
     },
     "PrintedPageEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedPageEvidence.java",
-      "source_sha256": "293436b8b54f64dd0c4fedf58a0eb100a24539f8ad76ad32e2c66927854f494f",
-      "reviewed_app_commit": "8defa9be99df9ee8ba7c2ac2c8b064c093ea3b21",
-      "source_normalized_sha256": "293436b8b54f64dd0c4fedf58a0eb100a24539f8ad76ad32e2c66927854f494f",
+      "source_sha256": "1e7032cd565493af7fe6a0f07738113fac9713d0c11f0e56b067f30a5fb48ca4",
+      "reviewed_app_commit": "f7bf8dfcc9d35edbcfeed311106c4dd4ba0840c2",
+      "source_normalized_sha256": "1e7032cd565493af7fe6a0f07738113fac9713d0c11f0e56b067f30a5fb48ca4",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedPageEvidence.java",
-      "standalone_sha256": "20c163059c73bc0d0f030644dd5d0c28cd6624fd6c2848ae2a028a17b4addf74",
-      "review_note": "Namespace-equivalent admission on original grayscale margins, continuous tones, and the existing five-line staff proof. Uses original synthetic fixtures."
+      "standalone_sha256": "f9cc335ab451671d2b5bb5217a6e8b9ab38120c42e4036ecaba98aacb8bef757",
+      "review_note": "Namespace-equivalent admission on original grayscale margins, continuous tones, and the existing five-line staff proof. Uses original synthetic fixtures.",
+      "license": "Apache-2.0",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Namespace-equivalent letterbox and staffless-page evidence; Android and the worker retain the imported illustration screen in PrintedPageArtworkPolicy.",
+      "standalone_normalized_sha256": "f9cc335ab451671d2b5bb5217a6e8b9ab38120c42e4036ecaba98aacb8bef757"
     },
     "PrintedParenthesisDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedParenthesisDetector.java",

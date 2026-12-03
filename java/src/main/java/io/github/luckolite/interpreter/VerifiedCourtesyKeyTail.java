@@ -22,7 +22,7 @@ final class VerifiedCourtesyKeyTail {
             final int index = cut;
             if (s.keyChanges().stream().noneMatch(k -> k.measureIndex() == index)) continue;
             if (s.notes().stream().anyMatch(n -> n.measureIndex() == index)
-                    || hasTimedOwners(s, index, false)) continue;
+                    || CourtesyTailOwnership.hasTimedOwners(s, index, false)) continue;
             var r = s.measures().get(cut);
             var prev = s.measures().get(cut - 1);
             var next = s.measures().get(cut + 1);
@@ -35,7 +35,7 @@ final class VerifiedCourtesyKeyTail {
                             && prev.right() <= r.left()
                             && next.left() >= r.right()
                             && next.left() - r.right() <= r.right() - r.left()
-                            && printedRepeatOpening(s, cut + 1);
+                            && CourtesyTailOwnership.printedRepeatOpening(s, cut + 1);
             if (!beforeRepeat && next.top() <= r.bottom()) continue;
             // A conflicting signature at the receiving bar is not proven to be this courtesy.
             var keys = s.keyChanges();
@@ -65,21 +65,6 @@ final class VerifiedCourtesyKeyTail {
         return s;
     }
 
-    private static boolean printedRepeatOpening(ScorePageInterpretation score, int boundary) {
-        return score.playbackDirections().stream().anyMatch(d ->
-                        d.measureBoundary() == boundary
-                                && d.kind() == ScorePlaybackDirection.Kind.REPEAT_START
-                                && d.details().quarterBeatOffset() == 0
-                                && d.details().eventId().startsWith("printed-repeat:")
-                                && !d.details().evidence().isEmpty())
-                || score.expressiveEvents().stream().anyMatch(e ->
-                        e.kind() == ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
-                                && e.start().filter(a -> a.measureIndex() == boundary
-                                        && a.quarterBeatOffset() == 0).isPresent()
-                                && e.evidence().stream().anyMatch(p ->
-                                        p.sourceId().startsWith("printed-repeat-start:v1:")));
-    }
-
     private static ScorePageInterpretation trimMeterTails(
             ScorePageInterpretation score, byte[] labels, byte[] gray, int width, int height,
             List<PlayingTechniqueDetector.Staff> staffs) {
@@ -91,7 +76,7 @@ final class VerifiedCourtesyKeyTail {
             if (Math.abs(r.top() - previous.top()) > (r.bottom() - r.top()) * .25f
                     || r.left() <= previous.left()
                     || hasNext && score.measures().get(cut + 1).top() <= r.bottom()
-                    || hasTimedOwners(score, cut, true)) continue;
+                    || CourtesyTailOwnership.hasTimedOwners(score, cut, true)) continue;
             final int index = cut;
             var tailMeter = score.meterChanges().stream()
                     .filter(m -> m.measureIndex() == index).findFirst().orElse(null);
@@ -125,7 +110,7 @@ final class VerifiedCourtesyKeyTail {
                     int x = Math.round(fraction * width);
                     int y = Math.round(note.pageY() * height);
                     noteOwnedByNumeral = y >= top && y <= top + 4 * gap
-                            && hasDigitFragment(labels, gray, width, height, x, y, gap);
+                            && CourtesyTailOwnership.hasDigitFragment(labels, gray, width, height, x, y, gap);
                 }
                 owners++;
             }
@@ -146,49 +131,4 @@ final class VerifiedCourtesyKeyTail {
         return score;
     }
 
-    private static boolean hasDigitFragment(
-            byte[] labels, byte[] gray, int width, int height, int x, int y, float gap) {
-        int radius = Math.round(gap * .55f);
-        for (int yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
-            for (int xx = Math.max(0, x - radius); xx <= Math.min(width - 1, x + radius); xx++) {
-                int pixel = yy * width + xx;
-                if (labels[pixel] == OmrMeasurePostProcessor.NOTEHEAD && (gray[pixel] & 255) < 180)
-                    return true;
-            }
-        return false;
-    }
-
-    private static boolean hasTimedOwners(ScorePageInterpretation s, int index, boolean allowBoundaryEnd) {
-        return s.rests().stream().anyMatch(r -> r.measureIndex() == index)
-                || s.tempoChanges().stream().anyMatch(t -> t.measureIndex() == index)
-                || s.techniqueChanges().stream().anyMatch(t -> t.measureIndex() == index)
-                || s.dynamicChanges().stream()
-                            .anyMatch(
-                                    d -> d.measureIndex() == index || d.endMeasureIndex() == index)
-                || s.expressiveEvents().stream()
-                            .anyMatch(
-                                    e ->
-                                            e.start()
-                                                            .filter(a -> a.measureIndex() == index)
-                                                            .isPresent()
-                                                || e.end()
-                                                            .filter(a -> a.measureIndex() == index
-                                                                    && (!allowBoundaryEnd || a.quarterBeatOffset() != 0))
-                                                            .isPresent())
-                || s.playbackDirections().stream()
-                            .anyMatch(
-                                    d ->
-                                            (d.measureBoundary() == index
-                                                            && d.details().quarterBeatOffset() != 0)
-                                                || d.details()
-                                                            .end()
-                                                            .filter(
-                                                                    a ->
-                                                                            a.measureIndex()
-                                                                                            == index
-                                                                                    && a
-                                                                                                    .quarterBeatOffset()
-                                                                                            != 0)
-                                                            .isPresent());
-    }
 }

@@ -20,9 +20,22 @@ final class PrintedPageEvidence {
             return score;
         // Paper correction can make image texture look like rows and notes. Judge a
         // letterboxed continuous-tone page on the source raster before that correction.
-        if (isLetterboxedArtwork(sourceGray, width, height)
-                && RawStaffLineDetector.detect(sourceGray, width, height).isEmpty())
+        if (PrintedPageArtworkPolicy.EXTENDED_SCREENING) {
+            boolean letterboxed = isLetterboxedArtwork(sourceGray, width, height);
+            boolean fullFrame = !score.notes().isEmpty() && !letterboxed
+                    && (PrintedPageArtworkPolicy.hasDistributedImageTexture(sourceGray, width, height)
+                            || PrintedPageArtworkPolicy.hasFramedImageTexture(sourceGray, width, height));
+            if (PrintedPageArtworkPolicy.hasIllustrationBetweenSidePanels(sourceGray, width, height)
+                    || PrintedPageArtworkPolicy.isFullBleedSquarePhoto(sourceGray, width, height)
+                    || ((letterboxed || fullFrame || PrintedPageArtworkPolicy.isLandscapeArtwork(sourceGray, width, height))
+                            && RawStaffLineDetector.detect(sourceGray, width, height).isEmpty()
+                            && (letterboxed || sourceGray == gray
+                                    || RawStaffLineDetector.detect(gray, width, height).isEmpty())))
+                return new ScorePageInterpretation(List.of(), List.of());
+        } else if (isLetterboxedArtwork(sourceGray, width, height)
+                && RawStaffLineDetector.detect(sourceGray, width, height).isEmpty()) {
             return new ScorePageInterpretation(List.of(), List.of());
+        }
         // A silent printed bar still needs its staff; ordinarily the decoder's raster
         // preserves faded ink better than the source raster.
         return score.notes().isEmpty() && RawStaffLineDetector.detect(gray, width, height).isEmpty()
@@ -43,6 +56,8 @@ final class PrintedPageEvidence {
         if (top < height / 24f || height - 1 - bottom < height / 24f
                 || bottom - top + 1 < height * .6f)
             return false;
+        if (PrintedPageArtworkPolicy.EXTENDED_SCREENING)
+            return PrintedPageArtworkPolicy.hasArtworkTexture(gray, width, 0, width - 1, top, bottom, step, .45f, .10f);
         int midtone = 0;
         int varied = 0;
         int sampled = 0;
@@ -62,7 +77,7 @@ final class PrintedPageEvidence {
         return midtone > sampled * .45f && varied > sampled * .10f;
     }
 
-    private static boolean blackRow(byte[] gray, int width, int y, int step) {
+    static boolean blackRow(byte[] gray, int width, int y, int step) {
         int light = 0;
         int allowance = (width / step) / 50;
         for (int x = 0; x < width; x += step)
