@@ -4103,6 +4103,16 @@ final class OmrScoreInterpreter {
                             || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawUp))
                     || downBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, down)
                             || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawDown))) continue;
+            if ((upBeams == 0) != (downBeams == 0)) {
+                int[] beamed = upBeams > 0 ? up : down;
+                int[] rawBeamed = upBeams > 0 ? rawUp : rawDown;
+                // A rule can connect a filled head to the shaft of a neighboring chord.
+                // Only exclude that borrowed beam when neither raster shows head contact.
+                if (!sharedBeamTouchesHead(gray, width, height, h, frame, gap, beamed)
+                        && (voiceSource == gray
+                                || !sharedBeamTouchesHead(voiceSource, width, height, h, frame, gap, rawBeamed))
+                        && anotherHeadOwnsVoiceShaft(joined, printed, gap, beamed, false)) continue;
+            }
             boolean firstUp = upBeams == n.beamCount()
                     && (downBeams != n.beamCount() || n.stemDirection() <= 0);
             int otherBeams = firstUp ? downBeams : upBeams;
@@ -4780,13 +4790,37 @@ final class OmrScoreInterpreter {
         return true;
     }
 
+    /** Prove the near-side head shoulder touches this shaft away from staff rules. */
+    private static boolean sharedBeamTouchesHead(byte[] gray, int width, int height,
+            Component head, Staff staff, float gap, int[] stem) {
+        int direction = stem[2], x = stem[0];
+        int inner = x + direction * Math.max(2, Math.round(gap * .35f));
+        if (inner < 0 || inner >= width || head.minY < 0 || head.maxY >= height) return false;
+        int first = Math.round(head.centerY + direction * gap * .25f);
+        int last = direction < 0 ? head.minY : head.maxY;
+        int contacts = 0;
+        for (int y = first; direction < 0 ? y >= last : y <= last; y += direction) {
+            float rule = (staff.pitchBottom - y) / staff.pitchGap;
+            int line = Math.round(rule);
+            if (line >= 0 && line <= 4 && Math.abs(rule - line) < .22f) continue;
+            boolean touching = true;
+            for (int col = Math.min(inner, x); col <= Math.max(inner, x); col++)
+                if ((gray[y * width + col] & 255) >= 170) {
+                    touching = false;
+                    break;
+                }
+            if (touching && ++contacts >= 2) return true;
+        }
+        return false;
+    }
+
     private static boolean anotherHeadOwnsVoiceShaft(
-            List<DetectedNote> notes, DetectedNote owner, float gap, int[] shaft, boolean beamed) {
+            List<DetectedNote> notes, DetectedNote owner, float gap, int[] shaft, boolean limitToEndpoint) {
         for (var other : notes) {
             if (other == owner || Math.abs(other.head.centerX - shaft[0]) >= gap * .9f) continue;
             float dy = (other.head.centerY - owner.head.centerY) * shaft[2];
             if (dy > gap * .4f && dy < Math.abs(shaft[1] - owner.head.centerY) + gap * .5f
-                    && (!beamed || (shaft[1] - other.head.centerY) * shaft[2] < gap * .9f)) return true;
+                    && (!limitToEndpoint || (shaft[1] - other.head.centerY) * shaft[2] < gap * .9f)) return true;
         }
         return false;
     }
