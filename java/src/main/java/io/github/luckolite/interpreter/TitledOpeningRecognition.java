@@ -6,20 +6,23 @@ package io.github.luckolite.interpreter;
 final class TitledOpeningRecognition {
     private TitledOpeningRecognition() {}
 
-    static int firstMeasureAfterTitledOpening(
-            int recognizedStart, java.util.List<PlayingTechniqueDetector.Word> words,
-            byte[] gray, int width, int height, java.util.List<MeasureRegion> measures,
-            java.util.List<ScoreMeterChange> meters) {
-        if (recognizedStart != 0 || meters.stream().noneMatch(meter -> meter.measureIndex() == 0))
-            return recognizedStart;
-        return hasTitledOpening(words, gray, width, height, measures) ? 1 : recognizedStart;
-    }
-
     static boolean hasTitledOpening(java.util.List<PlayingTechniqueDetector.Word> words,
             byte[] gray, int width, int height, java.util.List<MeasureRegion> measures) {
-        if (words == null || words.size() > 10000 || width < 3 || height < 3
-                || gray == null || gray.length != (long) width * height
-                || measures.size() < 2 || OpeningPartTempo.firstMeasure(measures) != 0) return false;
+        if (TitledOpeningSourcePolicy.ACCEPTS_SLOPING_OPENING) {
+            if (words == null || words.size() > 10000 || width < 3 || height < 3
+                    || gray == null || gray.length != (long) width * height
+                    || measures.size() < 2) return false;
+            var opening = measures.get(0);
+            var highest = measures.get(OpeningPartTempo.firstMeasure(measures));
+            // A sloping opening staff can put a later bar slightly higher on the page.
+            float overlap = Math.min(opening.bottom(), highest.bottom()) - Math.max(opening.top(), highest.top());
+            float shorter = Math.min(opening.bottom() - opening.top(), highest.bottom() - highest.top());
+            if (shorter <= 0 || overlap < shorter * .8f || highest.left() < opening.left()) return false;
+        } else {
+            if (words == null || words.size() > 10000 || width < 3 || height < 3
+                    || gray == null || gray.length != (long) width * height
+                    || measures.size() < 2 || OpeningPartTempo.firstMeasure(measures) != 0) return false;
+        }
         float top = measures.get(0).top();
         if (top < .09f || top > .37f) return false;
         var captions = words.stream().filter(word -> OpeningPartTempo.valid(word)
@@ -36,7 +39,7 @@ final class TitledOpeningRecognition {
                     || title.right() - title.left() < span * .16f
                     || Math.abs((title.left() + title.right()) * .5f - center) > span * .17f
                     || partCaption(title.text()) || !title.text().strip().matches(
-                            "[\\p{L}][\\p{L}\\p{M} .’'-]{5,90}")
+                            TitledOpeningSourcePolicy.TITLE_PATTERN)
                     || title.text().strip().chars().noneMatch(Character::isWhitespace)
                     || !OpeningPartTempo.printedWord(title, gray, width, height)) continue;
             var related = captions.stream().filter(caption ->
@@ -59,6 +62,11 @@ final class TitledOpeningRecognition {
     }
 
     private static boolean partCaption(String text) {
+        if (TitledOpeningSourcePolicy.RECOGNIZES_LEADING_SOLO) {
+            String caption = text.strip();
+            return OpeningPartTempo.part(caption.replaceFirst("(?iu)^solo\\h+", "")) || caption.matches(
+                    "(?iu)(?:piano|violin|viola|cello|flute|guitar)\\h+(?:solo\\h+)?accompaniment");
+        }
         return OpeningPartTempo.part(text) || text.strip().matches(
                 "(?iu)(?:piano|violin|viola|cello|flute|guitar)\\h+(?:solo\\h+)?accompaniment");
     }

@@ -610,7 +610,7 @@ public final class SheetInterpreter {
                         height,
                         measures, beatGlyphs);
         notes = TempoChangeDetector.withoutBeatGlyphs(notes, measures, beatGlyphs, width, height);
-        firstMeasureNumber = TitledOpeningRecognition.firstMeasureAfterTitledOpening(
+        firstMeasureNumber = TitledOpeningSourcePolicy.firstMeasureAfterTitledOpening(
                 firstMeasureNumber, words, annotationGray, width, height, measures, meters);
         notes = PrintedTapRhythm.recover(
                 notes, words, staffs, measures, meters,

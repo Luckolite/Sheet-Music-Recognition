@@ -57,7 +57,7 @@ public final class TitledOpeningTimelineTest {
 
     private static int read(int start, List<PlayingTechniqueDetector.Word> words, byte[] gray,
             List<ScoreMeterChange> meters) {
-        return TitledOpeningRecognition.firstMeasureAfterTitledOpening(start, words, gray, WIDTH, HEIGHT,
+        return TitledOpeningSourcePolicy.firstMeasureAfterTitledOpening(start, words, gray, WIDTH, HEIGHT,
                 OPENING, meters);
     }
 

@@ -9355,6 +9355,18 @@
       "license": "Apache-2.0",
       "standalone_sha256": "f064744902494d55e2d0a1efba0ed85c57f886712810931f57c5190e2e4575f9"
     },
+    "ScoreArpeggioClock.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreArpeggioClock.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreArpeggioClock.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "d0a51c0713995b2c75604f770ba6374f85c51b98",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Namespace-equivalent arpeggio attack proof, retaining each caller\u2019s capture and evidence policies.",
+      "source_sha256": "20f862e69942bb8aa92e405fb7e12871c76e3b05688f24e42abcefde29c04f7d",
+      "source_normalized_sha256": "20f862e69942bb8aa92e405fb7e12871c76e3b05688f24e42abcefde29c04f7d",
+      "standalone_sha256": "658a5aa067e5cb45647d9b6a388b7424b06e736a16addcb1f4d01d0f320a8bd0",
+      "standalone_normalized_sha256": "658a5aa067e5cb45647d9b6a388b7424b06e736a16addcb1f4d01d0f320a8bd0"
+    },
     "ScoreArpeggioDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreArpeggioDetector.java",
       "license": "Apache-2.0",
@@ -11894,6 +11906,18 @@
       "review_note": "Photographic false staff boundaries do not truncate heading nomination. Muted light ink requires three complete agreeing projections when the brightest threshold loses letters. Preserve recognized characters, ambiguous gaps and ordinary score boundaries; original synthetic controls only.",
       "reviewed_app_commit": "9bfa388a564c265c0794ea89453e89d64b95c6c2",
       "scoped_reviewed_app_commit": "9bfa388a564c265c0794ea89453e89d64b95c6c2"
+    },
+    "TitledOpeningRecognition.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TitledOpeningRecognition.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TitledOpeningRecognition.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "d0a51c0713995b2c75604f770ba6374f85c51b98",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Namespace-equivalent opening caption scanner with narrowly defined build-specific title policies.",
+      "source_sha256": "ed779f11fec94cdeeec8465bb6f741ca4c41f333e1799b4277195c1a23b6ad2a",
+      "source_normalized_sha256": "ed779f11fec94cdeeec8465bb6f741ca4c41f333e1799b4277195c1a23b6ad2a",
+      "standalone_sha256": "1c5f9b2b43c7dbc23950e761905751ff86f4e0231c694525a36661b1cbb9fd62",
+      "standalone_normalized_sha256": "1c5f9b2b43c7dbc23950e761905751ff86f4e0231c694525a36661b1cbb9fd62"
     },
     "TrackedLedgerMarkOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TrackedLedgerMarkOwnership.java",
