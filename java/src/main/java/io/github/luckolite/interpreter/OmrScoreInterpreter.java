@@ -9515,14 +9515,22 @@ final class OmrScoreInterpreter {
 
     /** Find duplicated key ink even if the playable rectangle starts after the header. */
     private static int pairedLeftOpeningSharps(byte[] gray, byte[] source, int width, int height,
-            MeasureRegion opening, List<Staff> staffs, List<AccidentalCandidate> candidates) {
-        if (gray == null || source == null || staffs.size() != 2) return 0;
+            MeasureRegion opening, List<Staff> staffs, List<AccidentalCandidate> candidates,
+            boolean partialOpeningSharpVotes) {
+        if (gray == null || source == null || staffs.size() < 2
+                || (!partialOpeningSharpVotes && staffs.size() != 2)) return 0;
         Staff upper = staffs.get(0), lower = staffs.get(1);
         if (upper.count != 2 || lower.count != 2 || upper.index != 0 || lower.index != 1
                 || (upper.top + upper.bottom) * .5f < opening.top() * height
                 || (lower.top + lower.bottom) * .5f > opening.bottom() * height) return 0;
         float gap = Math.min(upper.gap, lower.gap);
         if (gap < 8 || gap > 32 || Math.abs(upper.gap - lower.gap) > gap * .15f) return 0;
+        if (partialOpeningSharpVotes) {
+            // Compare the margin symbols with the physical rule bands. The note
+            // pitch track can be displaced where it extrapolates into the header.
+            upper = new Staff(upper.top, upper.bottom, upper.gap);
+            lower = new Staff(lower.top, lower.bottom, lower.gap);
+        }
         Component treble = null, bass = null;
         for (var candidate : candidates) {
             var body = candidate.component;
@@ -9533,8 +9541,9 @@ final class OmrScoreInterpreter {
             var frame = headerPrintedFrame(lower, body.centerX);
             if (Math.abs(body.minY - frame.top) < gap * .65f
                     && (bass == null || body.minX < bass.minX)
-                    && rawBassClef(body, gray, width, height, frame, true)
-                    && (source == gray || rawBassClef(body, source, width, height, frame, true)))
+                    && (pairedOpeningBassBody(gray, width, height, body, frame, partialOpeningSharpVotes)
+                            && (source == gray || pairedOpeningBassBody(
+                                    source, width, height, body, frame, partialOpeningSharpVotes))))
                 bass = body;
         }
         if (treble == null || bass == null || Math.abs(treble.minX - bass.minX) > gap * .6f)
@@ -9543,8 +9552,9 @@ final class OmrScoreInterpreter {
         int upperX = treble.maxX, lowerX = bass.maxX;
         float offset = 0;
         for (int i = 0; i < trebleSteps.length; i++) {
+            float lead = i == 0 ? (partialOpeningSharpVotes ? .55f : .25f) : .65f;
             int a = openingSharpCenter(gray, source, width, height, upper, trebleSteps[i],
-                    upperX + gap * (i == 0 ? .25f : .65f), upperX + gap * 1.38f);
+                    upperX + gap * lead, upperX + gap * 1.38f);
             if (i == 0 && a < 0) return 0;
             float lowerExpected = a < 0 ? lowerX + gap : a + offset;
             int b = openingSharpCenter(gray, source, width, height, lower, bassSteps[i],
@@ -9555,6 +9565,13 @@ final class OmrScoreInterpreter {
             if (a < 0 || b < 0) {
                 // An extra sharp on either lane is ambiguous; do not accept a partial run.
                 if (i < 3 || a >= 0 || b >= 0) return 0;
+                if (partialOpeningSharpVotes) {
+                    // A continuation page need not reprint its meter. Require four complete
+                    // pairs followed by clear room for the playable rectangle on both staves.
+                    float boundary = opening.left() * width;
+                    return i == 4 && boundary - Math.max(upperX, lowerX) >= gap * .95f
+                            && boundary - Math.min(upperX, lowerX) <= gap * 1.75f ? i : 0;
+                }
                 return pairedMeterAfterSharps(gray, source, width, height, upper, lower,
                         upperX, lowerX) ? i : 0;
             }
@@ -9562,8 +9579,16 @@ final class OmrScoreInterpreter {
             upperX = a;
             lowerX = b;
         }
-        return pairedMeterAfterSharps(gray, source, width, height, upper, lower, upperX, lowerX)
+        return !partialOpeningSharpVotes
+                && pairedMeterAfterSharps(gray, source, width, height, upper, lower, upperX, lowerX)
                 ? trebleSteps.length : 0;
+    }
+
+    private static boolean pairedOpeningBassBody(
+            byte[] gray, int width, int height, Component body, Staff frame, boolean allowDarkCore) {
+        return rawBassClef(body, gray, width, height, frame, true)
+                // In a mottled scan, isolate the darker printed dots and curl from the paper grain.
+                || allowDarkCore && rawBassClef(body, gray, width, height, frame, true, 110);
     }
 
     private static int openingSharpCenter(byte[] gray, byte[] source, int width, int height,
@@ -10912,10 +10937,18 @@ final class OmrScoreInterpreter {
                     && pairedOpeningBassSharps(gray, repeatedSharpSource, width, height, measure,
                             staffs, candidates, heads))
                 votes.put(2, 2);
-            if (measureIndex == 0 && votes.isEmpty()) {
-                int sharps = pairedLeftOpeningSharps(gray, repeatedSharpSource, width, height,
-                        measure, staffs, headerCandidates);
-                if (sharps > 0) votes.put(sharps, 2);
+            if (measureIndex == 0) {
+                boolean partialOpeningSharpVotes = staffs.size() > 2 && !votes.isEmpty()
+                        && votes.keySet().stream().allMatch(v -> v >= 1 && v < 4)
+                        && votes.values().stream().mapToInt(Integer::intValue).sum() <= 2;
+                if (votes.isEmpty() || partialOpeningSharpVotes) {
+                    int sharps = pairedLeftOpeningSharps(gray, repeatedSharpSource, width, height,
+                            measure, staffs, headerCandidates, partialOpeningSharpVotes);
+                    if (sharps > 0) {
+                        votes.clear();
+                        votes.put(sharps, 2);
+                    }
+                }
             }
             if (fullOpeningSharps && votes.size() == 1 && votes.containsKey(2)) {
                 votes.remove(2);
