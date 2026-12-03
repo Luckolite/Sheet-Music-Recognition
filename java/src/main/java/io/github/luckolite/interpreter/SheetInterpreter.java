@@ -578,6 +578,12 @@ public final class SheetInterpreter {
                 meters.add(detached);
             }
         }
+        if (meters.stream().noneMatch(m -> m.measureIndex() == 0)) {
+            var paired = selectedOrigins.openingMeterFor(measures);
+            if (paired != null) {
+                meters.add(paired);
+            }
+        }
         meters.sort(java.util.Comparator.comparingInt(ScoreMeterChange::measureIndex));
         notes =
                 SixteenthBeamRailAlias.removeClosedOctaveAliases(

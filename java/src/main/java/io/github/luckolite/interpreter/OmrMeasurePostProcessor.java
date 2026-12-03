@@ -4988,6 +4988,8 @@ final class OmrMeasurePostProcessor {
             Consumer<MeasureRegion> onProvisionalMeasure) {
         List<Integer> boundaries = system.boundaries;
         boolean skippedOpeningHeader = false;
+        ScoreMeterChange openingMeter = null;
+        int openingMeterCut = -1;
         for (int index = 0; index + 1 < boundaries.size(); index++) {
             int rawLeft = boundaries.get(index), rawRight = boundaries.get(index + 1);
             float shiftLeft = system.slope * (rawLeft - width / 2f);
@@ -5129,10 +5131,15 @@ final class OmrMeasurePostProcessor {
                     continue;
                 }
             }
-            if (index == 1 && skippedOpeningHeader && boundaries.size() > 3
-                    && consecutiveOpeningHeader(labels, gray, width, height, system,
-                            playableLeft, playableRight, rawRight, boundaries.get(3),
-                            Math.round(headTop), Math.round(headBottom))) continue;
+            if (index == 1 && skippedOpeningHeader && boundaries.size() > 3) {
+                openingMeter = consecutiveOpeningHeader(labels, gray, width, height, system,
+                        playableLeft, playableRight, rawRight, boundaries.get(3),
+                        Math.round(headTop), Math.round(headBottom));
+                if (openingMeter != null) {
+                    openingMeterCut = rawRight;
+                    continue;
+                }
+            }
             if (index == 0 && boundaries.size() > 2
                     && openingRepeatMeterPocket(labels, gray, width, height, system, playableLeft,
                             playableRight, rawRight, boundaries.get(2) - inset, top, bottom)) continue;
@@ -5160,14 +5167,15 @@ final class OmrMeasurePostProcessor {
                                         member.right,
                                         member.slope,
                                         member.track));
-                    origins.emitted(system, members, region, rawLeft, rawRight);
+                    origins.emitted(system, members, region, rawLeft, rawRight,
+                            output.size() == 1 && rawLeft == openingMeterCut ? openingMeter : null);
                 }
             }
         }
     }
 
     /** A second short, symbol-only header can follow a rejected clef or key pocket. */
-    private static boolean consecutiveOpeningHeader(
+    private static ScoreMeterChange consecutiveOpeningHeader(
             byte[] labels, byte[] gray, int width, int height, SystemRun system,
             int left, int right, int cut, int nextCut, int headTop, int headBottom) {
         float gap = system.gap;
@@ -5176,17 +5184,17 @@ final class OmrMeasurePostProcessor {
                 || nextCut - cut < span * 2.5f
                 || countLabel(labels, width, height, NOTEHEAD, left, right, headTop, headBottom) != 0
                 || countLabel(labels, width, height, STEM_OR_REST, left, right, headTop, headBottom) != 0)
-            return false;
+            return null;
         int radius = Math.round(gap * .35f);
         for (int x = cut - radius; x <= cut + radius; x++)
-            if (verticalRuleAt(gray, width, x, system.top, system.bottom, gap)) return false;
+            if (verticalRuleAt(gray, width, x, system.top, system.bottom, gap)) return null;
         for (var staff : system.members) {
             int top = Math.max(0, Math.round(staff.top + Math.min(0, system.slope * (left - width * .5f))
                     - gap * .65f));
             int bottom = Math.min(height - 1, Math.round(staff.bottom
                     + Math.max(0, system.slope * (cut - width * .5f)) + gap * .65f));
             if (countLabel(labels, width, height, CLEF_OR_KEY, left, cut, top, bottom) < gap * 2f)
-                return false;
+                return null;
         }
         float shift = system.slope * (cut - width * .5f);
         int upper = Math.round(system.firstStaff.top + shift);
@@ -5199,22 +5207,28 @@ final class OmrMeasurePostProcessor {
             if (Math.abs(crop.firstLine() - upper) <= gap * .6f) dy = lower - upper;
             else if (Math.abs(crop.firstLine() - lower) <= gap * .6f) dy = upper - lower;
             else continue;
-            if (matchesOppositeOpeningMeter(gray, width, height, crop, dy)) return true;
+            var confirmed = pairedOpeningMeter(gray, width, height, crop, dy);
+            if (confirmed != null) return confirmed;
         }
-        return false;
+        return null;
     }
 
-    static boolean matchesOppositeOpeningMeter(byte[] gray, int width, int height,
+    static ScoreMeterChange pairedOpeningMeter(byte[] gray, int width, int height,
             MeterChangeDetector.Crop first, int dy) {
-        if (first.top() + dy < 0 || first.bottom() + dy >= height) return false;
+        if (first.top() + dy < 0 || first.bottom() + dy >= height) return null;
         var reading = MeterFontMatcher.readCrop(gray, width, height, first);
         if (reading.text().isBlank() || Math.min(reading.topScore(), reading.bottomScore()) < .82f)
-            return false;
+            return null;
         var peer = new MeterChangeDetector.Crop(first.left(), first.top() + dy, first.right(),
                 first.bottom() + dy, first.firstLine() + dy, first.gap());
         var other = MeterFontMatcher.readCrop(gray, width, height, peer);
-        return reading.text().equals(other.text())
-                && Math.min(other.topScore(), other.bottomScore()) >= .82f;
+        if (!reading.text().equals(other.text()) || Math.min(other.topScore(), other.bottomScore()) < .82f
+                || !reading.text().matches("[1-9][0-9]?/(?:1|2|4|8|16|32)")) return null;
+        int slash = reading.text().indexOf('/');
+        int numerator = Integer.parseInt(reading.text().substring(0, slash));
+        return numerator <= 32
+                ? new ScoreMeterChange(0, numerator, Integer.parseInt(reading.text().substring(slash + 1)))
+                : null;
     }
 
     /** A few stray stem pixels can belong to a printed meter that was split into a false bar. */

@@ -59,6 +59,7 @@ public final class SelectedMeasureOrigins {
         final byte[] labels, gray;
         final int width, height, rawLeft, rawRight;
         final List<PhysicalMember> members;
+        final ScoreMeterChange openingMeter;
 
         Origin(
                 Object invocation,
@@ -69,7 +70,8 @@ public final class SelectedMeasureOrigins {
                 int height,
                 List<PhysicalMember> members,
                 int rawLeft,
-                int rawRight) {
+                int rawRight,
+                ScoreMeterChange openingMeter) {
             this.invocation = invocation;
             this.system = system;
             this.labels = labels;
@@ -79,6 +81,7 @@ public final class SelectedMeasureOrigins {
             this.members = List.copyOf(members);
             this.rawLeft = rawLeft;
             this.rawRight = rawRight;
+            this.openingMeter = openingMeter;
         }
     }
 
@@ -163,6 +166,16 @@ public final class SelectedMeasureOrigins {
             MeasureRegion created,
             int rawLeft,
             int rawRight) {
+        emitted(system, members, created, rawLeft, rawRight, null);
+    }
+
+    void emitted(
+            Object system,
+            List<PhysicalMember> members,
+            MeasureRegion created,
+            int rawLeft,
+            int rawRight,
+            ScoreMeterChange openingMeter) {
         if (incomplete
                 || invocation == null
                 || system == null
@@ -189,7 +202,8 @@ public final class SelectedMeasureOrigins {
                         height,
                         members,
                         rawLeft,
-                        rawRight));
+                        rawRight,
+                        openingMeter));
     }
 
     Origin origin(MeasureRegion region, byte[] labels, byte[] gray, int width, int height) {
@@ -200,6 +214,13 @@ public final class SelectedMeasureOrigins {
                 || this.height != height) return null;
         Origin origin = origins.get(region);
         return origin != null && origin.invocation == invocation ? origin : null;
+    }
+
+    /** Carry a proved header only while its exact first playable region survives. */
+    ScoreMeterChange openingMeterFor(List<MeasureRegion> measures) {
+        if (incomplete || measures.isEmpty()) return null;
+        Origin origin = origins.get(measures.get(0));
+        return origin != null && origin.invocation == invocation ? origin.openingMeter : null;
     }
 
     void prepared(byte[] labels) {

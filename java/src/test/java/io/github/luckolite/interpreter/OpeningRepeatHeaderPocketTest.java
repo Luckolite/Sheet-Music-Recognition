@@ -11,11 +11,11 @@ public class OpeningRepeatHeaderPocketTest {
 
     @Test
     public void aSecondHeaderPocketRequiresMatchingPrintedNumerals() throws Exception {
-        assertTrue(matchingCopies("3/4"));
-        assertFalse(matchingCopies("2/4"));
+        assertEquals(new ScoreMeterChange(0, 3, 4), matchingCopies("3/4"));
+        assertNull(matchingCopies("2/4"));
     }
 
-    private static boolean matchingCopies(String lower) throws Exception {
+    private static ScoreMeterChange matchingCopies(String lower) throws Exception {
         int width = 80, height = 180, dy = 96;
         byte[] gray = new byte[width * height];
         java.util.Arrays.fill(gray, (byte) 255);
@@ -26,7 +26,7 @@ public class OpeningRepeatHeaderPocketTest {
             gray[i + width * dy] = (byte) peer[i];
         }
         var crop = new MeterChangeDetector.Crop(0, 0, width, 72, 8, 14);
-        return OmrMeasurePostProcessor.matchesOppositeOpeningMeter(gray, width, height, crop, dy);
+        return OmrMeasurePostProcessor.pairedOpeningMeter(gray, width, height, crop, dy);
     }
 
     byte[] page(int opening, boolean header) {
@@ -90,4 +90,21 @@ public class OpeningRepeatHeaderPocketTest {
         for (int x = 107; x <= 109; x++) l[112 * W + x] = 2;
         assertEquals(3, OmrMeasurePostProcessor.process(l, W, H).size());
     }
+    @Test
+    public void retainsMeterOnlyForTheEmittedOpeningRegion() {
+        var origins = new SelectedMeasureOrigins();
+        byte[] gray = new byte[16 * 16];
+        origins.begin(gray, gray, 16, 16);
+        var frame = new MeasureRegion(.1f, .8f, .1f, .8f);
+        var sameBox = new MeasureRegion(.1f, .8f, .1f, .8f);
+        var member = origins.member(new Object(), 4f, 0, 15, 0f, null);
+        var meter = new ScoreMeterChange(0, 3, 4);
+        origins.emitted(new Object(), java.util.List.of(member), frame, 1, 13, meter);
+        assertEquals(meter, origins.openingMeterFor(java.util.List.of(frame)));
+        assertNull(origins.openingMeterFor(java.util.List.of(sameBox)));
+        assertNull(origins.openingMeterFor(java.util.List.of(sameBox, frame)));
+        origins.reframeMeasures(false);
+        assertNull(origins.openingMeterFor(java.util.List.of(frame)));
+    }
+
 }
