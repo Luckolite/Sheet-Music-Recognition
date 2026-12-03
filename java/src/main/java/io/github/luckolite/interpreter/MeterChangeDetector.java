@@ -149,7 +149,7 @@ public final class MeterChangeDetector {
         return reading;
     }
 
-    record OpeningDupleOwnership(List<ScoreNoteEvent> notes, ScoreMeterChange meter) {
+    record OpeningMeterOwnership(List<ScoreNoteEvent> notes, ScoreMeterChange meter) {
         List<ScoreMeterChange> supplement(List<ScoreMeterChange> meters) {
             if (meter == null || meters.stream().anyMatch(existing -> existing.measureIndex() == 0))
                 return meters;
@@ -160,20 +160,138 @@ public final class MeterChangeDetector {
         }
     }
 
+    static OpeningMeterOwnership captureOpeningMeterAlias(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests) {
+        var compound = captureOpeningRestMeter(labels, gray, source, width, height, measures, notes, rests);
+        return compound.meter() != null ? compound
+                : captureOpeningDupleAlias(labels, gray, source, width, height, measures, notes);
+    }
+
+    /** Recover an open-crown compound signature before a paired rest-only pickup. */
+    static OpeningMeterOwnership captureOpeningRestMeter(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests) {
+        var unchanged = new OpeningMeterOwnership(notes, null);
+        if (measures.isEmpty() || gray == null || source == null || labels == null
+                || source.length != (long) width * height || gray.length != source.length
+                || labels.length != source.length) return unchanged;
+        var head = notes.stream().filter(note -> note.measureIndex() == 0).limit(2).toList();
+        var silence = rests.stream().filter(rest -> rest.measureIndex() == 0).limit(3).toList();
+        if (head.size() != 1 || silence.size() != 2) return unchanged;
+        var alias = head.get(0);
+        if (alias.staffCount() != 2 || alias.staffIndex() < 0 || alias.staffIndex() > 1
+                || alias.kind() != ScoreNoteEvent.Kind.PITCHED || alias.positionInMeasure() < 0
+                || alias.positionInMeasure() > .13f || alias.beamCount() != 0 || alias.augmentationDots() != 0
+                || alias.unbeamedDurationBeats() != 1 || alias.followingRestBeats() != .5
+                || alias.tiedFromPrevious() || alias.crossStaffBeam()) return unchanged;
+        var a = silence.get(0);
+        var b = silence.get(1);
+        if (a.staffCount() != 2 || b.staffCount() != 2 || Math.min(a.staffIndex(), b.staffIndex()) != 0
+                || Math.max(a.staffIndex(), b.staffIndex()) != 1 || a.isFullMeasure() || b.isFullMeasure()
+                || a.durationBeats() != .5 || b.durationBeats() != .5) return unchanged;
+        var measure = measures.get(0);
+        float span = (measure.right() - measure.left()) * width;
+        float edge = measure.left() * width;
+        float headX = edge + alias.positionInMeasure() * span, headY = alias.pageY() * height;
+        float restX = edge + Math.min(a.positionInMeasure(), b.positionInMeasure()) * span;
+        var staffs = RawStaffLineDetector.detect(gray, width, height);
+        var music = notes.stream().filter(note -> note != alias).toList();
+        for (var seed : candidates(labels, gray, width, height)) {
+            float gap = seed.gap(), center = (seed.left() + seed.right()) * .5f;
+            if (gap < 8 || gap > 32 || seed.right() - seed.left() < gap * 1.65f
+                    || seed.right() - seed.left() > gap * 2.35f || center < edge - gap * .5f
+                    || center > edge + gap * 1.5f || headX < center - gap * .7f || headX > center
+                    || restX - seed.right() < gap || Math.abs(a.positionInMeasure() - b.positionInMeasure())
+                            * span > gap * .45f) continue;
+            for (var first : staffs) {
+                if (Math.abs(first.top() - seed.firstLine()) > gap * .24f
+                        || Math.abs(first.gap() - gap) > gap * .12f) continue;
+                for (var second : staffs) {
+                    float separation = (second.top() - first.top()) * (alias.staffIndex() == 0 ? -1 : 1);
+                    if (separation < gap * 6.5f || separation > gap * 11.5f
+                            || Math.abs(second.gap() - gap) > gap * .12f) continue;
+                    int firstLine = seed.firstLine() + second.top() - first.top();
+                    float phase = (headY - firstLine) / second.gap();
+                    if (phase < 2.15f || phase > 2.85f || firstLine < measure.top() * height
+                            || firstLine + 4 * second.gap() > measure.bottom() * height) continue;
+                    int left = seed.left() - Math.round(gap * .1f);
+                    int right = seed.right() + Math.round(gap * .1f);
+                    var clean = openingCompoundCrop(left, right, seed.firstLine(), gap, width, height);
+                    var owner = openingCompoundCrop(left, right, firstLine, second.gap(), width, height);
+                    if (clean == null || owner == null
+                            || followingMeasure(clean, width, height, measures) != 0
+                            || followingMeasure(owner, width, height, measures) != 0
+                            || !precedesNotes(clean, labels, gray, width, height, 0, measures, music)
+                            || !precedesNotes(owner, labels, gray, width, height, 0, measures, music)
+                            || !MeterNumeralWholeNoteAlias.connectedToNoteheadLabels(labels, gray, width, owner, headX, headY)
+                            || !provesOpenCrownSixEight(labels, gray, width, height, owner, clean, headX, headY)
+                            || source != gray && !provesOpenCrownSixEight(labels, source, width, height, owner, clean, headX, headY))
+                        continue;
+                    return new OpeningMeterOwnership(music, new ScoreMeterChange(0, 6, 8));
+                }
+            }
+        }
+        return unchanged;
+    }
+
+    private static Crop openingCompoundCrop(int left, int right, int first, float gap,
+            int width, int height) {
+        int top = Math.round(first - gap * .2f), bottom = Math.round(first + gap * 4.2f);
+        return left >= 0 && right <= width && top >= 0 && bottom <= height
+                ? new Crop(left, top, right, bottom, first, gap) : null;
+    }
+
+    private static boolean provesOpenCrownSixEight(byte[] labels, byte[] gray, int width, int height,
+            Crop owner, Crop clean, float headX, float headY) {
+        if (!samePrintedMeterPair(gray, width, height, owner, clean, headX, headY)) return false;
+        for (var crop : List.of(clean, owner)) {
+            var font = MeterFontMatcher.readCrop(gray, width, height, crop);
+            if ((!font.text().isBlank() && !font.text().equals("6/8"))
+                    || font.topScore() < .79f || font.bottomScore() < .74f) return false;
+            if (!hasBowlWalls(labels, gray, width, crop, .68f, .91f, true)
+                    || !hasBowlWalls(labels, gray, width, crop, 1.22f, 1.72f, false)
+                    || !hasBowlWalls(labels, gray, width, crop, 2.27f, 2.76f, false)
+                    || !hasBowlWalls(labels, gray, width, crop, 3.24f, 3.79f, false)) return false;
+        }
+        return true;
+    }
+
+    private static boolean hasBowlWalls(byte[] labels, byte[] gray, int width, Crop crop,
+            float top, float bottom, boolean open) {
+        float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
+        int rows = 0;
+        int[] ink = new int[2];
+        for (int y = Math.round(crop.firstLine() + top * gap);
+                y < Math.round(crop.firstLine() + bottom * gap); y++) {
+            var row = engravedMeterRow(labels, gray, width, y, crop.left(), crop.right() - 1, ink);
+            if (row == null) continue;
+            if (open ? row.inkRuns() == 1 && row.last() <= center - gap * .12f
+                            && row.width() >= gap * .32f
+                    : row.inkRuns() == 2 && row.leftWidth() >= gap * .24f
+                            && row.rightWidth() >= gap * .26f && row.space() >= gap * .27f
+                            && row.space() <= gap * .65f) rows++;
+        }
+        return rows >= Math.ceil(gap * (open ? .12f : .24f)) && ink[1] >= ink[0] * .40f;
+    }
+
+
+
+
     private record DupleNumeratorAlias(ScoreNoteEvent owner, Crop upper, Crop lower, float x, float y) {}
 
     /** Keep the decoded 2/4 with the note ownership decision that would otherwise erase its seed. */
-    static OpeningDupleOwnership captureOpeningDupleAlias(byte[] labels, byte[] gray, byte[] source,
+    private static OpeningMeterOwnership captureOpeningDupleAlias(byte[] labels, byte[] gray, byte[] source,
             int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
         if (source == null || source.length != (long) width * height
                 || !possibleOpeningDupleAlias(width, height, measures, notes))
-            return new OpeningDupleOwnership(notes, null);
+            return new OpeningMeterOwnership(notes, null);
         var crops = candidates(labels, gray, width, height, measures, notes);
         var claim = openingDupleAlias(crops, labels, gray, width, height, measures, notes, true);
         if (claim == null || (source != gray && !samePrintedMeterPair(source, width, height,
                         claim.upper(), claim.lower(), claim.x(), claim.y())))
-            return new OpeningDupleOwnership(notes, null);
-        return new OpeningDupleOwnership(notes.stream().filter(note -> note != claim.owner()).toList(),
+            return new OpeningMeterOwnership(notes, null);
+        return new OpeningMeterOwnership(notes.stream().filter(note -> note != claim.owner()).toList(),
                 new ScoreMeterChange(0, 2, 4));
     }
 
@@ -498,21 +616,22 @@ public final class MeterChangeDetector {
                     else break;
                 }
                 if (proved == 2 && (Float.isNaN(headX)
-                        || sameNumeratorHeadInk(gray, width, a, b, centerA, centerB,
+                        || sameDigitHeadInk(gray, width, a, b, centerA, centerB,
                                 headX, headY, shiftX, shiftY, samples))) return true;
             }
         return false;
     }
 
-    /** The ink around the putative head must recur within the independently printed numerator. */
-    private static boolean sameNumeratorHeadInk(byte[] gray, int width, Crop a, Crop b,
+    /** The ink around the putative head must recur within the corresponding independently printed digit. */
+    private static boolean sameDigitHeadInk(byte[] gray, int width, Crop a, Crop b,
             float centerA, float centerB, float x, float y, int shiftX, int shiftY, int samples) {
         float localX = (x - centerA) / a.gap();
         float localY = (y - a.firstLine()) / a.gap();
+        int digitTop = localY < 2 ? 0 : 2;
         int ink = 0, shared = 0;
         for (int row = -6; row <= 6; row++) {
             float dy = localY + row / (float) samples;
-            if (dy <= 0 || dy >= 2 || Math.abs(dy - Math.round(dy)) < .14f) continue;
+            if (dy <= digitTop || dy >= digitTop + 2 || Math.abs(dy - Math.round(dy)) < .14f) continue;
             int rowA = Math.round(a.firstLine() + dy * a.gap()) * width;
             int rowB = Math.round(b.firstLine() + (dy + shiftY / (float) samples) * b.gap()) * width;
             for (int col = -9; col <= 9; col++) {
