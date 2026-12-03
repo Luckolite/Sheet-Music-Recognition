@@ -54,13 +54,28 @@ final class CameraPaperBoundary {
                 || gray.length != (long) width * height) return null;
         int[][] grid = sample(gray, width, height);
         Edge top = findEdge(grid, 0);
-        if (top == null) return null;
         Edge bottom = findEdge(grid, 1);
-        if (bottom == null) return null;
         Edge left = findEdge(grid, 2);
-        if (left == null) return null;
         Edge right = findEdge(grid, 3);
-        if (right == null) return null;
+        CameraPerspective standard = perspective(top, bottom, left, right, width, height);
+        if (standard != null) return standard;
+        int known = 0;
+        boolean steep = false;
+        for (Edge edge : new Edge[]{top, bottom, left, right}) {
+            if (edge == null) continue;
+            known++;
+            steep |= Math.abs(edge.slope()) >= .42;
+        }
+        if (known < 2 || known == 4 && !steep) return null;
+        // A strongly rolled view can push a real border past the ordinary
+        // depth or slope window. Retry only after finding other paper edges.
+        return perspective(findEdge(grid, 0, 47, .70), findEdge(grid, 1, 47, .70),
+                findEdge(grid, 2, 47, .70), findEdge(grid, 3, 47, .70), width, height);
+    }
+
+    private static CameraPerspective perspective(Edge top, Edge bottom, Edge left, Edge right,
+            int width, int height) {
+        if (top == null || bottom == null || left == null || right == null) return null;
         boolean sideTilt = converges(top, bottom) && nearlyLevel(left, right);
         boolean forwardTilt = converges(left, right) && nearlyLevel(top, bottom);
         if (!sideTilt && !forwardTilt
@@ -86,8 +101,8 @@ final class CameraPaperBoundary {
         // rotation of two parallel edges. Two positive spreads are a compound tilt.
         double horizontal = Math.abs(top.slope() + bottom.slope());
         double vertical = Math.abs(left.slope() + right.slope());
-        if (Math.max(horizontal, vertical) < .20) return false;
-        if (Math.min(horizontal, vertical) >= .14) return true;
+        if (Math.max(horizontal, vertical) < .16) return false;
+        if (Math.min(horizontal, vertical) >= .045) return true;
 
         boolean sideways = horizontal > vertical;
         Edge first = sideways ? top : left;
@@ -446,13 +461,17 @@ final class CameraPaperBoundary {
 
     // Trace the three strongest separated dark-to-light transitions at each cross-section.
     private static Edge findEdge(int[][] grid, int side) {
+        return findEdge(grid, side, MAX_DEPTH, .45);
+    }
+
+    private static Edge findEdge(int[][] grid, int side, int maxDepth, double maxSlope) {
         int[][] depths = new int[SAMPLE_COUNT][PEAKS];
         int[][] strengths = new int[SAMPLE_COUNT][PEAKS];
-        int[] contrast = new int[MAX_DEPTH + 1];
+        int[] contrast = new int[maxDepth + 1];
         int[] window = new int[5];
         for (int i = 0; i < SAMPLE_COUNT; i++) {
             int along = FIRST_SAMPLE + 2 * i;
-            for (int depth = 2; depth <= MAX_DEPTH; depth++) {
+            for (int depth = 2; depth <= maxDepth; depth++) {
                 int dark = median(grid, side, along, Math.max(0, depth - 5), depth - 1, window);
                 int light = median(grid, side, along, depth + 1, depth + 6, window);
                 int edgeStep = gridPixel(grid, side, along, depth + 1)
@@ -464,15 +483,15 @@ final class CameraPaperBoundary {
             }
             for (int peak = 0; peak < PEAKS; peak++) {
                 int best = 0;
-                for (int depth = 2; depth <= MAX_DEPTH; depth++)
+                for (int depth = 2; depth <= maxDepth; depth++)
                     if (contrast[depth] >= contrast[best]) best = depth;
                 if (contrast[best] == 0) break;
                 depths[i][peak] = best;
                 strengths[i][peak] = contrast[best];
-                Arrays.fill(contrast, Math.max(2, best - 3), Math.min(MAX_DEPTH + 1, best + 4), 0);
+                Arrays.fill(contrast, Math.max(2, best - 3), Math.min(maxDepth + 1, best + 4), 0);
             }
         }
-        return fitEdge(depths, strengths);
+        return fitEdge(depths, strengths, maxSlope);
     }
 
     private static int median(int[][] grid, int side, int along, int first, int last, int[] window) {
@@ -493,7 +512,7 @@ final class CameraPaperBoundary {
         };
     }
 
-    private static Edge fitEdge(int[][] depths, int[][] strengths) {
+    private static Edge fitEdge(int[][] depths, int[][] strengths, double maxSlope) {
         int bestSupport = 0;
         int bestStrength = 0;
         Edge result = null;
@@ -505,7 +524,7 @@ final class CameraPaperBoundary {
                         if (b == 0) continue;
                         // Fit without preferring frontal lines. A strongly angled winner is rejected.
                         double slope = (b - a) / (2.0 * (last - first));
-                        if (Math.abs(slope) > .45) continue;
+                        if (Math.abs(slope) > maxSlope) continue;
                         double intercept = a - slope * (FIRST_SAMPLE + 2 * first);
                         int support = 0, strength = 0, start = -1, end = -1;
                         double x = 0, y = 0, xx = 0, xy = 0;

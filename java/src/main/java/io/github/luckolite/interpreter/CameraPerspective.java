@@ -48,7 +48,7 @@ final class CameraPerspective {
         if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48) return null;
         double widthRatio = Math.min(top, bottom) / Math.max(top, bottom);
         double heightRatio = Math.min(left, right) / Math.max(left, right);
-        if (widthRatio < .62 || heightRatio < .62 || Math.min(widthRatio, heightRatio) > .85)
+        if (widthRatio < .62 || heightRatio < .62 || Math.min(widthRatio, heightRatio) > .87)
             return null;
         return checkedCorners(tl, tr, br, bl);
     }

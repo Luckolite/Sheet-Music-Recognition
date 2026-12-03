@@ -133,6 +133,7 @@ public final class CameraPerspectiveTest {
         double[][][] pages = {
             {{.11, .085}, {.765, .098}, {.89, .767}, {.265, .915}},
             {{.169, .085}, {.87, .228}, {.669, .915}, {.13, .695}},
+            {{.181, .187}, {.90, .322}, {.643, .813}, {.10, .711}},
         };
         for (var quad : pages) {
             byte[] gray = polygon(quad);
