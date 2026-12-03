@@ -4275,9 +4275,13 @@ final class OmrMeasurePostProcessor {
                                         previous.lastStaff.gap);
                     }
                     StaffRun upper = previous.lastStaff;
-                    if (gray != null && previous.members.size() == 1)
-                        lowerBoundaries = withoutInterruptedLedgerStems(lowerBoundaries, upperBoundaries,
-                                staff, labels, gray, width, height);
+                    if (gray != null && previous.members.size() == 1) {
+                        var upperEvidence = upperBoundaries;
+                        upperBoundaries = withoutOwnedLedgerStems(upperBoundaries, lowerBoundaries,
+                                upper, labels, gray, width, height, true);
+                        lowerBoundaries = withoutOwnedLedgerStems(lowerBoundaries, upperEvidence,
+                                staff, labels, gray, width, height, false);
+                    }
                     previous.bottom = staff.bottom;
                     previous.lastStaff = staff;
                     previous.members.add(staff);
@@ -4687,35 +4691,42 @@ final class OmrMeasurePostProcessor {
     }
 
     /** An unmatched, interrupted downstem can extend from a ledger note through a full staff. */
-    private static List<Integer> withoutInterruptedLedgerStems(List<Integer> lower,
-            List<Integer> upper, StaffRun staff, byte[] labels, byte[] gray, int width, int height) {
+    private static List<Integer> withoutOwnedLedgerStems(List<Integer> own,
+            List<Integer> other, StaffRun staff, byte[] labels, byte[] gray, int width, int height,
+            boolean stackedBeam) {
         List<Integer> retained = null;
-        for (int i = 1; i + 1 < lower.size(); i++) {
-            int x = lower.get(i);
+        for (int i = 1; i + 1 < own.size(); i++) {
+            int x = own.get(i);
             float tolerance = staff.gap * .75f;
-            if (nearStaffCut(upper, x, tolerance)
-                    || !nearStaffCut(upper, lower.get(i + 1), tolerance)) continue;
-            boolean precedingCut = nearStaffCut(upper, lower.get(i - 1), tolerance);
+            if (nearStaffCut(other, x, tolerance)
+                    || !nearStaffCut(other, own.get(i + 1), tolerance)) continue;
+            boolean precedingCut = nearStaffCut(other, own.get(i - 1), tolerance);
             boolean precedingOpening = i == 1
-                    && Math.abs(upper.get(0) - lower.get(0)) <= staff.gap * 1.65f;
+                    && Math.abs(other.get(0) - own.get(0)) <= staff.gap * 1.65f;
             if (!precedingCut && !precedingOpening) continue;
             float[] track = staff.track == null ? null : staff.track.at(x);
             float gap = track == null ? staff.gap : track[1];
             float top = track == null ? staff.top + staff.slope * (x - width * .5f)
                     : track[0] - 4 * gap;
-            boolean interrupted = precedingCut
+            boolean interrupted = !stackedBeam && precedingCut
                     && interruptedLedgerDownstem(labels, gray, width, height, x, top, gap);
-            if (!interrupted && !leaningLedgerBeamStem(labels, gray, width, height, x, top, gap))
+            if (!interrupted && !leaningLedgerBeamStem(labels, gray, width, height, x, top, gap, stackedBeam))
                 continue;
-            if (retained == null) retained = new ArrayList<>(lower);
+            if (retained == null) retained = new ArrayList<>(own);
             retained.remove(Integer.valueOf(x));
         }
-        return retained == null ? lower : List.copyOf(retained);
+        return retained == null ? own : List.copyOf(retained);
     }
 
     /** A high ledger head may own a narrow leaning shaft all the way to a broad beam. */
     private static boolean leaningLedgerBeamStem(
             byte[] labels, byte[] gray, int width, int height, int column, float top, float gap) {
+        return leaningLedgerBeamStem(labels, gray, width, height, column, top, gap, false);
+    }
+
+    private static boolean leaningLedgerBeamStem(
+            byte[] labels, byte[] gray, int width, int height, int column, float top, float gap,
+            boolean stackedBeam) {
         if (labels == null || gray == null || gap < 8 || gap > 38) return false;
         int first = Math.round(top - gap * 3.95f), last = Math.round(top - gap * 1.65f);
         int bottom = Math.round(top + gap * 4), middle = Math.round(top + gap * 2);
@@ -4727,7 +4738,9 @@ final class OmrMeasurePostProcessor {
         for (int origin = column - radius; origin <= column + radius; origin++) {
             for (int angle = -2; angle <= 2; angle++) {
                 float lean = angle * .04f;
-                int foot = ledgerBeamFoot(gray, width, origin, middle, bottom, cap, reach, lean);
+                int foot = stackedBeam
+                        ? stackedLedgerBeamFoot(gray, width, origin, middle, bottom, cap, gap, reach, lean)
+                        : ledgerBeamFoot(gray, width, origin, middle, bottom, cap, reach, lean);
                 if (foot < 0) continue;
                 for (int y = first; y <= last; y++) {
                     int shaft = Math.round(origin + lean * (y - middle));
@@ -4737,31 +4750,86 @@ final class OmrMeasurePostProcessor {
                     int owned = countLabel(labels, width, height, NOTEHEAD,
                             shaft, shaft + reach, y - headHalf, y + headHalf);
                     if (owned < gap * gap * .30f) continue;
-                    int ink = 0, uncovered = 0;
-                    for (int row = y + headHalf; row <= foot; row++) {
-                        int pixel = row * width + Math.round(origin + lean * (row - middle));
-                        if ((gray[pixel] & 255) < 175 || (gray[pixel - 1] & 255) < 165
-                                || (gray[pixel + 1] & 255) < 165) {
-                            ink++;
-                            uncovered = 0;
-                        } else if (++uncovered > 2) break;
-                    }
-                    if (uncovered <= 2 && ink >= (foot - y - headHalf + 1) * .94f) return true;
+                    if (ledgerShaftConnects(gray, width, origin, middle, y + headHalf,
+                            foot, gap, lean, stackedBeam)) return true;
                 }
             }
         }
         return false;
     }
 
+    private static boolean ledgerShaftConnects(
+            byte[] gray, int width, int origin, int middle, int start, int foot,
+            float gap, float lean, boolean stackedBeam) {
+        int ink = 0, uncovered = 0, interruptions = 0;
+        int maxGap = stackedBeam ? Math.max(2, Math.round(gap * .55f)) : 2;
+        for (int row = start; row <= foot; row++) {
+            int x = Math.round(origin + lean * (row - middle));
+            int pixel = row * width + x;
+            if ((gray[pixel] & 255) < 175 || (gray[pixel - 1] & 255) < 165
+                    || (gray[pixel + 1] & 255) < 165) {
+                // Faded portions end on independently dark ledger lines or at the beam.
+                if (uncovered > 2 && (++interruptions > 3
+                        || !shaftMeetsHorizontalInk(gray, width, x, row, foot, gap))) return false;
+                ink++;
+                uncovered = 0;
+            } else if (++uncovered > maxGap) return false;
+        }
+        return uncovered <= 2 && ink >= (foot - start + 1) * (stackedBeam ? .80f : .94f);
+    }
+
+    private static boolean shaftMeetsHorizontalInk(
+            byte[] gray, int width, int x, int row, int foot, float gap) {
+        int reach = Math.round(gap * .52f);
+        for (int y = row; y <= Math.min(foot, row + 2); y++) {
+            int at = y * width + x, left = 0, right = 0;
+            for (int dx = 1; dx <= reach; dx++) {
+                if ((gray[at - dx] & 255) < 175) left++;
+                if ((gray[at + dx] & 255) < 175) right++;
+            }
+            if (Math.min(left, right) >= reach * .5f) return true;
+        }
+        return false;
+    }
+
+    /** An upper-staff shaft can enter a close beam stack before crossing the last rail. */
+    private static int stackedLedgerBeamFoot(
+            byte[] gray, int width, int origin, int middle, int bottom, int cap,
+            float gap, int reach, float lean) {
+        int minimum = Math.max(3, Math.round(gap * .27f)), maximum = Math.round(gap * .85f);
+        int previous = -1, previousEnd = -1, start = -1;
+        for (int y = Math.max(0, Math.round(bottom - gap * .90f)); y <= cap + 1; y++) {
+            if (y <= cap && wideLedgerBeamRow(gray, width, origin, middle, y, reach, lean)) {
+                if (start < 0) start = y;
+                continue;
+            }
+            if (start < 0) continue;
+            int thickness = y - start;
+            if (thickness >= minimum && thickness <= maximum) {
+                if (previous >= 0 && start - previousEnd >= 2 && start - previousEnd <= gap * .55f)
+                    return previous;
+                previous = start;
+                previousEnd = y - 1;
+            }
+            start = -1;
+        }
+        return -1;
+    }
+
+    private static boolean wideLedgerBeamRow(
+            byte[] gray, int width, int origin, int middle, int y, int reach, float lean) {
+        int center = y * width + Math.round(origin + lean * (y - middle));
+        if ((gray[center] & 255) >= 155) return false;
+        int ink = 0;
+        for (int dx = -reach; dx <= reach; dx++)
+            if ((gray[center + dx] & 255) < 155) ink++;
+        return ink >= (2 * reach + 1) * .82f;
+    }
+
     private static int ledgerBeamFoot(
             byte[] gray, int width, int origin, int middle, int bottom, int cap, int reach, float lean) {
         for (int y = bottom + 2; y <= cap; y++) {
-            int at = y * width + Math.round(origin + lean * (y - middle));
-            if ((gray[at] & 255) >= 155) continue;
-            int ink = 0;
-            for (int dx = -reach; dx <= reach; dx++)
-                if ((gray[at + dx] & 255) < 155) ink++;
-            if (ink >= (2 * reach + 1) * .82f) return y;
+            if (wideLedgerBeamRow(gray, width, origin, middle, y, reach, lean)) return y;
         }
         return -1;
     }
