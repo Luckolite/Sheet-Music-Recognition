@@ -2509,13 +2509,13 @@
     },
     "BeamInkConnectivity.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BeamInkConnectivity.java",
-      "source_sha256": "2e022d082e00e0a10337a22241e57d5b6c32860cc3c6ba464ee7d1acbb2439d1",
-      "source_normalized_sha256": "eb28963e1f5d258298058319b804e25bfe68d493c4d2a872bbee155c9f19397e",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
+      "source_sha256": "1e9b32463800bea04b0f86d8e652bc1d073d0542689216a777f07f2d2b8fea3b",
+      "source_normalized_sha256": "1e9b32463800bea04b0f86d8e652bc1d073d0542689216a777f07f2d2b8fea3b",
+      "reviewed_app_commit": "b149e4a7855bfe8c973c3d9357c5125ed775c692",
       "reviewed_source_state": "Reviewed uncommitted 882 worktree based on the recorded app commit",
       "review_note": "Reviewed uncommitted 882 worktree based on 650d1b3a312dcd7eb58f83945a6a3be321c9b4dd; full executable-token parity after package/diagnostics adaptation. Original synthetic geometry and framing controls; no private score, log, library, model, dependency or signing material.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BeamInkConnectivity.java",
-      "standalone_sha256": "858e120a9dd3ec2a4a47c99c2fad5fda093720d53838ee7a5654918758155cb9",
+      "standalone_sha256": "edf79905968b8d0499f60d53860dd5bc63aa6949f4f1707110508e991e2c6890",
       "literal_faint_quarter_review": {
         "documentation": "docs/literal-faint-quarter-recovery.md",
         "reviewed_app_base_commit": "106af89348d2e89b0768cccf1b7900174bead69c",
@@ -2524,7 +2524,8 @@
         "scope": "Post-all-legacy complete literal quarter proof, genuine full rectifier ordinal identity, one optional64M/64M pool per detector invocation. No Source authority, model or record-layout change.",
         "rollout": "Source only; matched cumulative packaging deferred during active goal.",
         "app_commit": "14b533bf0297b0b36b3910858e847bf5012e9a2d"
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "BeamInkThreshold.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BeamInkThreshold.java",
@@ -10358,9 +10359,9 @@
     },
     "SeparateBeamGroups.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SeparateBeamGroups.java",
-      "source_sha256": "87df4dcce64567a85573533d420cc6f8364e216b53ec040620a2ab2440689d9b",
-      "reviewed_app_commit": "872547cbc6d69919caa9cbb33ffcd959f5c8f9f3",
-      "source_normalized_sha256": "87df4dcce64567a85573533d420cc6f8364e216b53ec040620a2ab2440689d9b",
+      "source_sha256": "e683f3911ca29fb3433bdc16839bc18ce4d634d6c30b268f9c08f4d7df154f3f",
+      "reviewed_app_commit": "b149e4a7855bfe8c973c3d9357c5125ed775c692",
+      "source_normalized_sha256": "e683f3911ca29fb3433bdc16839bc18ce4d634d6c30b268f9c08f4d7df154f3f",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
       "review_note": "Private held output-preserving SeparateBeam work reuse candidate. Paired app/standalone source and rollback pins retained; the exact standalone candidate passed the reused model-free focused functional gate. No Android elapsed, NN, full Score/guide, production or release claim; fresh final correctness-lane source/commit and normal public/app/pair gates are required before integration/publication. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
@@ -10369,14 +10370,16 @@
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
         "scope": "Reviewed app beam-fragment closure integration. Standalone retains its independently projected written timing."
       },
-      "standalone_normalized_sha256": "52b232421df2ea11add20f7973e524e80688ee7272313d13f31735fe7a2f5ea0",
+      "standalone_normalized_sha256": "1a32182ea301fdfcd32c2df728cc10ba76412b4e1a7936fa0008bb5c97602634",
       "baseline_source_reconciliation": {
         "public_commit": "96cdc043633ad40293379bb8692ee18691195b36",
         "public_blob": "9115f74f35a592b82ec495969a3bb59c3b37eb0f",
         "prior_reviewed_app_commit": "830bc4fc56948b131ec0b46957f1c8c065ac496b",
         "prior_source_normalized_sha256": "79a3784ff728213c69fa9afaf711f1dc4a5847e1b02eb84b21b49e5a1eb6f0aa",
         "basis": "Exact source match after normalizing line endings and the leading Java package declaration."
-      }
+      },
+      "standalone_sha256": "1a32182ea301fdfcd32c2df728cc10ba76412b4e1a7936fa0008bb5c97602634",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "SeparatedRestInk.java": {
       "standalone_sha256": "aa43cf354b38919b7227edd0df434e8530fa2cb866bcadca73526625ea9de7b2",

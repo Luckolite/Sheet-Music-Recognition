@@ -232,6 +232,7 @@ public final class SheetInterpreter {
             throws Exception {
         try (var tupletRetries = TupletNumeralInk.memoizeRetries();
                 var restIsolation = SixteenthRestDetector.memoizeRestIsolation();
+                var beamConnections = BeamInkConnectivity.memoizeConnections();
                 var staffTracks = RegionalStaffSeeds.memoizePage()) {
             return analyzePage(labels, gray, width, height, annotations, ocr, physicalPage,
                     decoderGray, preparedTabs, inheritedMeter, initialKeyFifths, standardViolin);
@@ -308,6 +309,7 @@ public final class SheetInterpreter {
                 && prefetched.labels() == labels && prefetched.geometryGray() == gray;
         var selectedOrigins = reuseGeometry ? prefetched.origins() : new SelectedMeasureOrigins();
         RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
+        BeamInkConnectivity.bindPreparedRaster(gray);
         var geometry = reuseGeometry ? prefetched.geometry()
                 : NativeDecoderStages.geometry(labels, gray, width, height, selectedOrigins);
         var measures = geometry.measures();
