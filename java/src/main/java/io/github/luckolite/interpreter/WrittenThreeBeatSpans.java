@@ -52,8 +52,11 @@ final class WrittenThreeBeatSpans {
                     || end - start >= 3 && dottedPulseRow(regions, bars, score.rests(), spans,
                             start, end, gray, source, width, height))
                 Arrays.fill(spans, start, end, 3);
-            else if (end - start >= 3)
+            else if (end - start >= 3) {
                 applyPairedLiteralRuns(regions, bars, score.rests(), spans, recovered, start, end, gray, source, width, height);
+                applyShortPairedRuns(regions, bars, score.rests(), score.playbackDirections(),
+                        spans, recovered, start, end, gray, source, width, height);
+            }
             start = end;
         }
     }
@@ -169,8 +172,8 @@ final class WrittenThreeBeatSpans {
         if (printedRests.stream().anyMatch(r -> r.staffCount() != 2
                 || r.staffIndex() < 0 || r.staffIndex() > 1 || r.kind() != ScoreRestEvent.Kind.LITERAL
                 || r.durationBeats() != .25 && r.durationBeats() != .5 && r.durationBeats() != 1)) return false;
-        var upper = literalLane(lane(notes, 0), printedRests, 0);
-        var lower = literalLane(lane(notes, 1), printedRests, 1);
+        var upper = literalLane(lane(notes, 0), printedRests, 0, false);
+        var lower = literalLane(lane(notes, 1), printedRests, 1, false);
         if (upper == null || lower == null) return false;
         float gap = (region.bottom() - region.top()) * height / 20;
         float barWidth = (region.right() - region.left()) * width;
@@ -202,6 +205,109 @@ final class WrittenThreeBeatSpans {
                         && opticalSustain(notes, 1, region, gray, source, width, height);
     }
 
+    private enum ShortBarProof { NONE, CLOCK_ONLY, ATTACHED_BEAM }
+
+    /** Two independently complete pitch lanes plus repeated physical beams can certify a short run. */
+    private static void applyShortPairedRuns(List<MeasureRegion> regions, List<List<ScoreNoteEvent>> bars,
+            List<ScoreRestEvent> rests, List<ScorePlaybackDirection> directions,
+            float[] spans, BitSet recovered, int start, int end,
+            byte[] gray, byte[] source, int width, int height) {
+        int first = start, beamBars = 0;
+        for (int bar = start; bar <= end; bar++) {
+            var proof = bar < end && spans[bar] == 4 && !recovered.get(bar)
+                    ? shortPairedBar(regions.get(bar), bars.get(bar), rests, bar, directions, bar == end - 1,
+                            gray, source, width, height)
+                    : ShortBarProof.NONE;
+            if (proof != ShortBarProof.NONE && literalBoundary(regions, bar, end, gray, source, width, height)) {
+                if (proof == ShortBarProof.ATTACHED_BEAM) beamBars++;
+                continue;
+            }
+            if (bar - first >= 3 && beamBars >= 2 && (first == start
+                    || literalBoundary(regions, first - 1, end, gray, source, width, height)))
+                recovered.set(first, bar);
+            first = bar + 1;
+            beamBars = 0;
+        }
+    }
+
+    /** Distinguishes a corroborating beam from geometric agreement alone. */
+    private static ShortBarProof shortPairedBar(MeasureRegion region, List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests, int bar, List<ScorePlaybackDirection> directions, boolean rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        if (!notes.stream().allMatch(n -> n.staffCount() == 2
+                && n.staffIndex() >= 0 && n.staffIndex() < 2 && !n.crossStaffBeam()
+                && n.kind() == ScoreNoteEvent.Kind.PITCHED && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && n.tupletDivisor() == n.tupletNormalNotes() && n.stemDirection() != 0
+                && n.leadingRestBeats() == 0
+                && (n.articulations() & NoteOrnament.GRACE) == 0
+                && NoteOrnament.tremoloBeams(n.articulations()) == 0)) return ShortBarProof.NONE;
+        var printedRests = rests.stream().filter(n -> n.measureIndex() == bar).toList();
+        if (printedRests.size() > 1 || printedRests.stream().anyMatch(r -> r.staffCount() != 2
+                || r.staffIndex() < 0 || r.staffIndex() > 1 || r.kind() != ScoreRestEvent.Kind.LITERAL
+                || r.durationBeats() != .5 && r.durationBeats() != 1)) return ShortBarProof.NONE;
+        var upperNotes = lane(notes, 0);
+        var lowerNotes = lane(notes, 1);
+        var upper = literalLane(upperNotes, printedRests, 0, true);
+        var lower = literalLane(lowerNotes, printedRests, 1, true);
+        if (upper == null || lower == null || upper.size() < 4 || lower.size() < 4) return ShortBarProof.NONE;
+        float gap = (region.bottom() - region.top()) * height / 21;
+        float barWidth = (region.right() - region.left()) * width;
+        if (gap < 6 || gap > 28 || Math.max(upper.get(0).position(), lower.get(0).position()) > .20f)
+            return ShortBarProof.NONE;
+        boolean closes = closesNearDivider(upper) && closesNearDivider(lower);
+        // A verified outgoing repeat adds engraving space beyond the last sounding column.
+        if (!closes && !(rowEnd && closesNearDivider(upper, 2.15) && closesNearDivider(lower, 2.15)
+                && directions.stream().anyMatch(direction -> direction.measureBoundary() == bar + 1
+                        && direction.kind() == ScorePlaybackDirection.Kind.REPEAT_END
+                        && direction.details().evidence().stream().anyMatch(e -> e.staffCount() == 2
+                                && e.sourceId().startsWith("printed-repeat:")
+                                && Math.abs(e.visualX() - region.right()) * width <= gap * .6f)))) return ShortBarProof.NONE;
+        int aligned = 0;
+        for (var a : upper) {
+            for (var b : lower) {
+                float distance = (a.position() - b.position()) * barWidth;
+                if (a.onset() == b.onset()) {
+                    if (Math.abs(distance) > .85f * gap) return ShortBarProof.NONE;
+                    aligned++;
+                } else if (Math.abs(distance) < .45f * gap
+                        || (a.onset() - b.onset()) * distance < 0) return ShortBarProof.NONE;
+            }
+        }
+        if (aligned < 4 || crossesEndOfClock(upperNotes, upper) || crossesEndOfClock(lowerNotes, lower))
+            return ShortBarProof.NONE;
+        return attachedShortBeam(upperNotes, region, gray, source, width, height, gap)
+                || attachedShortBeam(lowerNotes, region, gray, source, width, height, gap) ? ShortBarProof.ATTACHED_BEAM : ShortBarProof.CLOCK_ONLY;
+    }
+
+    private static boolean crossesEndOfClock(List<ScoreNoteEvent> notes, List<LiteralColumn> columns) {
+        for (var column : columns) {
+            if (column.rest()) continue;
+            for (var note : notes)
+                if (Math.abs(note.positionInMeasure() - column.position()) <= CHORD
+                        && column.onset() + mixedWrittenDuration(note) > 3) return true;
+        }
+        return false;
+    }
+
+    private static boolean attachedShortBeam(List<ScoreNoteEvent> notes, MeasureRegion region,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        for (int i = 0; i < notes.size(); ) {
+            int first = i++;
+            while (i < notes.size()
+                    && notes.get(i).positionInMeasure() - notes.get(first).positionInMeasure() <= CHORD) i++;
+            if (i == notes.size()) return false;
+            int end = i + 1;
+            while (end < notes.size()
+                    && notes.get(end).positionInMeasure() - notes.get(i).positionInMeasure() <= CHORD) end++;
+            for (int a = first; a < i; a++)
+                for (int b = i; b < end; b++)
+                    if (notes.get(a).beamCount() == 1 && notes.get(b).beamCount() == 1
+                            && WrittenTwoBeatSpans.attachedEighthPair(notes.get(a), notes.get(b), region,
+                                    gray, source, width, height, gap)) return true;
+        }
+        return false;
+    }
+
     private static boolean opticalSustain(List<ScoreNoteEvent> notes, int staff, MeasureRegion region,
             byte[] gray, byte[] source, int width, int height) {
         float position = -1;
@@ -222,7 +328,7 @@ final class WrittenThreeBeatSpans {
         return confirmed;
     }
 
-    private static List<LiteralColumn> literalLane(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, int staff) {
+    private static List<LiteralColumn> literalLane(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, int staff, boolean shortVoices) {
         if (notes.isEmpty()) return null;
         var positions = new ArrayList<LiteralColumn>();
         for (int i = 0; i < notes.size(); ) {
@@ -232,7 +338,12 @@ final class WrittenThreeBeatSpans {
             float position = first.positionInMeasure();
             do {
                 var note = notes.get(i++);
-                if (mixedWrittenDuration(note) != duration) return null;
+                double value = mixedWrittenDuration(note);
+                if (shortVoices) {
+                    // Opposed stems can use different values at one attack.
+                    if (value != .5 && value != 1) return null;
+                    duration = Math.min(duration, value);
+                } else if (value != duration) return null;
             } while (i < notes.size() && notes.get(i).positionInMeasure() - position <= CHORD);
             positions.add(new LiteralColumn(position, 0, duration, false));
         }
@@ -253,6 +364,10 @@ final class WrittenThreeBeatSpans {
     }
 
     private static boolean closesNearDivider(List<LiteralColumn> columns) {
+        return closesNearDivider(columns, 1.30);
+    }
+
+    private static boolean closesNearDivider(List<LiteralColumn> columns, double maxMargin) {
         if (columns.size() < 2) return false;
         var spacings = new double[columns.size() - 1];
         for (int i = 0; i < spacings.length; i++) {
@@ -262,7 +377,7 @@ final class WrittenThreeBeatSpans {
         Arrays.sort(spacings);
         var last = columns.get(columns.size() - 1);
         double remaining = (1 - last.position()) / (last.duration() * spacings[spacings.length / 2]);
-        return remaining >= .40 && remaining <= 1.30;
+        return remaining >= .40 && remaining <= maxMargin;
     }
 
 

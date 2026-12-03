@@ -118,12 +118,12 @@ final class WrittenTwoBeatSpans {
         }
         var region = score.measures().get(measure);
         float gap = (region.bottom() - region.top()) * height / 21;
-        if (gap < 9 || gap > 27 || !bassEighthPair(lower.get(0), lower.get(1), region, gray, source, width, height, gap)
-                || !bassEighthPair(lower.get(2), lower.get(3), region, gray, source, width, height, gap)) return null;
+        if (gap < 9 || gap > 27 || !attachedEighthPair(lower.get(0), lower.get(1), region, gray, source, width, height, gap)
+                || !attachedEighthPair(lower.get(2), lower.get(3), region, gray, source, width, height, gap)) return null;
         return new WrittenAlternatingRestSpans.RestPair(measure, a, c, atSecond && atFourth);
     }
 
-    private static boolean bassEighthPair(ScoreNoteEvent first, ScoreNoteEvent second, MeasureRegion bar,
+    static boolean attachedEighthPair(ScoreNoteEvent first, ScoreNoteEvent second, MeasureRegion bar,
             byte[] gray, byte[] source, int width, int height, float gap) {
         int direction = first.stemDirection();
         if (direction == 0 || direction != second.stemDirection()) return false;
