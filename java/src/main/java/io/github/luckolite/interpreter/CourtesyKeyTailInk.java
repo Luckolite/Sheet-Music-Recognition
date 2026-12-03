@@ -13,18 +13,23 @@ final class CourtesyKeyTailInk {
             int right,
             int top,
             float gap) {
-        return matches(labels, gray, width, height, left, right, top, gap, width);
+        return matches(labels, gray, width, height, left, right, top, gap, width, false);
     }
 
     static boolean matchesBeforeRepeat(
             byte[] labels, byte[] gray, int width, int height,
             int left, int right, int top, float gap) {
-        return matches(labels, gray, width, height, left, right, top, gap, right + 1);
+        return matches(labels, gray, width, height, left, right, top, gap, right + 1, false);
+    }
+
+    static boolean matchesSourceOwned(
+            byte[] labels, byte[] gray, int width, int height, int left, int right, int top, float gap) {
+        return matches(labels, gray, width, height, left, right, top, gap, width, true);
     }
 
     private static boolean matches(
             byte[] labels, byte[] gray, int width, int height,
-            int left, int right, int top, float gap, int limit) {
+            int left, int right, int top, float gap, int limit, boolean sourceOwned) {
         if (labels == null
                 || gray == null
                 || labels.length != (long) width * height
@@ -61,10 +66,15 @@ final class CourtesyKeyTailInk {
         for (int y = hi; y <= lo; y++)
             for (int x = start; x < limit; x++) {
                 byte label = labels[y * width + x];
-                if (label == 2) return false;
-                if (label == 3) key++;
-                if (label == 5) symbol++;
-                if ((gray[y * width + x] & 255) >= 180) continue;
+                int tone = gray[y * width + x] & 255;
+                // Historical scans can label white paper as heads and the thin rail ends
+                // as symbols. Retain even faint head evidence while counting printed glyph ink.
+                if (label == 2 && (!sourceOwned || tone < 230)) return false;
+                if (!sourceOwned || tone < 180) {
+                    if (label == 3) key++;
+                    if (label == 5) symbol++;
+                }
+                if (tone >= 180) continue;
                 boolean owned = false;
                 for (int yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1) && !owned; yy++)
                     for (int xx = Math.max(0, x - 1); xx <= Math.min(width - 1, x + 1); xx++) {

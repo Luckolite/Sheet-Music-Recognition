@@ -4997,6 +4997,9 @@ final class OmrMeasurePostProcessor {
                             system, rawLeft, playableLeft, playableRight,
                             Math.min(Math.round(top * height), Math.round(headTop)),
                             Math.max(Math.round(bottom * height), Math.round(headBottom)))) continue;
+            if (!lastSystem && index > 0 && index + 2 == boundaries.size()
+                    && pairedPrintedCourtesyKey(labels, gray, width, height, system,
+                            playableLeft, playableRight, headTop, headBottom)) continue;
             if (index + 2 == boundaries.size()
                     && index > 0
                     && courtesySignatureTail(
@@ -5272,6 +5275,30 @@ final class OmrMeasurePostProcessor {
                 return false;
             }
         }
+        return true;
+    }
+
+    /** On a system break, real double dividers and independent keys on both staves
+     * take ownership of a silent preview before raw notehead recovery can claim its counters. */
+    private static boolean pairedPrintedCourtesyKey(
+            byte[] labels, byte[] gray, int width, int height, SystemRun system,
+            int left, int right, float headTop, float headBottom) {
+        if (gray == null || system.members.size() != 2 || right - left < system.gap
+                || right - left > system.gap * 6) return false;
+        float x = (left + right) * .5f;
+        for (var staff : system.members) {
+            float[] local = staff.track == null ? null : staff.track.at(x);
+            float gap = local == null ? staff.gap : local[1];
+            float top = local == null ? staff.top + staff.slope * (x - width * .5f)
+                    : local[0] - 4 * gap;
+            if (!CourtesyKeyTailInk.matchesSourceOwned(
+                    labels, gray, width, height, left, right, Math.round(top), gap)) return false;
+        }
+        for (int y = Math.max(0, Math.round(headTop)); y <= Math.min(height - 1, Math.round(headBottom)); y++)
+            for (int col = left; col < width; col++) {
+                int pixel = y * width + col;
+                if (labels[pixel] == NOTEHEAD && (gray[pixel] & 255) < 230) return false;
+            }
         return true;
     }
 
