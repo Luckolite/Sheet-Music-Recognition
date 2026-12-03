@@ -6,6 +6,7 @@
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Mixed engraved, camera and piano | 36/36 | 3,226/3,898 | 82.2% | 77.5 / 115.5 s | 77.5 / 115.5 s |
 | Matched first-system piano scans | 12/12 | 390/596 | 65.8% | 26.2 / 33.5 s | 26.2 / 33.5 s |
+| Historical piano full pages | 12/12 | 1,942/4,235 | 44.7% | 171.8 / 197.3 s | 171.9 / 197.4 s |
 
 | Mixed-suite input | MusicXML exports | Exact notes | Exact-note F1 | Recognition median / p90 | Through export median / p90 |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -25,6 +26,12 @@ TensorFlow 2.15.1. Three jobs ran in parallel, with two inference threads per jo
 input after warmup. Recognition includes image preparation, inference, OCR and
 decoding. Through-export timing also includes writing MusicXML. A scan of one
 piano system contains a single row of music.
+
+The historical piano suite uses full pages, with four cases in each of three
+note-density bands. Its timing comes from one warmed serial pass on Windows
+with LiteRT 2.3.0 and two inference threads. Other work ran on the host, so the
+latencies are exploratory. [Reproduce the historical panel](README.md#historical-piano-full-pages) ·
+[Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/1349474c021c261b66268650355c346abf776b88)
 
 [Full-page piano results and timings](../complex/README.md) ·
 [Reproduce the real-score benchmarks](README.md)
