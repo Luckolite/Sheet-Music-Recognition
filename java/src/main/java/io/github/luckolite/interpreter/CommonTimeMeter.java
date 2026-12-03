@@ -117,6 +117,22 @@ final class CommonTimeMeter {
         return key >= gap * gap * .5f && key >= dark * .90f;
     }
 
+    /** Prove the two shafts and crossbars of a sharp inside the cut-time crop. */
+    static boolean hasCenteredSharp(byte[] gray, int width, int height, MeterChangeDetector.Crop crop) {
+        float gap = crop.gap();
+        int center = (crop.left() + crop.right() - 1) / 2;
+        int reach = Math.round(gap * .18f), radius = Math.round(gap * .55f);
+        for (int step = 2; step <= 6; step++) {
+            float y = crop.firstLine() + step * gap * .5f;
+            for (int x = center - reach; x <= center + reach; x++) {
+                if (OmrScoreInterpreter.provesBoundedSharpInk(gray, width, height, x, y, gap,
+                        Math.max(crop.left(), x - radius), Math.min(crop.right() - 1, x + radius)))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     /** An independently proved repeat can supply the apparent cut and both shoulders. */
     private static boolean cutSharesRepeatInk(BitSet columns, int left, int right, float gap) {
         int needed = Math.max(2, Math.round(gap * .22f));

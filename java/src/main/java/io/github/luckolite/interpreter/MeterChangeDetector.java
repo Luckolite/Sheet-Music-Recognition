@@ -519,9 +519,15 @@ public final class MeterChangeDetector {
                         || !precedesNotes(
                                 crop, labels, gray, width, height, measure, measures, notes))
                     continue;
-                if (measure == 0 && reading.numerator() == 2) {
-                    if (CommonTimeMeter.keyOwnsCut(labels, gray, width, height, crop)) keyOwnedCut = true;
-                    else separateCut = true;
+                if (reading.numerator() == 2) {
+                    boolean keyOwned = CommonTimeMeter.keyOwnsCut(labels, gray, width, height, crop);
+                    if (measure == 0) {
+                        if (keyOwned) keyOwnedCut = true;
+                        else separateCut = true;
+                    } else if (keyOwned && CommonTimeMeter.hasCenteredSharp(gray, width, height, crop)) {
+                        // A repeated key sharp can imitate the shoulders and cut of a C.
+                        continue;
+                    }
                 }
                 readings.computeIfAbsent(measure, ignored -> new java.util.HashSet<>())
                         .add(new ScoreMeterChange(measure, reading.numerator(), reading.numerator()));
