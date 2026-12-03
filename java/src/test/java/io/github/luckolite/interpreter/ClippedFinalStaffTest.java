@@ -19,13 +19,30 @@ public final class ClippedFinalStaffTest {
         assertFalse(crosses(drawn(0, true), 0));
     }
 
+    @Test
+    public void edgeContactNeedsAContinuingSystemConnector() throws Exception {
+        int bottom = 264;
+        float slope = .026f;
+        byte[] complete = drawn(slope, false, bottom);
+        byte[] croppedSystem = complete.clone();
+        int localBottom = Math.round(bottom + slope * (LEFT - WIDTH * .5f));
+        for (int y = localBottom - 4 * GAP; y < HEIGHT; y++)
+            croppedSystem[y * WIDTH + LEFT] = 0;
+        assertFalse(crosses(complete, slope, bottom, List.of(LEFT, WIDTH / 2, RIGHT)));
+        assertTrue(crosses(croppedSystem, slope, bottom, List.of(LEFT, WIDTH / 2, RIGHT)));
+    }
+
     private static byte[] drawn(float slope, boolean eraseBottom) {
+        return drawn(slope, eraseBottom, BOTTOM);
+    }
+
+    private static byte[] drawn(float slope, boolean eraseBottom, int bottom) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 255);
         for (int x = LEFT; x <= RIGHT; x++) {
             for (int line = 0; line < 5; line++) {
                 if (line == 4 && eraseBottom && x >= WIDTH / 2) continue;
-                int y = Math.round(BOTTOM - (4 - line) * GAP + slope * (x - WIDTH * .5f));
+                int y = Math.round(bottom - (4 - line) * GAP + slope * (x - WIDTH * .5f));
                 if (y >= 0 && y < HEIGHT) gray[y * WIDTH + x] = 0;
             }
         }
@@ -33,13 +50,17 @@ public final class ClippedFinalStaffTest {
     }
 
     private static boolean crosses(byte[] gray, float slope) throws Exception {
+        return crosses(gray, slope, BOTTOM, List.of(LEFT, RIGHT));
+    }
+
+    private static boolean crosses(byte[] gray, float slope, int bottom, List<Integer> bars) throws Exception {
         var owner = OmrMeasurePostProcessor.class;
         var type = Class.forName(owner.getName() + "$StaffRun");
         var ctor = type.getDeclaredConstructor(int.class, int.class, float.class,
                 int.class, int.class, List.class, float.class);
         ctor.setAccessible(true);
-        var staff = ctor.newInstance(BOTTOM - 4 * GAP, BOTTOM, (float) GAP,
-                LEFT, RIGHT, List.of(LEFT, RIGHT), slope);
+        var staff = ctor.newInstance(bottom - 4 * GAP, bottom, (float) GAP,
+                LEFT, RIGHT, bars, slope);
         var proof = owner.getDeclaredMethod("bottomRailCrossesPage",
                 byte[].class, int.class, int.class, type);
         proof.setAccessible(true);

@@ -241,13 +241,13 @@ final class OmrMeasurePostProcessor {
     /** A cropped row still anchors the vertical extent of the complete system above. */
     private static boolean bottomRailCrossesPage(byte[] gray, int width, int height, StaffRun staff) {
         float gap = staff.gap;
-        if (gray == null || gap < 6 || height - staff.bottom > gap * .6f
+        if (gray == null || gap < 6 || height - staff.bottom > gap * .80f
                 || staff.right - staff.left < width * .55f) return false;
         int radius = Math.round(gap * 1.55f);
         int left = Math.max(radius, staff.left + radius);
         int right = Math.min(width - radius - 1, staff.right - radius);
         if (right <= left) return false;
-        int complete = 0, cropped = 0, longestCrop = 0;
+        int complete = 0, cropped = 0, longestCrop = 0, edgeContacts = 0;
         int[] rails = new int[4];
         for (int i = 0; i < 24; i++) {
             int x = Math.round(left + (right - left) * (i + .5f) / 24);
@@ -271,9 +271,11 @@ final class OmrMeasurePostProcessor {
                 if (Math.abs(spacing - localGap) > localGap * .17f) found = false;
                 if (found) {
                     float fifth = rails[3] + spacing;
-                    if (edgeStaffRail(gray, width, height, x, radius, fifth, spacing, staff.slope) >= 0)
+                    int finalRail = edgeStaffRail(gray, width, height, x, radius, fifth, spacing, staff.slope);
+                    if (finalRail >= 0) {
                         complete++;
-                    else if (fifth >= height - .5f) {
+                        if (finalRail == height - 1) edgeContacts++;
+                    } else if (fifth >= height - .5f) {
                         longestCrop = Math.max(longestCrop, ++cropped);
                         continue;
                     }
@@ -281,7 +283,29 @@ final class OmrMeasurePostProcessor {
             }
             cropped = 0;
         }
-        return complete >= 6 && longestCrop >= 5;
+        if (complete < 6) return false;
+        if (height - staff.bottom <= gap * .6f && longestCrop >= 5) return true;
+        // A descending row can still show its fifth rail against the crop at the right.
+        // Its left system rule must independently continue below all five lines.
+        return edgeContacts >= 2 && staff.boundaries.size() >= 3
+                && clippedLeftSystemRule(gray, width, height, staff);
+    }
+
+    private static boolean clippedLeftSystemRule(byte[] gray, int width, int height, StaffRun staff) {
+        float gap = staff.gap;
+        int left = Math.max(0, Math.round(staff.left - gap * 1.5f));
+        int right = Math.min(width - 1, Math.round(staff.left + gap * .25f));
+        for (int x = left; x <= right; x++) {
+            float bottom = staff.bottom + staff.slope * (x - width * .5f);
+            if (height - 1 - bottom < .70f * gap) continue;
+            int top = Math.max(0, Math.round(bottom - 3.5f * gap));
+            if ((gray[(height - 1) * width + x] & 255) >= RAW_BARLINE_DARK) continue;
+            int blank = 0;
+            for (int y = top; y < height && blank <= 2; y++)
+                if ((gray[y * width + x] & 255) >= RAW_BARLINE_DARK) blank++;
+            if (blank <= 2) return true;
+        }
+        return false;
     }
 
     private static int edgeStaffRail(byte[] gray, int width, int height, int x, int radius,
