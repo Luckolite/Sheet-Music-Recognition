@@ -2224,7 +2224,8 @@ final class OmrScoreInterpreter {
                     : compressedQuartetStep != 0 ? compressedQuartetStep
                     : shortBeamedLedgerStep != 0 ? shortBeamedLedgerStep
                     : upperSpaceAtBeamBoundary ? 17
-                    : printedPitchStep(gray, width, height, head, localBottom, localGap);
+                    : unpitched ? printedPitchStep(gray, width, height, head, localBottom, localGap)
+                    : printedPitchStep(gray, annotationGray, width, height, head, localBottom, localGap);
             if (!unpitched && staff.count == 1 && step >= 12 && openingLedgerStep == 0
                     && stackedLedgerStep == 0 && sharedFarStep == 0 && remoteSixthStep == 0 && compressedQuartetStep == 0
                     && shortBeamedLedgerStep == 0
@@ -32413,6 +32414,72 @@ final class OmrScoreInterpreter {
                 : offset>=.29f*gap && offset<=.67f*gap?onLine+1:0;
         return new UpperLedgerLadder(rows,recovered);
     }
+
+    /** Recover the space below two short rules when the oval nearly reaches the missing third rule. */
+    private static int printedPitchStep(
+            byte[] gray, byte[] raw, int width, int height, Component head, float bottom, float gap) {
+        int step = printedPitchStep(gray, width, height, head, bottom, gap);
+        if (step != -6 || raw == null || gray == null || raw.length != gray.length || gap < 12 || gap > 24)
+            return step;
+        float toward = 6 + (bottom - head.centerY) * 2 / gap;
+        if (toward < 0 || toward >= .20f || !filledBeamEndpointCore(gray, width, height, head, gap))
+            return step;
+        float first = lowerLedgerSpaceInnerRow(gray, width, height, head, bottom + gap, gap);
+        float second = lowerLedgerSpaceInnerRow(gray, width, height, head, bottom + 2 * gap, gap);
+        if (!stretchedLowerLedgerSpace(head, gap, first, second)
+                || hasOuterLowerLedgerWing(gray, width, height, head, gap)) return step;
+        float rawFirst = lowerLedgerSpaceInnerRow(raw, width, height, head, bottom + gap, gap);
+        float rawSecond = lowerLedgerSpaceInnerRow(raw, width, height, head, bottom + 2 * gap, gap);
+        return stretchedLowerLedgerSpace(head, gap, rawFirst, rawSecond)
+                        && Math.abs(rawFirst - first) <= .12f * gap
+                        && Math.abs(rawSecond - second) <= .12f * gap
+                        && filledBeamEndpointCore(raw, width, height, head, gap)
+                        && !hasOuterLowerLedgerWing(raw, width, height, head, gap)
+                ? -5 : step;
+    }
+
+    private static float lowerLedgerSpaceInnerRow(
+            byte[] gray, int width, int height, Component head, float expected, float gap) {
+        float line = printedLedgerLine(gray, width, height, head, expected, gap, true);
+        return Float.isFinite(line) && shortLedgerRule(gray, width, Math.round(line), head, gap)
+                ? line : Float.NaN;
+    }
+
+    private static boolean stretchedLowerLedgerSpace(Component head, float gap, float first, float second) {
+        float spacing = (second - first) / gap;
+        float offset = (head.centerY - second) / gap;
+        return second < head.minY && spacing >= .86f && spacing <= 1.14f
+                && offset >= .79f && offset <= .95f;
+    }
+
+    /** Even one faint wing reaching the oval preserves the nominal ledger. */
+    private static boolean hasOuterLowerLedgerWing(byte[] gray, int width, int height, Component head, float gap) {
+        int x = Math.round(head.centerX), y = Math.round(head.centerY);
+        int reach = Math.round(gap * 1.15f), start = Math.round(gap * .67f);
+        int radius = Math.round(gap * .22f), flank = Math.round(gap * .30f);
+        int attachmentLimit = start + Math.round(gap * .15f);
+        if (x - reach < 0 || x + reach >= width || y - radius - flank < 0 || y + radius + flank >= height)
+            return true;
+        int threshold = Math.max(200, ledgerInkLimits(gray, width, height, head, gap)[0]);
+        int minimum = Math.max(2, Math.round(gap * .14f));
+        for (int row = y - radius; row <= y + radius; row++) {
+            for (int side = -1; side <= 1; side += 2) {
+                int run = 0;
+                for (int offset = start; offset <= reach; offset++) {
+                    if (offset > attachmentLimit && run == 0) break;
+                    int column = x + side * offset;
+                    int ink = gray[row * width + column] & 255;
+                    if (ink < threshold
+                            && (gray[(row - flank) * width + column] & 255) > ink + 20
+                            && (gray[(row + flank) * width + column] & 255) > ink + 20) {
+                        if (++run >= minimum) return true;
+                    } else run = 0;
+                }
+            }
+        }
+        return false;
+    }
+
 
     private static int printedPitchStep(
             byte[] gray, int width, int height, Component head, float bottom, float gap) {
