@@ -151,7 +151,8 @@ final class CameraPaperBoundary {
         for (var edge : edges) if (edge == null) return null;
         double rollX = Math.abs(edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
         double rollY = Math.abs(edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
-        if (Math.min(rollX, rollY) < .23 || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > .42) return null;
+        if (rollX < (levelEdge ? .14 : .23) || rollY < (levelEdge ? .40 : .23)
+                || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > .42) return null;
         if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return null;
         var corners = paperCorners(edges[0], edges[1], edges[2], edges[3]);
         for (var corner : corners) {
