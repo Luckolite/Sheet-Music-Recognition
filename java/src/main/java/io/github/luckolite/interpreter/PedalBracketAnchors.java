@@ -184,7 +184,7 @@ final class PedalBracketAnchors {
                         && Math.abs(rest.positionInMeasure() - hook.position())
                                 <= hook.tolerance()) {
                     double candidate =
-                            ScoreRestFermataDetector.provedOnset(
+                            RestFermataClock.provedOnset(
                                     rest, score.rests(), score.notes(), beats);
                     if (!Double.isFinite(candidate)
                             || Double.isFinite(beat) && Math.abs(beat - candidate) > .001)
@@ -453,7 +453,7 @@ final class PedalBracketAnchors {
                         distance = Math.abs(rx - x);
                 if (distance > staff.gap() * .8f || distance > nearest + .15f) continue;
                 double candidate =
-                        ScoreRestFermataDetector.provedOnset(
+                        RestFermataClock.provedOnset(
                                 rest, score.rests(), score.notes(), meter.beatsInMeasure(m));
                 if (!Double.isFinite(candidate)) continue;
                 if (distance < nearest - .15f) {

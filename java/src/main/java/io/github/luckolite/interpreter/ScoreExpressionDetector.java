@@ -104,7 +104,7 @@ public final class ScoreExpressionDetector {
                 if (word.right() * width <= left || offset < -gap * 1.6f
                         || offset > (right - left) * .24f) continue;
                 if (offset > gap * headerAllowance
-                        && (!sectional || offset > gap * 6 || !nearFirstWrittenColumn(score, i, x, width, gap)))
+                        && (!sectional || offset > gap * 6 || !PrintedTempoExpressionEvidence.nearFirstWrittenColumn(score, i, x, width, gap)))
                     continue;
                 float probe = Math.max(left + gap, Math.min(x, right - gap));
                 var rails = PrintedDirectionStaff.printedRules(
@@ -112,7 +112,7 @@ public final class ScoreExpressionDetector {
                 if (rails == null || Math.abs(rails[0] - staff.bottom()) > gap * .6f
                         || Math.abs(rails[1] - gap) > gap * .15f) {
                     if (rawRows == null) rawRows = RawStaffLineDetector.detect(gray, width, height);
-                    if (!restorationRails(rawRows, staff, gray, width, height, probe)) continue;
+                    if (!PrintedTempoExpressionEvidence.restorationRails(rawRows, staff, gray, width, height, probe)) continue;
                 }
                 float rank = (distance + Math.abs(offset) * .6f) / gap;
                 if (best == null || rank < best.rank() - .15f) {
@@ -132,143 +132,6 @@ public final class ScoreExpressionDetector {
         return false;
     }
 
-    private static PlayingTechniqueDetector.Word localizedRehearsalTempo(
-            PlayingTechniqueDetector.Word line, byte[] gray, int width, int height) {
-        if (gray == null || gray.length != (long) width * height) return null;
-        int left = Math.round(line.left() * width), right = Math.round(line.right() * width);
-        int top = Math.round(line.top() * height), bottom = Math.round(line.bottom() * height);
-        if (left < 0 || right > width || top < 0 || bottom > height || right <= left || bottom <= top)
-            return null;
-        int glyphHeight = bottom - top;
-        int requiredGap = Math.max(5, (int) Math.ceil(glyphHeight * .08));
-        int rightOfInitial = -1, emptyFrom = -1;
-        boolean hasInk = false;
-        for (int x = left; x < right && x - left <= glyphHeight * 4; x++) {
-            boolean ink = false;
-            for (int y = top; y < bottom && !ink; y++) ink = (gray[y * width + x] & 255) < 160;
-            if (!ink) {
-                if (hasInk && emptyFrom < 0) emptyFrom = x;
-                continue;
-            }
-            if (emptyFrom >= 0 && x - emptyFrom >= requiredGap) {
-                if (rightOfInitial < 0) {
-                    if (emptyFrom - left > glyphHeight * 1.1f || x - emptyFrom < requiredGap * 2)
-                        return null;
-                    rightOfInitial = x;
-                } else {
-                    if (emptyFrom - rightOfInitial < glyphHeight * .65f) return null;
-                    return new PlayingTechniqueDetector.Word(line.text(), rightOfInitial / (float) width,
-                            line.top(), emptyFrom / (float) width, line.bottom(), line.admission());
-                }
-            }
-            hasInk = true;
-            emptyFrom = -1;
-        }
-        return null;
-    }
-
-    private static boolean clippedLentoInVerse(
-            PlayingTechniqueDetector.Word word, List<PlayingTechniqueDetector.Word> words) {
-        if (!word.text().strip().equalsIgnoreCase("lento")) return false;
-        for (var line : words) {
-            if (line.left() + .006f >= word.left() || line.right() <= word.right()
-                    || ExpressiveDirectionText.sectionalTempoCaption(line.text()) != null) continue;
-            float overlap = Math.min(line.bottom(), word.bottom()) - Math.max(line.top(), word.top());
-            if (overlap < (word.bottom() - word.top()) * .6f) continue;
-            // A second crop can read the leading V in a verse's "vento" as an L or I.
-            if (line.text().strip().toLowerCase(Locale.ROOT).matches(
-                    ".*[ ](?:lento|iento|vento)[ ].*")) return true;
-        }
-        return false;
-    }
-
-    private static boolean startsSystem(ScorePageInterpretation score, int index) {
-        if (index == 0) return true;
-        var bar = score.measures().get(index);
-        var previous = score.measures().get(index - 1);
-        return bar.top() > (previous.top() + previous.bottom()) * .5f;
-    }
-
-    private static boolean nearFirstWrittenColumn(
-            ScorePageInterpretation score, int measure, float x, int width, float gap) {
-        var bar = score.measures().get(measure);
-        float position = Float.POSITIVE_INFINITY;
-        for (var note : score.notes())
-            if (note.measureIndex() == measure) position = Math.min(position, note.positionInMeasure());
-        for (var rest : score.rests())
-            if (rest.measureIndex() == measure) position = Math.min(position, rest.positionInMeasure());
-        float first = (bar.left() + position * (bar.right() - bar.left())) * width;
-        return Math.abs(x - first) <= gap * 1.25f;
-    }
-
-    private static boolean coveredTempoWord(
-            PlayingTechniqueDetector.Word word, List<PlayingTechniqueDetector.Word> words) {
-        String qualified = switch (word.text().strip().toLowerCase(Locale.ROOT)) {
-            case "slower" -> "slightly slower";
-            case "adagio" -> "molto adagio";
-            default -> "";
-        };
-        if (qualified.isEmpty()) return false;
-        for (var other : words) {
-            if (!other.text().strip().replaceFirst("[.!]$", "").equalsIgnoreCase(qualified)
-                    || other.left() >= word.left() || other.right() + .002f < word.right()) continue;
-            float overlap = Math.min(word.bottom(), other.bottom()) - Math.max(word.top(), other.top());
-            if (overlap >= (word.bottom() - word.top()) * .6f) return true;
-        }
-        return false;
-    }
-
-    /** A uniquely aligned sounding column can realize the tempo shared with a silent staff. */
-    private static ScoreNoteEvent alignedTempoAttack(ScorePageInterpretation score, ScoreRestEvent rest) {
-        if (rest.staffCount() < 2 || rest.isFullMeasure()) return null;
-        ScoreNoteEvent selected = null;
-        for (var note : score.notes()) {
-            if (note.measureIndex() != rest.measureIndex() || note.staffCount() != rest.staffCount()
-                    || note.staffIndex() == rest.staffIndex() || note.crossStaffBeam()
-                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || Math.abs(note.positionInMeasure() - rest.positionInMeasure()) > .008f) continue;
-            if (selected != null && (selected.staffIndex() != note.staffIndex()
-                    || Math.abs(selected.positionInMeasure() - note.positionInMeasure()) > .003f)) return null;
-            selected = note;
-        }
-        return selected;
-    }
-
-    private static boolean localTempoNote(
-            ScorePageInterpretation score, ScoreNoteEvent note, PlayingTechniqueDetector.Staff staff,
-            PlayingTechniqueDetector.Word word, int width, int height) {
-        if (note == null || staff == null) return false;
-        var measure = score.measures().get(note.measureIndex());
-        float column = measure.left() + note.positionInMeasure() * (measure.right() - measure.left());
-        float vertical = staff.top() - word.bottom() * height;
-        return vertical >= -staff.gap() * .3f && vertical <= staff.gap() * 2.5f
-                && Math.abs(column - word.left()) * width <= staff.gap() * .85f;
-    }
-
-    private static boolean restorationRails(
-            List<RawStaffLineDetector.StaffLines> rows, PlayingTechniqueDetector.Staff staff,
-            byte[] gray, int width, int height, float x) {
-        float gap = staff.gap();
-        int left = Math.max(0, Math.round(x - gap)), right = Math.min(width - 1, Math.round(x + gap));
-        if (right - left < 4) return false;
-        for (var row : rows) {
-            if (Math.abs(row.bottom() - staff.bottom()) > gap * .6f
-                    || Math.abs(row.gap() - gap) > gap * .15f) continue;
-            int supported = 0;
-            for (int y : row.rows()) {
-                if (y <= 0 || y + 1 >= height) continue;
-                int ink = 0;
-                for (int col = left; col <= right; col++)
-                    if ((gray[(y - 1) * width + col] & 255) <= 175
-                            || (gray[y * width + col] & 255) <= 175
-                            || (gray[(y + 1) * width + col] & 255) <= 175) ink++;
-                if (ink * 2 >= right - left + 1) supported++;
-            }
-            if (supported >= 4) return true;
-        }
-        return false;
-    }
-
     static ScorePageInterpretation apply(
             ScorePageInterpretation score,
             List<PlayingTechniqueDetector.Word> words,
@@ -283,39 +146,8 @@ public final class ScoreExpressionDetector {
                         .map(m -> m.word(width, height))
                         .toList();
         combined.addAll(symbols);
-        var releaseScore = removeCaesuraRestAliases(score, symbols);
+        var releaseScore = TerminalExpressionRelease.removeCaesuraRestAliases(score, symbols);
         return apply(releaseScore, combined, staffs, gray, width, height, Set.copyOf(symbols));
-    }
-
-    /** Semantic rest detection may claim the first slash of a proved caesura. */
-    private static ScorePageInterpretation removeCaesuraRestAliases(
-            ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> symbols) {
-        List<ScoreRestEvent> cleaned = null;
-        for (var symbol : symbols) {
-            if (!symbol.text().equals("caesura")) continue;
-            ScoreRestEvent owned = null;
-            for (var rest : score.rests()) {
-                if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .5
-                        || rest.measureIndex() < 0 || rest.measureIndex() >= score.measures().size()
-                        || rest.pageHeight() <= 0) continue;
-                var measure = score.measures().get(rest.measureIndex());
-                float x = measure.left() + rest.positionInMeasure() * (measure.right() - measure.left());
-                if (!(x > symbol.left() && x < symbol.right()
-                        && rest.pageY() > symbol.top() && rest.pageY() < symbol.bottom())) continue;
-                float overlap = Math.min(rest.pageY() + rest.pageHeight() * .5f, symbol.bottom())
-                        - Math.max(rest.pageY() - rest.pageHeight() * .5f, symbol.top());
-                if (!(overlap >= rest.pageHeight() * .7f)) continue;
-                if (owned != null) {
-                    owned = null;
-                    break;
-                }
-                owned = rest;
-            }
-            if (owned == null) continue;
-            if (cleaned == null) cleaned = new ArrayList<>(score.rests());
-            cleaned.remove(owned);
-        }
-        return cleaned == null ? score : score.withRests(List.copyOf(cleaned));
     }
 
     static ScorePageInterpretation apply(
@@ -368,11 +200,11 @@ public final class ScoreExpressionDetector {
             if (binding != null) printedBindings.add(binding);
         }
         for (var original : words) {
-            var coda = codaCharacterCaption(score, original, staffs, gray, width, height);
+            var coda = PrintedDirectionOwnership.codaCharacterCaption(score, original, staffs, gray, width, height);
             var candidate = coda == null ? original : coda.word();
             boolean shortBowCaption = shortBowCaptionText(candidate.text()) != null;
             boolean rehearsalTempo = ExpressiveDirectionText.rehearsalTempoLabel(candidate.text()) != null;
-            var qualified = rehearsalTempo ? localizedRehearsalTempo(candidate, gray, width, height) : candidate;
+            var qualified = rehearsalTempo ? PrintedTempoExpressionEvidence.localizedRehearsalTempo(candidate, gray, width, height) : candidate;
             if (qualified == null) continue;
             var word = shortBowCaption ? provedShortBowCaption(qualified, gray, width, height) : qualified;
             if (word == null) continue;
@@ -382,7 +214,7 @@ public final class ScoreExpressionDetector {
             boolean intensity = !admitted && EnglishCharacterOcrContext.intensity(word.text());
             if (!admitted && !stackedCharacter && !intensity) continue;
             if (coveredPedalWord(word, words) || coveredVibratoWord(word, words)
-                    || coveredTempoWord(word, words) || clippedLentoInVerse(word, words)) continue;
+                    || PrintedTempoExpressionEvidence.coveredTempoWord(word, words) || PrintedTempoExpressionEvidence.clippedLentoInVerse(word, words)) continue;
             var caption = PrintedTempoCaption.from(word, score);
             String directionText = caption == null ? word.text() : caption.text();
             var parsed = shortBowCaption
@@ -471,8 +303,8 @@ public final class ScoreExpressionDetector {
                         staffs, score.measures(), score.notes(), gray, width, height, word);
             }
             if (metric && staff != null && symbols.contains(word)) {
-                int boundary = terminalMetricBoundary(score.measures(), staff, word, width, height);
-                if (boundary < 0) boundary = metricMeterOnset(score, staff, word, width, height);
+                int boundary = TerminalExpressionRelease.terminalMetricBoundary(score.measures(), staff, word, width, height);
+                if (boundary < 0) boundary = PrintedDirectionOwnership.metricMeterOnset(score, staff, word, width, height);
                 if (boundary >= 0) {
                     var direction = directions.get(0);
                     String id = "printed-metric-boundary:" + boundary;
@@ -489,7 +321,7 @@ public final class ScoreExpressionDetector {
                 }
             }
             ScoreNoteEvent closest =
-                    staff == null ? null : closestDirectionNote(score, staff, width, height, x, x);
+                    staff == null ? null : PrintedDirectionOwnership.closestDirectionNote(score, staff, width, height, x, x);
             boolean metricBoundary = false;
             if (metric && staff != null) {
                 float center = (staff.top() + staff.bottom()) * .5f / height;
@@ -536,17 +368,17 @@ public final class ScoreExpressionDetector {
             if (metricBoundary && closest == null) continue;
             if (closest == null && staff != null && word.right() > word.left())
                 closest =
-                        closestDirectionNote(score, staff, width, height, x, word.right() * width);
+                        PrintedDirectionOwnership.closestDirectionNote(score, staff, width, height, x, word.right() * width);
             if (word.text().strip().equalsIgnoreCase("delicately") && staff != null
                     && word.bottom() * height <= staff.top())
-                closest = closestDirectionNote(score, staff, width, height, x, word.right() * width);
+                closest = PrintedDirectionOwnership.closestDirectionNote(score, staff, width, height, x, word.right() * width);
             if (stackedCharacter && (closest == null
-                    || !ownsStackedCharacter(score, word, words, staff, closest, gray, width, height)))
+                    || !PrintedDirectionOwnership.ownsStackedCharacter(score, word, words, staff, closest, gray, width, height)))
                 continue;
             if (intensity) {
                 closest = null;
                 for (var lane : staffs) {
-                    var owner = intensityOwner(score, word, lane, gray, width, height);
+                    var owner = PrintedDirectionOwnership.intensityOwner(score, word, lane, gray, width, height);
                     if (owner == null) continue;
                     if (closest != null) {
                         closest = null;
@@ -558,14 +390,14 @@ public final class ScoreExpressionDetector {
                 if (closest == null) continue;
             }
             if (word.text().strip().matches("(?i)vib[.]?|vibrato")) {
-                var above = highVibratoOwner(score, word, staffs, gray, width, height);
+                var above = PrintedDirectionOwnership.highVibratoOwner(score, word, staffs, gray, width, height);
                 if (above != null) {
                     closest = above.note();
                     staff = above.staff();
                 }
             }
             if (release && symbols.contains(word) && staff != null) {
-                var terminal = terminalReleaseNote(score, staff, width, height, word);
+                var terminal = TerminalExpressionRelease.terminalReleaseNote(score, staff, width, height, word);
                 // Preserve an existing owner in this measure. A different measure's
                 // nearby attack cannot own a proved terminal release inside this one.
                 if (terminal != null
@@ -574,7 +406,7 @@ public final class ScoreExpressionDetector {
             }
             var terminalRest =
                     release && symbols.contains(word) && staff != null
-                            ? terminalReleaseRest(score, staff, width, height, word)
+                            ? TerminalExpressionRelease.terminalReleaseRest(score, staff, width, height, word)
                             : null;
             // A proved terminal silent column owns the sign after it, not an earlier
             // sounding note or a closer attack in the following written measure.
@@ -601,7 +433,7 @@ public final class ScoreExpressionDetector {
                         || !word.text().strip().matches("(?i)^a\\s+tempo[.!]?$"))) {
                     var direction = tempoPrimo ? directions.get(0) : sectional != null ? sectional : restoration;
                     var boundary = tempoBarline(score, staffs, word, gray, width, height, absoluteTempo);
-                    if (boundary != null && (!rehearsalTempo || startsSystem(score, boundary.measure()))) {
+                    if (boundary != null && (!rehearsalTempo || PrintedTempoExpressionEvidence.startsSystem(score, boundary.measure()))) {
                         int measure = boundary.measure();
                         String id = (sectional == null ? "printed-tempo-restoration:"
                                 : "printed-sectional-tempo:") + measure;
@@ -624,10 +456,10 @@ public final class ScoreExpressionDetector {
                     // A mid-bar word can own a silent printed entry before the next attack.
                     rest = PrintedRestDirection.tempoRest(score, staffs, word, gray, width, height);
                     if (rest != null) {
-                        closest = alignedTempoAttack(score, rest);
+                        closest = PrintedTempoExpressionEvidence.alignedTempoAttack(score, rest);
                         if (closest != null) rest = null;
                     }
-                    else if (!localTempoNote(score, closest, staff, word, width, height)) continue;
+                    else if (!PrintedTempoExpressionEvidence.localTempoNote(score, closest, staff, word, width, height)) continue;
                 }
             }
             if (closest == null && rest == null) continue;
@@ -747,103 +579,10 @@ public final class ScoreExpressionDetector {
                 List.copyOf(targets));
     }
 
-    /** A complete character caption above the unique opening attack of a real measure. */
-    private static ScoreNoteEvent intensityOwner(
-            ScorePageInterpretation score, PlayingTechniqueDetector.Word word,
-            PlayingTechniqueDetector.Staff staff, byte[] gray, int width, int height) {
-        if (staff == null || gray == null) return null;
-        float gap = staff.gap(), left = word.left() * width;
-        float clearance = staff.top() - word.bottom() * height;
-        float tall = (word.bottom() - word.top()) * height;
-        if (gap < 6 || clearance < 0 || clearance > gap * 4
-                || tall < gap * .9f || tall > gap * 3.8f
-                || !ScoreDynamicsDetector.containsInk(word, gray, width, height)) return null;
-        float staffCenter = (staff.top() + staff.bottom()) * .5f / height;
-        ScoreNoteEvent owner = null;
-        for (int m = 0; m < score.measures().size(); m++) {
-            var bar = score.measures().get(m);
-            float inset = left - bar.left() * width;
-            if (staffCenter < bar.top() || staffCenter > bar.bottom()
-                    || inset < -gap * 1.35f || inset > gap * 2) continue;
-            ScoreNoteEvent first = null;
-            for (var n : score.notes())
-                if (n.measureIndex() == m && n.staffIndex() == staff.index()
-                        && n.staffCount() == staff.count() && !n.crossStaffBeam()
-                        && (n.articulations() & NoteOrnament.GRACE) == 0
-                        && (first == null || n.positionInMeasure() < first.positionInMeasure()))
-                    first = n;
-            if (first == null) continue;
-            float head = (bar.left() + first.positionInMeasure() * (bar.right() - bar.left())) * width;
-            if (head < left || head - left > gap * 3.3f || head > word.right() * width) continue;
-            if (owner != null) return null;
-            owner = first;
-        }
-        return owner;
-    }
+    record CodaCharacter(PlayingTechniqueDetector.Word word, PlayingTechniqueDetector.Staff staff) {}
 
-    private record CodaCharacter(PlayingTechniqueDetector.Word word, PlayingTechniqueDetector.Staff staff) {}
+    record HighVibratoOwner(ScoreNoteEvent note, PlayingTechniqueDetector.Staff staff) {}
 
-    /** A merged navigation OCR line can also contain a separate incoming character caption. */
-    private static CodaCharacter codaCharacterCaption(
-            ScorePageInterpretation score, PlayingTechniqueDetector.Word word,
-            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height) {
-        if (gray == null || !word.text().strip().matches(
-                "(?i)d[.]?\\s*s[.]?\\s+al\\s+coda\\s+with\\s+power[!]"))
-            return null;
-        CodaCharacter found = null;
-        for (var direction : score.playbackDirections()) {
-            int m = direction.measureBoundary();
-            if (direction.kind() != ScorePlaybackDirection.Kind.CODA
-                    || m <= 0 || m >= score.measures().size()
-                    || score.playbackDirections().stream().noneMatch(d ->
-                            d.measureBoundary() == m
-                                    && d.kind() == ScorePlaybackDirection.Kind.DAL_SEGNO_AL_CODA))
-                continue;
-            var bar = score.measures().get(m);
-            if (bar.left() <= word.left() || bar.left() >= word.right()) continue;
-            for (var staff : staffs) {
-                float center = (staff.top() + staff.bottom()) * .5f / height;
-                if (center < bar.top() || center > bar.bottom()
-                        || word.top() * height > staff.top() - staff.gap()
-                        || word.bottom() * height > staff.top() + staff.gap() * 1.6f) continue;
-                float left = bar.left() + staff.gap() * 1.6f / width;
-                float top = Math.max(word.top(), (staff.top() - staff.gap() * 4.1f) / height);
-                float bottom = Math.min(word.bottom(), (staff.top() - staff.gap() * .8f) / height);
-                if (left >= word.right() || bottom <= top) continue;
-                var suffix = new PlayingTechniqueDetector.Word(
-                        "with power!", left, top, word.right(), bottom);
-                if (!ScoreDynamicsDetector.containsInk(suffix, gray, width, height)) continue;
-                if (found != null) return null;
-                found = new CodaCharacter(suffix, staff);
-            }
-        }
-        return found;
-    }
-    private record HighVibratoOwner(ScoreNoteEvent note, PlayingTechniqueDetector.Staff staff) {}
-
-    private static HighVibratoOwner highVibratoOwner(
-            ScorePageInterpretation score, PlayingTechniqueDetector.Word word,
-            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height) {
-        if (gray == null || !ScoreDynamicsDetector.containsInk(word, gray, width, height)) return null;
-        HighVibratoOwner owner = null;
-        float left = word.left() * width, right = word.right() * width;
-        for (var staff : staffs) {
-            float gap = staff.gap();
-            float center = (staff.top() + staff.bottom()) * .5f / height;
-            var note = closestDirectionNote(score, staff, width, height, left, right);
-            if (note == null || note.tiedFromPrevious() || note.crossStaffBeam()) continue;
-            var bar = score.measures().get(note.measureIndex());
-            if (center < bar.top() || center > bar.bottom()) continue;
-            float headX = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
-            float headY = note.pageY() * height;
-            float clearance = headY - word.bottom() * height;
-            if (headX < left || headX > right || staff.top() - headY < gap * 2
-                    || clearance < gap * .15f || clearance > gap * 1.35f) continue;
-            if (owner != null) return null;
-            owner = new HighVibratoOwner(note, staff);
-        }
-        return owner;
-    }
     private static boolean coveredVibratoWord(
             PlayingTechniqueDetector.Word word, List<PlayingTechniqueDetector.Word> words) {
         if (!VIBRATO_WORD.matcher(word.text().strip()).matches()) return false;
@@ -856,33 +595,6 @@ public final class ScoreExpressionDetector {
             if (overlap >= .8f * height) return true;
         }
         return false;
-    }
-
-    private static boolean ownsStackedCharacter(
-            ScorePageInterpretation score, PlayingTechniqueDetector.Word word,
-            List<PlayingTechniqueDetector.Word> words, PlayingTechniqueDetector.Staff staff,
-            ScoreNoteEvent owner, byte[] gray, int width, int height) {
-        if (gray == null || word.bottom() * height >= staff.top()
-                || !ScoreDynamicsDetector.containsInk(word, gray, width, height)) return false;
-        PlayingTechniqueDetector.Word matched = null;
-        for (var sibling : words) {
-            if (!EnglishCharacterOcrContext.stackedSibling(sibling.text())
-                    || sibling.top() <= word.top() || sibling.bottom() <= word.bottom()
-                    || sibling.bottom() * height >= staff.top()
-                    || Math.abs(sibling.top() - word.bottom()) * height > staff.gap()
-                    || Math.abs(sibling.left() - word.left()) * width > staff.gap()
-                    || !ScoreDynamicsDetector.containsInk(sibling, gray, width, height)) continue;
-            float left = sibling.left() * width;
-            var siblingOwner = closestDirectionNote(score, staff, width, height, left, left);
-            if (siblingOwner == null)
-                siblingOwner = closestDirectionNote(score, staff, width, height,
-                        left, sibling.right() * width);
-            if (!owner.equals(siblingOwner)) continue;
-            // Native intake can report the same physical OCR line in two word lists.
-            if (matched != null && !matched.equals(sibling)) return false;
-            matched = sibling;
-        }
-        return matched != null;
     }
 
     private static String shortBowCaptionText(String token) {
@@ -1165,292 +877,7 @@ public final class ScoreExpressionDetector {
                 first = note;
             }
         }
-        return first != null ? first : closestDirectionNote(score, staff, width, height, left, left);
-    }
-
-    /** A proved equation straddling the last barline in its system belongs to the next bar. */
-    private static int metricMeterOnset(
-            ScorePageInterpretation score,
-            PlayingTechniqueDetector.Staff staff,
-            PlayingTechniqueDetector.Word equation, int width, int height) {
-        float x = equation.left() * width, right = equation.right() * width;
-        float center = (staff.top() + staff.bottom()) * .5f;
-        float gap = staff.gap();
-        if (equation.bottom() * height > staff.top() - gap * .35f) return -1;
-        int selected = -1;
-        for (var change : score.meterChanges()) {
-            int index = change.measureIndex();
-            if (index < 0 || index >= score.measures().size()) continue;
-            var region = score.measures().get(index);
-            if (center < region.top() * height - gap || center > region.bottom() * height + gap) continue;
-            float left = region.left() * width;
-            if (x < left - gap * 1.5f || x > left + gap * 4.5f || right < left
-                    || right > region.right() * width + gap * .5f) continue;
-            if (selected >= 0 && selected != index) return -1;
-            selected = index;
-        }
-        return selected;
-    }
-
-    private static int terminalMetricBoundary(
-            List<MeasureRegion> measures,
-            PlayingTechniqueDetector.Staff staff,
-            PlayingTechniqueDetector.Word word,
-            int width,
-            int height) {
-        float center = (staff.top() + staff.bottom()) * .5f / height;
-        float margin = staff.gap() / height;
-        int last = -1;
-        for (int i = 0; i < measures.size(); i++) {
-            var bar = measures.get(i);
-            if (center < bar.top() - margin || center > bar.bottom() + margin) continue;
-            if (last < 0 || bar.right() >= measures.get(last).right()) last = i;
-        }
-        if (last < 0 || word.bottom() * height >= staff.top()) return -1;
-        float edge = measures.get(last).right();
-        return word.left() < edge && edge < word.right() ? last + 1 : -1;
-    }
-
-    private static ScoreNoteEvent closestDirectionNote(
-            ScorePageInterpretation score,
-            PlayingTechniqueDetector.Staff staff,
-            int width,
-            int height,
-            float left,
-            float right) {
-        ScoreNoteEvent closest = null;
-        float distance = Float.MAX_VALUE;
-        for (var note : score.notes()) {
-            if (note.staffIndex() != staff.index() || note.staffCount() != staff.count()) continue;
-            var region = score.measures().get(note.measureIndex());
-            float center = (staff.top() + staff.bottom()) * .5f / height;
-            if (center < region.top() - staff.gap() / height
-                    || center > region.bottom() + staff.gap() / height) continue;
-            float nx =
-                    (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            float d = Math.max(0, Math.max(left - nx, nx - right));
-            if (d < distance && d <= staff.gap() * 3) {
-                closest = note;
-                distance = d;
-            }
-        }
-        return closest;
-    }
-
-    /** A raster-proved isolated release sign belongs to its containing written measure. */
-    private static ScoreNoteEvent terminalReleaseNote(
-            ScorePageInterpretation score,
-            PlayingTechniqueDetector.Staff staff,
-            int width,
-            int height,
-            PlayingTechniqueDetector.Word word) {
-        if (width <= 0
-                || height <= 0
-                || !Float.isFinite(staff.top())
-                || !Float.isFinite(staff.bottom())
-                || !Float.isFinite(staff.gap())
-                || staff.gap() <= 0
-                || staff.top() >= staff.bottom()
-                || staff.top() < 0
-                || staff.bottom() > height
-                || staff.count() <= 0
-                || staff.index() < 0
-                || staff.index() >= staff.count()
-                || !Float.isFinite(word.left())
-                || !Float.isFinite(word.right())
-                || !Float.isFinite(word.top())
-                || !Float.isFinite(word.bottom())
-                || word.left() < 0
-                || word.right() > 1
-                || word.left() >= word.right()
-                || word.top() < 0
-                || word.bottom() > 1
-                || word.top() >= word.bottom()) return null;
-        float center = (staff.top() + staff.bottom()) * .5f / height;
-        float margin = staff.gap() / height;
-        if (!Float.isFinite(center) || !Float.isFinite(margin)) return null;
-        int measure = -1;
-        for (int i = 0; i < score.measures().size(); i++) {
-            var region = score.measures().get(i);
-            if (!Float.isFinite(region.left())
-                    || !Float.isFinite(region.right())
-                    || !Float.isFinite(region.top())
-                    || !Float.isFinite(region.bottom())
-                    || region.left() < 0
-                    || region.right() > 1
-                    || region.left() >= region.right()
-                    || region.top() < 0
-                    || region.bottom() > 1
-                    || region.top() >= region.bottom()) return null;
-            if (center < region.top() - margin
-                    || center > region.bottom() + margin
-                    || word.left() < region.left()
-                    || word.right() > region.right()) continue;
-            if (measure >= 0) return null;
-            measure = i;
-        }
-        if (measure < 0) return null;
-        var region = score.measures().get(measure);
-        ScoreNoteEvent terminal = null;
-        for (var note : score.notes()) {
-            if (note.measureIndex() != measure) continue;
-            if (note.crossStaffBeam()
-                    || note.staffCount() != staff.count()
-                    || note.staffIndex() < 0
-                    || note.staffIndex() >= staff.count()) return null;
-            if (note.staffIndex() != staff.index()) continue;
-            float position = note.positionInMeasure();
-            if (!Float.isFinite(position)
-                    || position < 0
-                    || position > 1
-                    || !Float.isFinite(note.pageY())
-                    || note.pageY() < 0
-                    || note.pageY() > 1) return null;
-            float nx = (region.left() + position * (region.right() - region.left())) * width;
-            // Every column in this lane must precede the glyph, not just a favorable note.
-            if (!Float.isFinite(nx) || nx >= word.left() * width) return null;
-            if (terminal == null || position > terminal.positionInMeasure()) terminal = note;
-        }
-        if (terminal == null) return null;
-        // Use the resolver's existing column tolerance; all notes it will select
-        // must be pitched. Its unchanged common-onset/common-release proof follows.
-        for (var note : score.notes())
-            if (note.measureIndex() == measure
-                    && note.staffIndex() == staff.index()
-                    && note.staffCount() == staff.count()
-                    && Math.abs(note.positionInMeasure() - terminal.positionInMeasure()) <= .018f
-                    && note.kind() != ScoreNoteEvent.Kind.PITCHED) return null;
-        for (var rest : score.rests()) {
-            if (rest.measureIndex() != measure) continue;
-            if (rest.staffCount() != staff.count()
-                    || rest.staffIndex() < 0
-                    || rest.staffIndex() >= staff.count()) return null;
-            if (rest.staffIndex() != staff.index()) continue;
-            if (!Float.isFinite(rest.positionInMeasure())
-                    || rest.positionInMeasure() < 0
-                    || rest.positionInMeasure() > 1
-                    || !Float.isFinite(rest.pageY())
-                    || rest.pageY() < 0
-                    || rest.pageY() > 1
-                    || !Double.isFinite(rest.durationBeats())
-                    || rest.durationBeats() <= 0
-                    || rest.kind() == ScoreRestEvent.Kind.FULL_MEASURE
-                    || rest.positionInMeasure() >= terminal.positionInMeasure()
-                    || Math.abs(rest.positionInMeasure() - terminal.positionInMeasure()) <= .018f)
-                return null;
-        }
-        return terminal;
-    }
-
-    /** A literal terminal rest is an explicit silent owner; no rest is inferred from a note. */
-    private static ScoreRestEvent terminalReleaseRest(
-            ScorePageInterpretation score,
-            PlayingTechniqueDetector.Staff staff,
-            int width,
-            int height,
-            PlayingTechniqueDetector.Word word) {
-        if (width <= 0
-                || height <= 0
-                || !Float.isFinite(staff.top())
-                || !Float.isFinite(staff.bottom())
-                || !Float.isFinite(staff.gap())
-                || staff.gap() <= 0
-                || staff.top() >= staff.bottom()
-                || staff.top() < 0
-                || staff.bottom() > height
-                || staff.count() <= 0
-                || staff.index() < 0
-                || staff.index() >= staff.count()
-                || !Float.isFinite(word.left())
-                || !Float.isFinite(word.right())
-                || !Float.isFinite(word.top())
-                || !Float.isFinite(word.bottom())
-                || word.left() < 0
-                || word.right() > 1
-                || word.left() >= word.right()
-                || word.top() < 0
-                || word.bottom() > 1
-                || word.top() >= word.bottom()) return null;
-        float center = (staff.top() + staff.bottom()) * .5f / height;
-        float margin = staff.gap() / height;
-        if (!Float.isFinite(center) || !Float.isFinite(margin)) return null;
-        int measure = -1;
-        for (int i = 0; i < score.measures().size(); i++) {
-            var region = score.measures().get(i);
-            if (!Float.isFinite(region.left())
-                    || !Float.isFinite(region.right())
-                    || !Float.isFinite(region.top())
-                    || !Float.isFinite(region.bottom())
-                    || region.left() < 0
-                    || region.right() > 1
-                    || region.left() >= region.right()
-                    || region.top() < 0
-                    || region.bottom() > 1
-                    || region.top() >= region.bottom()) return null;
-            if (center < region.top() - margin
-                    || center > region.bottom() + margin
-                    || word.left() < region.left()
-                    || word.right() > region.right()) continue;
-            if (measure >= 0) return null;
-            measure = i;
-        }
-        if (measure < 0) return null;
-        var region = score.measures().get(measure);
-        ScoreRestEvent terminal = null;
-        for (var rest : score.rests()) {
-            if (rest.measureIndex() != measure) continue;
-            if (rest.staffCount() != staff.count()
-                    || rest.staffIndex() < 0
-                    || rest.staffIndex() >= staff.count()) return null;
-            if (rest.staffIndex() != staff.index()) continue;
-            float position = rest.positionInMeasure();
-            if (!Float.isFinite(position)
-                    || position < 0
-                    || position > 1
-                    || !Float.isFinite(rest.pageY())
-                    || rest.pageY() < 0
-                    || rest.pageY() > 1
-                    || Math.abs(rest.pageY() * height - (staff.top() + staff.bottom()) * .5f)
-                            > staff.gap() * 2.5f
-                    || !Float.isFinite(rest.pageHeight())
-                    || rest.pageHeight() <= 0
-                    || rest.pageHeight() > 1
-                    || !Double.isFinite(rest.durationBeats())
-                    || rest.durationBeats() <= 0
-                    || rest.isFullMeasure()) return null;
-            float rx = (region.left() + position * (region.right() - region.left())) * width;
-            if (!Float.isFinite(rx) || rx >= word.left() * width) return null;
-            if (terminal == null || position > terminal.positionInMeasure()) terminal = rest;
-        }
-        if (terminal == null) return null;
-        int owners = 0;
-        for (var rest : score.rests())
-            if (rest.measureIndex() == measure
-                    && rest.staffIndex() == staff.index()
-                    && rest.staffCount() == staff.count()
-                    && Math.abs(rest.positionInMeasure() - terminal.positionInMeasure()) <= .018f)
-                owners++;
-        if (owners != 1) return null;
-        for (var note : score.notes()) {
-            if (note.measureIndex() != measure) continue;
-            if (note.crossStaffBeam()
-                    || note.staffCount() != staff.count()
-                    || note.staffIndex() < 0
-                    || note.staffIndex() >= staff.count()) return null;
-            if (note.staffIndex() != staff.index()) continue;
-            float position = note.positionInMeasure();
-            if (!Float.isFinite(position)
-                    || position < 0
-                    || position > 1
-                    || !Float.isFinite(note.pageY())
-                    || note.pageY() < 0
-                    || note.pageY() > 1
-                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || position >= terminal.positionInMeasure()
-                    || Math.abs(position - terminal.positionInMeasure()) <= .018f) return null;
-        }
-        return terminal;
+        return first != null ? first : PrintedDirectionOwnership.closestDirectionNote(score, staff, width, height, left, left);
     }
 
     /** Re-use exact silent-slot accounting; a spatially selected rest supplies no guessed beat. */

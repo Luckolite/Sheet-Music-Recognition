@@ -7123,9 +7123,9 @@
     },
     "PedalBracketAnchors.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PedalBracketAnchors.java",
-      "source_sha256": "f2d220095a549d9de3c5636ba22b0529f121a913f94173c2b057e02064cfd57f",
-      "source_normalized_sha256": "f2d220095a549d9de3c5636ba22b0529f121a913f94173c2b057e02064cfd57f",
-      "reviewed_app_commit": "a5e6f708942ac8a908f6b3abf7950c16cf23905e",
+      "source_sha256": "e089ea9644bd917dabd1b6267122fe6da3a8a0159dc2443a112098749ba28ba3",
+      "source_normalized_sha256": "e089ea9644bd917dabd1b6267122fe6da3a8a0159dc2443a112098749ba28ba3",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
       "reviewed_source_state": "Verified whole-file namespace-only port. Local desktop and focused JVM tests passed.",
       "review_note": "Whole-file package-only JDK port. Global continuous-rail geometry, persisted hook columns, musical anchors, navigation or rest-slot timing. Original synthetic regressions; no private score/model/log/library/signing data.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PedalBracketAnchors.java",
@@ -7133,7 +7133,9 @@
         "reviewed_app_commit": "a5e6f708942ac8a908f6b3abf7950c16cf23905e",
         "scope": "Only an independently recognized Ped. starts a word-led rail. Adjacent hooks can share a written re-pedal column."
       },
-      "standalone_sha256": "058f6d648dd023182cc8eeb3e327faecfed21d08b1afad1d72448ad34c688e09"
+      "standalone_sha256": "4eabeed88e0b977be68e5da27b06f1161d1a0127d6cbe2a9b1fbc3dbe0f05ace",
+      "shared_rest_clock_review": "Reviewed direct calls to each build\u2019s original onset proof after moving it into RestFermataClock.",
+      "standalone_normalized_sha256": "4eabeed88e0b977be68e5da27b06f1161d1a0127d6cbe2a9b1fbc3dbe0f05ace"
     },
     "PedalBracketDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PedalBracketDetector.java",
@@ -7794,6 +7796,18 @@
       "shared_detector_review": "Namespace-equivalent optical continuation. Existing owner resolution is pure and cached by run order only when multiple continuations are possible.",
       "standalone_normalized_sha256": "578690a38cc12bc032df3d48f11f56fa0caf46d63e9d9b5945c805f4c7867ed3"
     },
+    "PrintedDirectionOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared staff and written attack ownership for printed directions.",
+      "source_sha256": "f2594840151ab6efcff9a4d7a819c04cf9dd514de2855bcd9ae8db70f7db98c6",
+      "source_normalized_sha256": "f2594840151ab6efcff9a4d7a819c04cf9dd514de2855bcd9ae8db70f7db98c6",
+      "standalone_sha256": "7168c2c53b71db854735355f5706c26ad5c3cb691d53449e7ba169ef521d5e05",
+      "standalone_normalized_sha256": "7168c2c53b71db854735355f5706c26ad5c3cb691d53449e7ba169ef521d5e05"
+    },
     "PrintedDirectionStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionStaff.java",
       "source_sha256": "9d7e77951539f45b7ec4530e74e73644b853e870121a96f6f2b937345c948622",
@@ -8292,18 +8306,20 @@
     },
     "PrintedRestDirection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestDirection.java",
-      "source_sha256": "bbb82c65c75540f400e254309713ecdfd17ead4cefdbeb0a48d8bd5522e48fdf",
-      "source_normalized_sha256": "bbb82c65c75540f400e254309713ecdfd17ead4cefdbeb0a48d8bd5522e48fdf",
-      "reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
+      "source_sha256": "81726b9b9418dd9ee907a660309f54bdc210d7dfd684678aa4a3ce83cce5b62c",
+      "source_normalized_sha256": "81726b9b9418dd9ee907a660309f54bdc210d7dfd684678aa4a3ce83cce5b62c",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
       "scoped_reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
       "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material.",
-      "standalone_sha256": "624fe64501da5e304a5d14192b46257984e317b1ac154595fc2b666d8a170585",
+      "standalone_sha256": "97ed44d0047752113b092a891ea8125fe517bcfeeff8b87bb2f6feca98db04c8",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRestDirection.java",
       "license": "Apache-2.0",
       "recognition97_review_note": "Complete rail-crossing phrase evidence retains finite full-curve checks. Literal neutral full-rest captions require complete original OCR wording, unique existing full-rest ownership and independently registered staff/paper separation when the OCR box includes a rule. Part-local neutral captions preserve literal words on the owning staff without adding pedal sound or changing timing. Guide292/audio97/model lineage unchanged.",
       "reviewed_app_state": "Reviewed recognition97 source committed; cumulative matched rollout deferred during active goal.",
       "midbar_written_tempo_note": "Prove the rest under a tempo caption using the caption start and the printed rails.",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "shared_rest_clock_review": "Reviewed direct calls to each build\u2019s original onset proof after moving it into RestFermataClock.",
+      "standalone_normalized_sha256": "97ed44d0047752113b092a891ea8125fe517bcfeeff8b87bb2f6feca98db04c8"
     },
     "PrintedRestFrameTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedRestFrameTest.java",
@@ -8649,6 +8665,18 @@
       "reviewed_source_state": "Committed generic caption retention beside existing verified metronome context and paired recognition42 cache identity; guide285/audio79 unchanged.",
       "review_note": " Preserve descriptive prefixes beside a complete metronome equation only when existing verified tempo, printed pulse/rate, measure/system and staff/column ownership agree. Never infer BPM or retain numeric equation as duplicate caption text. Original synthetic controls and private unchanged-clock replay; no score-specific production rules, private fixtures, new model or record layout. Native source list includes the helper; packaged paired rollout remains user-deferred.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoCaption.java"
+    },
+    "PrintedTempoExpressionEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoExpressionEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoExpressionEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared local tempo text, attack alignment and restoration rails.",
+      "source_sha256": "26dae389132eb628d7d0e0894628d76301e8df7aa117e156c734dcd614a72191",
+      "source_normalized_sha256": "26dae389132eb628d7d0e0894628d76301e8df7aa117e156c734dcd614a72191",
+      "standalone_sha256": "0c5d12773b55f49a549156e683f1201f25b2922df3688fc225a34c3d8251e92a",
+      "standalone_normalized_sha256": "0c5d12773b55f49a549156e683f1201f25b2922df3688fc225a34c3d8251e92a"
     },
     "PrintedTempoSpanOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpanOwnership.java",
@@ -9232,6 +9260,18 @@
         "rollout": "Source only; matching cumulative packaging deferred during active goal.",
         "app_commit": "b55d17a49272925c65fddbf5c41c14a49b75535a"
       }
+    },
+    "RestFermataClock.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestFermataClock.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestFermataClock.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Existing build-specific written rest onset proofs retained behind the shared fermata resolver.",
+      "source_sha256": "b1d2d6a07378645a12448ad0ca89a848e3bbd4277591ac154b29d6360f25ee6a",
+      "source_normalized_sha256": "b1d2d6a07378645a12448ad0ca89a848e3bbd4277591ac154b29d6360f25ee6a",
+      "standalone_sha256": "1cd571989125cd8b9e080bd5fd2298c4bb0d2cc15e3fa03b9266db344456299f",
+      "standalone_normalized_sha256": "1cd571989125cd8b9e080bd5fd2298c4bb0d2cc15e3fa03b9266db344456299f"
     },
     "RestFigureOrigins.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestFigureOrigins.java",
@@ -10194,13 +10234,16 @@
     },
     "ScoreRestFermataDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRestFermataDetector.java",
-      "source_sha256": "eb4d22ef67dfff26c0687dca777dceca0d151454b05e4c613d3776fb433f313f",
-      "source_normalized_sha256": "eb4d22ef67dfff26c0687dca777dceca0d151454b05e4c613d3776fb433f313f",
-      "reviewed_app_commit": "a98938bbdb719ccddfc50216ef5aa1aced11dc16",
+      "source_sha256": "d3cb1d305c2a87f398912be5576ee9e7854ec629002d3766383471e84a9b85e9",
+      "source_normalized_sha256": "d3cb1d305c2a87f398912be5576ee9e7854ec629002d3766383471e84a9b85e9",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
       "reviewed_source_state": "Committed recognition25 typed full-measure rest, owned joined-triplet and incoming-system tie repair; namespace/logger and existing writer adapters reviewed.",
       "review_note": "Global full-measure rest classification requires independently proved raw voice ownership; literal legacy rests remain literal. Complete joined beam/shaft/numeral ownership recovers triplets. Adjacent complete homologous systems and returning raw bows prove incoming ties without widening ordinary distance caps. Guide283 appends actual rest Kind to33-byte records; analysis marker-24, audio77 and recognition25 are implemented, strict and legacy-compatible. Original Apache-2.0 controls; no source scans, private logs, model or dependency changes.",
       "scoped_reviewed_app_commit": "a98938bbdb719ccddfc50216ef5aa1aced11dc16",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreRestFermataDetector.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreRestFermataDetector.java",
+      "shared_rest_clock_review": "Shared fermata anchors and resolution retain each build\u2019s written onset proof through RestFermataClock.",
+      "standalone_sha256": "349649c1fa30ee4a70513add95298f4852331990308fd924968a8c462e25e4f8",
+      "standalone_normalized_sha256": "349649c1fa30ee4a70513add95298f4852331990308fd924968a8c462e25e4f8"
     },
     "ScoreRestTiming.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRestTiming.java",
@@ -11930,6 +11973,18 @@
       "reviewed_app_commit": "302bd5f4c9a44da317961b9ba3f1e9fd5cced236",
       "reviewed_source_state": "Exact package-only port. Three confident exact terminal-I readings required across three or four distinct original-PDF scales. Every view requires ink proof; confident dissent rejected. Original synthetic regressions and actual Android crop parity verified. Full scanner APK and paired deployment pending.",
       "review_note": "Retain supported same-work printed composer variants with review conflicts; preserve conflict evidence through title/edition recovery. Bounded local contrast restores faint terminal strokes only with existing three-reading consensus. Repeated-imprint collection artwork is excluded from unclassified reviews. Original synthetic controls only; no private score assets, name dictionary, model or native wire changes. Four-scale fallback tolerates one low-confidence abstention only; no known-name lookup or score-specific production rules."
+    },
+    "TerminalExpressionRelease.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TerminalExpressionRelease.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TerminalExpressionRelease.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared terminal note, rest and meter release evidence.",
+      "source_sha256": "7de9c8a89085cead88aea38d3e18ebe896e1d3cbb5473c7b4482dfdf918db470",
+      "source_normalized_sha256": "7de9c8a89085cead88aea38d3e18ebe896e1d3cbb5473c7b4482dfdf918db470",
+      "standalone_sha256": "e32cdfa0fca52dfe01414af69c3cd36754d4e0720fd3f0e374a6333294a4b42c",
+      "standalone_normalized_sha256": "e32cdfa0fca52dfe01414af69c3cd36754d4e0720fd3f0e374a6333294a4b42c"
     },
     "TerminalDirectionRails.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TerminalDirectionRails.java",

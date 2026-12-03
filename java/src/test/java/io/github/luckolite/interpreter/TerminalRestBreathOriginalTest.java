@@ -151,7 +151,7 @@ public final class TerminalRestBreathOriginalTest {
         assertEquals(
                 "Independent complete-clock precondition",
                 3.5,
-                ScoreRestFermataDetector.provedOnset(
+                RestFermataClock.provedOnset(
                         input.rests().get(0), input.rests(), input.notes(), 4),
                 0);
         var result = ScoreExpressionDetector.apply(input, List.of(), STAFFS, raw, W, H, glyphs);
@@ -267,7 +267,7 @@ public final class TerminalRestBreathOriginalTest {
                         .withExpressiveEvents(acquired.expressiveEvents());
         assertEquals(
                 1.5,
-                ScoreRestFermataDetector.provedOnset(
+                RestFermataClock.provedOnset(
                         lane.rests().get(0), lane.rests(), lane.notes(), 4),
                 0);
         var result = ScoreExpressionDetector.resolve(lane, 4);

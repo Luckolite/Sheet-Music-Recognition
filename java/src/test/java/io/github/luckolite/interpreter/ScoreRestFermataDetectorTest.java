@@ -158,7 +158,7 @@ public final class ScoreRestFermataDetectorTest {
             double reference;
             try (var timing = ScoreNoteTiming.beginTimingSession()) {
                 reference =
-                        ScoreRestFermataDetector.provedOnset(
+                        RestFermataClock.provedOnset(
                                 rest, source.rests(), source.notes(), 4);
             }
             var resolved = ScoreRestFermataDetector.resolve(source, 4);

@@ -95,7 +95,7 @@ public class WholeMeasureRestConsumersTest {
         var literal = new ScoreRestEvent(0, .7f, .55f, .03f, 0, 1, 1);
         assertEquals(
                 0,
-                ScoreRestFermataDetector.provedOnset(
+                RestFermataClock.provedOnset(
                         literal, List.of(literal, full(0, 1)), List.of(), 1),
                 0);
     }

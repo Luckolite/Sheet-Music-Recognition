@@ -275,7 +275,7 @@ final class PrintedRestDirection {
         // The measured rest owns its start even when its serialized duration cannot fit the meter.
         if (target.isFullMeasure() || beats < 4 && centeredWholeGlyph(target))
             return onlyWrittenRest(score, target) ? 0 : Double.NaN;
-        return ScoreRestFermataDetector.provedOnset(target, score.rests(), score.notes(), beats);
+        return RestFermataClock.provedOnset(target, score.rests(), score.notes(), beats);
     }
 
     static List<Integer> currentTargetIndices(
