@@ -45,8 +45,14 @@ final class PlayingTechniqueDetector {
 
     static int technique(String word) {
         if (word == null) return -1;
-        String clean =
-                TOKEN_PUNCTUATION.matcher(word.trim().toLowerCase(Locale.ROOT)).replaceAll("");
+        String text = word.trim().toLowerCase(Locale.ROOT);
+        if (isAsciiToken(text)) {
+            int left = 0, right = text.length();
+            while (left < right && isTokenPunctuation(text.charAt(left))) left++;
+            while (right > left && isTokenPunctuation(text.charAt(right - 1))) right--;
+            return singleTechnique(text.substring(left, right));
+        }
+        String clean = TOKEN_PUNCTUATION.matcher(text).replaceAll("");
         // A dynamic and an expression can share one OCR line. Accept only a
         // complete two-token direction, never arbitrary prose or negation.
         String[] phrase = TOKEN_SPACE.split(clean);
@@ -65,6 +71,18 @@ final class PlayingTechniqueDetector {
             }
         }
         return singleTechnique(clean);
+    }
+
+    private static boolean isAsciiToken(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c <= ' ' || c >= 127) return false;
+        }
+        return true;
+    }
+
+    private static boolean isTokenPunctuation(char c) {
+        return c == '.' || c == ',' || c == ':' || c == ';';
     }
 
     private static int singleTechnique(String clean) {
@@ -106,11 +124,15 @@ final class PlayingTechniqueDetector {
             List<ScoreNoteEvent> notes,
             int width,
             int height) {
+        if (words.isEmpty()) return List.of();
         List<ScoreTechniqueChange> result = new ArrayList<>();
+        // A single caption or a small note list is cheaper to scan directly.
+        boolean index = words.size() > 1 && notes.size() >= 48;
+        List<ScoreTechniqueChange> ordinaryChanges = null;
         List<TechniqueTextRegions.Region> localRegions = null;
         Map<MeasureStaff, List<ScoreNoteEvent>> notesByStaff = null;
-        var measuresByStaff = new HashMap<Staff, List<Integer>>();
-        var changesByStaff = new HashMap<MeasureStaff, List<ScoreTechniqueChange>>();
+        Map<Staff, List<Integer>> measuresByStaff = null;
+        Map<MeasureStaff, List<ScoreTechniqueChange>> changesByStaff = null;
         for (Word word : words) {
             int technique = technique(word.text);
             if (technique < 0) continue;
@@ -148,17 +170,35 @@ final class PlayingTechniqueDetector {
             if (owner == null || ownerBelow && second-best < .6f) {
                 if (technique == ScoreTechniqueChange.CANTABILE) {
                     var raised = elevatedCantabile(word,staffs,localRegions,measures,notes,width,height);
-                    if (raised != null && !result.contains(raised)) result.add(raised);
+                    if (raised != null && !result.contains(raised)) {
+                        result.add(raised);
+                        if (TechniqueOwnershipPolicy.RAISED_CANTABILE_COUNTS_AS_TEXT && index) {
+                            if (changesByStaff == null) changesByStaff = new HashMap<>();
+                            var key = new MeasureStaff(raised.measureIndex(), raised.staffIndex());
+                            changesByStaff.computeIfAbsent(key, ignored -> new ArrayList<>()).add(raised);
+                        }
+                    }
                 }
                 continue;
             }
             int measure = -1;
             float closest = Float.MAX_VALUE;
             float horizontalGap = owner.gap / width;
-            var staffMeasures = measuresByStaff.computeIfAbsent(
-                    owner, staff -> measuresForStaff(staff, measures, height));
-            for (int m : staffMeasures) {
+            List<Integer> staffMeasures = null;
+            if (index) {
+                if (measuresByStaff == null) measuresByStaff = new HashMap<>();
+                staffMeasures = measuresByStaff.computeIfAbsent(
+                        owner, staff -> measuresForStaff(staff, measures, height));
+            }
+            float center = (owner.top + owner.bottom) * .5f / height;
+            float verticalGap = owner.gap / height;
+            int limit = staffMeasures == null ? measures.size() : staffMeasures.size();
+            for (int i = 0; i < limit; i++) {
+                int m = staffMeasures == null ? i : staffMeasures.get(i);
                 var region = measures.get(m);
+                if (staffMeasures == null
+                        && (center < region.top() - verticalGap
+                                || center > region.bottom() + verticalGap)) continue;
                 if (word.left > region.right() + horizontalGap * .5f) continue;
                 float distance = Math.max(0, region.left() - word.left);
                 if (distance < closest) {
@@ -179,15 +219,18 @@ final class PlayingTechniqueDetector {
             // Snap to that head only within one staff gap; otherwise retain the printed slot.
             float nearest = horizontalGap / (region.right() - region.left());
             float printedPosition = position;
-            if (notesByStaff == null) {
+            if (index && notesByStaff == null) {
                 notesByStaff = new HashMap<>();
                 for (var note : notes) {
                     var key = new MeasureStaff(note.measureIndex(), note.staffIndex());
                     notesByStaff.computeIfAbsent(key, ignored -> new ArrayList<>()).add(note);
                 }
             }
-            var key = new MeasureStaff(measure, owner.index);
-            for (var note : notesByStaff.getOrDefault(key, List.of())) {
+            var key = index ? new MeasureStaff(measure, owner.index) : null;
+            var measureNotes = index ? notesByStaff.getOrDefault(key, List.of()) : notes;
+            for (var note : measureNotes) {
+                if (!index && (note.measureIndex() != measure || note.staffIndex() != owner.index))
+                    continue;
                 float d = Math.abs(note.positionInMeasure() - printedPosition);
                 if (d <= nearest) {
                     nearest = d;
@@ -198,16 +241,26 @@ final class PlayingTechniqueDetector {
                     new ScoreTechniqueChange(
                             measure, position, owner.index, owner.count, technique);
             boolean duplicate = false;
-            var localChanges = changesByStaff.computeIfAbsent(key, ignored -> new ArrayList<>());
+            List<ScoreTechniqueChange> localChanges;
+            if (index) {
+                if (changesByStaff == null) changesByStaff = new HashMap<>();
+                localChanges = changesByStaff.computeIfAbsent(key, ignored -> new ArrayList<>());
+            } else if (TechniqueOwnershipPolicy.RAISED_CANTABILE_COUNTS_AS_TEXT) {
+                localChanges = result;
+            } else {
+                if (ordinaryChanges == null) ordinaryChanges = new ArrayList<>();
+                localChanges = ordinaryChanges;
+            }
             for (var prior : localChanges) {
-                if (prior.technique() == technique
+                if ((index || prior.measureIndex() == measure && prior.staffIndex() == owner.index)
+                        && prior.technique() == technique
                         && Math.abs(prior.positionInMeasure() - position) < .03f) {
                     duplicate = true;
                     break;
                 }
             }
             if (!duplicate) {
-                localChanges.add(change);
+                if (localChanges != result) localChanges.add(change);
                 result.add(change);
             }
         }

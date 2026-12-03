@@ -7153,16 +7153,18 @@
     },
     "PlayingTechniqueDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PlayingTechniqueDetector.java",
-      "source_sha256": "b964054211bb0afdaaf569b309b276a724bec3b494b5ed350605f6f1ba95762a",
-      "source_normalized_sha256": "dcf1bb3a346348c922db7e0556c69a5602aa7426b8759167c4bba7751b694945",
+      "source_sha256": "95a1200a527244e1147cfc9ac7651358448c3b6d50ed16dfa530a629a76afc59",
+      "source_normalized_sha256": "95a1200a527244e1147cfc9ac7651358448c3b6d50ed16dfa530a629a76afc59",
       "reviewed_source_state": "Reviewed working-tree bow291/recognition85 delta; final grouped source publication and packaged rollout pending",
       "review_note": "Preserve process-local visually qualified fp admission; recognize a physical arco/pizzicato mode followed by one complete existing character qualifier without consuming expressive text. Prose, negation, unknown qualifiers and a second technique remain excluded.",
-      "standalone_sha256": "514e38ff5c51ab8759318344bba75462aa6eb190819cd686349053868223608f",
-      "reviewed_app_commit": "ed704d71e4325db9061414f44e5b881cfae1e8e1",
+      "standalone_sha256": "a0e61620116bebbf8714b86822f901059f29e6c94c4c72095c8b729576e27e6a",
+      "reviewed_app_commit": "37f2a0fe4b61437fc30a87688e00b4c88bb47bd3",
       "license": "Apache-2.0",
       "reviewed_app_base_commit": "8812ebc0b8276b4a84b5852ea74ccc4b689c78b8",
       "bow291_review_note": "Add attack-local bow detection after unchanged word technique acquisition; do not interpret bow directions as persistent character or instrument modes.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PlayingTechniqueDetector.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PlayingTechniqueDetector.java",
+      "shared_detector_review": "Namespace-equivalent technique parsing and attachment. TechniqueOwnershipPolicy preserves the existing deduplication of raised cantabile. ASCII single tokens avoid regular-expression work while multiword and Unicode text retain the original parser.",
+      "standalone_normalized_sha256": "a0e61620116bebbf8714b86822f901059f29e6c94c4c72095c8b729576e27e6a"
     },
     "PolyphonicHalfRests.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PolyphonicHalfRests.java",
@@ -9074,17 +9076,17 @@
     },
     "RegionalStaffSeeds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RegionalStaffSeeds.java",
-      "source_sha256": "a4634b9d61149ff8b0cd881ae66f6bd2e6881566273145d18b7e7b9c69321325",
-      "source_normalized_sha256": "a4634b9d61149ff8b0cd881ae66f6bd2e6881566273145d18b7e7b9c69321325",
+      "source_sha256": "cb6e54e83663c59573d35b8248dd5fe2b82b478711c3ba8c11c6758116e4e9a7",
+      "source_normalized_sha256": "cb6e54e83663c59573d35b8248dd5fe2b82b478711c3ba8c11c6758116e4e9a7",
       "reviewed_source_state": "Recognition83 source committed; required source/synthetic checks passed; paired deployment pending",
       "review_note": "Regional staff recovery retains exact producer rows and rejects a shared established raw rule only when aggregate common-five and original per-line support are insufficient. Disjoint prior bands bound predecessor work; incomplete proof retains prior admission. Original Apache-2.0 geometry regressions only; no models, dependencies or wire layout changes.",
-      "standalone_sha256": "f05d194a46514da513294acc34dffb2f6e18f4215820184021f87e2864862ba7",
+      "standalone_sha256": "b2ecd0eeb9000474a0af1ae7d29cb735d9bc1e8bb3ad4ec348b31efe94b06a5c",
       "license": "Apache-2.0",
       "scoped_reviewed_app_commit": "ad7ef113893dde7b2ab1aedfe377146525c37c52",
       "reviewed_app_state": "Recognition83 reviewed and committed; APK deferred during active goal.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RegionalStaffSeeds.java",
-      "standalone_normalized_sha256": "f05d194a46514da513294acc34dffb2f6e18f4215820184021f87e2864862ba7",
-      "reviewed_app_commit": "178cfc4718fd515981ed678997f76a983011dca5",
+      "standalone_normalized_sha256": "b2ecd0eeb9000474a0af1ae7d29cb735d9bc1e8bb3ad4ec348b31efe94b06a5c",
+      "reviewed_app_commit": "37f2a0fe4b61437fc30a87688e00b4c88bb47bd3",
       "app_optimization_port_review": "Reuses packed label counts and deskew projection in the app's existing regional recovery.",
       "regional_strip_tracking_review": {
         "reviewed_app_commit": "f6a88ca6d0dbc1f5a8a76b42557b084af60ae5ab",
@@ -9095,7 +9097,8 @@
         "reviewed_app_commit": "94fd72c52d9e52ba64b22dbcbeb2c4c89c0672cc",
         "normalized_scope_sha256": "7ddb45204e5d7be6f8c7dfbc7384a6537c906d3303619b1f0b01053d9723a24b",
         "scope": "Same gray-raster scope and invalidation for the raw-staff result, including nested page lifetimes."
-      }
+      },
+      "shared_detector_review": "Namespace-equivalent regional evidence. The rule proof uses bounded row scans and stops after both ink requirements are met."
     },
     "RepeatedCreditLetterConsensus.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/RepeatedCreditLetterConsensus.java",
@@ -9347,14 +9350,15 @@
     "ScoreArpeggioDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreArpeggioDetector.java",
       "license": "Apache-2.0",
-      "source_sha256": "9fbd5c984dfb285703080d7800e94edbde4502c7382c68706afc7cc783d4cbfe",
-      "source_normalized_sha256": "9fbd5c984dfb285703080d7800e94edbde4502c7382c68706afc7cc783d4cbfe",
-      "standalone_sha256": "d82038f7ce57bd953ed445e3c13c0282f2ebad8cdcc75595e186c4cd41f3d5b4",
+      "source_sha256": "b5c5b06086337cb7a9cec91c08ce2d61e3f35ad6c66a6d633c790c8ec129970b",
+      "source_normalized_sha256": "b5c5b06086337cb7a9cec91c08ce2d61e3f35ad6c66a6d633c790c8ec129970b",
+      "standalone_sha256": "b8d53ce057458e1c796391fe459f23bdf04e3861571e9fb505a9ad84a0811b5c",
       "reviewed_source_state": "working-tree",
       "review_note": "Acquire an undirected printed arpeggio only from a bounded complete raw wave with independently anchored exclusions and the complete current same-staff chord. Retain source-owned column identity through physical-page/measure rebasing and reject invalid/overflow identities. Emit notation only on original attack fragments after complete available-head and written-clock proof; no performed roll or guessed spread. Python mirrors exact float32 column matching and established four-ULP computed-end normalization. Original procedural regressions and existing licensed assets only; no private score/OCR/library data, models or new protocol fields.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreArpeggioDetector.java",
-      "standalone_normalized_sha256": "d82038f7ce57bd953ed445e3c13c0282f2ebad8cdcc75595e186c4cd41f3d5b4",
-      "reviewed_app_commit": "1ffb379bed8c76861854ce72e295893868136eb6"
+      "standalone_normalized_sha256": "b8d53ce057458e1c796391fe459f23bdf04e3861571e9fb505a9ad84a0811b5c",
+      "reviewed_app_commit": "37f2a0fe4b61437fc30a87688e00b4c88bb47bd3",
+      "shared_detector_review": "Namespace-equivalent arpeggio detection. ArpeggioEvidencePolicy preserves raised ledger admission and ownership only in the paired decoder."
     },
     "ScoreArpeggioNotation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreArpeggioNotation.java",
@@ -11719,11 +11723,15 @@
     },
     "TechniqueTextRegions.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TechniqueTextRegions.java",
-      "source_sha256": "e9bc398a242d22f27fb40e729ef081fa957273691a944242b4e439ff7fab0204",
-      "source_normalized_sha256": "c9f3041ce5777768ccaba2465fa04642a274ee90e4ffff9241ad433196bab23d",
+      "source_sha256": "a65cb4445ee5ae9bbad0037c530869a030cf3cd361d82fc74ee039d625de2014",
+      "source_normalized_sha256": "a65cb4445ee5ae9bbad0037c530869a030cf3cd361d82fc74ee039d625de2014",
       "reviewed_source_state": "Music Sheets 1.18.382 frozen reviewed source; decoder 264fa8e50554b08ef3e67cd9cc6554ba0fb3f625c0b7aedef540b71d31cf0b02",
       "review_note": "Whole-file executable token parity; package and optional diagnostics adapter only. Original generated positive/rejection controls; JDK only; no private score, model or dependency change.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TechniqueTextRegions.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TechniqueTextRegions.java",
+      "reviewed_app_commit": "37f2a0fe4b61437fc30a87688e00b4c88bb47bd3",
+      "shared_detector_review": "Namespace-equivalent geometry with bounded note indexing and reusable primitive coordinate scratch.",
+      "standalone_sha256": "b6440c9fdf7925e009591fd8c58ef622135dc4c7cc351bfcccb0132a457b8444",
+      "standalone_normalized_sha256": "b6440c9fdf7925e009591fd8c58ef622135dc4c7cc351bfcccb0132a457b8444"
     },
     "TechniqueWrittenClockOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/TechniqueWrittenClockOriginalTest.java",
