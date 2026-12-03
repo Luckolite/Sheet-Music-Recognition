@@ -19,6 +19,7 @@ final class RepeatedBeamedTriplets {
             ScorePageInterpretation score, byte[] labels, byte[] gray, int width, int height,
             ScoreMeterChange inherited) {
         score = CrossStaffBeamDetector.restoreLongCrossedEighths(score, labels, gray, width, height);
+        score = CrossStaffBeamDetector.restoreOpposedThreeAttackGroups(score, labels, gray, width, height);
         score = restoreCounterStaffRatios(score);
         var notes = score.notes();
         var bars = score.measures();

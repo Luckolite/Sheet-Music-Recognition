@@ -76,6 +76,173 @@ final class CrossStaffBeamDetector {
                 .withClockContextSource(score.clockContextSource());
     }
 
+    /**
+     * Each lower upstem owns a full three-attack beam. The separate downstem
+     * at its x column must stay out of the moving voice.
+     */
+    static ScorePageInterpretation restoreOpposedThreeAttackGroups(
+            ScorePageInterpretation score, byte[] labels, byte[] gray, int width, int height) {
+        if (labels == null || gray == null || gray.length != (long) width * height
+                || labels.length != gray.length) return score;
+        var notes = score.notes();
+        var rests = new java.util.BitSet();
+        for (var rest : score.rests()) rests.set(rest.measureIndex());
+        var orders = new java.util.ArrayList<java.util.List<Integer>>();
+        for (int from = 0; from < notes.size(); ) {
+            int to = from + 1;
+            int bar = notes.get(from).measureIndex();
+            while (to < notes.size() && notes.get(to).measureIndex() == bar) to++;
+            if (to - from == 12 && !rests.get(bar)) {
+                var indices = new java.util.ArrayList<Integer>();
+                for (int i = from; i < to; i++) indices.add(i);
+                indices.sort(java.util.Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+                var moving = opposedTripletOwners(notes, indices);
+                if (moving != null) orders.add(moving);
+            }
+            from = to;
+        }
+        if (orders.isEmpty()) return score;
+        var staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, score.measures());
+        var updated = new java.util.ArrayList<>(notes);
+        var beams = score.beamSource();
+        for (var moving : orders) {
+            var heads = moving.stream().map(i -> crossedHead(notes.get(i), score.measures(), staffs, width, height)).toList();
+            boolean proved = true;
+            for (int i = 0; i < heads.size(); i += 3)
+                if (!opposedThreeAttackRail(gray, width, height, heads.get(i), heads.get(i + 1), heads.get(i + 2))) {
+                    proved = false;
+                    break;
+                }
+            if (!proved) continue;
+            var rebuilt = ClosedArpeggioTriplets.replaceGroups(beams, moving,
+                    java.util.List.of(java.util.List.of(1, 1), java.util.List.of(1, 1), java.util.List.of(1, 1)), 0);
+            if (rebuilt == beams) continue;
+            beams = rebuilt;
+            for (int i : moving) updated.set(i, notes.get(i).withCrossStaffBeam());
+        }
+        return beams == score.beamSource() ? score
+                : score.withBeamSource(beams).withNotes(updated, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                        .withClockContextSource(score.clockContextSource());
+    }
+
+    private static java.util.List<Integer> opposedTripletOwners(
+            java.util.List<ScoreNoteEvent> notes, java.util.List<Integer> indices) {
+        var moving = new java.util.ArrayList<Integer>();
+        for (int i = 0; i < indices.size(); i += 4) {
+            var a = notes.get(indices.get(i));
+            var b = notes.get(indices.get(i + 1));
+            var upper = notes.get(indices.get(i + 2));
+            var last = notes.get(indices.get(i + 3));
+            if (a.staffIndex() != 1 || b.staffIndex() != 1 || upper.staffIndex() != 0 || last.staffIndex() != 0
+                    || a.stemDirection() != -b.stemDirection() || a.stemDirection() == 0
+                    || upper.stemDirection() > 0 || last.stemDirection() != -1
+                    || Math.abs(a.positionInMeasure() - b.positionInMeasure()) > .012f
+                    || upper.positionInMeasure() - b.positionInMeasure() < .05f
+                    || last.positionInMeasure() - upper.positionInMeasure() < .045f) return null;
+            for (var member : java.util.List.of(a, b, upper, last))
+                if (member.staffCount() != 2 || member.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || member.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                        || member.tupletDivisor() != 1 || member.beamCount() != 1
+                        || member.unbeamedDurationBeats() != 0 || member.augmentationDots() > 1
+                        || member.leadingRestBeats() != 0 || member.followingRestBeats() != 0
+                        || (member.articulations() & NoteOrnament.GRACE) != 0) return null;
+            int upIndex = a.stemDirection() > 0 ? i : i + 1;
+            int downIndex = upIndex == i ? i + 1 : i;
+            if (notes.get(indices.get(upIndex)).pageY() >= notes.get(indices.get(downIndex)).pageY()) return null;
+            moving.add(indices.get(upIndex));
+            moving.add(indices.get(i + 2));
+            moving.add(indices.get(i + 3));
+        }
+        return moving;
+    }
+
+    private static Head crossedHead(ScoreNoteEvent note, java.util.List<MeasureRegion> measures,
+            java.util.List<PlayingTechniqueDetector.Staff> staffs, int width, int height) {
+        var measure = measures.get(note.measureIndex());
+        float x = (measure.left() + (measure.right() - measure.left()) * note.positionInMeasure()) * width;
+        float y = note.pageY() * height;
+        var staff = staffs.stream().filter(s -> s.index() == note.staffIndex() && s.count() == note.staffCount())
+                .min(java.util.Comparator.comparingDouble(s -> Math.abs((s.top() + s.bottom()) * .5f - y)));
+        return new Head(x, y, staff.isEmpty() ? Float.NaN : staff.get().gap());
+    }
+
+    /** Raw single-rail proof for a lower upstem followed by two upper downstems. */
+    static boolean opposedThreeAttackRail(byte[] gray, int width, int height, Head bass, Head middle, Head last) {
+        float gap = (bass.gap() + middle.gap() + last.gap()) / 3;
+        if (!Float.isFinite(gap + bass.x() + bass.y() + middle.x() + middle.y() + last.x() + last.y())
+                || gap < 10 || gap > 30 || gray == null || gray.length != (long) width * height
+                || bass.y() >= height || middle.y() < 0 || last.y() < 0) return false;
+        int left = Math.round(bass.x() + .5f * gap);
+        int center = Math.round(middle.x() - .5f * gap);
+        int right = Math.round(last.x() - .5f * gap);
+        int lowHead = Math.round(bass.y()), middleHead = Math.round(middle.y()), highHead = Math.round(last.y());
+        int top = Math.max(middleHead, highHead) + Math.round(1.4f * gap);
+        int bottom = lowHead - Math.round(1.4f * gap);
+        if (left < 6 || right >= width - 6 || top < 6 || bottom >= height - 6
+                || right - left > 7 * gap || bottom - top > 10 * gap
+                || center - left < gap || right - center < gap) return false;
+
+        int thickness = Math.max(2, Math.round(.10f * gap));
+        int limit = Math.round(gap * 3.8f);
+        for (int a = top; a < bottom; a++) {
+            if (!endpointRail(gray, width, left + 1, a, thickness)) continue;
+            for (int b = Math.max(top, a - limit); b < Math.min(bottom, a + gap); b++) {
+                if (!endpointRail(gray, width, right - 3, b, thickness)
+                        || !thickRail(gray, width, left, a, right, b, thickness)) continue;
+                int centerY = Math.round(a + (b - a) * (center - left) / (float) (right - left));
+                if (attachedShaft(gray, width, left, lowHead, a, gap)
+                        && attachedShaft(gray, width, center, middleHead, centerY, gap)
+                        && attachedShaft(gray, width, right, highHead, b, gap)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean endpointRail(byte[] gray, int width, int x, int y, int thickness) {
+        int count = 0;
+        for (int dx = 0; dx < 3; dx++) if (thickCore(gray, width, x + dx, y, thickness)) count++;
+        return count >= 2;
+    }
+
+    private static boolean thickCore(byte[] gray, int width, int x, int y, int thickness) {
+        return (gray[y * width + x] & 255) < 175
+                && (gray[(y - thickness) * width + x] & 255) < 175
+                && (gray[(y + thickness) * width + x] & 255) < 175;
+    }
+
+    private static boolean thickRail(byte[] gray, int width, int left, int a, int right, int b, int thickness) {
+        int misses = (int) ((right - left - 5) * .09);
+        for (int x = left + 3; x < right - 2; x++) {
+            int y = Math.round(a + (b - a) * (x - left) / (float) (right - left));
+            if (!thickCore(gray, width, x, y, thickness)
+                    && !thickCore(gray, width, x, y - 1, thickness)
+                    && !thickCore(gray, width, x, y + 1, thickness)
+                    && --misses < 0) return false;
+        }
+        return true;
+    }
+
+    private static boolean attachedShaft(byte[] gray, int width, int x, int head, int rail, float gap) {
+        int direction = Integer.signum(rail - head);
+        int start = head + direction * Math.round(.3f * gap);
+        int length = (rail - start) * direction;
+        if (length < gap) return false;
+        int flank = Math.round(.16f * gap), holeLimit = Math.round(.65f * gap);
+        for (int cx = x - flank; cx <= x + flank; cx++) {
+            int hits = 0, hole = 0;
+            for (int y = start; y != rail; y += direction) {
+                int offset = y * width + cx;
+                if ((gray[offset] & 255) < 175 || (gray[offset - 1] & 255) < 175
+                        || (gray[offset + 1] & 255) < 175) {
+                    hits++;
+                    hole = 0;
+                } else if (++hole > holeLimit) break;
+            }
+            if (hole <= holeLimit && hits >= length * .82f) return true;
+        }
+        return false;
+    }
+
     private record CrossedBar(java.util.List<Integer> moving, java.util.List<Integer> sustains) {}
 
     /**
