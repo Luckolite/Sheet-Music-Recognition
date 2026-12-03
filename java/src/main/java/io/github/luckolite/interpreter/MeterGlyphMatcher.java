@@ -102,6 +102,21 @@ public final class MeterGlyphMatcher {
         return accepted;
     }
 
+    /** Used only after the same complete numeral pair is proved on a second staff. */
+    Reading readPairedDuple(int[] pixels, int width, int height, int middle, int firstLine, float gap) {
+        var upper = matches(pixels, width, height, 0, middle, firstLine, gap,
+                NUMERATORS, "", null, false);
+        var lower = matches(pixels, width, height, middle, height, firstLine, gap,
+                DENOMINATORS, "", null, false);
+        var top = upper.winner();
+        var bottom = lower.winner();
+        boolean proved = top.value() == 2 && bottom.value() == 4
+                && Math.min(top.score(), bottom.score()) >= .82f
+                && top.score() - upper.runnerScore() >= .065f
+                && bottom.score() - lower.runnerScore() >= .12f;
+        return new Reading(proved ? "2/4" : "", top.score(), bottom.score());
+    }
+
     /** Keep font confidence and require independent printed counters for the narrow six/eight tie. */
     private Reading readCounterCorroboratedSixEight(int[] pixels, int width, int height, int middle,
             int firstLine, float gap, String upperEvidence, String lowerEvidence, boolean[] ignored,

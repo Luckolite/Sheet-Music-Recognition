@@ -149,6 +149,50 @@ public final class MeterChangeDetector {
         return reading;
     }
 
+    /** The upper numerator can survive as a false note and lose its ordinary meter crop. */
+    private static boolean pairedOpeningDupleWithAliasedHead(List<Crop> crops, byte[] labels,
+            byte[] gray, int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (measures.isEmpty() || notes.stream().noneMatch(n -> n.measureIndex() == 0
+                && n.staffCount() == 2 && n.staffIndex() == 1)) return false;
+        var opening = measures.get(0);
+        float edge = opening.left() * width;
+        for (var lower : crops) {
+            float gap = lower.gap(), center = (lower.left() + lower.right()) * .5f;
+            if (gap < 9 || gap > 28 || lower.right() - lower.left() < gap * 1.5f
+                    || lower.right() - lower.left() > gap * 2.5f
+                    || Math.abs(center - edge) > gap * 2
+                    || followingMeasure(lower, width, height, measures) != 0
+                    || !precedesNotes(lower, labels, gray, width, height, 0, measures, notes)) continue;
+            for (var note : notes) {
+                if (note.measureIndex() != 0 || note.staffCount() != 2 || note.staffIndex() != 0
+                        || note.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
+                float x = (opening.left() + note.positionInMeasure() * (opening.right() - opening.left())) * width;
+                if (Math.abs(x - center) > gap * .42f) continue;
+                float y = note.pageY() * height;
+                float bottom = y + note.staffStep() * gap * .5f;
+                float separation = lower.firstLine() + 4 * gap - bottom;
+                if (separation < gap * 6 || separation > gap * 15) continue;
+                var rails = PrintedDirectionStaff.printedRules(gray, width, height,
+                        lower.right() + gap * .75f, bottom, gap);
+                if (rails == null || Math.abs(rails[0] - bottom) > gap * .65f
+                        || Math.abs(rails[1] - gap) > gap * .11f) continue;
+                float upperGap = rails[1], first = rails[0] - 4 * upperGap;
+                if (y < first || y > first + 2 * upperGap) continue;
+                var upper = new Crop(Math.round(x - upperGap), Math.round(first - .2f * upperGap),
+                        Math.round(x + upperGap), Math.round(rails[0] + .25f * upperGap),
+                        Math.round(first), upperGap);
+                // Only overlap with the duplicate numerator is allowed. An earlier attack,
+                // a clef owner, or a conflicting silhouette still excludes this crop.
+                if (followingMeasure(upper, width, height, measures) == 0
+                        && precedesNotes(upper, width, height, 0, measures, notes)
+                        && !MeterHeaderInkGuard.owns(upper, labels, gray, width, height)
+                        && samePrintedMeterPair(gray, width, height, upper, lower)
+                        && MeterFontMatcher.provesPairedDuple(gray, width, height, lower)) return true;
+            }
+        }
+        return false;
+    }
+
     private record EngravedMeterCopy(Crop crop, boolean threeFour, boolean twoFour) {}
 
     /** Repeated bulb-topped twos and oblique fours can sit below the upright font matcher. */
@@ -443,6 +487,9 @@ public final class MeterChangeDetector {
             boolean replaceCut = keyOwnedCut && !separateCut;
             if (!readings.containsKey(0) || replaceCut) {
                 int numerator = pairedOpeningEngravedMeter(crops, labels, gray, width, height, measures, notes);
+                if (numerator == 0 && !replaceCut
+                        && pairedOpeningDupleWithAliasedHead(crops, labels, gray, width, height, measures, notes))
+                    numerator = 2;
                 if (numerator != 0) {
                     if (replaceCut) readings.get(0).remove(openingCut);
                     readings.computeIfAbsent(0, ignored -> new java.util.HashSet<>())
