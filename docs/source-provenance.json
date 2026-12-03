@@ -8996,7 +8996,12 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RegionalStaffSeeds.java",
       "standalone_normalized_sha256": "f05d194a46514da513294acc34dffb2f6e18f4215820184021f87e2864862ba7",
       "reviewed_app_commit": "178cfc4718fd515981ed678997f76a983011dca5",
-      "app_optimization_port_review": "Reuses packed label counts and deskew projection in the app's existing regional recovery."
+      "app_optimization_port_review": "Reuses packed label counts and deskew projection in the app's existing regional recovery.",
+      "regional_strip_tracking_review": {
+        "reviewed_app_commit": "f6a88ca6d0dbc1f5a8a76b42557b084af60ae5ab",
+        "normalized_scope_sha256": "ba84040ade8620ec3634612073dd2bf49999fa5ecb83e03356e62947f7df1977",
+        "scope": "Same prepared-page track entry, strip projection, overlap reuse and fitted staff geometry across namespaces. Each runtime retains its existing page-level staff evidence scan and printed-rule support."
+      }
     },
     "RepeatedCreditLetterConsensus.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/RepeatedCreditLetterConsensus.java",
