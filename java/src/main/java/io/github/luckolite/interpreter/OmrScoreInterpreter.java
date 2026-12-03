@@ -7026,6 +7026,7 @@ final class OmrScoreInterpreter {
             byte[] gray, byte[] source, int width, int height, List<Component> heads,
             List<Staff> staffs, List<MeasureRegion> measures) {
         if (gray == null || staffs.size() < 2 || measures.isEmpty()) return List.of();
+        var staffsByOpening = new java.util.LinkedHashMap<MeasureRegion, List<Staff>>();
         var alignedByOpening = new java.util.LinkedHashMap<MeasureRegion, List<OpeningCommonTime>>();
         for (var staff : staffs) {
             if (staff.count < 2) continue;
@@ -7034,13 +7035,28 @@ final class OmrScoreInterpreter {
                     .filter(measure -> center >= measure.top() && center <= measure.bottom())
                     .min(Comparator.comparingDouble(MeasureRegion::left)).orElse(null);
             if (opening == null) continue;
+            staffsByOpening.computeIfAbsent(opening, ignored -> new ArrayList<>()).add(staff);
             int reference = Math.round(opening.left() * width);
             var mark = openingCommonTime(gray, source, width, height, reference, staff);
+            if (mark == null) {
+                var local = openingCommonTime(gray, source, width, height, reference, headerPrintedFrame(staff, reference));
+                if (local != null) mark = new OpeningCommonTime(staff, local.left, local.right);
+            }
             if (mark != null)
                 alignedByOpening.computeIfAbsent(opening, ignored -> new ArrayList<>()).add(mark);
         }
         var rejected = new java.util.HashSet<Component>();
-        for (var marks : alignedByOpening.values()) {
+        for (var entry : alignedByOpening.entrySet()) {
+            var staffsInOpening = staffsByOpening.get(entry.getKey());
+            var marks = entry.getValue();
+            // A nearby staff can supply the x bounds when a staff rule touches the head mask.
+            for (var staff : staffsInOpening) {
+                if (marks.stream().anyMatch(mark -> mark.staff == staff)) continue;
+                var paired = marks.stream().filter(mark -> mark.staff.count == staff.count).findFirst().orElse(null);
+                if (paired == null) continue;
+                var mark = openingCommonTimeAlongside(gray, source, width, height, staff, paired);
+                if (mark != null) marks.add(mark);
+            }
             for (var mark : marks) {
                 float gap = mark.staff.gap;
                 if (marks.stream().noneMatch(other -> other.staff != mark.staff
@@ -7055,6 +7071,22 @@ final class OmrScoreInterpreter {
             }
         }
         return List.copyOf(rejected);
+    }
+
+    private static OpeningCommonTime openingCommonTimeAlongside(byte[] gray, byte[] source, int width,
+            int height, Staff staff, OpeningCommonTime paired) {
+        var frame = headerPrintedFrame(staff, (paired.left + paired.right) * .5f);
+        float gap = frame.gap;
+        if (gap < 7 || !Float.isFinite(gap)) return null;
+        int top = Math.round(frame.top), inset = Math.max(1, Math.round(gap * .20f));
+        for (int dy = -inset; dy <= inset; dy++)
+            for (int left = Math.max(0, paired.left - inset); left <= paired.left + inset; left++)
+                for (int right = paired.right; right >= paired.right - inset; right--)
+                    if (CommonTimeMeter.read(gray, width, height, left, right, top + dy, gap, 0) == 4
+                            && (source == null || source == gray || CommonTimeMeter.read(
+                                    source, width, height, left, right, top + dy, gap, 0) == 4))
+                        return new OpeningCommonTime(staff, left, right);
+        return null;
     }
 
     private static OpeningCommonTime openingCommonTime(byte[] gray, byte[] source, int width,

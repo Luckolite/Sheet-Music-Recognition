@@ -36,6 +36,32 @@ public class CommonTimeHeaderGlyphTest {
     }
 
     @Test
+    public void pairedCropRequiresCommonTimeInBothRasters() throws Exception {
+        var host = OmrScoreInterpreter.class;
+        var staff = Class.forName(host.getName() + "$Staff");
+        var mark = Class.forName(host.getName() + "$OpeningCommonTime");
+        var frame = staff.getDeclaredConstructor(float.class, float.class, float.class);
+        frame.setAccessible(true);
+        var witness = mark.getDeclaredConstructor(staff, int.class, int.class);
+        witness.setAccessible(true);
+        var read = host.getDeclaredMethod("openingCommonTimeAlongside", byte[].class, byte[].class,
+                int.class, int.class, staff, mark);
+        read.setAccessible(true);
+        var upper = frame.newInstance(80f, 144f, 16f);
+        var lower = frame.newInstance(175f, 239f, 16f);
+        var earlier = witness.newInstance(lower, 110, 143);
+        var page = new HeaderSymbolNormalizationTest.Page(false, true);
+        assertNotNull(read.invoke(null, page.gray, page.gray, page.w, page.h, upper, earlier));
+
+        var source = new HeaderSymbolNormalizationTest.Page(false, true);
+        source.eraseSign();
+        source.note(126, 112, 10, 7, true);
+        assertNull(read.invoke(null, page.gray, source.gray, page.w, page.h, upper, earlier));
+        assertNull(read.invoke(null, source.gray, source.gray, page.w, page.h, upper, earlier));
+    }
+
+
+    @Test
     public void invalidFramesAbstain() {
         assertEquals(
                 0, CommonTimeHeaderGlyph.read(new byte[16], 4, 4, 0, 3, Integer.MAX_VALUE, 16, 0));
