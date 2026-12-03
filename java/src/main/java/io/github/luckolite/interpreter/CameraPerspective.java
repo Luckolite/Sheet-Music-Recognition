@@ -46,6 +46,11 @@ final class CameraPerspective {
 
     static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl,
             double frameAspect) {
+        return fromObliqueCorners(tl, tr, br, bl, frameAspect, .48);
+    }
+
+    static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl,
+            double frameAspect, double minimumVisibleHeight) {
         double top = tr.x - tl.x, bottom = br.x - bl.x;
         double left = bl.y - tl.y, right = br.y - tr.y;
         if (!(Math.min(top, bottom) > 0 && Math.min(left, right) > 0)) return null;
@@ -55,7 +60,7 @@ final class CameraPerspective {
         double bottomLength = Math.hypot(bottom, (br.y - bl.y) * frameAspect);
         double leftLength = Math.hypot(left, (bl.x - tl.x) / frameAspect);
         double rightLength = Math.hypot(right, (br.x - tr.x) / frameAspect);
-        if (Math.min(topLength, bottomLength) < .40 || Math.min(leftLength, rightLength) < .48) return null;
+        if (Math.min(topLength, bottomLength) < .40 || Math.min(leftLength, rightLength) < minimumVisibleHeight) return null;
         double widthRatio = Math.min(top, bottom) / Math.max(top, bottom);
         double heightRatio = Math.min(left, right) / Math.max(left, right);
         if (widthRatio < .62 || heightRatio < .62) return null;

@@ -100,12 +100,65 @@ final class CameraPaperBoundary {
         Edge bottom = findEdge(grid, 1, 61, 1.05, 17, 47);
         Edge left = findEdge(grid, 2, 61, 1.05, 17, 47);
         Edge right = findEdge(grid, 3, 61, 1.05, 17, 47);
-        if (top == null || bottom == null || left == null || right == null) return null;
-        double rollX = (top.slope() - bottom.slope()) * height / (2.0 * width);
-        double rollY = (left.slope() - right.slope()) * width / (2.0 * height);
-        if (rollX * rollY >= 0 || Math.min(Math.abs(rollX), Math.abs(rollY)) < .23
-                || Math.abs(rollX + rollY) > .15) return null;
-        return perspective(top, bottom, left, right, width, height);
+        if (top != null && bottom != null && left != null && right != null) {
+            double rollX = (top.slope() - bottom.slope()) * height / (2.0 * width);
+            double rollY = (left.slope() - right.slope()) * width / (2.0 * height);
+            if (rollX * rollY < 0 && Math.min(Math.abs(rollX), Math.abs(rollY)) >= .23
+                    && Math.abs(rollX + rollY) <= .15) {
+                CameraPerspective ordinaryRoll = perspective(top, bottom, left, right, width, height);
+                if (ordinaryRoll != null) return ordinaryRoll;
+            }
+        }
+        return steepPaper(grid, width, height);
+    }
+
+    private static CameraPerspective steepPaper(int[][] grid, int width, int height) {
+        // At strong roll the geometric sides occupy disjoint sections of the scan.
+        // The neighboring side can otherwise win an independent scan with longer support.
+        Edge[][] edges = new Edge[2][4];
+        for (int side = 0; side < 4; side++) {
+            var transitions = edgeTransitions(grid, side, 70, 9, 55);
+            int sign = side == 0 || side == 3 ? 1 : -1;
+            edges[0][side] = fitEdge(transitions, 1.30, 9, sign, 15, 30);
+            edges[1][side] = fitEdge(transitions, 1.30, 9, -sign, 15, 30);
+        }
+        CameraPerspective positive = provedSteepPaper(grid, edges[0], width, height);
+        CameraPerspective negative = provedSteepPaper(grid, edges[1], width, height);
+        return positive == null ? negative : negative == null ? positive : null;
+    }
+
+    private static CameraPerspective provedSteepPaper(int[][] grid, Edge[] edges, int width, int height) {
+        for (var edge : edges) if (edge == null) return null;
+        double rollX = Math.abs(edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
+        double rollY = Math.abs(edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
+        if (Math.min(rollX, rollY) < .23 || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > .42) return null;
+        if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return null;
+        var corners = paperCorners(edges[0], edges[1], edges[2], edges[3]);
+        for (var corner : corners) {
+            double x = corner.x() * GRID - .5, y = corner.y() * GRID - .5;
+            if (!(x >= 4 && x <= LAST - 4 && y >= 4 && y <= LAST - 4)) return null;
+        }
+        for (int i = 0; i < corners.length; i++) {
+            var first = corners[i];
+            var last = corners[(i + 1) % corners.length];
+            double x = first.x() * GRID - .5, y = first.y() * GRID - .5;
+            double dx = (last.x() - first.x()) * GRID, dy = (last.y() - first.y()) * GRID;
+            double length = Math.hypot(dx, dy);
+            if (length < 30) return null;
+            double normal = 3 / length;
+            int witnesses = 0;
+            for (int step = 1; step <= 5; step++) {
+                double alongX = x + dx * step / 6, alongY = y + dy * step / 6;
+                int inside = grid[(int) Math.round(alongY + dx * normal)]
+                        [(int) Math.round(alongX - dy * normal)];
+                int outside = grid[(int) Math.round(alongY - dx * normal)]
+                        [(int) Math.round(alongX + dy * normal)];
+                if (inside >= 145 && inside - outside >= 28) witnesses++;
+            }
+            if (witnesses < 4) return null;
+        }
+        return CameraPerspective.fromObliqueCorners(
+                corners[0], corners[1], corners[2], corners[3], height / (double) width, .42);
     }
 
     private static CameraPerspective perspective(Edge top, Edge bottom, Edge left, Edge right,
@@ -116,14 +169,18 @@ final class CameraPaperBoundary {
         if (!sideTilt && !forwardTilt
                 && !projectiveConvergence(top, bottom, left, right, width, height)) return null;
 
+        var corners = paperCorners(top, bottom, left, right);
+        return sideTilt || forwardTilt
+                ? CameraPerspective.fromCorners(corners[0], corners[1], corners[2], corners[3], sideTilt)
+                : CameraPerspective.fromObliqueCorners(
+                        corners[0], corners[1], corners[2], corners[3], height / (double) width);
+    }
+
+    private static CameraPerspective.Point[] paperCorners(Edge top, Edge bottom, Edge left, Edge right) {
         Edge bottomLine = new Edge(-bottom.slope(), LAST - bottom.intercept());
         Edge rightLine = new Edge(-right.slope(), LAST - right.intercept());
-        var tl = intersection(top, left);
-        var tr = intersection(top, rightLine);
-        var br = intersection(bottomLine, rightLine);
-        var bl = intersection(bottomLine, left);
-        return sideTilt || forwardTilt ? CameraPerspective.fromCorners(tl, tr, br, bl, sideTilt)
-                : CameraPerspective.fromObliqueCorners(tl, tr, br, bl, height / (double) width);
+        return new CameraPerspective.Point[]{intersection(top, left), intersection(top, rightLine),
+                intersection(bottomLine, rightLine), intersection(bottomLine, left)};
     }
 
     private static boolean nearlyLevel(Edge a, Edge b) {
@@ -505,6 +562,14 @@ final class CameraPaperBoundary {
 
     private static Edge findEdge(int[][] grid, int side, int maxDepth, double maxSlope,
             int firstSample, int sampleCount) {
+        return fitEdge(edgeTransitions(grid, side, maxDepth, firstSample, sampleCount),
+                maxSlope, firstSample, 0, 19, 44);
+    }
+
+    private record EdgeTransitions(int[][] depths, int[][] strengths) {}
+
+    private static EdgeTransitions edgeTransitions(int[][] grid, int side, int maxDepth,
+            int firstSample, int sampleCount) {
         int[][] depths = new int[sampleCount][PEAKS];
         int[][] strengths = new int[sampleCount][PEAKS];
         int[] contrast = new int[maxDepth + 1];
@@ -531,7 +596,7 @@ final class CameraPaperBoundary {
                 Arrays.fill(contrast, Math.max(2, best - 3), Math.min(maxDepth + 1, best + 4), 0);
             }
         }
-        return fitEdge(depths, strengths, maxSlope, firstSample);
+        return new EdgeTransitions(depths, strengths);
     }
 
     private static int median(int[][] grid, int side, int along, int first, int last, int[] window) {
@@ -552,7 +617,9 @@ final class CameraPaperBoundary {
         };
     }
 
-    private static Edge fitEdge(int[][] depths, int[][] strengths, double maxSlope, int firstSample) {
+    private static Edge fitEdge(EdgeTransitions transitions, double maxSlope, int firstSample,
+            int sign, int minSupport, int minSpan) {
+        int[][] depths = transitions.depths(), strengths = transitions.strengths();
         int bestSupport = 0;
         int bestStrength = 0;
         Edge result = null;
@@ -564,7 +631,7 @@ final class CameraPaperBoundary {
                         if (b == 0) continue;
                         // Fit without preferring frontal lines. A strongly angled winner is rejected.
                         double slope = (b - a) / (2.0 * (last - first));
-                        if (Math.abs(slope) > maxSlope) continue;
+                        if (Math.abs(slope) > maxSlope || sign != 0 && sign * slope < .04) continue;
                         double intercept = a - slope * (firstSample + 2 * first);
                         int support = 0, strength = 0, start = -1, end = -1;
                         double x = 0, y = 0, xx = 0, xy = 0;
@@ -585,12 +652,13 @@ final class CameraPaperBoundary {
                             xx += along * along;
                             xy += along * depth;
                         }
-                        if (support < 19 || end - start < 44 || support < bestSupport
+                        if (support < minSupport || end - start < minSpan || support < bestSupport
                                 || (support == bestSupport && strength <= bestStrength))
                             continue;
+                        double fittedSlope = (support * xy - x * y) / (support * xx - x * x);
+                        if (sign != 0 && sign * fittedSlope < .04) continue;
                         bestSupport = support;
                         bestStrength = strength;
-                        double fittedSlope = (support * xy - x * y) / (support * xx - x * x);
                         result = new Edge(fittedSlope, (y - fittedSlope * x) / support);
                     }
                 }

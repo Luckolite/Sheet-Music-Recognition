@@ -188,6 +188,26 @@ public final class CameraPerspectiveTest {
         assertNotNull(CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT));
     }
 
+    @Test
+    public void steepRolledPaperRequiresAllFourVisibleEdges() {
+        double[][] side = {{.100, .306}, {.511, .173}, {.900, .575}, {.604, .827}};
+        double[][] compound = {{.478, .250}, {.900, .290}, {.523, .750}, {.100, .595}};
+        for (var paper : List.of(side, compound)) {
+            var map = CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT);
+            assertNotNull(map);
+            var corners = new CameraPerspective.Point[]{
+                    map.source(0, 0), map.source(1, 0), map.source(1, 1), map.source(0, 1)};
+            for (int i = 0; i < corners.length; i++) {
+                assertEquals(paper[i][0], corners[i].x(), .013);
+                assertEquals(paper[i][1], corners[i].y(), .013);
+            }
+        }
+        double[][] rolledFlat = {{.488, .188}, {.900, .412}, {.512, .813}, {.100, .588}};
+        assertNull(CameraPaperBoundary.perspective(polygon(rolledFlat), WIDTH, HEIGHT));
+        for (var corner : side) corner[0] -= .137;
+        assertNull(CameraPaperBoundary.perspective(polygon(side), WIDTH, HEIGHT));
+    }
+
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);
