@@ -248,6 +248,7 @@ public final class ScoreNoteTiming {
         private final java.util.Map<ScoreNoteEvent, ScoreNoteEvent> tremoloPredecessors;
         private OpeningDupleClock openingDuple;
         private OpeningBassClock openingBass;
+        private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
 
         double provedOpeningDuplePickup() {
             return openingDuple == null ? Double.NaN : openingDuple.pickup();
@@ -256,6 +257,7 @@ public final class ScoreNoteTiming {
         private TimingSession() {
             openingDuple = previous == null ? null : previous.openingDuple;
             openingBass = previous == null ? null : previous.openingBass;
+            if (previous != null) counterStaffOnsets = previous.counterStaffOnsets;
             tremoloAdvances =
                     previous == null ? new java.util.IdentityHashMap<>() : previous.tremoloAdvances;
             tremoloPredecessors = previous == null ? java.util.Map.of() : previous.tremoloPredecessors;
@@ -280,6 +282,7 @@ public final class ScoreNoteTiming {
             openingDuple = openingDupleClock(score);
             openingBass = openingDuple == null && tremoloAdvances.isEmpty()
                     ? openingBassClock(score) : null;
+            counterStaffOnsets = RepeatedBeamedTriplets.counterStaffOnsets(score);
         }
 
         private Double get(List<ScoreNoteEvent> notes, TimingKey key) {
@@ -765,6 +768,10 @@ public final class ScoreNoteTiming {
                 && timing.openingBass.length() <= .78 * beatsPerMeasure) {
             Double anchored = timing.openingBass.beats().get(target);
             if (anchored != null) return anchored;
+        }
+        if (timing != null && beatsPerMeasure >= 3) {
+            Double anchored = timing.counterStaffOnsets.get(target);
+            if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
         }
         var earlierEndpoint = timing == null ? null : timing.tremoloPredecessors.get(target);
         if (earlierEndpoint != null && !timing.tremoloPredecessors.containsKey(earlierEndpoint)
@@ -1354,6 +1361,9 @@ public final class ScoreNoteTiming {
                 && Double.isFinite(pairedSession.openingDuple.pickup())
                 && pairedSession.openingDuple.beats().containsKey(target))
             return pairedSession.openingDuple.pickup();
+        if (pairedSession != null && beatsPerMeasure >= 3
+                && pairedSession.counterStaffOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
         if (pairedSession != null && pairedSession.tremoloAdvances.containsKey(target))
             return pairedSession.tremoloAdvances.get(target);
         GracePlayback grace = gracePlayback(target, notes);

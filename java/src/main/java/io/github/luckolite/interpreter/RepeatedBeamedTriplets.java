@@ -19,6 +19,7 @@ final class RepeatedBeamedTriplets {
             ScorePageInterpretation score, byte[] labels, byte[] gray, int width, int height,
             ScoreMeterChange inherited) {
         score = CrossStaffBeamDetector.restoreLongCrossedEighths(score, labels, gray, width, height);
+        score = restoreCounterStaffRatios(score);
         var notes = score.notes();
         var bars = score.measures();
         if (bars.size() < 4 || notes.size() < ATTACKS * 4 || width < 1 || height < 1
@@ -69,6 +70,166 @@ final class RepeatedBeamedTriplets {
         return result == notes ? score
                 : score.withNotes(result, IntStream.range(0, notes.size()).boxed().toList())
                         .withClockContextSource(score.clockContextSource());
+    }
+
+    private record CounterBar(List<List<Integer>> upper, List<List<Integer>> bass) {}
+
+    /** A written quarter/rest/quarter bass can disambiguate the two upper eighth-note triples. */
+    private static List<CounterBar> counterStaffBars(ScorePageInterpretation score, boolean written) {
+        var beams = score.beamSource();
+        if (beams.groups().size() < 2 || score.rests().isEmpty()) return List.of();
+        var rests = new java.util.HashMap<Integer, ScoreRestEvent>();
+        var ambiguous = new BitSet();
+        for (var rest : score.rests()) {
+            int measure = rest.measureIndex();
+            if (rest.staffIndex() != 1 || rest.staffCount() != 2 || rest.isFullMeasure()
+                    || rest.durationBeats() != 1 || rests.putIfAbsent(measure, rest) != null)
+                ambiguous.set(measure);
+        }
+        if (rests.isEmpty()) return List.of();
+        var byMeasure = new java.util.HashMap<Integer, List<Integer>>();
+        var notes = score.notes();
+        for (int i = 0; i < notes.size(); i++) {
+            int measure = notes.get(i).measureIndex();
+            if (rests.containsKey(measure) && !ambiguous.get(measure))
+                byMeasure.computeIfAbsent(measure, unused -> new ArrayList<>()).add(i);
+        }
+        var bars = new ArrayList<CounterBar>();
+        for (var entry : byMeasure.entrySet()) {
+            int measure = entry.getKey();
+            var region = score.measures().get(measure);
+            if (entry.getValue().size() != 13 || region.cadenceQuarterBeats() != 0
+                    || measure == 0 && score.openingPickup()) continue;
+            var upper = new ArrayList<Integer>();
+            var bass = new ArrayList<Integer>();
+            boolean literal = true;
+            for (int i : entry.getValue()) {
+                var note = notes.get(i);
+                if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.staffCount() != 2
+                        || note.staffIndex() < 0 || note.staffIndex() > 1
+                        || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.crossStaffBeam()
+                        || note.augmentationDots() != 0 || note.leadingRestBeats() != 0
+                        || (note.articulations() & NoteOrnament.GRACE) != 0
+                        || beams.noteOrigins().get(i).isEmpty()) {
+                    literal = false;
+                    break;
+                }
+                (note.staffIndex() == 0 ? upper : bass).add(i);
+            }
+            if (!literal || upper.size() != 9 || bass.size() != 4) continue;
+            List<List<Integer>> upperColumns = counterColumns(upper, notes);
+            List<List<Integer>> bassColumns = counterColumns(bass, notes);
+            if (upperColumns.size() != 7 || bassColumns.size() != 2
+                    || bassColumns.stream().anyMatch(column -> column.size() != 2)) continue;
+            int quarter = upperColumns.get(0).size() == 3 ? 0 : 6;
+            if (upperColumns.get(quarter).size() != 3) continue;
+            var firstTriple = upperColumns.subList(quarter == 0 ? 1 : 0, quarter == 0 ? 4 : 3);
+            var secondTriple = upperColumns.subList(quarter == 0 ? 4 : 3, quarter == 0 ? 7 : 6);
+            if (!counterGroup(firstTriple, score, written) || !counterGroup(secondTriple, score, written))
+                continue;
+            if (!counterQuarter(upperColumns.get(quarter), notes, 0)
+                    || !counterQuarter(bassColumns.get(0), notes, 1)
+                    || !counterQuarter(bassColumns.get(1), notes, 0)) continue;
+            int restColumn = quarter == 0 ? 1 : 3;
+            int lastBeat = quarter == 0 ? 4 : 6;
+            if (Math.abs(counterX(upperColumns.get(0), notes) - counterX(bassColumns.get(0), notes)) > .022f
+                    || Math.abs(counterX(upperColumns.get(lastBeat), notes) - counterX(bassColumns.get(1), notes)) > .022f
+                    || Math.abs(counterX(upperColumns.get(restColumn), notes) - rests.get(measure).positionInMeasure()) > .022f)
+                continue;
+            bars.add(new CounterBar(upperColumns, bassColumns));
+        }
+        return bars;
+    }
+
+    private static List<List<Integer>> counterColumns(List<Integer> members, List<ScoreNoteEvent> notes) {
+        members.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+        var columns = new ArrayList<List<Integer>>();
+        for (int i : members) {
+            if (columns.isEmpty() || notes.get(i).positionInMeasure()
+                    - counterX(columns.get(columns.size() - 1), notes) > .018f)
+                columns.add(new ArrayList<>());
+            columns.get(columns.size() - 1).add(i);
+        }
+        return columns;
+    }
+
+    private static float counterX(List<Integer> column, List<ScoreNoteEvent> notes) {
+        return notes.get(column.get(0)).positionInMeasure();
+    }
+
+    private static boolean counterQuarter(List<Integer> column, List<ScoreNoteEvent> notes, double after) {
+        for (int i : column) {
+            var note = notes.get(i);
+            if (note.beamCount() != 0 || note.tupletDivisor() != 1
+                    || note.unbeamedDurationBeats() != 1 || note.followingRestBeats() != after) return false;
+        }
+        return true;
+    }
+
+    private static boolean counterGroup(
+            List<List<Integer>> group, ScorePageInterpretation score, boolean written) {
+        var notes = score.notes();
+        if (group.stream().anyMatch(column -> column.size() != 1)) return false;
+        float first = counterX(group.get(0), notes);
+        float middle = counterX(group.get(1), notes);
+        float last = counterX(group.get(2), notes);
+        if (middle - first < .04f || last - middle < .04f
+                || Math.abs((last - middle) - (middle - first)) > .22f * (last - first))
+            return false;
+        var beamSource = score.beamSource();
+        var owners = new java.util.HashSet<ScoreBeamSource.Anchor>();
+        int stem = notes.get(group.get(0).get(0)).stemDirection();
+        for (var column : group) {
+            int i = column.get(0);
+            var n = notes.get(i);
+            if (stem == 0 || n.stemDirection() != stem || n.beamCount() != 1
+                    || n.unbeamedDurationBeats() != 0 || n.followingRestBeats() != 0
+                    || n.tupletDivisor() != (written ? 3 : 1)
+                    || n.tupletNormalNotes() != (written ? 2 : 1)) return false;
+            owners.add(beamSource.noteOrigins().get(i).orElseThrow());
+        }
+        boolean retainedBridge = false;
+        for (var beam : beamSource.groups()) {
+            if (beam.columns().stream().noneMatch(c -> c.members().stream().anyMatch(owners::contains)))
+                continue;
+            if (!beam.hooks().isEmpty() || beam.tupletMark() != null
+                    || beam.bridges().stream().anyMatch(mask -> mask != 1)
+                    || beam.columns().stream().anyMatch(c -> c.members().size() != 1
+                            || !owners.contains(c.members().get(0)))) return false;
+            retainedBridge = true;
+        }
+        return retainedBridge;
+    }
+
+    static ScorePageInterpretation restoreCounterStaffRatios(ScorePageInterpretation score) {
+        var bars = counterStaffBars(score, false);
+        if (bars.isEmpty()) return score;
+        var notes = new ArrayList<>(score.notes());
+        for (var bar : bars)
+            for (var column : bar.upper())
+                if (column.size() == 1) {
+                    int owner = column.get(0);
+                    notes.set(owner, notes.get(owner).withTupletRatio(3, 2));
+                }
+        return score.withNotes(notes, IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource());
+    }
+
+    static java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets(ScorePageInterpretation score) {
+        var bars = counterStaffBars(score, true);
+        if (bars.isEmpty()) return java.util.Map.of();
+        var notes = score.notes();
+        var beats = new java.util.IdentityHashMap<ScoreNoteEvent, Double>();
+        for (var bar : bars) {
+            int thirds = 0;
+            for (var column : bar.upper()) {
+                for (int index : column) beats.put(notes.get(index), thirds / 3.0);
+                thirds += column.size() == 1 ? 1 : 3;
+            }
+            for (int index : bar.bass().get(0)) beats.put(notes.get(index), 0.0);
+            for (int index : bar.bass().get(1)) beats.put(notes.get(index), 2.0);
+        }
+        return beats;
     }
 
     private static int printedGroups(List<ScoreNoteEvent> notes, List<Integer> indices) {
