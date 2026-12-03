@@ -65,41 +65,30 @@ public class TempoSlurPaddingTest {
         assertArrayEquals(original, gray);
     }
 
-    Object bounds() throws Exception {
-        var m =
-                TempoChangeDetector.class.getDeclaredMethod(
-                        "printedDigitBounds",
-                        MeasureNumberReconciler.NumberToken.class,
-                        byte[].class,
-                        int.class,
-                        int.class);
-        m.setAccessible(true);
-        return m.invoke(
-                null,
+    MeasureNumberReconciler.NumberToken bounds() {
+        return TempoEquationInk.printedDigitBounds(
                 new MeasureNumberReconciler.NumberToken(60, 148f / W, 60f / H, 168f / W, 133f / H),
-                gray,
-                W,
-                H);
+                gray, W, H);
     }
 
     @Test
-    public void thinUpperStrokeIsExcludedToo() throws Exception {
+    public void thinUpperStrokeIsExcludedToo() {
         stroke(70, 72);
-        var b = (MeasureNumberReconciler.NumberToken) bounds();
+        var b = bounds();
         assertEquals(90f / H, b.top(), .00001f);
     }
 
     @Test
-    public void secondTallBandIsNotSilentlyDiscarded() throws Exception {
+    public void secondTallBandIsNotSilentlyDiscarded() {
         stroke(123, 132);
-        var b = (MeasureNumberReconciler.NumberToken) bounds();
+        var b = bounds();
         assertEquals(133f / H, b.bottom(), .00001f);
     }
 
     @Test
-    public void nearbyBandCouldBePartOfDigits() throws Exception {
+    public void nearbyBandCouldBePartOfDigits() {
         stroke(113, 114);
-        var b = (MeasureNumberReconciler.NumberToken) bounds();
+        var b = bounds();
         assertEquals(115f / H, b.bottom(), .00001f);
     }
 

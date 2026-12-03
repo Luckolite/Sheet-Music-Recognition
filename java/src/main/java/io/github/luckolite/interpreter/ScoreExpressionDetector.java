@@ -1702,7 +1702,7 @@ public final class ScoreExpressionDetector {
                                 event.kind(),
                                 anchor,
                                 proved
-                                        ? PrintedTempoSpans.preserveEnd(
+                                        ? PrintedTempoSpanOwnership.preserveEnd(
                                                 event,
                                                 anchor.orElseThrow(),
                                                 meter,
@@ -1710,7 +1710,7 @@ public final class ScoreExpressionDetector {
                                                 score.tempoChanges())
                                         : Optional.empty(),
                                 proved
-                                        ? (PrintedTempoSpans.hasOpen(event)
+                                        ? (PrintedTempoSpanOwnership.hasOpen(event)
                                                 ? Scope.UNRESOLVED
                                                 : attack
                                                         ? Scope.NOTE

@@ -3497,11 +3497,12 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CurrentRestAudioContext.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CurrentRestAudioContext.java",
       "license": "Apache-2.0",
-      "source_sha256": "e58b0be442f52e82b0ba591233fe26e269cce128d649fffed7a64e08f6a40eb5",
-      "source_normalized_sha256": "036823ac38d664332bfbfff5f1a51758a018b0aafbd2542f263ec5fef4dfb9d4",
+      "source_sha256": "55ae81c23a0ae718940784fc7897c2b44d3a430c085d29135589d7fe2ea50ff1",
+      "source_normalized_sha256": "55ae81c23a0ae718940784fc7897c2b44d3a430c085d29135589d7fe2ea50ff1",
       "standalone_sha256": "66abf41e20f37a61a7c18770a94ef1406115fb841acd1b23d9fe0916ef8fc6c8",
-      "reviewed_app_commit": "bcc029d88d122ff3e4e0c33c83442e0c015cf30a",
-      "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material."
+      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
+      "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material.",
+      "shared_tempo_call_review": "Reviewed only the identical call retarget in the app and standalone. The standalone digest remains pinned to its earlier review because the existing rest-audio source divergence is outside this change."
     },
     "CurrentRestStateVersion.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CurrentRestStateVersion.java",
@@ -8649,17 +8650,31 @@
       "review_note": " Preserve descriptive prefixes beside a complete metronome equation only when existing verified tempo, printed pulse/rate, measure/system and staff/column ownership agree. Never infer BPM or retain numeric equation as duplicate caption text. Original synthetic controls and private unchanged-clock replay; no score-specific production rules, private fixtures, new model or record layout. Native source list includes the helper; packaged paired rollout remains user-deferred.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoCaption.java"
     },
+    "PrintedTempoSpanOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpanOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoSpanOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared printed tempo staff ownership, counted-rest labels and validated end anchors.",
+      "source_sha256": "fcef83dce772c1268d9eb0a08b2891cd70cde8a8739b6b5953f24691c0cdd310",
+      "source_normalized_sha256": "fcef83dce772c1268d9eb0a08b2891cd70cde8a8739b6b5953f24691c0cdd310",
+      "standalone_sha256": "679c9647506fd6fb1b8a18a5a6170c737db26e5fe645092df5d916a8a7716552",
+      "standalone_normalized_sha256": "679c9647506fd6fb1b8a18a5a6170c737db26e5fe645092df5d916a8a7716552"
+    },
     "PrintedTempoSpanPages.java": {
       "physical_page_review": "Page-edge continuations require consecutive physical pages when source identity is known. The Android conversion caller passes its selection roster, and standalone tempo export reads decoded sourcePage identities.",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpanPages.java",
-      "source_sha256": "5865b47d96a062d1bcba1dc5c249491c8d08cb99539d31da2da8d42e2fd69c80",
-      "source_normalized_sha256": "5865b47d96a062d1bcba1dc5c249491c8d08cb99539d31da2da8d42e2fd69c80",
-      "standalone_sha256": "b25df4fcbb82549bc39040f772a470baad6a6010f2dd060a83938eb75e4bdad2",
+      "source_sha256": "bebab88a0ab9b44fc35091516253db805480c6792b846e62181c4a634f940c4b",
+      "source_normalized_sha256": "bebab88a0ab9b44fc35091516253db805480c6792b846e62181c4a634f940c4b",
+      "standalone_sha256": "dcc27938f5c3d16ff0a351fef2d66efff0592b20a183f3dc9a2c3ade137de984",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_app_commit": "170a99da3612780954ac8a61f807a134f441d4e2",
+      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoSpanPages.java",
-      "verbal_tempo_marking_note": "A new absolute tempo markup terminates a retained gradual tempo span."
+      "verbal_tempo_marking_note": "A new absolute tempo markup terminates a retained gradual tempo span.",
+      "standalone_normalized_sha256": "dcc27938f5c3d16ff0a351fef2d66efff0592b20a183f3dc9a2c3ade137de984",
+      "shared_tempo_call_review": "Namespace-equivalent page continuation calls use the shared printed tempo span ownership."
     },
     "PrintedTempoSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpans.java",
@@ -11880,6 +11895,30 @@
       "raised_numeric_tempo_note": "Attach optically proved metronome equations above high ledger notes to their written attack.",
       "wrapped_approximate_tempo_note": "Recognize a parenthesized approximate metronome equation inside a printed heading with independent glyph, equals, and digit proof.",
       "printed_numeric_boundary_note": "Use independently printed equations and their written bar boundaries for named tempos and accelerations after counted rests."
+    },
+    "TempoEquationInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoEquationInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoEquationInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared tempo equation, digit range, and beat-glyph evidence.",
+      "source_sha256": "b6b898c906540ae97bfdf8d530e84b86c61a0025f907f4e7a8b5c6dfac9abe10",
+      "source_normalized_sha256": "b6b898c906540ae97bfdf8d530e84b86c61a0025f907f4e7a8b5c6dfac9abe10",
+      "standalone_sha256": "fae15db940107854162b114a4a6c3b5666af05e15f2365e64c3adbe79c1db189",
+      "standalone_normalized_sha256": "fae15db940107854162b114a4a6c3b5666af05e15f2365e64c3adbe79c1db189"
+    },
+    "TempoHeadingOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoHeadingOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoHeadingOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared owner selection for headings and supported opening tempo equations.",
+      "source_sha256": "61585fd128625375d7a512a33bceeb78389896fb4d5d89ee2d999feae0aecd48",
+      "source_normalized_sha256": "61585fd128625375d7a512a33bceeb78389896fb4d5d89ee2d999feae0aecd48",
+      "standalone_sha256": "ef8067b855fc2bf5f20bde64440fdcf5b85e357636414d990a233f055a0f485f",
+      "standalone_normalized_sha256": "ef8067b855fc2bf5f20bde64440fdcf5b85e357636414d990a233f055a0f485f"
     },
     "TerminalCreditStroke.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/TerminalCreditStroke.java",

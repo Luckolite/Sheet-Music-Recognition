@@ -227,11 +227,11 @@ public final class CurrentRestAudioContext {
                                 new ScoreAnchor(measure, release)
                                         .canonical(frame, current.measures().size()));
             else {
-                if (PrintedTempoSpans.hasOpen(event))
+                if (PrintedTempoSpanOwnership.hasOpen(event))
                     throw new IllegalArgumentException(
                             "Open dependent Current rest direction span");
                 end =
-                        PrintedTempoSpans.preserveEnd(
+                        PrintedTempoSpanOwnership.preserveEnd(
                                 event,
                                 start,
                                 frame,
