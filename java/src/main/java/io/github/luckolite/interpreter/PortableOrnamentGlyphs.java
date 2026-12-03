@@ -7,7 +7,7 @@ import java.util.function.Supplier;
 
 /** Platform-independent ornament templates and bilinear grayscale comparison. */
 final class PortableOrnamentGlyphs {
-    static final int W = 48, H = 40;
+    static final int W = GlyphInkContrast.ORNAMENT_WIDTH, H = GlyphInkContrast.ORNAMENT_HEIGHT;
     private static final Match NO_MATCH = new Match(0, 0, 0);
 
     private record Template(int kind, float aspect, float[] mask) {}
@@ -239,51 +239,9 @@ final class PortableOrnamentGlyphs {
         return overlap / Math.max(.001f, total);
     }
 
-    private static float[] sampledLuminance(
-            byte[] gray, int width, int left, int top, int right, int bottom) {
-        return sampledLuminance(gray, width, left, top, right, bottom, null);
-    }
-
-    private static float[] sampledLuminance(
-            byte[] gray, int width, int left, int top, int right, int bottom, int[] tones) {
-        float[] values = new float[W * H];
-        int[] xStarts = new int[W], xEnds = new int[W];
-        float[] xFractions = new float[W], leftWeights = new float[W];
-        for (int x = 0; x < W; x++) {
-            float sx = left + (x + .5f) * (right - left) / W - .5f;
-            int x0 = Math.max(left, Math.min(right - 1, (int) Math.floor(sx)));
-            xStarts[x] = x0;
-            xEnds[x] = Math.min(right - 1, x0 + 1);
-            float fraction = Math.max(0, Math.min(1, sx - x0));
-            xFractions[x] = fraction;
-            leftWeights[x] = 1 - fraction;
-        }
-        for (int y = 0; y < H; y++) {
-            float sy = top + (y + .5f) * (bottom - top) / H - .5f;
-            int y0 = Math.max(top, Math.min(bottom - 1, (int) Math.floor(sy)));
-            int y1 = Math.min(bottom - 1, y0 + 1);
-            float fy = Math.max(0, Math.min(1, sy - y0));
-            float upperWeight = 1 - fy;
-            int upperRow = y0 * width, lowerRow = y1 * width;
-            int dest = y * W;
-            for (int x = 0; x < W; x++) {
-                int x0 = xStarts[x], x1 = xEnds[x];
-                float fx = xFractions[x], leftWeight = leftWeights[x];
-                float shade =
-                        (gray[upperRow + x0] & 255) * leftWeight * upperWeight
-                                + (gray[upperRow + x1] & 255) * fx * upperWeight
-                                + (gray[lowerRow + x0] & 255) * leftWeight * fy
-                                + (gray[lowerRow + x1] & 255) * fx * fy;
-                values[dest + x] = shade;
-                if (tones != null) tones[Math.max(0, Math.min(255, Math.round(shade)))]++;
-            }
-        }
-        return values;
-    }
-
     /** Raw unsigned bilinear ink accessor; each call rereads the caller's original raster. */
     private static float[] mask(byte[] gray, int width, int left, int top, int right, int bottom) {
-        float[] values = sampledLuminance(gray, width, left, top, right, bottom);
+        float[] values = GlyphInkContrast.sampleOrnamentLuminance(gray, width, left, top, right, bottom, null);
         for (int i = 0; i < values.length; i++) values[i] = 1 - values[i] / 255f;
         return values;
     }
@@ -292,7 +250,7 @@ final class PortableOrnamentGlyphs {
     private static float[] recognitionMask(
             byte[] gray, int width, int left, int top, int right, int bottom) {
         int[] tones = new int[256];
-        float[] values = sampledLuminance(gray, width, left, top, right, bottom, tones);
+        float[] values = GlyphInkContrast.sampleOrnamentLuminance(gray, width, left, top, right, bottom, tones);
         int paper = percentile(tones, values.length, .85);
         // Preserve established bright-paper templates and solid dark glyph queries.
         if (paper < 96 || paper >= 240) {

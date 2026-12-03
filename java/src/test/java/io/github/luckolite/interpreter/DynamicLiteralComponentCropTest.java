@@ -82,7 +82,7 @@ public class DynamicLiteralComponentCropTest {
     static List<PlayingTechniqueDetector.Word> refine(
             byte[] g, List<PlayingTechniqueDetector.Word> words) throws Exception {
         ACTIVE = g;
-        var glyphs = new NativeDynamicGlyphs();
+        var glyphs = GlyphResources.dynamics();
         return DynamicOcrBounds.refineComponents(words, g, W, H, STAFFS, c -> verified(glyphs, c));
     }
 
@@ -113,7 +113,7 @@ public class DynamicLiteralComponentCropTest {
     public void ordinaryProducerKeepsCompleteFfInsteadOfContainedTinyF() throws Exception {
         var g = neighbor();
         var result =
-                new NativeDynamicGlyphs()
+                GlyphResources.dynamics()
                         .recognize(
                                 g,
                                 W,

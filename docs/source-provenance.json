@@ -4584,10 +4584,12 @@
     },
     "GlyphInkContrast.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GlyphInkContrast.java",
-      "source_sha256": "556d4c6b799571e4a455a6e7d64fb1837f68fadc2b1507d5815e8ae596fccaff",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "556d4c6b799571e4a455a6e7d64fb1837f68fadc2b1507d5815e8ae596fccaff",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GlyphInkContrast.java"
+      "source_sha256": "6ed39dde52d22e809f9af9d265b5f66fa41921ceaead348e92346b4f0433671d",
+      "reviewed_app_commit": "29708cae6510404473b127c0a6167e78d4068622",
+      "source_normalized_sha256": "6ed39dde52d22e809f9af9d265b5f66fa41921ceaead348e92346b4f0433671d",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GlyphInkContrast.java",
+      "standalone_sha256": "e093ca0598b7971d9447c38949da0af0721802822961cb61923685ea8be37b29",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "GlyphResources.java": {
       "origin": "Standalone JDK classpath resource adapter; not extracted from the app."
@@ -5910,15 +5912,15 @@
     },
     "NativeDynamicGlyphs.java": {
       "source_path": "tools/native-worker/NativeDynamicGlyphs.java",
-      "source_sha256": "1635743173d7ba33030b6530a20c7a61fd7aa151036606a261d3242ef47583e3",
-      "reviewed_app_commit": "5892775643aab31deaf730acd9b5e32605624985",
-      "source_normalized_sha256": "1635743173d7ba33030b6530a20c7a61fd7aa151036606a261d3242ef47583e3",
+      "source_sha256": "f6e249f787e345b3def364c4c7b1e0717757fef042a95ab028533c36765787ec",
+      "reviewed_app_commit": "29708cae6510404473b127c0a6167e78d4068622",
+      "source_normalized_sha256": "f6e249f787e345b3def364c4c7b1e0717757fef042a95ab028533c36765787ec",
       "review_note": "Retain complete visually supported compound literals and reconcile qualified fp contributors. Existing standalone GlyphResources access, verified-literal handling and ordinary match thresholds are preserved.",
-      "standalone_sha256": "dfb8fb3ef665b498a94e2f277f8b42a4f70d660e8831b865f7d025dc5385466d",
+      "standalone_sha256": "83adde2bdd1611da5b1909bbdca42a14f887aef5eeb9d4989cc79ccb06a37c11",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NativeDynamicGlyphs.java",
-      "standalone_normalized_sha256": "dfb8fb3ef665b498a94e2f277f8b42a4f70d660e8831b865f7d025dc5385466d",
+      "standalone_normalized_sha256": "83adde2bdd1611da5b1909bbdca42a14f887aef5eeb9d4989cc79ccb06a37c11",
       "current_source_review": "Shared dynamic classification and all 13 PNG masks match. Desktop loads its templates from packaged asset files, standalone from classpath glyph resources.",
       "optimization_port_review": "Reuses the exact candidate mask across level and fp proofs. Worker retains its file-backed template settings and error behavior.",
       "dynamic_glyph_recovery_review": {
@@ -5928,7 +5930,8 @@
           "standalone_sha256": "108fd9156ea89268bb05e4e4fca10d7f9f62f89a147d1b123df0cb864e36ea75"
         },
         "scope": "Shared glyph crop order, acceptance thresholds, overlap replacement and candidate bounds. Only calculate the stem crop after barline rejection. The callers keep their own matching backends and subsequent recognition behavior."
-      }
+      },
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
     "NativeEnglishDirectionEvidence.java": {
       "source_path": "tools/native-worker/NativeEnglishDirectionEvidence.java",
@@ -7192,16 +7195,16 @@
     },
     "PortableOrnamentGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOrnamentGlyphs.java",
-      "source_sha256": "d7d26d42056346d3d632e183caa7eb979b4cf2f4448c279a3eca868633c3f2c1",
-      "reviewed_app_commit": "b43fa3d33c551b78ece6c36649f77229f0f52047",
-      "review_note": "Whole-file executable token parity after package-only adaptation. Shared detection/ownership/performance or semantic validation; original generated regressions and licensed OFL glyphs. JDK only, no private score/model/signing/history data. Private held global PageTrill call-local query mask reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
-      "source_normalized_sha256": "d7d26d42056346d3d632e183caa7eb979b4cf2f4448c279a3eca868633c3f2c1",
+      "source_sha256": "7f65f9af8900a170806979fdffed54676e9b6f3ca120dc6760855f46960390b3",
+      "reviewed_app_commit": "29708cae6510404473b127c0a6167e78d4068622",
+      "review_note": "Scoped review of shared ornament raster sampling and contrast normalization. Both sources call the same fixed-size sampling kernel and retain their existing template search, ownership and cache policy.",
+      "source_normalized_sha256": "7f65f9af8900a170806979fdffed54676e9b6f3ca120dc6760855f46960390b3",
       "reviewed_source_state": "Frozen recognition20 app source; reviewed standalone adaptation and original procedural controls.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
-      "scoped_reviewed_app_commit": "0a805317ca2c737cba57a2596680cadfabc0627f",
+      "scoped_reviewed_app_commit": "29708cae6510404473b127c0a6167e78d4068622",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableOrnamentGlyphs.java",
-      "standalone_sha256": "5a91800f339acd64b7cfe20d81b596e116cdd6ae9f696b260700c1b8576e8fc3",
-      "standalone_normalized_sha256": "5a91800f339acd64b7cfe20d81b596e116cdd6ae9f696b260700c1b8576e8fc3",
+      "standalone_sha256": "00e63e88d5085898c79d2f5b7c30a30aaa5b77e50a6a26622a4a015c1678018a",
+      "standalone_normalized_sha256": "00e63e88d5085898c79d2f5b7c30a30aaa5b77e50a6a26622a4a015c1678018a",
       "optimization_port_review": "Uses the same tone lookup for the compact mordent retry, preserving platform template registration."
     },
     "PrintedBeamBindingRange.java": {

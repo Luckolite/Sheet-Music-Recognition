@@ -20,7 +20,7 @@ public final class MusicalOcr {
             throws java.io.IOException {
         reader = new PortableOcr(Objects.requireNonNull(inference));
         this.inference = inference;
-        glyphs = new NativeDynamicGlyphs();
+        glyphs = GlyphResources.dynamics();
         this.meterFont = Objects.requireNonNull(meterFont);
     }
 

@@ -32,7 +32,7 @@ public class NativeSuddenLevelGlyphTest {
                 new PlayingTechniqueDetector.Word(
                         "subp", 100f / 320, 120f / 240, (100f + w) / 320, 144f / 240);
         var words =
-                new NativeDynamicGlyphs()
+                GlyphResources.dynamics()
                         .recognize(
                                 gray,
                                 320,

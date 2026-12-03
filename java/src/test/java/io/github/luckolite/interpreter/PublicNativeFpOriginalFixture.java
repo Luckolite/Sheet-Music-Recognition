@@ -60,7 +60,7 @@ public final class PublicNativeFpOriginalFixture {
                         right / (float) W,
                         (TOP + GLYPH_HEIGHT + 12) / (float) H);
         // ONLY the one literal fp is supplied. Natural symbol proposals must discover both parts.
-        var words = new NativeDynamicGlyphs().recognize(gray, W, H, staffs, List.of(literal));
+        var words = GlyphResources.dynamics().recognize(gray, W, H, staffs, List.of(literal));
         System.out.println("PUBLIC_NATIVE_FP_WORDS=" + words);
         assertArrayEquals("native matcher must preserve original pixels", before, gray);
         assertEquals("natural matcher must yield one complete compound", 1, words.size());

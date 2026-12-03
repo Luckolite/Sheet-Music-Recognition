@@ -49,7 +49,7 @@ public class FaintDynamicGlyphTemplateTest {
     }
 
     private static List<PlayingTechniqueDetector.Word> words(byte[] p) throws Exception {
-        return new NativeDynamicGlyphs().recognize(p, W, H, STAFFS, List.of());
+        return GlyphResources.dynamics().recognize(p, W, H, STAFFS, List.of());
     }
 
     private static void has(String mark, byte[] p) throws Exception {
