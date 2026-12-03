@@ -105,6 +105,50 @@ public final class CameraPerspectiveTest {
         assertEquals(point.y(), (double) sourceNote.get("pageY"), 1e-6);
     }
 
+    @Test
+    public void sideTiltRectifiesConvergingStaffLinesInBothDirections() {
+        for (boolean reverse : new boolean[] {false, true}) {
+            byte[] gray = lateralSheet(.12, .88, .23, .72, reverse);
+            byte[] untouched = gray.clone();
+            var camera = CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT);
+            assertNotNull(camera);
+            var corrected = camera.rectify(new byte[gray.length], gray, gray, WIDTH, HEIGHT);
+            assertNotNull(corrected);
+            assertArrayEquals(untouched, gray);
+            var staffs = RawStaffLineDetector.detect(corrected.gray(), corrected.width(), corrected.height());
+            assertEquals(1, staffs.size());
+            assertEquals(corrected.height() * .39, staffs.get(0).top(), 3);
+            assertEquals(corrected.height() * .07 / 4, staffs.get(0).gap(), 2);
+        }
+    }
+
+    @Test
+    public void parallelStaffRollDoesNotAuthorizePerspectiveCorrection() {
+        byte[] roll = lateralSheet(.09, .81, .18, .90, false);
+        assertNull(CameraPaperBoundary.perspective(roll, WIDTH, HEIGHT));
+    }
+
+    private static byte[] lateralSheet(double leftTop, double leftBottom, double rightTop,
+            double rightBottom, boolean reverse) {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 81);
+        int first = (int) Math.round(WIDTH * .13), last = (int) Math.round(WIDTH * .88);
+        for (int x = first; x < last; x++) {
+            double fraction = (x - first) / (double) (last - first);
+            if (reverse) fraction = 1 - fraction;
+            double top = (leftTop + fraction * (rightTop - leftTop)) * HEIGHT;
+            double bottom = (leftBottom + fraction * (rightBottom - leftBottom)) * HEIGHT;
+            for (int y = (int) Math.round(top); y < Math.round(bottom); y++)
+                gray[y * WIDTH + x] = (byte) 235;
+            if (x < first + 55 || x >= last - 55) continue;
+            for (int line = 0; line < 5; line++) {
+                int y = (int) Math.round(top + (bottom - top) * (.39 + line * .0175));
+                for (int row = y - 1; row <= y + 1; row++) gray[row * WIDTH + x] = 12;
+            }
+        }
+        return gray;
+    }
+
     private static byte[] sheet(double topLeft, double topRight, double bottomLeft, double bottomRight) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);

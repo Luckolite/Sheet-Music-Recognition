@@ -54,20 +54,29 @@ final class CameraPaperBoundary {
                 || gray.length != (long) width * height) return null;
         int[][] grid = sample(gray, width, height);
         Edge top = findEdge(grid, 0);
-        if (top == null || Math.abs(top.slope()) > .085) return null;
+        if (top == null) return null;
         Edge bottom = findEdge(grid, 1);
-        if (bottom == null || Math.abs(bottom.slope()) > .085) return null;
+        if (bottom == null) return null;
+        boolean sideTilt = converges(top, bottom);
+        if (!sideTilt && (Math.abs(top.slope()) > .085 || Math.abs(bottom.slope()) > .085)) return null;
         Edge left = findEdge(grid, 2);
-        if (left == null || Math.abs(left.slope()) < .044) return null;
+        if (left == null) return null;
         Edge right = findEdge(grid, 3);
-        if (right == null || left.slope() * right.slope() < .020
-                || Math.abs(left.slope() + right.slope()) < .32) return null;
-        // Both sides must converge towards the same end of the sheet. Small roll
-        // tilts the sides in opposite directions and cannot authorize rectification.
+        if (right == null) return null;
+        if (sideTilt ? Math.abs(left.slope()) > .085 || Math.abs(right.slope()) > .085
+                : !converges(left, right)) return null;
+
         Edge bottomLine = new Edge(-bottom.slope(), LAST - bottom.intercept());
         Edge rightLine = new Edge(-right.slope(), LAST - right.intercept());
         return CameraPerspective.fromCorners(intersection(top, left), intersection(top, rightLine),
-                intersection(bottomLine, rightLine), intersection(bottomLine, left));
+                intersection(bottomLine, rightLine), intersection(bottomLine, left), sideTilt);
+    }
+
+    // The slopes measure inward depths. Both ends converge towards the same edge
+    // in a perspective photograph. Flat rotation makes their inward slopes oppose.
+    private static boolean converges(Edge first, Edge second) {
+        return Math.abs(first.slope()) >= .044 && first.slope() * second.slope() >= .020
+                && Math.abs(first.slope() + second.slope()) >= .32;
     }
 
     private static CameraPerspective.Point intersection(Edge horizontal, Edge vertical) {

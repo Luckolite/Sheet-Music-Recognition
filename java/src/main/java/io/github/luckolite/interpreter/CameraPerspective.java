@@ -30,12 +30,15 @@ final class CameraPerspective {
         f = tl.y;
     }
 
-    static CameraPerspective fromCorners(Point tl, Point tr, Point br, Point bl) {
+    static CameraPerspective fromCorners(Point tl, Point tr, Point br, Point bl, boolean sideTilt) {
         double top = tr.x - tl.x, bottom = br.x - bl.x;
         double left = bl.y - tl.y, right = br.y - tr.y;
-        if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48
-                || Math.max(left, right) > 1.45 * Math.min(left, right)
-                || Math.min(top, bottom) > .82 * Math.max(top, bottom)) return null;
+        if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48) return null;
+        double near = sideTilt ? Math.max(left, right) : Math.max(top, bottom);
+        double far = sideTilt ? Math.min(left, right) : Math.min(top, bottom);
+        double longOther = sideTilt ? Math.max(top, bottom) : Math.max(left, right);
+        double shortOther = sideTilt ? Math.min(top, bottom) : Math.min(left, right);
+        if (far > .82 * near || longOther > 1.45 * shortOther) return null;
         for (Point point : new Point[]{tl, tr, br, bl}) {
             if (!(point.x >= -.02 && point.x <= 1.02 && point.y >= 0 && point.y <= 1)) return null;
         }
