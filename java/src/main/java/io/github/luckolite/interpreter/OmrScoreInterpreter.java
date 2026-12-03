@@ -2385,7 +2385,8 @@ final class OmrScoreInterpreter {
             var admissions = new ArrayList<String>();
             PrintedValueDecision printedValue =
                     detectPrintedValue(
-                            labels, gray, width, height, head, staff.gap, beamCount, heads);
+                            labels, gray, width, height, head, staff.gap, beamCount, heads,
+                            annotationGray);
             printedValueRoutes.put(head, printedValue);
             int provedHalfShaft = unlabelledHalfShafts.getOrDefault(head, 0);
             float unbeamedDuration = !unpitched && beamCount == 0 && provedHalfShaft != 0
@@ -24648,7 +24649,8 @@ final class OmrScoreInterpreter {
             float gap,
             int beamCount,
             List<Component> heads) {
-        return detectPrintedValue(labels, gray, width, height, head, gap, beamCount, heads).value();
+        return detectPrintedValue(
+                labels, gray, width, height, head, gap, beamCount, heads, null).value();
     }
 
     /** A small semantic fragment inside a diamond does not supply a whole-note counter. */
@@ -24713,7 +24715,8 @@ final class OmrScoreInterpreter {
             Component head,
             float gap,
             int beamCount,
-            List<Component> heads) {
+            List<Component> heads,
+            byte[] annotationGray) {
         var facts = new ArrayList<String>();
         if (gray == null || gray.length != (long) width * height)
             facts.add("SEMANTIC_FILL_ONLY_NO_VALID_RAW_PLANE");
@@ -24762,6 +24765,7 @@ final class OmrScoreInterpreter {
         }
         boolean stem = hasAttachedStem(labels, width, height, head, gap);
         facts.add(stem ? "SEMANTIC_STEM_OBSERVED" : "NO_SEMANTIC_STEM_OBSERVED");
+        boolean needsShaft = open && !stem && beamCount == 0;
         if (!open && !stem && beamCount == 0
                 && WholeHeadPocketEvidence.shortLedgerPocket(
                         gray, width, height, head.minX, head.minY, head.maxX, head.maxY,
@@ -24810,6 +24814,11 @@ final class OmrScoreInterpreter {
                         gray, width, height, head.minX, head.minY, head.maxX, head.maxY, gap)) {
             stem = false;
             facts.add("WHOLE_HEAD_POCKET_STEM_VETO");
+        }
+        if (needsShaft && mislabelledHollowHeadShaft(
+                labels, gray, annotationGray, width, height, head, gap)) {
+            stem = true;
+            facts.add("HOLLOW_SHAFT_LABELLED_SYMBOL");
         }
         if (open)
             return new PrintedValueDecision(
@@ -25118,6 +25127,54 @@ final class OmrScoreInterpreter {
     }
 
     /** A hollow raw recovery needs turning oval walls, not a wedge closed by staff rules. */
+    /** A projected half-note shaft can retain its physical ink under a generic symbol label. */
+    private static boolean mislabelledHollowHeadShaft(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height, Component head, float gap) {
+        int ovalWidth = head.maxX - head.minX + 1, ovalHeight = head.maxY - head.minY + 1;
+        if (gray == null || raw == null || gap < 8 || gap > 40
+                || ovalWidth < gap || ovalWidth > gap * 1.5f
+                || ovalHeight < gap * .7f || ovalHeight > gap * 1.3f) return false;
+
+        int[] shaft = attachedRawStem(gray, width, height, head, gap);
+        if (shaft == null) return false;
+        int[] original = raw == gray ? shaft : attachedRawStem(raw, width, height, head, gap);
+        if (original == null || original[2] != shaft[2]
+                || Math.abs(shaft[0] - original[0]) > gap * .16f
+                || Math.abs(shaft[1] - original[1]) > gap * .2f) return false;
+        int direction = shaft[2], edge = direction < 0 ? head.maxX : head.minX;
+        int centerY = Math.round(head.centerY);
+        int length = (shaft[1] - centerY) * direction;
+        if (length < gap * 2.75f || length > gap * 4.5f
+                || Math.abs(shaft[0] - edge) > gap * .27f) return false;
+
+        int radius = Math.max(1, Math.round(gap * .1f));
+        int start = Math.round(gap * .42f), end = length - Math.round(gap * .16f);
+        int symbolRows = 0;
+        for (int d = start; d <= end; d++) {
+            int y = centerY + d * direction;
+            for (int x = Math.max(0, shaft[0] - radius); x <= Math.min(width - 1, shaft[0] + radius); x++) {
+                int at = y * width + x;
+                if (labels[at] == OmrMeasurePostProcessor.SYMBOL && (gray[at] & 255) < 185) {
+                    symbolRows++;
+                    break;
+                }
+            }
+        }
+        return symbolRows * 5 >= (end - start + 1) * 4
+                && ownsHollowShaftInk(gray, width, height, head, gap, direction)
+                && (raw == gray || ownsHollowShaftInk(raw, width, height, head, gap, direction));
+    }
+
+    private static boolean ownsHollowShaftInk(
+            byte[] gray, int width, int height, Component head, float gap, int direction) {
+        return PrintedStemMetadata.detect(gray, width, height, head.minX, head.maxX,
+                        head.minY, head.maxY, head.centerX, head.centerY, gap, 0) == -direction
+                && enclosedHollowInk(gray, width, head, true)
+                && independentHollowContours(gray, width, height, head, gap)
+                && !WholeHeadPocketEvidence.proved(
+                        gray, width, height, head.minX, head.minY, head.maxX, head.maxY, gap);
+    }
+
     private static boolean independentHollowContours(
             byte[] gray, int width, int height, Component head, float gap) {
         int w = head.maxX - head.minX + 1, h = head.maxY - head.minY + 1;
