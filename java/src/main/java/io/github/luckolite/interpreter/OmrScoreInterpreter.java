@@ -1262,6 +1262,8 @@ final class OmrScoreInterpreter {
                 new java.util.IdentityHashMap<Component, Boolean>());
         rejectedBeamHeads.addAll(risingPairBeamCapMasks(
                 labels, gray, annotationGray, width, height, heads, staffs, risingCapOwners));
+        rejectedBeamHeads.addAll(thickGrandStaffRailHeads(
+                labels, gray, annotationGray, width, height, heads, staffs));
         heads.removeAll(rejectedBeamHeads);
         if (gray != null) {
             var last = measures.get(measures.size() - 1);
@@ -45175,6 +45177,128 @@ final class OmrScoreInterpreter {
         }
         return bands;
     }
+    /** Two printed rails own small semantic islands at or between independently proved upstems. */
+    private static List<Component> thickGrandStaffRailHeads(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            List<Component> heads, List<Staff> staffs) {
+        if (gray == null || raw == null || raw.length != gray.length || heads.size() > 2400)
+            return List.of();
+        var result = new ArrayList<Component>();
+        for (var staff : staffs) {
+            float gap = staff.gap;
+            if (staff.count != 2 || gap < 12 || gap > 28) continue;
+            var members = heads.stream().filter(h -> nearestHeadStaff(staffs, h.centerY) == staff).toList();
+            var owners = new ArrayList<RailHeadOwner>();
+            for (var head : members) {
+                if (head.area < gap * gap * .90f
+                        || !filledBeamEndpointCore(gray, width, height, head, gap)
+                        || !filledBeamEndpointCore(raw, width, height, head, gap)) continue;
+                var shaft = attachedRawStem(gray, width, height, head, gap, 2, 170);
+                if (shaft != null && shaft[2] == -1 && head.centerY - shaft[1] >= gap * 2.8f
+                        && Arrays.equals(shaft, attachedRawStem(raw, width, height, head, gap, 2, 170)))
+                    owners.add(new RailHeadOwner(head, shaft));
+            }
+            owners.sort(Comparator.comparingInt(owner -> owner.shaft[0]));
+            for (int index = 1; index < owners.size(); index++) {
+                var left = owners.get(index - 1);
+                var right = owners.get(index);
+                int span = right.shaft[0] - left.shaft[0];
+                if (span < gap * 1.5f || span > gap * 3.6f) continue;
+                float slope = (right.shaft[1] - left.shaft[1]) / (float) span;
+                if (Math.abs(slope) > .58f) continue;
+                var possible = new ArrayList<Component>();
+                for (var head : members) {
+                    if (head.minX >= left.shaft[0] - gap * .38f
+                            && head.maxX <= right.shaft[0] + gap * .38f
+                            && head.maxY + gap * .28f < Math.min(left.head.minY, right.head.minY)
+                            && head.area <= gap * gap * 1.05f
+                            && head.maxY - head.minY + 1 <= gap * 1.3f
+                            && head.centerY >= railAxis(left.shaft, slope, Math.round(head.centerX)) - gap * .18f
+                            && head.centerY <= railAxis(left.shaft, slope, Math.round(head.centerX)) + gap * 2.3f)
+                        possible.add(head);
+                }
+                if (possible.isEmpty()) continue;
+                var bands = thickPairedRailBands(gray, raw, width, height, left.shaft, right.shaft, slope, gap);
+                if (bands.size() != 2) continue;
+                for (var head : possible) {
+                    var borrowed = attachedRawStem(gray, width, height, head, gap, 2, 170);
+                    if (!Arrays.equals(borrowed, attachedRawStem(raw, width, height, head, gap, 2, 170))
+                            || borrowed != null && (borrowed[2] != 1
+                                    || !returnsToRailHead(borrowed, left, gap)
+                                            && !returnsToRailHead(borrowed, right, gap))) continue;
+                    if (railBandsOwnHead(labels, gray, raw, width, head, left.shaft, right.shaft, slope, bands, gap))
+                        result.add(head);
+                }
+            }
+        }
+        return result;
+    }
+
+    private record RailHeadOwner(Component head, int[] shaft) {}
+    private record BeamInkBand(int top, int bottom) {}
+
+    private static boolean returnsToRailHead(int[] borrowed, RailHeadOwner owner, float gap) {
+        return Math.abs(borrowed[0] - owner.shaft[0]) <= 2
+                && Math.abs(borrowed[1] - owner.head.centerY) <= gap * .42f;
+    }
+
+    private static int railAxis(int[] shaft, float slope, int x) {
+        return Math.round(shaft[1] + slope * (x - shaft[0]));
+    }
+
+    private static List<BeamInkBand> thickPairedRailBands(byte[] gray, byte[] raw, int width, int height,
+            int[] left, int[] right, float slope, float gap) {
+        int inset = Math.round(gap * .24f);
+        int from = left[0] + inset, to = right[0] - inset;
+        int limit = Math.round(gap * 2.45f), start = -3;
+        var bands = new ArrayList<BeamInkBand>();
+        for (int depth = -2; depth <= limit + 1; depth++) {
+            int ink = 0;
+            if (depth <= limit) for (int x = from; x <= to; x++) {
+                int y = railAxis(left, slope, x) + depth;
+                if (y < 0 || y >= height) return List.of();
+                int pixel = y * width + x;
+                if ((gray[pixel] & 255) < 165 && (raw[pixel] & 255) < 165) ink++;
+            }
+            if (ink >= (to - from + 1) * .90f) {
+                if (start == -3) start = depth;
+            } else if (start != -3) {
+                if (depth - start >= gap * .32f) bands.add(new BeamInkBand(start, depth - 1));
+                start = -3;
+            }
+        }
+        if (bands.size() != 2 || bands.get(0).top > gap * .42f) return List.of();
+        int seam = (bands.get(0).bottom + bands.get(1).top) / 2;
+        int paper = 0;
+        for (int x = from; x <= to; x++) {
+            int pixel = (railAxis(left, slope, x) + seam) * width + x;
+            if ((gray[pixel] & 255) >= 190 && (raw[pixel] & 255) >= 190) paper++;
+        }
+        return paper >= (to - from + 1) * .55f ? bands : List.of();
+    }
+
+    private static boolean railBandsOwnHead(byte[] labels, byte[] gray, byte[] raw, int width,
+            Component head, int[] left, int[] right, float slope, List<BeamInkBand> bands, float gap) {
+        int samples = 0, owned = 0;
+        int pad = Math.max(1, Math.round(gap * .13f));
+        for (int x = head.minX; x <= head.maxX; x++) {
+            int axis = railAxis(left, slope, x);
+            boolean shaft = Math.min(Math.abs(x - left[0]), Math.abs(x - right[0])) <= 2;
+            for (int y = head.minY; y <= head.maxY; y++) {
+                int pixel = y * width + x;
+                if (labels[pixel] != OmrMeasurePostProcessor.NOTEHEAD
+                        || (gray[pixel] & 255) >= 165 || (raw[pixel] & 255) >= 165) continue;
+                samples++;
+                int depth = y - axis;
+                if (depth >= bands.get(0).top - pad && depth <= bands.get(0).bottom + pad
+                        || depth >= bands.get(1).top - pad && depth <= bands.get(1).bottom + pad
+                        || shaft && depth >= -pad && depth <= bands.get(1).bottom + pad) owned++;
+            }
+        }
+        return samples >= Math.max(gap * gap * .17f, head.area * .65f) && owned >= samples * .96f;
+    }
+
+
     /** A small semantic island can fall entirely inside a double beam joining full stems. */
     private static boolean interShaftDoubleBeamAlias(
             byte[] gray, byte[] original, int width, int height, Component candidate,
