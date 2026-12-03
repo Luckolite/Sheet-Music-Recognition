@@ -9575,6 +9575,18 @@
       "reviewed_app_state": "Reviewed recognition108 source committed; cumulative matched rollout deferred during active goal.",
       "standalone_normalized_sha256": "89f5a994b094476af7d74a2ce2fd8df279f8e3dad6a11d3096d5f2a9f4a0f89c"
     },
+    "ScoreCrossStaffClock.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreCrossStaffClock.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreCrossStaffClock.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "e7811eb78553f5ba73fa9b07102f9e254d7bb6ac",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared cross-staff phrase admission and written moving-line clock.",
+      "source_sha256": "36e507f0396e971642525728fa3cef63acbd398a44af98da9ea93a334b547fae",
+      "source_normalized_sha256": "36e507f0396e971642525728fa3cef63acbd398a44af98da9ea93a334b547fae",
+      "standalone_sha256": "226367b3625d3258373655a97d4bb089d40ce07f02c80a4b59af764a14010ec7",
+      "standalone_normalized_sha256": "226367b3625d3258373655a97d4bb089d40ce07f02c80a4b59af764a14010ec7"
+    },
     "ScoreDynamicChange.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreDynamicChange.java",
       "source_sha256": "bf3cadf73bfea11744600b6e5728ad0d49243d3f88d1ced507b8d8bbff4d7e6e",
@@ -10209,6 +10221,18 @@
       "review_note": "Package-only port of printed eighth-note feel capture and exact two-to-one playback pairing. Uses the established framed expressive direction payload.",
       "rhythmic_feel_review": "Whole-file parity after namespace adaptation. Printed commands use the existing guide expression frame. Paired Android and Windows controls retain ordinary timing and exact staff and note ownership."
     },
+    "ScoreRhythmGeometry.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmGeometry.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreRhythmGeometry.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "e7811eb78553f5ba73fa9b07102f9e254d7bb6ac",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared written subdivision, rest bounds and optical spacing calculations.",
+      "source_sha256": "c762df3b6ab57b03c06173afc9efabbf501d0b756eea64b19886c44175d55aab",
+      "source_normalized_sha256": "c762df3b6ab57b03c06173afc9efabbf501d0b756eea64b19886c44175d55aab",
+      "standalone_sha256": "aa5f33dd6088edaf1e5a73b48226d1fea8c0c7752caa607eaf62d6a5d0ef966c",
+      "standalone_normalized_sha256": "aa5f33dd6088edaf1e5a73b48226d1fea8c0c7752caa607eaf62d6a5d0ef966c"
+    },
     "ScoreRhythmProjection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmProjection.java",
       "source_sha256": "3cd8fb57543bb1b661c916df6061ae3049d2e20cd050be31cf6d4402ac11a592",
@@ -10326,6 +10350,18 @@
       "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
       "reviewed_source_state": "Reviewed integrated retained-conversion and missing-grid source on the recorded app base; exact source hashes identify the uncommitted final changes.",
       "review_note": "Pure-JDK package-only exact-pitch then nearest octave up/down tablature fitting, exposing the octave-only diatonic delta shared by display and playback. Original synthetic tuning/range/parity/rejection controls; no chromatic pitch guessing or dependency change."
+    },
+    "ScoreSystemGeometry.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreSystemGeometry.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreSystemGeometry.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "e7811eb78553f5ba73fa9b07102f9e254d7bb6ac",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Shared printed system profile, header geometry and position correction.",
+      "source_sha256": "549d96880d2096b88411fabc6e782641c7a4202ae2dc8d16c6e1c2fd43718228",
+      "source_normalized_sha256": "549d96880d2096b88411fabc6e782641c7a4202ae2dc8d16c6e1c2fd43718228",
+      "standalone_sha256": "bbb3a5767c96f64cc6c87c39596e16c01c0234572ca1db7629fada230afa0426",
+      "standalone_normalized_sha256": "bbb3a5767c96f64cc6c87c39596e16c01c0234572ca1db7629fada230afa0426"
     },
     "ScoreTechniqueChange.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreTechniqueChange.java",
