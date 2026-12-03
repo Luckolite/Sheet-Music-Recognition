@@ -3407,7 +3407,7 @@ final class OmrScoreInterpreter {
                     && h.area <= gap * gap * .65f
                     && (stem == null
                             || attachedRawStem(gray, width, height, h, gap, 1) == null
-                            || CompactQuarterRestContour.compactTail(
+                            || QuarterRestRasterEvidence.compactTail(
                                     h.maxX - h.minX + 1, h.maxY - h.minY + 1, h.area, gap)))
                 restBodyHeads.add(note);
         }

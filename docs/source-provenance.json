@@ -2250,11 +2250,11 @@
     },
     "AccentedHeadRestOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AccentedHeadRestOwnership.java",
-      "source_sha256": "985860e10e22ce05bca9f7ad65f29972c82b904f589bca702c040c051a386a0b",
-      "source_normalized_sha256": "4287e67175b15fe7cc8ac686592c6f4f730886c3e36fec14365c6f52d816d1b5",
-      "standalone_sha256": "24498808bf66bf64cb81b32dd5e59a37fddc2baa0571bbec835ec140b88070f8",
+      "source_sha256": "11a3c0a68115b5ebcc890fa72bb859e3a0f59f620451a1ef1aa21db52ebf1c20",
+      "source_normalized_sha256": "11a3c0a68115b5ebcc890fa72bb859e3a0f59f620451a1ef1aa21db52ebf1c20",
+      "standalone_sha256": "522de838239c1128f23a6ba588899f50aa3d579d674afdcc4d2990847a22af82",
       "reviewed_app_base_commit": "7f4cd1d08e180ac7e31619134203bddddd476f74",
-      "reviewed_source_state": "committed",
+      "reviewed_source_state": "committed-app-source",
       "review_note": "An independently owned complete accent and original-gray pitched-head shaft account for every non-rule pixel of a false rest proposal. Bilateral raw five-line support proves ignored rules. Unknown, clipped, disconnected or ambiguous ownership abstains; no rhythm/proximity exclusion. Original Apache-2.0 procedural controls, no private score assets or new external dependency.",
       "scoped_reviewed_app_commit": "c98790ccc786348021df0c3c25d3a3fa7900828f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/AccentedHeadRestOwnership.java",
@@ -2266,7 +2266,11 @@
         "scope": "Post-all-legacy complete literal quarter proof, genuine full rectifier ordinal identity, one optional64M/64M pool per detector invocation. No Source authority, model or record-layout change.",
         "rollout": "Source only; matched cumulative packaging deferred during active goal.",
         "app_commit": "14b533bf0297b0b36b3910858e847bf5012e9a2d"
-      }
+      },
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "73322dd8c684a640cfd8e8076a9c6a4021962e03",
+      "shared_detector_review": "Namespace-equivalent accented head and rest ownership; the finite bounds preserve both original paths.",
+      "standalone_normalized_sha256": "522de838239c1128f23a6ba588899f50aa3d579d674afdcc4d2990847a22af82"
     },
     "AcceptedMeterHeaderBounds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AcceptedMeterHeaderBounds.java",
@@ -6998,15 +7002,15 @@
     },
     "PaperDynamicWord.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PaperDynamicWord.java",
-      "source_sha256": "908eec8e619bc1ef24398c070721689956b1634fbebb1167eaf1e885f0e596fe",
-      "source_normalized_sha256": "908eec8e619bc1ef24398c070721689956b1634fbebb1167eaf1e885f0e596fe",
-      "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
+      "source_sha256": "06c3a9ab4e68318133cf83d4bcb0f58764ce9dbeba5a628e5df61b65801acea2",
+      "source_normalized_sha256": "06c3a9ab4e68318133cf83d4bcb0f58764ce9dbeba5a628e5df61b65801acea2",
+      "reviewed_source_state": "committed-app-source",
       "review_note": "Whole-file executable token parity; package and optional diagnostics adapter only. Original generated positive/rejection controls; JDK only; no private score, model or dependency change. Private held global PaperDynamicWord fixed pattern reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PaperDynamicWord.java",
-      "standalone_sha256": "ba24a39a5779c2744640f752470ce3476a5eca91fe44a2233c03a0135d8b4799",
-      "standalone_normalized_sha256": "ba24a39a5779c2744640f752470ce3476a5eca91fe44a2233c03a0135d8b4799",
-      "reviewed_app_commit": "88546e0ef59e20cd74d51147385176617c59e2d3",
+      "standalone_sha256": "7701fa72dc3fa028995a0b4e6f75baad9904e70aa1f5ff8a32dcb5653beaa0d3",
+      "standalone_normalized_sha256": "7701fa72dc3fa028995a0b4e6f75baad9904e70aa1f5ff8a32dcb5653beaa0d3",
+      "reviewed_app_commit": "73322dd8c684a640cfd8e8076a9c6a4021962e03",
       "two_scale_word_recovery_review": {
         "prior_review": {
           "source_sha256": "cffe4e3be1711337011044ea785706cc266eb29222cda4a53ba4e939cac3d036",
@@ -7014,7 +7018,9 @@
           "standalone_lf_sha256": "7701fa72dc3fa028995a0b4e6f75baad9904e70aa1f5ff8a32dcb5653beaa0d3"
         },
         "scope": "Share ordered paper proposal recovery, 2x then 3x OCR, literal ownership and ink acceptance. Android logs and resumes after a failed proposal; desktop and standalone propagate the same exception. Different raster readers remain available through the same small callback contract."
-      }
+      },
+      "license": "Apache-2.0",
+      "shared_detector_review": "Namespace-equivalent OCR proposal validation and two-scale agreement; standalone supplementation keeps its original reader and exception behavior."
     },
     "ParallelBeamTip.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParallelBeamTip.java",
@@ -8812,6 +8818,18 @@
         "rollout": "Source only; matched cumulative packaging deferred during active goal.",
         "app_commit": "14b533bf0297b0b36b3910858e847bf5012e9a2d"
       }
+    },
+    "QuarterRestRasterEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/QuarterRestRasterEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/QuarterRestRasterEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "73322dd8c684a640cfd8e8076a9c6a4021962e03",
+      "reviewed_source_state": "committed-app-source",
+      "shared_detector_review": "Namespace-equivalent raster contrast, accidental-spine rejection, and compact tail admission; the caller contour proof retains its distinct platform paths.",
+      "source_sha256": "5475c7e8e08d7d8da90851edf80ff8a53779bb41bc2cde1a8ceb912fc2deb4ee",
+      "source_normalized_sha256": "5475c7e8e08d7d8da90851edf80ff8a53779bb41bc2cde1a8ceb912fc2deb4ee",
+      "standalone_sha256": "ac50c68f0728007700f555f53c5a0aa348c2eaa1a662af906d055c8f4bb60431",
+      "standalone_normalized_sha256": "ac50c68f0728007700f555f53c5a0aa348c2eaa1a662af906d055c8f4bb60431"
     },
     "QuarterRestRuleContrast.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/QuarterRestRuleContrast.java",

@@ -850,7 +850,7 @@ public final class MusicalOcr {
             List<PlayingTechniqueDetector.Word> accepted)
             throws Exception {
         var words = new ArrayList<>(accepted);
-        PaperDynamicWord.supplement(words, gray, width, height, staffs, measures, notes,
+        PaperDynamicSupplement.supplement(words, gray, width, height, staffs, measures, notes,
                 (crop, scale) -> contextualCrop(gray, width, height,
                         crop.left(), crop.top(), crop.right(), crop.bottom(), scale),
                 error -> { throw error; });

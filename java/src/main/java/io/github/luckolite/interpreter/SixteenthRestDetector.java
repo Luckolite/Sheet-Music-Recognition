@@ -3416,7 +3416,7 @@ final class SixteenthRestDetector {
                                 gap,
                                 true,
                                 quarterBudget)
-                        : CompactQuarterRestContour.parallelSpines(
+                        : QuarterRestRasterEvidence.parallelSpines(
                                 gray,
                                 width,
                                 left,
@@ -3429,7 +3429,7 @@ final class SixteenthRestDetector {
                                 quarterBudget))) return;
         if (!half
                 && !whole
-                && !CompactQuarterRestContour.hasContrastedInk(
+                && !QuarterRestRasterEvidence.hasContrastedInk(
                         gray, width, left, right, minY, maxY, line, top, gap, quarterBudget))
             return;
         boolean eighth =
@@ -3821,7 +3821,7 @@ final class SixteenthRestDetector {
                                     && note.pageY() * height >= minY
                                     && note.pageY() * height <= maxY
                                     && (!sixteenth
-                                            || CompactQuarterRestContour.parallelSpines(
+                                            || QuarterRestRasterEvidence.parallelSpines(
                                                     gray,
                                                     width,
                                                     left,
@@ -6296,9 +6296,9 @@ final class SixteenthRestDetector {
                         && f - hookLeft >= -gap * .06
                         && f - hookLeft < gap * .15
                 || shortQuarterHook(a, b, c, hookRight, hookLeft, f, gap, quarterBudget)
-                        && CompactQuarterRestContour.hasContrastedInk(
+                        && QuarterRestRasterEvidence.hasContrastedInk(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
-                        && !CompactQuarterRestContour.parallelSpines(
+                        && !QuarterRestRasterEvidence.parallelSpines(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
                 || (CompactQuarterRestContour.matches(centers, gap, quarterBudget)
                                 || (CompactQuarterRestContour.matchesNarrow(
@@ -6316,7 +6316,7 @@ final class SixteenthRestDetector {
                                                 quarterBudget))
                                 || CompactQuarterRestContour.leftSilhouette(
                                         leftEdges, rightEdges, gap, quarterBudget))
-                        && CompactQuarterRestContour.hasContrastedInk(
+                        && QuarterRestRasterEvidence.hasContrastedInk(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
                 || pairedContours
                         && CompactQuarterRestContour.pairedSilhouette(
@@ -6325,9 +6325,9 @@ final class SixteenthRestDetector {
                                 gray, width, left, right, minY, maxY, quarterBudget)
                         && isolatedQuarterContour(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
-                        && CompactQuarterRestContour.hasContrastedInk(
+                        && QuarterRestRasterEvidence.hasContrastedInk(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
-                        && !CompactQuarterRestContour.parallelSpines(
+                        && !QuarterRestRasterEvidence.parallelSpines(
                                 gray,
                                 width,
                                 left,
