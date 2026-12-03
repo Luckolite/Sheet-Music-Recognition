@@ -5810,6 +5810,18 @@
       "reviewed_source_state": "Committed paired recognition56/guide286/audio89 sources; final packaged deployment and runtime verification pending.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterReflowEvidence.java"
     },
+    "MeterSignatureGeometry.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterSignatureGeometry.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterSignatureGeometry.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "333f58d2af6c6c87798a5d48b08235739495b923",
+      "reviewed_source_state": "committed-app-source",
+      "shared_geometry_review": "Shared local staff and stacked glyph geometry for meter signature candidates.",
+      "source_sha256": "3fa99121f967783884f050dc6d4aabbaf757a92cea47d8a73b467a4b6db7ca35",
+      "source_normalized_sha256": "3fa99121f967783884f050dc6d4aabbaf757a92cea47d8a73b467a4b6db7ca35",
+      "standalone_sha256": "0ae281f7156b473f44e3eb3a9433320b9affdbbb39f044374b239760d0ccaf6b",
+      "standalone_normalized_sha256": "0ae281f7156b473f44e3eb3a9433320b9affdbbb39f044374b239760d0ccaf6b"
+    },
     "MetricModulationText.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MetricModulationText.java",
       "source_sha256": "3fb75578e42a558da5b644d1b07ce1bf47d6ef887d24838df28fc4c2350db90f",
@@ -10088,15 +10100,15 @@
     },
     "ScoreNoteEvent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNoteEvent.java",
-      "source_sha256": "ed85b3d5fe44343e13ab399858e1dac6f50291f67bd4cee09a3363a8b729e1b9",
-      "source_normalized_sha256": "ed85b3d5fe44343e13ab399858e1dac6f50291f67bd4cee09a3363a8b729e1b9",
+      "source_sha256": "52d2d6b1085b4596080d68c2ab5362054b3da9873f587683da871b76601c0165",
+      "source_normalized_sha256": "52d2d6b1085b4596080d68c2ab5362054b3da9873f587683da871b76601c0165",
       "reviewed_app_state": "Reviewed recognition109 source committed; cumulative matched rollout deferred during active goal.",
       "review_note": "Intrinsic octave bass clefs, complete contested ledger ownership, grace accidentals, independently rooted beam/slur separation, and below-staff full octave-word ownership. Original procedural/licensed-font regressions; no private score pixels, model changes or song-specific rules.",
-      "standalone_sha256": "b3a44d76b77c9a748ab15e3f049c193b8788ae5cd8859304139b7ac4cea3dff9",
-      "reviewed_app_commit": "2aec089b",
+      "standalone_sha256": "071498d7492ec0ba9bbf76f8792298adb5184cff6e0e87bdf64c9ceef8545c53",
+      "reviewed_app_commit": "333f58d2af6c6c87798a5d48b08235739495b923",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreNoteEvent.java",
       "license": "Apache-2.0",
-      "standalone_normalized_sha256": "b3a44d76b77c9a748ab15e3f049c193b8788ae5cd8859304139b7ac4cea3dff9",
+      "standalone_normalized_sha256": "071498d7492ec0ba9bbf76f8792298adb5184cff6e0e87bdf64c9ceef8545c53",
       "current_source_review": "Namespace-only port including retained harmonic evidence and legacy neutral-field controls.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -10105,7 +10117,20 @@
       "printed_one_bar_repeat_review": {
         "reviewed_app_commit": "99e80891402f3e63c763f9e238081bb6a8d1b543",
         "scope": "Mirrored value-copy helper attaches independently recognized source cue rest durations."
-      }
+      },
+      "shared_geometry_review": "Shared score note representation and copy methods. Compile-time switches preserve both existing tuplet and stem-copy routes."
+    },
+    "ScoreNoteSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNoteSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreNoteSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "333f58d2af6c6c87798a5d48b08235739495b923",
+      "reviewed_source_state": "committed-app-source",
+      "shared_geometry_review": "Compile-time switches preserve the paired stem-copy and extended tuplet behavior and the existing standalone routes.",
+      "source_sha256": "160ff448903977aa3b47dfdd43825a542f4e4864b98f8a9cc1ad4e138ac2f850",
+      "source_normalized_sha256": "160ff448903977aa3b47dfdd43825a542f4e4864b98f8a9cc1ad4e138ac2f850",
+      "standalone_sha256": "bf5914545fad92e562fa9788daf538be3bfd0c2b2c09a92f9cadd774d31ac246",
+      "standalone_normalized_sha256": "bf5914545fad92e562fa9788daf538be3bfd0c2b2c09a92f9cadd774d31ac246"
     },
     "ScoreNoteTiming.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNoteTiming.java",
@@ -12012,13 +12037,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoHeadingOwnership.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoHeadingOwnership.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
+      "reviewed_app_commit": "333f58d2af6c6c87798a5d48b08235739495b923",
       "reviewed_source_state": "committed-app-source",
       "shared_detector_review": "Shared owner selection for headings and supported opening tempo equations.",
-      "source_sha256": "61585fd128625375d7a512a33bceeb78389896fb4d5d89ee2d999feae0aecd48",
-      "source_normalized_sha256": "61585fd128625375d7a512a33bceeb78389896fb4d5d89ee2d999feae0aecd48",
-      "standalone_sha256": "ef8067b855fc2bf5f20bde64440fdcf5b85e357636414d990a233f055a0f485f",
-      "standalone_normalized_sha256": "ef8067b855fc2bf5f20bde64440fdcf5b85e357636414d990a233f055a0f485f"
+      "source_sha256": "2d96840c818b238ce6d2d1c49b4cda365e1c7d014dc75548145166c17dd11076",
+      "source_normalized_sha256": "2d96840c818b238ce6d2d1c49b4cda365e1c7d014dc75548145166c17dd11076",
+      "standalone_sha256": "3ee5eaf97d6d4a9a418025c71c7b749064cfdc8dfc0bb29a1098873f17c1146e",
+      "standalone_normalized_sha256": "3ee5eaf97d6d4a9a418025c71c7b749064cfdc8dfc0bb29a1098873f17c1146e",
+      "shared_geometry_review": "Shared opening-equation geometry is now with tempo heading ownership. Existing heading evidence and target selection are preserved."
     },
     "TerminalCreditStroke.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/TerminalCreditStroke.java",

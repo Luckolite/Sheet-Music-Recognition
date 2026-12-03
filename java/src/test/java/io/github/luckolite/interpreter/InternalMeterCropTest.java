@@ -37,7 +37,7 @@ public class InternalMeterCropTest {
     @SuppressWarnings("unchecked")
     List<MeterChangeDetector.Crop> crops(Page p, int right) throws Exception {
         var m =
-                MeterChangeDetector.class.getDeclaredMethod(
+                MeterSignatureGeometry.class.getDeclaredMethod(
                         "stackedSymbolMeterCrops",
                         byte[].class,
                         int.class,

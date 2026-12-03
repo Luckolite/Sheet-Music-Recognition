@@ -267,7 +267,7 @@ final class TempoChangeDetector {
                 measureIndex = TempoHeadingOwnership.approximateFollowingMeasure(anchor, measures);
             if (measureIndex < 0)
                 measureIndex =
-                        provedOpeningTempo(
+                        TempoHeadingOwnership.provedOpeningTempo(
                                 token, gray, width, height, equalsLeft, directionMeasures, geometry, false);
             if (measureIndex < 0)
                 measureIndex =
@@ -446,41 +446,6 @@ final class TempoChangeDetector {
             }
         }
         return ambiguous ? null : selected;
-    }
-
-    /** A complete equation may precede the playable edge of the opening system. */
-    static int provedOpeningTempo(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equals,
-            List<MeasureRegion> measures, TempoDirectionGeometry geometry, boolean provedBeat) {
-        if (measures.isEmpty()) return -1;
-        int first = 0;
-        for (int i = 1; i < measures.size(); i++) {
-            var a = measures.get(i);
-            var b = measures.get(first);
-            if (a.top() < b.top() - .002f
-                    || Math.abs(a.top() - b.top()) <= .002f && a.left() < b.left()) first = i;
-        }
-        var opening = measures.get(first);
-        for (var staff : geometry.staffs()) {
-            if (Math.abs(staff.top() - opening.top() * height) > staff.gap() * .3f
-                    || staff.bottom() > opening.bottom() * height) continue;
-            float y = token.bottom() * height;
-            if (y >= staff.top() || staff.top() - y > staff.gap() * 8) continue;
-            float left = opening.left() * width - staff.gap() * 10;
-            float right = opening.right() * width;
-            for (var m : measures)
-                if (Math.abs(m.top() - opening.top()) * height < staff.gap())
-                    right = Math.max(right, m.right() * width);
-            if (token.annotationLeft() * width < left || token.right() * width > right) continue;
-            if (provedBeat || Double.isFinite(TempoEquationInk.printedBeatUnit(token, gray, width, height, equals, 200))
-                    || Double.isFinite(TempoEquationInk.printedBeatUnit(token, gray, width, height, equals, 165)))
-                return first;
-        }
-        return -1;
     }
 
     /** A complete tempo equation may sit above a chord row at a later system start. */

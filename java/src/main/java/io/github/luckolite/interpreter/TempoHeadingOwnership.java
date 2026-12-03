@@ -189,7 +189,7 @@ final class TempoHeadingOwnership {
                 // Two surviving stroke ends must have an independent flagged stem and head.
                 var owned = new MeasureNumberReconciler.NumberToken(value, token.left(), token.top(),
                         token.right(), token.bottom(), light[0] / (float) width);
-                if (TempoChangeDetector.provedOpeningTempo(owned, gray, width, height, equals, measures, geometry, true) != opening)
+                if (provedOpeningTempo(owned, gray, width, height, equals, measures, geometry, true) != opening)
                     continue;
                 var mark = new ScoreTempoChange(opening, 0, value * .5, .5);
                 if (selected != null && !selected.change().equals(mark)) return null;
@@ -268,5 +268,41 @@ final class TempoHeadingOwnership {
             }
         }
         return best;
+    }
+
+    /** A complete equation may precede the playable edge of the opening system. */
+    static int provedOpeningTempo(
+            MeasureNumberReconciler.NumberToken token,
+            byte[] gray,
+            int width,
+            int height,
+            int equals,
+            List<MeasureRegion> measures, TempoDirectionGeometry geometry,
+            boolean provedBeat) {
+        if (measures.isEmpty()) return -1;
+        int first = 0;
+        for (int i = 1; i < measures.size(); i++) {
+            var a = measures.get(i);
+            var b = measures.get(first);
+            if (a.top() < b.top() - .002f
+                    || Math.abs(a.top() - b.top()) <= .002f && a.left() < b.left()) first = i;
+        }
+        var opening = measures.get(first);
+        for (var staff : geometry.staffs()) {
+            if (Math.abs(staff.top() - opening.top() * height) > staff.gap() * .3f
+                    || staff.bottom() > opening.bottom() * height) continue;
+            float y = token.bottom() * height;
+            if (y >= staff.top() || staff.top() - y > staff.gap() * 8) continue;
+            float left = opening.left() * width - staff.gap() * 10;
+            float right = opening.right() * width;
+            for (var m : measures)
+                if (Math.abs(m.top() - opening.top()) * height < staff.gap())
+                    right = Math.max(right, m.right() * width);
+            if (token.annotationLeft() * width < left || token.right() * width > right) continue;
+            if (provedBeat || Double.isFinite(TempoEquationInk.printedBeatUnit(token, gray, width, height, equals, 200))
+                    || Double.isFinite(TempoEquationInk.printedBeatUnit(token, gray, width, height, equals, 165)))
+                return first;
+        }
+        return -1;
     }
 }
