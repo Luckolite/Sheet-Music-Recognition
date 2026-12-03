@@ -75,7 +75,7 @@ final class WholeRestClassifier {
                 || staffs == null
                 || notes == null
                 || otherRests == null) return List.of();
-        var printed = RawStaffLineDetector.detect(gray, width, height);
+        var printed = RawStaffLineDetector.detectPrepared(gray, width, height);
         var result = new ArrayList<Decision>();
         for (var staff : staffs) {
             if (staff == null

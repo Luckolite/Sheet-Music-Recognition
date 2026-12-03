@@ -23,7 +23,7 @@ final class TripletRhythmDetector {
         private List<RawStaffLineDetector.StaffLines> lines;
 
         List<RawStaffLineDetector.StaffLines> detect(byte[] gray, int width, int height) {
-            if (lines == null) lines = RawStaffLineDetector.detect(gray, width, height);
+            if (lines == null) lines = RawStaffLineDetector.detectPrepared(gray, width, height);
             return lines;
         }
     }
@@ -1864,7 +1864,7 @@ final class TripletRhythmDetector {
                 continue;
 
             var bar = score.measures().get(measure);
-            if (sourceStaffs == null) sourceStaffs = RawStaffLineDetector.detect(gray, width, height);
+            if (sourceStaffs == null) sourceStaffs = RawStaffLineDetector.detectPrepared(gray, width, height);
             var localStaffs = sourceStaffs.stream()
                     .filter(staff -> staff.center() >= bar.top() * height
                             && staff.center() <= bar.bottom() * height).toList();

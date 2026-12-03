@@ -16,15 +16,20 @@ public final class RawStaffPageMemoTest {
         var labels = new byte[gray.length];
         try (var scope = RegionalStaffSeeds.memoizePage()) {
             RegionalStaffSeeds.bindPreparedRasters(labels, gray, WIDTH, HEIGHT);
-            var first = RawStaffLineDetector.detect(gray, WIDTH, HEIGHT);
+            assertEquals(1, RawStaffLineDetector.detect(gray, WIDTH, HEIGHT).size());
+            assertNull(scope.rawStaffLines);
+            var first = RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT);
+            var snapshot = scope.rawStaffLines;
+            assertNotNull(snapshot);
             assertEquals(1, first.size());
             assertArrayEquals(ROWS, first.get(0).rows());
             first.get(0).rows()[0] = 0;
-            var next = RawStaffLineDetector.detect(gray, WIDTH, HEIGHT);
+            var next = RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT);
             assertArrayEquals(ROWS, next.get(0).rows());
+            assertSame(snapshot, scope.rawStaffLines);
             next.get(0).rows()[1] = 0;
             RegionalStaffSeeds.bindPreparedRasters(labels.clone(), gray, WIDTH, HEIGHT);
-            assertArrayEquals(ROWS, RawStaffLineDetector.detect(gray, WIDTH, HEIGHT).get(0).rows());
+            assertArrayEquals(ROWS, RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT).get(0).rows());
         }
     }
 
@@ -36,19 +41,19 @@ public final class RawStaffPageMemoTest {
         Arrays.fill(blank, (byte)255);
         try (var outer = RegionalStaffSeeds.memoizePage()) {
             RegionalStaffSeeds.bindPreparedRasters(labels, gray, WIDTH, HEIGHT);
-            assertEquals(1, RawStaffLineDetector.detect(gray, WIDTH, HEIGHT).size());
-            assertTrue(RawStaffLineDetector.detect(blank, WIDTH, HEIGHT).isEmpty());
+            assertEquals(1, RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT).size());
+            assertTrue(RawStaffLineDetector.detectPrepared(blank, WIDTH, HEIGHT).isEmpty());
             try (var inner = RegionalStaffSeeds.memoizePage()) {
                 RegionalStaffSeeds.bindPreparedRasters(labels, blank, WIDTH, HEIGHT);
-                assertTrue(RawStaffLineDetector.detect(blank, WIDTH, HEIGHT).isEmpty());
-                assertTrue(RawStaffLineDetector.detect(blank, WIDTH, HEIGHT).isEmpty());
-                assertEquals(1, RawStaffLineDetector.detect(gray, WIDTH, HEIGHT).size());
+                assertTrue(RawStaffLineDetector.detectPrepared(blank, WIDTH, HEIGHT).isEmpty());
+                assertTrue(RawStaffLineDetector.detectPrepared(blank, WIDTH, HEIGHT).isEmpty());
+                assertEquals(1, RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT).size());
             }
-            assertEquals(1, RawStaffLineDetector.detect(gray, WIDTH, HEIGHT).size());
+            assertEquals(1, RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT).size());
             RegionalStaffSeeds.bindPreparedRasters(labels, blank, WIDTH, HEIGHT);
             Arrays.fill(gray, (byte)255);
             RegionalStaffSeeds.bindPreparedRasters(labels, gray, WIDTH, HEIGHT);
-            assertTrue(RawStaffLineDetector.detect(gray, WIDTH, HEIGHT).isEmpty());
+            assertTrue(RawStaffLineDetector.detectPrepared(gray, WIDTH, HEIGHT).isEmpty());
         }
     }
 

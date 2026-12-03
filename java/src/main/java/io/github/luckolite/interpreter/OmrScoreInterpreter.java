@@ -14377,7 +14377,7 @@ final class OmrScoreInterpreter {
             }
         }
         for (RawStaffLineDetector.StaffLines raw :
-                RawStaffLineDetector.detect(gray, width, height)) {
+                RawStaffLineDetector.detectPrepared(gray, width, height)) {
             Staff recovered = new Staff(raw.top(), raw.bottom(), raw.gap());
             float[] pitch = printedStaffPitch(gray, width, height, raw);
             // Semantic paint can shorten the outer-line spacing by several pixels. That

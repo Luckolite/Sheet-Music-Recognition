@@ -480,7 +480,7 @@ final class SixteenthRestDetector {
     private static List<Staff> printedRestFrames(
             byte[] gray, int width, int height, List<Staff> staffs) {
         if (gray == null || gray.length != (long) width * height || staffs == null) return staffs;
-        var printed = RawStaffLineDetector.detect(gray, width, height);
+        var printed = RawStaffLineDetector.detectPrepared(gray, width, height);
         var result = new ArrayList<Staff>();
         for (var staff : staffs) {
             if (staff.pitchTrack() != null && !FlatRestRulePlane.trackFitsSeed(staff, width)) {

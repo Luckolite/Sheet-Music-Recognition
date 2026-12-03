@@ -103,7 +103,7 @@ public final class MeterChangeDetector {
                 || labels.length != width * height
                 || gray.length != width * height) return List.of();
         var readings = new java.util.TreeMap<Integer, java.util.Set<ScoreMeterChange>>();
-        var rawStaffs = RawStaffLineDetector.detect(gray, width, height);
+        var rawStaffs = RawStaffLineDetector.detectPrepared(gray, width, height);
         var staffs = signatureStaffs(labels, gray, width, height, rawStaffs);
         for (var geometry : staffs)
             for (var reading :

@@ -8923,6 +8923,11 @@
         "reviewed_app_commit": "94fd72c52d9e52ba64b22dbcbeb2c4c89c0672cc",
         "normalized_scope_sha256": "122a907a90f190fd75d045c20729815f1c758062b59e12bac4d222b5aa6cf1e4",
         "scope": "Same query cache and defensive snapshot copy. Each platform retains its existing projection, raster word provider, and staff-evidence filters."
+      },
+      "prepared_raw_staff_callers_review": {
+        "reviewed_app_commit": "a6a82b79c27d61ca09d1e77f7b5c6b9c9411b7ad",
+        "normalized_scope_sha256": "e5eaf681076b2442dcedad1cc8c0686bf7adca6ce7bb7c1676a0f920b1dbb2e0",
+        "scope": "Same explicit prepared-page memo entry and defensive snapshots. Both ordinary detector bodies match their original uncached implementations. Only prepared raster consumers opt in."
       }
     },
     "RawWholeRestVoiceEvidence.java": {
@@ -12080,16 +12085,18 @@
     "WholeRestClassifier.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WholeRestClassifier.java",
       "origin": "Original global interpreter helper; Apache-2.0.",
-      "source_sha256": "88c422a28e11713357f734b482863dfadd6f5ed4a7c16a948724afaa996a819e",
-      "source_normalized_sha256": "88c422a28e11713357f734b482863dfadd6f5ed4a7c16a948724afaa996a819e",
+      "source_sha256": "a7d620fb97a032a54f53f198401e0d8806ceb28d7757374eed8a95ac3699dd4e",
+      "source_normalized_sha256": "a7d620fb97a032a54f53f198401e0d8806ceb28d7757374eed8a95ac3699dd4e",
       "reviewed_source_state": "committed reviewed complete ending-bar optical envelope",
       "review_note": "Accepted same-value, same-owner meter readings normalize horizontal padding only when their nonempty sampled global SYMBOL pixel sets match exactly and the union adds none. Rival readings remain visible; no outside-component ink ownership, new OCR votes, models or private fixtures.",
-      "standalone_sha256": "43ccf4438f68d5239cf46d64f50167b5045b9f7ec7fcb4744ae6c3120a47aa8c",
-      "reviewed_app_commit": "8bd9acf128cc1cf64c3699c8db8a558181efd4a1",
+      "standalone_sha256": "25dd35e1a4629a63c8ccfdea2442d34ffe12aa82d67445aebdfa9fe49fb2f4a6",
+      "reviewed_app_commit": "a6a82b79c27d61ca09d1e77f7b5c6b9c9411b7ad",
       "scoped_reviewed_app_commit": "8bd9acf128cc1cf64c3699c8db8a558181efd4a1",
       "reviewed_app_base_commit": "f4ebeee8e619a482c1f3295032b18b34aa7e38f5",
       "license": "Apache-2.0",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WholeRestClassifier.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WholeRestClassifier.java",
+      "standalone_normalized_sha256": "25dd35e1a4629a63c8ccfdea2442d34ffe12aa82d67445aebdfa9fe49fb2f4a6",
+      "prepared_raw_staff_callers_review": "Namespace-equivalent complete source. Explicitly reuses raw staff results for its prepared-page raster."
     },
     "WholeRestMeterContext.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WholeRestMeterContext.java",
@@ -13521,15 +13528,16 @@
     },
     "PairedInlineCommonTime.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PairedInlineCommonTime.java",
-      "source_sha256": "c7fa3b883ae25b0bfb1ab5578fa3edce3bc046e8bb48c5fc0f3b660c551f0c3b",
-      "source_normalized_sha256": "c7fa3b883ae25b0bfb1ab5578fa3edce3bc046e8bb48c5fc0f3b660c551f0c3b",
+      "source_sha256": "62813082d3ec31ee9f8fee943abce23278a3f223eea7265b3b6dccfd4ad0d176",
+      "source_normalized_sha256": "62813082d3ec31ee9f8fee943abce23278a3f223eea7265b3b6dccfd4ad0d176",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PairedInlineCommonTime.java",
-      "standalone_sha256": "df68a0f7ea5d63a922f1357610f45a1abd1bd9f5c25e06be6b93bbbbfa714940",
-      "standalone_normalized_sha256": "df68a0f7ea5d63a922f1357610f45a1abd1bd9f5c25e06be6b93bbbbfa714940",
+      "standalone_sha256": "c9014f113ababdab20bbcb038522cd3d47aaebacddde3aeb664e262af8ea0e39",
+      "standalone_normalized_sha256": "c9014f113ababdab20bbcb038522cd3d47aaebacddde3aeb664e262af8ea0e39",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "3fc9cccdda929469c563f6668257a5911bff2569",
+      "reviewed_app_commit": "a6a82b79c27d61ca09d1e77f7b5c6b9c9411b7ad",
       "current_source_review": "Shared complete doublebar and aligned independently complete common-time glyph copies prove inline4/4 and own only their exact normalized head-label crops. Existing standalone clef/cavity route unchanged. Original procedural controls only.",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "prepared_raw_staff_callers_review": "Namespace-equivalent complete source. Explicitly reuses raw staff results for its prepared-page raster."
     },
     "PairedInlineCommonTimeTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PairedInlineCommonTimeTest.java",

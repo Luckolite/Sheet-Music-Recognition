@@ -1175,7 +1175,7 @@ final class TempoChangeDetector {
         }
 
         List<RawStaffLineDetector.StaffLines> staffs() {
-            if (staffs == null) staffs = RawStaffLineDetector.detect(gray, width, height);
+            if (staffs == null) staffs = RawStaffLineDetector.detectPrepared(gray, width, height);
             return staffs;
         }
 

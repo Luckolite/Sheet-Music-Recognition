@@ -1036,7 +1036,7 @@ final class OmrMeasurePostProcessor {
         float semanticSystemStep = typicalSystemStep(semanticCenters);
         // Deskew detection only; boundaries and note coordinates stay on the original page.
         List<RawStaffLineDetector.StaffLines> rawStaffs =
-                RawStaffLineDetector.detect(detectionGray, width, height);
+                RawStaffLineDetector.detectPrepared(detectionGray, width, height);
         var rawGaps = rawStaffs.stream().map(RawStaffLineDetector.StaffLines::gap).sorted().toList();
         float usualGap = rawGaps.isEmpty() ? Float.POSITIVE_INFINITY : rawGaps.get(rawGaps.size() / 2);
         for (RawStaffLineDetector.StaffLines raw : rawStaffs) {

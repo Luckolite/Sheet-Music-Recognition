@@ -48,9 +48,6 @@ final class RawStaffLineDetector {
         if (gray == null || width < 24 || height < 5 || gray.length != (long) width * height)
             return List.of();
 
-        var memo = RegionalStaffSeeds.boundGray(gray, width, height);
-        if (memo != null && memo.rawStaffLines != null) return copyStaffLines(memo.rawStaffLines);
-
         int minimumStrength = Math.max(24, Math.round(width * .25f));
         int[] rowStrength = new int[height];
         int rowsNeeded = 5;
@@ -59,16 +56,23 @@ final class RawStaffLineDetector {
             rowStrength[y] = strength;
             if (rowsNeeded > 0) {
                 if (strength >= minimumStrength) rowsNeeded--;
-                if (height - 1 - y < rowsNeeded) return rememberStaffLines(memo, List.of());
+                if (height - 1 - y < rowsNeeded) return List.of();
             }
         }
 
         List<StaffLines> detected =
                 detectFromStrength(rowStrength, minimumStrength, height, false, gray, width);
-        if (detected.size() < 4) return rememberStaffLines(memo, detected);
+        if (detected.size() < 4) return detected;
         List<StaffLines> result = new ArrayList<>(detected);
         retainDominantStaffScale(result, gray, width, height);
-        return rememberStaffLines(memo, List.copyOf(result));
+        return List.copyOf(result);
+    }
+
+    /** Reuses the decoder's bound read-only page raster across repeated consumers. */
+    static List<StaffLines> detectPrepared(byte[] gray, int width, int height) {
+        var memo = RegionalStaffSeeds.boundGray(gray, width, height);
+        if (memo != null && memo.rawStaffLines != null) return copyStaffLines(memo.rawStaffLines);
+        return rememberStaffLines(memo, detect(gray, width, height));
     }
 
     private static List<StaffLines> rememberStaffLines(
@@ -306,7 +310,7 @@ final class RawStaffLineDetector {
         // Independent complete printed staves can still establish the notation envelope.
         if (proved < 2) {
             int rawProved = 0, rawFirst = height, rawLast = -1;
-            for (var staff : detect(gray, width, height)) {
+            for (var staff : detectPrepared(gray, width, height)) {
                 if (evidence.darkRules(staff) < 4) continue;
                 rawProved++;
                 rawFirst = Math.min(rawFirst, staff.top());

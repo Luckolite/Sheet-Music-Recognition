@@ -30,7 +30,7 @@ final class BracketedDuplets {
                 if (!mixedPair(a,b) || a.tupletDivisor() != 1 || b.tupletDivisor() != 1
                         || a.measureIndex() >= measures.size()) continue;
                 if (changed != null && changed.get(first).tupletDivisor() != 1) continue;
-                if (tracks == null) tracks = RawStaffLineDetector.detect(gray, width, height);
+                if (tracks == null) tracks = RawStaffLineDetector.detectPrepared(gray, width, height);
                 var bar = measures.get(a.measureIndex());
                 var staves = tracks.stream().filter(s -> s.center() >= bar.top() * height
                         && s.center() <= bar.bottom() * height).toList();
