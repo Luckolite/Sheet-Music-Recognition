@@ -55,6 +55,87 @@ public final class ScoreNoteTiming {
         }
     }
 
+    private record OpeningDupleClock(java.util.Map<ScoreNoteEvent, Double> beats, double pickup) {}
+
+    /** Printed 2/4 can align both opening staves even when its header shifts the playable edge. */
+    private static OpeningDupleClock openingDupleClock(ScorePageInterpretation score) {
+        if (score.firstMeasureNumber() > 1 || score.measures().isEmpty()
+                || !score.meterChanges().contains(new ScoreMeterChange(0, 2, 4))
+                || score.rests().stream().anyMatch(rest -> rest.measureIndex() == 0)) return null;
+        var upper = new ArrayList<ScoreNoteEvent>();
+        var lower = new ArrayList<ScoreNoteEvent>();
+        for (var note : score.notes()) {
+            if (note.measureIndex() != 0) continue;
+            if (note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || grace(note) || note.crossStaffBeam() || note.tiedFromPrevious()
+                    || note.leadingRestBeats() > 0 || note.followingRestBeats() > 0) return null;
+            (note.staffIndex() == 0 ? upper : lower).add(note);
+        }
+        Comparator<ScoreNoteEvent> byPosition = Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure);
+        upper.sort(byPosition);
+        lower.sort(byPosition);
+        var a = buildRhythmGroups(upper);
+        var b = buildRhythmGroups(lower);
+        if (a.isEmpty() || a.size() != b.size() || a.size() > 2) return null;
+        var first = a.get(0);
+        var otherFirst = b.get(0);
+        if (first.notes.size() < 2 || otherFirst.notes.size() < 2) return null;
+        double separation = Math.abs(first.position - otherFirst.position);
+        double pickup = Double.NaN;
+        if (a.size() == 1) {
+            if (separation > .025f || first.position < .30f || first.position > .72f
+                    || !(uniformLiteralDuration(first) == .5 && supportsEighthPickup(otherFirst)
+                            || uniformLiteralDuration(otherFirst) == .5 && supportsEighthPickup(first))
+                    || !narrowOpeningBar(score.measures())) return null;
+            pickup = .5;
+        } else {
+            var second = a.get(1);
+            var otherSecond = b.get(1);
+            if (separation > .085f || Math.max(first.position, otherFirst.position) > .40f
+                    || Math.min(second.position, otherSecond.position) < .58f
+                    || Math.max(second.position, otherSecond.position) > .86f
+                    || Math.abs(second.position - otherSecond.position) > .045f) return null;
+            boolean lowerClock = uniformLiteralDuration(otherFirst) == 1 && uniformLiteralDuration(otherSecond) == 1;
+            boolean upperClock = uniformLiteralDuration(first) == 1 && uniformLiteralDuration(second) == 1;
+            if (!(lowerClock && hasQuarterChord(first) && hasQuarterChord(second)
+                    || upperClock && hasQuarterChord(otherFirst) && hasQuarterChord(otherSecond))) return null;
+        }
+        var beats = new java.util.IdentityHashMap<ScoreNoteEvent, Double>();
+        for (int attack = 0; attack < a.size(); attack++) {
+            for (var note : a.get(attack).notes) beats.put(note, (double) attack);
+            for (var note : b.get(attack).notes) beats.put(note, (double) attack);
+        }
+        return new OpeningDupleClock(beats, pickup);
+    }
+
+    private static boolean supportsEighthPickup(RhythmGroup chord) {
+        boolean flagged = false;
+        for (var note : chord.notes) {
+            double duration = writtenDurationBeats(note);
+            if (duration == .5) flagged = true;
+            else if (duration != 1 || note.stemDirection() != 0 || note.beamCount() != 0) return false;
+        }
+        return flagged;
+    }
+
+    private static boolean hasQuarterChord(RhythmGroup chord) {
+        long quarters = chord.notes.stream().filter(note -> writtenDurationBeats(note) == 1).count();
+        return quarters >= 2 && quarters * 3 >= chord.notes.size() * 2;
+    }
+
+    private static boolean narrowOpeningBar(List<MeasureRegion> measures) {
+        if (measures.size() < 3) return false;
+        var first = measures.get(0);
+        var next = measures.get(1);
+        var following = measures.get(2);
+        float firstWidth = first.right() - first.left();
+        float tolerance = (first.bottom() - first.top()) * .20f;
+        return first.right() < next.left() && next.right() < following.left()
+                && Math.abs(first.top() - next.top()) < tolerance
+                && Math.abs(first.top() - following.top()) < tolerance
+                && firstWidth <= Math.min(next.right() - next.left(), following.right() - following.left()) * .50f;
+    }
+
     /** Bounded, thread-confined reuse while the caller resolves an unchanged score snapshot. */
     public static final class TimingSession implements AutoCloseable {
         private final TimingSession previous = SESSION.get();
@@ -90,8 +171,14 @@ public final class ScoreNoteTiming {
 
         private final java.util.IdentityHashMap<ScoreNoteEvent, Double> tremoloAdvances;
         private final java.util.Map<ScoreNoteEvent, ScoreNoteEvent> tremoloPredecessors;
+        private OpeningDupleClock openingDuple;
+
+        double provedOpeningDuplePickup() {
+            return openingDuple == null ? Double.NaN : openingDuple.pickup();
+        }
 
         private TimingSession() {
+            openingDuple = previous == null ? null : previous.openingDuple;
             tremoloAdvances =
                     previous == null ? new java.util.IdentityHashMap<>() : previous.tremoloAdvances;
             tremoloPredecessors = previous == null ? java.util.Map.of() : previous.tremoloPredecessors;
@@ -113,6 +200,7 @@ public final class ScoreNoteTiming {
 
         private TimingSession(ScorePageInterpretation score) {
             this(score.notes(), score.tremoloSource());
+            openingDuple = openingDupleClock(score);
         }
 
         private Double get(List<ScoreNoteEvent> notes, TimingKey key) {
@@ -590,6 +678,10 @@ public final class ScoreNoteTiming {
         if (target == null || notes == null || notes.isEmpty())
             return beatInMeasure(target, beatsPerMeasure);
         TimingSession timing = SESSION.get();
+        if (timing != null && timing.openingDuple != null) {
+            Double anchored = timing.openingDuple.beats().get(target);
+            if (anchored != null && anchored < beatsPerMeasure) return anchored;
+        }
         var earlierEndpoint = timing == null ? null : timing.tremoloPredecessors.get(target);
         if (earlierEndpoint != null && !timing.tremoloPredecessors.containsKey(earlierEndpoint)
                 && measureVoice(target, notes).contains(earlierEndpoint)) {
@@ -1102,6 +1194,10 @@ public final class ScoreNoteTiming {
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
         var pairedSession = SESSION.get();
+        if (pairedSession != null && pairedSession.openingDuple != null
+                && Double.isFinite(pairedSession.openingDuple.pickup())
+                && pairedSession.openingDuple.beats().containsKey(target))
+            return pairedSession.openingDuple.pickup();
         if (pairedSession != null && pairedSession.tremoloAdvances.containsKey(target))
             return pairedSession.tremoloAdvances.get(target);
         GracePlayback grace = gracePlayback(target, notes);
