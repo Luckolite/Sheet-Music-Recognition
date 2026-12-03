@@ -231,6 +231,24 @@ public final class CameraPerspectiveTest {
         assertNull(CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT));
     }
 
+    @Test
+    public void acceptsShortOrNearlyLevelProjectionWithEveryPaperEdgeVisible() {
+        double[][] level = {{.413, .231}, {.900, .350}, {.563, .765}, {.100, .769}};
+        double[][] shortProjection = {{.106, .430}, {.364, .085}, {.894, .623}, {.460, .915}};
+        for (var paper : List.of(level, shortProjection)) {
+            var map = CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT);
+            assertNotNull(map);
+            var corners = new CameraPerspective.Point[]{
+                    map.source(0, 0), map.source(1, 0), map.source(1, 1), map.source(0, 1)};
+            for (int i = 0; i < corners.length; i++) {
+                assertEquals(paper[i][0], corners[i].x(), .013);
+                assertEquals(paper[i][1], corners[i].y(), .013);
+            }
+            for (var corner : paper) corner[0] -= .134;
+            assertNull(CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT));
+        }
+    }
+
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);

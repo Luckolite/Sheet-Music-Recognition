@@ -178,7 +178,7 @@ final class CameraPaperBoundary {
         for (var edge : edges) if (edge == null) return null;
         double rollX = Math.abs(edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
         double rollY = Math.abs(edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
-        if (rollX < (levelEdge ? .14 : .23) || rollY < (levelEdge ? .40 : .23)
+        if (rollX < (levelEdge ? .12 : .23) || rollY < (levelEdge ? .40 : .23)
                 || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > .42) return null;
         if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return null;
         var corners = paperCorners(edges[0], edges[1], edges[2], edges[3]);
@@ -186,6 +186,7 @@ final class CameraPaperBoundary {
             double x = corner.x() * GRID - .5, y = corner.y() * GRID - .5;
             if (!(x >= 4 && x <= LAST - 4 && y >= 4 && y <= LAST - 4)) return null;
         }
+        boolean completeSideProof = true;
         for (int i = 0; i < corners.length; i++) {
             var first = corners[i];
             var last = corners[(i + 1) % corners.length];
@@ -204,9 +205,18 @@ final class CameraPaperBoundary {
                 if (inside >= 145 && inside - outside >= 28) witnesses++;
             }
             if (witnesses < 4) return null;
+            completeSideProof &= witnesses == 5;
         }
+        if (levelEdge && rollX < .14 && !completeSideProof) return null;
+        // A strong signed roll can shorten the horizontal projection even when all four
+        // borders are directly visible. Require every side sample before using the edge-length gate.
+        double frameAspect = height / (double) width;
+        var projection = CameraPerspective.fromObliqueCorners(
+                corners[0], corners[1], corners[2], corners[3], frameAspect, .42, transposedEdge);
+        if (projection != null || transposedEdge || !completeSideProof || Math.min(rollX, rollY) < .40)
+            return projection;
         return CameraPerspective.fromObliqueCorners(
-                corners[0], corners[1], corners[2], corners[3], height / (double) width, .42, transposedEdge);
+                corners[0], corners[1], corners[2], corners[3], frameAspect, .42, true);
     }
 
     private static CameraPerspective perspective(Edge top, Edge bottom, Edge left, Edge right,
