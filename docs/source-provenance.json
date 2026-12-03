@@ -6635,14 +6635,14 @@
     },
     "OpeningPickupContent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningPickupContent.java",
-      "source_sha256": "ece13805962634aae17ff5c431a7983dec5fe6cfd5e1d14206d3d25dd8303e0f",
-      "source_normalized_sha256": "88d06f705a8eff655d75db934bd21ea4508d7955833e772a1ad663acd4167dc2",
-      "standalone_sha256": "c6dd7193ce6620e6cfbde26dc94141e80d60c88c5ed5d0427d383d5702178aff",
+      "source_sha256": "bfa6a95bc16553d59f881c11d0fd932870935444339d77fc197117ac0829ad64",
+      "source_normalized_sha256": "0c57f3088f296a916e53c1a4b370ca032bb95969c7b4f51b76ea820724d3cd22",
+      "standalone_sha256": "0b1e20ecbae2b301c67564db7367457fedee204f0e7b614a41e4490c9ef9ee04",
       "license": "Apache-2.0",
-      "review_note": "A complete silent opening bar vetoes numbering-only pickup only with explicit unique opening meter, no opening attacks and one unambiguous nominal-span rest in every known staff lane. Unknown, duplicate, conflicting, incomplete or short contents preserve prior inference. Native and standalone callers share the same AND guard. Original Apache-2.0 generated scenarios; no private score assets or protocol/model change.",
-      "reviewed_app_base_commit": "7f4cd1d08e180ac7e31619134203bddddd476f74",
+      "review_note": "A complete silent opening bar vetoes numbering-only pickup only with explicit unique opening meter, no opening attacks and one unambiguous nominal-span rest in every known staff lane. Unknown, duplicate, conflicting, incomplete or short contents preserve prior inference. Native and standalone callers share the same AND guard. Original Apache-2.0 generated scenarios; no private score assets or protocol/model change. A paired 6/8 alias proof can also establish an eighth-rest pickup on the first physical page.",
+      "reviewed_app_base_commit": "c3c577b538ab868a63e554ef5c0164a7297e74c3",
       "reviewed_source_state": "committed",
-      "scoped_reviewed_app_commit": "c98790ccc786348021df0c3c25d3a3fa7900828f",
+      "scoped_reviewed_app_commit": "3fde83d8a0ba3dc9caa23ff3316adec1e7da712a",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningPickupContent.java"
     },
     "OpeningWorkHeading.java": {
