@@ -45,6 +45,14 @@ final class RawStaffLineDetector {
             Comparator.comparingDouble(Candidate::score).reversed();
 
     static List<StaffLines> detect(byte[] gray, int width, int height) {
+        return detect(gray, width, height, false);
+    }
+
+    static List<StaffLines> detectDeskewed(byte[] gray, int width, int height) {
+        return detect(gray, width, height, true);
+    }
+
+    private static List<StaffLines> detect(byte[] gray, int width, int height, boolean deskewed) {
         if (gray == null || width < 24 || height < 5 || gray.length != (long) width * height)
             return List.of();
 
@@ -61,7 +69,7 @@ final class RawStaffLineDetector {
         }
 
         List<StaffLines> detected =
-                detectFromStrength(rowStrength, minimumStrength, height, false, gray, width);
+                detectFromStrength(rowStrength, minimumStrength, height, false, gray, width, null, deskewed);
         if (detected.size() < 4) return detected;
         List<StaffLines> result = new ArrayList<>(detected);
         retainDominantStaffScale(result, gray, width, height);
@@ -586,6 +594,17 @@ final class RawStaffLineDetector {
             byte[] gray,
             int width,
             FaintQuarterRestInk.Budget quarterBudget) {
+        return detectFromStrength(rowStrength, minimumStrength, height, filterScale, gray, width, quarterBudget, false);
+    }
+
+    private static List<StaffLines> detectFromStrength(
+            int[] rowStrength,
+            int minimumStrength,
+            int height,
+            boolean filterScale,
+            byte[] gray,
+            int width,
+            FaintQuarterRestInk.Budget quarterBudget, boolean deskewed) {
         if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
         if (quarterBudget != null && gray != null) throw new FaintQuarterRestInk.Refusal();
 
@@ -635,7 +654,7 @@ final class RawStaffLineDetector {
 
                 if (!overlaps && gray != null
                         && !hasPrintedRules(candidate, gray, width, height, minimumRuleSupport,
-                                ruleEvidence)) continue;
+                                ruleEvidence, deskewed)) continue;
                 if (!overlaps)
                     FaintQuarterRestInk.add(
                             quarterBudget,
@@ -663,19 +682,47 @@ final class RawStaffLineDetector {
     /** Shadows can form periodic dark projection peaks without any thin printed rules. */
     private static boolean hasPrintedRules(
             Candidate candidate, byte[] gray, int width, int height, int minimum,
-            Map<RuleProbe, Boolean> evidence) {
+            Map<RuleProbe, Boolean> evidence, boolean deskewed) {
         int flank = Math.max(2, Math.round(candidate.gap() * .32f));
         int minimumRun = Math.max(12, Math.round(candidate.gap() * 3));
         for (int row : candidate.rows()) {
             var probe = new RuleProbe(row, flank, minimumRun);
             Boolean supported = evidence.get(probe);
             if (supported == null) {
-                supported = printedRuleAt(gray, width, height, row, flank, minimum, minimumRun, DARK);
+                supported = printedRuleAt(gray, width, height, row, flank, minimum, minimumRun, DARK)
+                        || deskewed && steppedPrintedRule(gray, width, height, row, flank, minimum, minimumRun);
                 if (evidence.size() < 4096) evidence.put(probe, supported);
             }
             if (!supported) return false;
         }
         return true;
+    }
+
+    /** The snapped deskew can move a continuous thin rule between adjacent rows. */
+    private static boolean steppedPrintedRule(byte[] gray, int width, int height, int center,
+            int flank, int minimum, int minimumRun) {
+        if (center <= flank || center >= height - flank - 1) return false;
+        int above = flank * width;
+        int run = 0;
+        boolean continuous = false;
+        int first = (center - 1) * width, last = first + 2 * width;
+        for (int x = 0; x < width; x++) {
+            boolean supported = false;
+            for (int at = first + x; at <= last + x; at += width) {
+                int ink = gray[at] & 255;
+                if (ink <= DARK && (gray[at - above] & 255) >= ink + 12
+                        && (gray[at + above] & 255) >= ink + 12) {
+                    supported = true;
+                    break;
+                }
+            }
+            if (supported) {
+                minimum--;
+                if (++run >= minimumRun) continuous = true;
+                if (minimum <= 0 && continuous) return true;
+            } else run = 0;
+        }
+        return false;
     }
 
     private static int printedRuleCount(Candidate candidate, byte[] gray, int width, int height) {
