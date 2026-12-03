@@ -5555,6 +5555,30 @@
       "reviewed_source_state": "Exact package-normalized paired sources; original pixel/consensus/caller controls. Whole-library Android runtime unverified.",
       "review_note": "Continuous five-line raster support can advance an existing staff boundary; collection captions and notation directions retain their roles. No score-specific rules, models or wire changes."
     },
+    "MeterCandidateSearch.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCandidateSearch.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCandidateSearch.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "d114c0b4fb2e6a011b7da6fb5116d4e1ccfe1cfc",
+      "reviewed_source_state": "committed-app-source",
+      "shared_crop_and_rest_review": "Shared numeric meter crop scanning, existing eligibility predicate and scan budget.",
+      "source_sha256": "a406a4aeb503c1c1ef5b5bd219a6610ee2ffc018901d6804f580dbd3781d3e59",
+      "source_normalized_sha256": "a406a4aeb503c1c1ef5b5bd219a6610ee2ffc018901d6804f580dbd3781d3e59",
+      "standalone_sha256": "9b93953e887379c2f887a335ed25c4ef7537975e66382066909ef6e80566a992",
+      "standalone_normalized_sha256": "9b93953e887379c2f887a335ed25c4ef7537975e66382066909ef6e80566a992"
+    },
+    "MeterCandidateSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCandidateSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCandidateSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "d114c0b4fb2e6a011b7da6fb5116d4e1ccfe1cfc",
+      "reviewed_source_state": "committed-app-source",
+      "shared_crop_and_rest_review": "The compile-time boundary policy preserves projected app crops and standalone local retries with retained seed ownership.",
+      "source_sha256": "37caab8988b7d460d92e9c6fb7f3fe0e3b5635fadcf20419984b12ce920fff1a",
+      "source_normalized_sha256": "37caab8988b7d460d92e9c6fb7f3fe0e3b5635fadcf20419984b12ce920fff1a",
+      "standalone_sha256": "5490be1c279be888f54c44062a2fb6deaf9820ed0947517becdac3f4336c1f34",
+      "standalone_normalized_sha256": "5490be1c279be888f54c44062a2fb6deaf9820ed0947517becdac3f4336c1f34"
+    },
     "MeterChangeDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterChangeDetector.java",
       "opening_two_over_four_review": {
@@ -5857,13 +5881,26 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestBarGeometry.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiRestBarGeometry.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
+      "reviewed_app_commit": "d114c0b4fb2e6a011b7da6fb5116d4e1ccfe1cfc",
       "reviewed_source_state": "committed-app-source",
       "shared_rest_and_cache_review": "Shared raster geometry for capped multi-measure rest bars.",
-      "source_sha256": "705130e084a230dc789312237fe677b7323c5c549c2826af8699952342ac247e",
-      "source_normalized_sha256": "705130e084a230dc789312237fe677b7323c5c549c2826af8699952342ac247e",
-      "standalone_sha256": "7003be8ffbe447fa1b4581c5290ca53648bf0dea405b53358e7e832817a9336a",
-      "standalone_normalized_sha256": "7003be8ffbe447fa1b4581c5290ca53648bf0dea405b53358e7e832817a9336a"
+      "source_sha256": "f7560caec5b30fea6b79163f1ebdc3fb609638a8a0251aa31a0d031d28aa76fd",
+      "source_normalized_sha256": "f7560caec5b30fea6b79163f1ebdc3fb609638a8a0251aa31a0d031d28aa76fd",
+      "standalone_sha256": "31840376fdfb3165f81b1a2422f8bd617bcd333a87f3c363ed27f594ecd29164",
+      "standalone_normalized_sha256": "31840376fdfb3165f81b1a2422f8bd617bcd333a87f3c363ed27f594ecd29164",
+      "shared_crop_and_rest_review": "Shared wide, block and cross-staff multi-rest raster evidence. Each decoder retains its page and candidate admission rules."
+    },
+    "MultiRestCountPlacement.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestCountPlacement.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiRestCountPlacement.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "d114c0b4fb2e6a011b7da6fb5116d4e1ccfe1cfc",
+      "reviewed_source_state": "committed-app-source",
+      "shared_crop_and_rest_review": "Shared ink and staff position evidence for assigning a printed multi-measure rest count.",
+      "source_sha256": "3f86cbfd2e15a519b21a3fa82196f4f412617f4cff94eee33085b0d713db22d1",
+      "source_normalized_sha256": "3f86cbfd2e15a519b21a3fa82196f4f412617f4cff94eee33085b0d713db22d1",
+      "standalone_sha256": "d5c67c81faaeb336f0c9b3c2842fe4b686cbe0f8137fe909e0645fae67808d87",
+      "standalone_normalized_sha256": "d5c67c81faaeb336f0c9b3c2842fe4b686cbe0f8137fe909e0645fae67808d87"
     },
     "MultiRestCountGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestCountGlyphs.java",
