@@ -68,7 +68,7 @@ final class RawNumeralComponents {
             ObservedFringeContinuation.Charge charge,
             Runnable newComponent) {
         return capture(gray, width, height, left, top, right, bottom,
-                threshold, charge, newComponent, 16_384, true);
+                threshold, charge, newComponent, 16_384);
     }
 
     static RawNumeralComponents captureLongWindow(
@@ -80,14 +80,15 @@ final class RawNumeralComponents {
             byte[] gray, int width, int height, int left, int top, int right, int bottom,
             int threshold) {
         return capture(gray, width, height, left, top, right, bottom, threshold,
-                null, () -> {}, 650_000, false);
+                RawNumeralScanPolicy.ALWAYS_CHARGE ? () -> {} : null, () -> {}, 650_000);
     }
 
     private static RawNumeralComponents capture(
             byte[] gray, int width, int height, int left, int top, int right, int bottom,
             int threshold, ObservedFringeContinuation.Charge charge, Runnable newComponent,
-            int maxCells, boolean chargeWork) {
-        if (left > right || top > bottom)
+            int maxCells) {
+        if ((RawNumeralScanPolicy.VALIDATE_THRESHOLD && (threshold < 0 || threshold > 255))
+                || left > right || top > bottom)
             throw new IllegalArgumentException("raw core graph bounds");
         int w = right - left + 1, h = bottom - top + 1;
         if (gray == null
@@ -103,15 +104,13 @@ final class RawNumeralComponents {
                 || (long) w * h > maxCells)
             throw new IllegalArgumentException("raw core graph bounds");
         int cells = w * h;
-        int fullQueueAt = Math.min(chargeWork ? 8192 : 4096, cells / 4);
-        int growthFactor = chargeWork ? 2 : 4;
         BitSet seen = null;
         int[] queue = null;
         var components = new ArrayList<Component>();
         for (int y = top, seed = 0; y <= bottom; y++) {
             int position = y * width + left;
             for (int x = left; x <= right; x++, position++, seed++) {
-                if (chargeWork) charge.tick();
+                if (RawNumeralScanPolicy.ALWAYS_CHARGE || maxCells == 16_384) charge.tick();
                 if ((gray[position] & 255) > threshold || seen != null && seen.get(seed)) continue;
                 newComponent.run();
                 if (seen == null) {
@@ -122,7 +121,7 @@ final class RawNumeralComponents {
                 queue[0] = position;
                 seen.set(seed);
                 while (take < size) {
-                    if (chargeWork) charge.tick();
+                    if (RawNumeralScanPolicy.ALWAYS_CHARGE || maxCells == 16_384) charge.tick();
                     int pixel = queue[take++], yy = pixel / width, xx = pixel - yy * width;
                     l = Math.min(l, xx);
                     r = Math.max(r, xx);
@@ -134,11 +133,15 @@ final class RawNumeralComponents {
                         int next = (ny - top) * w + minX - left;
                         int neighbor = ny * width + minX;
                         for (int nx = minX; nx <= maxX; nx++, next++, neighbor++) {
-                            if (chargeWork) charge.tick();
+                            if (RawNumeralScanPolicy.ALWAYS_CHARGE || maxCells == 16_384) charge.tick();
                             if (!seen.get(next) && (gray[neighbor] & 255) <= threshold) {
                                 seen.set(next);
                                 if (size == queue.length) {
-                                    int capacity = size >= fullQueueAt ? cells : size * growthFactor;
+                                    int capacity;
+                                    if (RawNumeralScanPolicy.ALWAYS_CHARGE)
+                                        capacity = size >= Math.min(8192, cells / 4) ? cells : size * 2;
+                                    else capacity = size >= Math.min(maxCells == 16_384 ? 8192 : 4096, cells / 4)
+                                            ? cells : size * (maxCells == 16_384 ? 2 : 4);
                                     queue = Arrays.copyOf(queue, capacity);
                                 }
                                 queue[size++] = neighbor;
@@ -147,7 +150,8 @@ final class RawNumeralComponents {
                     }
                 }
                 // Keep the coordinate-freezing budget even though the queue already holds raw coordinates.
-                if (chargeWork) for (int i = 0; i < size; i++) charge.tick();
+                if (RawNumeralScanPolicy.ALWAYS_CHARGE || maxCells == 16_384)
+                    for (int i = 0; i < size; i++) charge.tick();
                 components.add(new Component(queue, size, l, t, r, b));
             }
         }

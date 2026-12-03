@@ -8897,10 +8897,10 @@
     },
     "RawNumeralComponents.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawNumeralComponents.java",
-      "source_sha256": "23b25a9d948f1f3d38ee1421c3c494e9af5d54a2c56b60fc2439cb98cec41d46",
-      "source_normalized_sha256": "23b25a9d948f1f3d38ee1421c3c494e9af5d54a2c56b60fc2439cb98cec41d46",
+      "source_sha256": "2099ac40af947ec57828c79cc0f6b4dfd0d48facf2b7ce141e9c708dc1634efd",
+      "source_normalized_sha256": "2099ac40af947ec57828c79cc0f6b4dfd0d48facf2b7ce141e9c708dc1634efd",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawNumeralComponents.java",
-      "standalone_sha256": "63e6bfdd88d092bada9bc1d11f76d603dc832284ff4b211793496e9034b2db8c",
+      "standalone_sha256": "e148d5b3bf3adfd60cdcc4175c4760d0384025d1b6af03f4f19fd2064d02f971",
       "license": "Apache-2.0",
       "review_note": "Shared source130 helper with namespace-only executable token adaptation, explicit native decoder selection and source-free original regressions. No model, private score, device, signing or app-history data.",
       "november_24_flesch_app_review": {
@@ -8915,8 +8915,10 @@
         "standalone_test": "RawNumeralComponentOrderTest.java",
         "standalone_test_lf_sha256": "94966e3e40715021adfa36e5462bab280e9bc203018afcdb5cd2bded30c4f56b"
       },
-      "reviewed_app_commit": "34ea2c65abbdd173563ceeb759e65f044dbaa4ca",
-      "shared_traversal_review": "Exact connected-component traversal, including pixel order and budget callbacks, after namespace adaptation. The app retains its existing 0\u2013255 threshold validation. Both runtimes matched 768 small cases and eight long graphs, and all six timed crop shapes were faster. 37 focused standalone tests passed."
+      "reviewed_app_commit": "ff701948a60a8e9e3455c71e04189cd1f299540e",
+      "shared_traversal_review": "Exact connected-component traversal, including pixel order and budget callbacks, after namespace adaptation. The app retains its existing 0\u2013255 threshold validation. Both runtimes matched 768 small cases and eight long graphs, and all six timed crop shapes were faster. 37 focused standalone tests passed.",
+      "shared_numeral_scan_review": "Namespace-equivalent ordered breadth-first scan. The paired policy keeps its threshold validation and inline budget callbacks. The standalone policy retains selective budget charging and its original queue growth.",
+      "standalone_normalized_sha256": "e148d5b3bf3adfd60cdcc4175c4760d0384025d1b6af03f4f19fd2064d02f971"
     },
     "RawPrimaryBeamAbsence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawPrimaryBeamAbsence.java",
