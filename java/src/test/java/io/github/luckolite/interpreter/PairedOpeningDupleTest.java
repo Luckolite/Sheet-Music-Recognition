@@ -36,6 +36,11 @@ public class PairedOpeningDupleTest {
     }
 
     private static boolean recover(char numerator, char lowerNumerator, boolean upperAlias) throws Exception {
+        return recover(numerator, lowerNumerator, upperAlias, false, 24, 5);
+    }
+
+    private static boolean recover(char numerator, char lowerNumerator, boolean upperAlias,
+            boolean requireLocalInk, int headY, int noteStep) throws Exception {
         var image = new BufferedImage(WIDTH, HEIGHT, BufferedImage.TYPE_INT_RGB);
         var graphics = image.createGraphics();
         graphics.setColor(Color.WHITE);
@@ -51,15 +56,25 @@ public class PairedOpeningDupleTest {
         for (int i = 0; i < gray.length; i++) gray[i] = (byte) image.getRGB(i % WIDTH, i / WIDTH);
         var lower = new MeterChangeDetector.Crop(X - GAP, LOWER - 4, X + GAP, LOWER + 4 * GAP + 4,
                 LOWER, GAP);
-        var notes = List.of(note(upperAlias ? X : 230, UPPER + 24, 0, 5), note(230, LOWER + 40, 1, 3));
-        var read = MeterChangeDetector.class.getDeclaredMethod("pairedOpeningDupleWithAliasedHead",
-                List.class, byte[].class, byte[].class, int.class, int.class, List.class, List.class);
+        var notes = List.of(note(upperAlias ? X : 230, UPPER + headY, 0, noteStep), note(230, LOWER + 40, 1, 3));
+        var read = MeterChangeDetector.class.getDeclaredMethod("openingDupleAlias",
+                List.class, byte[].class, byte[].class, int.class, int.class, List.class, List.class, boolean.class);
         read.setAccessible(true);
-        return (boolean) read.invoke(null, List.of(lower), labels, gray, WIDTH, HEIGHT, List.of(OPENING), notes);
+        return read.invoke(null, List.of(lower), labels, gray, WIDTH, HEIGHT,
+                    List.of(OPENING), notes, requireLocalInk) != null;
     }
 
     @Test public void recoversASecondPrintedCopyWhenItsNumeratorWasReadAsANote() throws Exception {
         assertTrue(recover('\ue082', '\ue082', true));
+    }
+
+    @Test public void ownsTheNoteInsideTheRepeatedNumeratorInk() throws Exception {
+        assertTrue(recover('\ue082', '\ue082', true, true, 24, 5));
+    }
+
+    @Test public void leavesAnEarlyNoteOnTheRailOutsideNumeratorInk() throws Exception {
+        assertTrue(recover('\ue082', '\ue082', true, false, 1, 8));
+        assertFalse(recover('\ue082', '\ue082', true, true, 1, 8));
     }
 
     @Test public void rejectsAConflictingUpperDigit() throws Exception {

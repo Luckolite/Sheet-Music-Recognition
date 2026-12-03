@@ -420,8 +420,10 @@ public final class SheetInterpreter {
         score =
                 RecognizedMultiRestProjection.apply(
                         score, measures, labels, gray, width, height, recognizedRests);
+        var openingDuple = MeterChangeDetector.captureOpeningDupleAlias(
+                labels, gray, annotationGray, width, height, measures, score.notes());
         var wholeMeterAlias = MeterNumeralWholeNoteAlias.capture(
-                score.notes(), measures, labels, gray, annotationGray, width, height,
+                openingDuple.notes(), measures, labels, gray, annotationGray, width, height,
                 ocr == null ? null : ocr::readBoundaryMeterWithOcr);
         var noteOwners = InlineTripleMeterNoteAlias.remove(
                 wholeMeterAlias.notes(), measures, labels, gray, annotationGray, width, height);
@@ -539,7 +541,7 @@ public final class SheetInterpreter {
         notes =
                 PrintedWordArticulations.apply(
                         articulationWords, staffs, measures, notes, labels, gray, width, height);
-        var meters = new java.util.ArrayList<>(annotations.meters);
+        var meters = new java.util.ArrayList<>(openingDuple.supplement(annotations.meters));
         for (var meter : wholeMeterAlias.inlineMeters()) {
             if (meters.stream().noneMatch(current -> current.measureIndex() == meter.measureIndex()))
                 meters.add(meter);

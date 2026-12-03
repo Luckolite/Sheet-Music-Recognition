@@ -149,13 +149,70 @@ public final class MeterChangeDetector {
         return reading;
     }
 
+    record OpeningDupleOwnership(List<ScoreNoteEvent> notes, ScoreMeterChange meter) {
+        List<ScoreMeterChange> supplement(List<ScoreMeterChange> meters) {
+            if (meter == null || meters.stream().anyMatch(existing -> existing.measureIndex() == 0))
+                return meters;
+            var result = new ArrayList<ScoreMeterChange>(meters.size() + 1);
+            result.add(meter);
+            result.addAll(meters);
+            return result;
+        }
+    }
+
+    private record DupleNumeratorAlias(ScoreNoteEvent owner, Crop upper, Crop lower, float x, float y) {}
+
+    /** Keep the decoded 2/4 with the note ownership decision that would otherwise erase its seed. */
+    static OpeningDupleOwnership captureOpeningDupleAlias(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (source == null || source.length != (long) width * height
+                || !possibleOpeningDupleAlias(width, height, measures, notes))
+            return new OpeningDupleOwnership(notes, null);
+        var crops = candidates(labels, gray, width, height, measures, notes);
+        var claim = openingDupleAlias(crops, labels, gray, width, height, measures, notes, true);
+        if (claim == null || (source != gray && !samePrintedMeterPair(source, width, height,
+                        claim.upper(), claim.lower(), claim.x(), claim.y())))
+            return new OpeningDupleOwnership(notes, null);
+        return new OpeningDupleOwnership(notes.stream().filter(note -> note != claim.owner()).toList(),
+                new ScoreMeterChange(0, 2, 4));
+    }
+
+    private static boolean possibleOpeningDupleAlias(int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (measures.isEmpty()) return false;
+        var opening = measures.get(0);
+        float approximateGap = (opening.bottom() - opening.top()) * height / 18;
+        float span = (opening.right() - opening.left()) * width;
+        ScoreNoteEvent firstUpper = null, firstLower = null;
+        for (var note : notes) {
+            if (note.measureIndex() != 0 || note.staffCount() != 2
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
+            if (note.staffIndex() == 0
+                    && (firstUpper == null || note.positionInMeasure() < firstUpper.positionInMeasure()))
+                firstUpper = note;
+            if (note.staffIndex() == 1
+                    && (firstLower == null || note.positionInMeasure() < firstLower.positionInMeasure()))
+                firstLower = note;
+        }
+        return firstUpper != null && firstLower != null && firstUpper.staffStep() >= 4
+                && firstUpper.staffStep() <= 8 && firstUpper.positionInMeasure() * span < approximateGap * 2
+                && (firstLower.positionInMeasure() - firstUpper.positionInMeasure()) * span > approximateGap;
+    }
+
     /** The upper numerator can survive as a false note and lose its ordinary meter crop. */
     private static boolean pairedOpeningDupleWithAliasedHead(List<Crop> crops, byte[] labels,
             byte[] gray, int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        return openingDupleAlias(crops, labels, gray, width, height, measures, notes, false) != null;
+    }
+
+    private static DupleNumeratorAlias openingDupleAlias(List<Crop> crops, byte[] labels,
+            byte[] gray, int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            boolean requireLocalInk) {
         if (measures.isEmpty() || notes.stream().noneMatch(n -> n.measureIndex() == 0
-                && n.staffCount() == 2 && n.staffIndex() == 1)) return false;
+                && n.staffCount() == 2 && n.staffIndex() == 1)) return null;
         var opening = measures.get(0);
         float edge = opening.left() * width;
+        DupleNumeratorAlias claim = null;
         for (var lower : crops) {
             float gap = lower.gap(), center = (lower.left() + lower.right()) * .5f;
             if (gap < 9 || gap > 28 || lower.right() - lower.left() < gap * 1.5f
@@ -186,11 +243,16 @@ public final class MeterChangeDetector {
                 if (followingMeasure(upper, width, height, measures) == 0
                         && precedesNotes(upper, width, height, 0, measures, notes)
                         && !MeterHeaderInkGuard.owns(upper, labels, gray, width, height)
-                        && samePrintedMeterPair(gray, width, height, upper, lower)
-                        && MeterFontMatcher.provesPairedDuple(gray, width, height, lower)) return true;
+                        && samePrintedMeterPair(gray, width, height, upper, lower,
+                                requireLocalInk ? x : Float.NaN, y)
+                        && MeterFontMatcher.provesPairedDuple(gray, width, height, lower)) {
+                    if (claim != null && claim.owner() != note) return null;
+                    claim = new DupleNumeratorAlias(note, upper, lower, x, y);
+                    if (!requireLocalInk) return claim;
+                }
             }
         }
-        return false;
+        return claim;
     }
 
     private record EngravedMeterCopy(Crop crop, boolean threeFour, boolean twoFour) {}
@@ -304,6 +366,11 @@ public final class MeterChangeDetector {
     }
 
     static boolean samePrintedMeterPair(byte[] gray, int width, int height, Crop a, Crop b) {
+        return samePrintedMeterPair(gray, width, height, a, b, Float.NaN, Float.NaN);
+    }
+
+    private static boolean samePrintedMeterPair(byte[] gray, int width, int height, Crop a, Crop b,
+            float headX, float headY) {
         final int samples = 20;
         float centerA = (a.left() + a.right()) * .5f, centerB = (b.left() + b.right()) * .5f;
         if (centerA < a.gap() * 1.4f || centerA >= width - a.gap() * 1.4f
@@ -335,9 +402,34 @@ public final class MeterChangeDetector {
                     if (Math.min(first, second) >= 80 && 2 * shared >= (first + second) * .82f) proved++;
                     else break;
                 }
-                if (proved == 2) return true;
+                if (proved == 2 && (Float.isNaN(headX)
+                        || sameNumeratorHeadInk(gray, width, a, b, centerA, centerB,
+                                headX, headY, shiftX, shiftY, samples))) return true;
             }
         return false;
+    }
+
+    /** The ink around the putative head must recur within the independently printed numerator. */
+    private static boolean sameNumeratorHeadInk(byte[] gray, int width, Crop a, Crop b,
+            float centerA, float centerB, float x, float y, int shiftX, int shiftY, int samples) {
+        float localX = (x - centerA) / a.gap();
+        float localY = (y - a.firstLine()) / a.gap();
+        int ink = 0, shared = 0;
+        for (int row = -6; row <= 6; row++) {
+            float dy = localY + row / (float) samples;
+            if (dy <= 0 || dy >= 2 || Math.abs(dy - Math.round(dy)) < .14f) continue;
+            int rowA = Math.round(a.firstLine() + dy * a.gap()) * width;
+            int rowB = Math.round(b.firstLine() + (dy + shiftY / (float) samples) * b.gap()) * width;
+            for (int col = -9; col <= 9; col++) {
+                if (4 * col * col + 9 * row * row >= 324) continue;
+                float dx = localX + col / (float) samples;
+                if ((gray[rowA + Math.round(centerA + dx * a.gap())] & 255) >= 155) continue;
+                ink++;
+                if ((gray[rowB + Math.round(centerB + (dx + shiftX / (float) samples) * b.gap())]
+                        & 255) < 155) shared++;
+            }
+        }
+        return ink >= 46 && shared >= ink * .85f;
     }
 
     /** A second staff copy can corroborate a six shared with a different engraving font. */
