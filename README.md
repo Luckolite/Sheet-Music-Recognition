@@ -8,10 +8,18 @@ as **`score-reader`** (PyPI package and command) and **`score_reader`** (Python 
 [![Build and test](https://github.com/Luckolite/Sheet-Music-Recognition/actions/workflows/ci.yml/badge.svg)](https://github.com/Luckolite/Sheet-Music-Recognition/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/LICENSE)
 
-[Quick start](#install--use) · [Review demo](https://github.com/Luckolite/Sheet-Music-Recognition/tree/main/examples/review) · [Benchmarks](https://github.com/Luckolite/Sheet-Music-Recognition/tree/main/benchmarks/corpus) · [Documentation](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/README.md) · [Python / Java API](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/integration.md) · [Downloads](https://github.com/Luckolite/Sheet-Music-Recognition/releases)
+[Quick start](#install--use) · [Review demo](https://github.com/Luckolite/Sheet-Music-Recognition/tree/main/examples/review) · [Benchmarks](#benchmarks) · [Documentation](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/README.md) · [Python / Java API](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/integration.md) · [Downloads](https://github.com/Luckolite/Sheet-Music-Recognition/releases)
 
 **Code and weights are Apache-2.0 licensed, including commercial and closed-source use.**
 You do not need to publish your own code. Follow the [license and notice requirements](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/licensing.md).
+
+## Benchmarks
+
+| Latest results | Coverage |
+| --- | --- |
+| [Real scores and recognition/export times](benchmarks/corpus/BASELINE.md) | Engraved pages, phone photos, scanned piano systems, and a dense full-page subset |
+| [Full-page piano accuracy and timings](benchmarks/complex/README.md) | Multi-system chord study and three-voice counterpoint |
+| [Four-page smoke test and timings](benchmarks/heldout/README.md) | Tilted accidentals, mixed rhythms, faint ledger lines, and piano chords |
 
 ## Install & Use
 

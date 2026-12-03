@@ -2,6 +2,8 @@
 
 - [Install and convert a score](../README.md#install--use)
 - [Use the Python or Java API](integration.md)
+- [See real-score accuracy and timings](../benchmarks/corpus/BASELINE.md)
+- [See full-page piano accuracy and timings](../benchmarks/complex/README.md)
 - [Evaluate real scores and compare engines](../benchmarks/corpus/README.md)
 - [Run the four-page synthetic smoke test](../benchmarks/heldout/README.md)
 - [Report a bug or run the tests](../CONTRIBUTING.md)
