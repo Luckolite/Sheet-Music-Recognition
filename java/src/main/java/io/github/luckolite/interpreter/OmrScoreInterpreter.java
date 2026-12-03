@@ -9329,6 +9329,118 @@ final class OmrScoreInterpreter {
         return ink >= (bottom - top + 1) * .90f;
     }
 
+    /** Find duplicated key ink even if the playable rectangle starts after the header. */
+    private static int pairedLeftOpeningSharps(byte[] gray, byte[] source, int width, int height,
+            MeasureRegion opening, List<Staff> staffs, List<AccidentalCandidate> candidates) {
+        if (gray == null || source == null || staffs.size() != 2) return 0;
+        Staff upper = staffs.get(0), lower = staffs.get(1);
+        if (upper.count != 2 || lower.count != 2 || upper.index != 0 || lower.index != 1
+                || (upper.top + upper.bottom) * .5f < opening.top() * height
+                || (lower.top + lower.bottom) * .5f > opening.bottom() * height) return 0;
+        float gap = Math.min(upper.gap, lower.gap);
+        if (gap < 8 || gap > 32 || Math.abs(upper.gap - lower.gap) > gap * .15f) return 0;
+        Component treble = null, bass = null;
+        for (var candidate : candidates) {
+            var body = candidate.component;
+            if (body.maxX >= opening.left() * width || body.maxX > width * .20f
+                    || candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY) continue;
+            if (completeHeaderTreble(body, upper) && (treble == null || body.minX < treble.minX))
+                treble = body;
+            var frame = headerPrintedFrame(lower, body.centerX);
+            if (Math.abs(body.minY - frame.top) < gap * .65f
+                    && (bass == null || body.minX < bass.minX)
+                    && rawBassClef(body, gray, width, height, frame, true)
+                    && (source == gray || rawBassClef(body, source, width, height, frame, true)))
+                bass = body;
+        }
+        if (treble == null || bass == null || Math.abs(treble.minX - bass.minX) > gap * .6f)
+            return 0;
+        int[] trebleSteps = {8, 5, 9, 6, 3, 7, 4}, bassSteps = {6, 3, 7, 4, 1, 5, 2};
+        int upperX = treble.maxX, lowerX = bass.maxX;
+        float offset = 0;
+        for (int i = 0; i < trebleSteps.length; i++) {
+            int a = openingSharpCenter(gray, source, width, height, upper, trebleSteps[i],
+                    upperX + gap * (i == 0 ? .25f : .65f), upperX + gap * 1.38f);
+            if (i == 0 && a < 0) return 0;
+            float lowerExpected = a < 0 ? lowerX + gap : a + offset;
+            int b = openingSharpCenter(gray, source, width, height, lower, bassSteps[i],
+                    i == 0 ? Math.max(bass.maxX + gap * .25f, a - gap * .55f)
+                            : Math.max(lowerX + gap * .65f, lowerExpected - gap * .33f),
+                    i == 0 ? a + gap * .55f
+                            : Math.min(lowerX + gap * 1.38f, lowerExpected + gap * .33f));
+            if (a < 0 || b < 0) {
+                // An extra sharp on either lane is ambiguous; do not accept a partial run.
+                if (i < 3 || a >= 0 || b >= 0) return 0;
+                return pairedMeterAfterSharps(gray, source, width, height, upper, lower,
+                        upperX, lowerX) ? i : 0;
+            }
+            if (i == 0) offset = b - a;
+            upperX = a;
+            lowerX = b;
+        }
+        return pairedMeterAfterSharps(gray, source, width, height, upper, lower, upperX, lowerX)
+                ? trebleSteps.length : 0;
+    }
+
+    private static int openingSharpCenter(byte[] gray, byte[] source, int width, int height,
+            Staff staff, int step, float left, float right) {
+        int first = -1, last = -1;
+        for (int x = Math.round(left); x <= Math.round(right); x++) {
+            Staff frame = headerPrintedFrame(staff, x);
+            float gap = frame.gap;
+            int y = Math.round(frame.bottom - step * gap * .5f);
+            int radius = Math.round(gap * .53f);
+            int top = y - Math.round(gap * 1.25f), bottom = y + Math.round(gap * 1.15f);
+            if (x - radius < 0 || x + radius >= width || top < 0 || bottom >= height) continue;
+            var owner = accidentalReferenceHead(x, y, gap);
+            if (!rawSharpInBounds(gray, width, height, owner, gap, x - radius, x + radius,
+                            top, bottom, false)
+                    || source != gray && !rawSharpInBounds(source, width, height, owner, gap,
+                            x - radius, x + radius, top, bottom, false)) continue;
+            if (first < 0) first = x;
+            last = x;
+        }
+        return first >= 0 && last - first <= staff.gap * .70f ? (first + last + 1) / 2 : -1;
+    }
+
+    /** Two matching stacked numeral silhouettes end the signature on both staves. */
+    private static boolean pairedMeterAfterSharps(byte[] gray, byte[] source, int width, int height,
+            Staff upper, Staff lower, int upperSharp, int lowerSharp) {
+        Staff a = headerPrintedFrame(upper, upperSharp), b = headerPrintedFrame(lower, lowerSharp);
+        if (upperSharp + a.gap * 3 >= width || lowerSharp + b.gap * 3.25f >= width
+                || a.top < 0 || b.top < 0 || a.bottom >= height || b.bottom >= height) return false;
+        for (int shift = -3; shift <= 3; shift++)
+            if (pairedMeterInk(gray, width, a, b, upperSharp, lowerSharp, shift)
+                    && (source == gray || pairedMeterInk(source, width, a, b, upperSharp,
+                            lowerSharp, shift))) return true;
+        return false;
+    }
+
+    private static boolean pairedMeterInk(byte[] gray, int width, Staff upper, Staff lower,
+            int upperSharp, int lowerSharp, int shift) {
+        final int samplesPerGap = 12;
+        for (int digit = 0; digit < 2; digit++) {
+            int shared = 0, ink = 0;
+            for (int row = 0; row < samplesPerGap * 2; row++) {
+                int fromRule = row % samplesPerGap;
+                if (fromRule <= 2 || fromRule >= samplesPerGap - 2) continue;
+                float y = digit * 2 + row / (float) samplesPerGap;
+                int upperRow = Math.round(upper.top + y * upper.gap) * width;
+                int lowerRow = Math.round(lower.top + y * lower.gap) * width;
+                for (int col = 9; col <= 33; col++) {
+                    int x = upperSharp + Math.round(col * upper.gap / samplesPerGap);
+                    int otherX = lowerSharp + Math.round((col + shift) * lower.gap / samplesPerGap);
+                    boolean a = (gray[upperRow + x] & 255) < 145;
+                    boolean b = (gray[lowerRow + otherX] & 255) < 145;
+                    if (a || b) ink++;
+                    if (a && b) shared++;
+                }
+            }
+            if (shared < 70 || shared < ink * .72f) return false;
+        }
+        return true;
+    }
+
     /** A clipped playable rectangle can leave both printed bass signatures on its left. */
     private static boolean pairedOpeningBassSharps(
             byte[] gray, byte[] source, int width, int height, MeasureRegion measure,
@@ -10616,6 +10728,11 @@ final class OmrScoreInterpreter {
                     && pairedOpeningBassSharps(gray, repeatedSharpSource, width, height, measure,
                             staffs, candidates, heads))
                 votes.put(2, 2);
+            if (measureIndex == 0 && votes.isEmpty()) {
+                int sharps = pairedLeftOpeningSharps(gray, repeatedSharpSource, width, height,
+                        measure, staffs, headerCandidates);
+                if (sharps > 0) votes.put(sharps, 2);
+            }
             if (fullOpeningSharps && votes.size() == 1 && votes.containsKey(2)) {
                 votes.remove(2);
                 votes.put(4, 1);
