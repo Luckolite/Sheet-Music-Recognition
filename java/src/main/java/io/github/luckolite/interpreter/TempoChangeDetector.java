@@ -216,7 +216,7 @@ final class TempoChangeDetector {
             int height,
             List<MeasureRegion> measures) {
         return detectProved(tokens, gray, width, height, measures, java.util.Map.of(),
-                java.util.Map.of(), new DirectionGeometry(gray, width, height, measures));
+                java.util.Map.of(), new TempoDirectionGeometry(gray, width, height, measures));
     }
 
     private static List<ScoreTempoChange> detectProved(
@@ -224,7 +224,7 @@ final class TempoChangeDetector {
             byte[] gray, int width, int height, List<MeasureRegion> measures,
             java.util.Map<MeasureNumberReconciler.NumberToken, Integer> provedEquals,
             java.util.Map<MeasureNumberReconciler.NumberToken, Double> decimalRates,
-            DirectionGeometry geometry) {
+            TempoDirectionGeometry geometry) {
         return detectProved(tokens, gray, width, height, measures, provedEquals, decimalRates, geometry, null, List.of());
     }
 
@@ -233,7 +233,7 @@ final class TempoChangeDetector {
             byte[] gray, int width, int height, List<MeasureRegion> measures,
             java.util.Map<MeasureNumberReconciler.NumberToken, Integer> provedEquals,
             java.util.Map<MeasureNumberReconciler.NumberToken, Double> decimalRates,
-            DirectionGeometry geometry, List<BeatGlyph> beatGlyphs,
+            TempoDirectionGeometry geometry, List<BeatGlyph> beatGlyphs,
             List<PlayingTechniqueDetector.Word> words) {
         if (tokens == null
                 || tokens.isEmpty()
@@ -564,7 +564,7 @@ final class TempoChangeDetector {
             int width,
             int height,
             int equals,
-            List<MeasureRegion> measures, DirectionGeometry geometry, boolean provedBeat) {
+            List<MeasureRegion> measures, TempoDirectionGeometry geometry, boolean provedBeat) {
         if (measures.isEmpty()) return -1;
         int first = 0;
         for (int i = 1; i < measures.size(); i++) {
@@ -597,7 +597,7 @@ final class TempoChangeDetector {
             MeasureNumberReconciler.NumberToken token,
             byte[] gray, int width, int height, int equals, List<MeasureRegion> measures) {
         return provedElevatedSystemTempo(token, gray, width, height, equals, measures,
-                new DirectionGeometry(gray, width, height, measures));
+                new TempoDirectionGeometry(gray, width, height, measures));
     }
 
     private static int provedElevatedSystemTempo(
@@ -606,7 +606,7 @@ final class TempoChangeDetector {
             int width,
             int height,
             int equals,
-            List<MeasureRegion> measures, DirectionGeometry geometry) {
+            List<MeasureRegion> measures, TempoDirectionGeometry geometry) {
         float cx = (token.left() + token.right()) * .5f, cy = (token.top() + token.bottom()) * .5f;
         for (var m : measures)
             if (cx >= m.left() - .025f
@@ -641,7 +641,7 @@ final class TempoChangeDetector {
     private static int sectionHeadingOwner(
             MeasureNumberReconciler.NumberToken digits, byte[] gray, int width, int height,
             int equals, List<PlayingTechniqueDetector.Word> words, List<MeasureRegion> measures,
-            DirectionGeometry geometry) {
+            TempoDirectionGeometry geometry) {
         if (words.isEmpty() || words.size() > 10000 || digits.annotationLeft() >= digits.left()) return -1;
         var equation = java.util.regex.Pattern.compile(
                 "^\\p{L}[^=]*=\\h*" + digits.value() + "[)\\]]?$");
@@ -899,7 +899,7 @@ final class TempoChangeDetector {
             all.add(accepted);
             proved.put(accepted, eq);
         }
-        var geometry = new DirectionGeometry(gray, width, height, measures);
+        var geometry = new TempoDirectionGeometry(gray, width, height, measures);
         var ordinary = detectProved(all, gray, width, height, measures, proved, decimalRates, geometry, beatGlyphs, words);
         if (measures == null || measures.isEmpty() || words.isEmpty()
                 || all.size() > 10000 || words.size() > 10000) return ordinary;
@@ -998,7 +998,7 @@ final class TempoChangeDetector {
     /** A large printed eighth-note flag may cross both equals strokes at an opening. */
     private static ProvedTempo crossedFlagOpening(
             List<PlayingTechniqueDetector.Word> words, byte[] gray, int width, int height,
-            List<MeasureRegion> measures, int opening, DirectionGeometry geometry) {
+            List<MeasureRegion> measures, int opening, TempoDirectionGeometry geometry) {
         if (opening < 0) return null;
         ProvedTempo selected = null;
         var bar = measures.get(opening);
@@ -1158,50 +1158,6 @@ final class TempoChangeDetector {
         for (Object token : tokens)
             if (!(token instanceof MeasureNumberReconciler.NumberToken)) return false;
         return true;
-    }
-
-    private static final class DirectionGeometry {
-        private final byte[] gray;
-        private final int width, height;
-        private final List<MeasureRegion> original;
-        private List<RawStaffLineDetector.StaffLines> staffs;
-        private List<MeasureRegion> measures;
-
-        DirectionGeometry(byte[] gray, int width, int height, List<MeasureRegion> original) {
-            this.gray = gray;
-            this.width = width;
-            this.height = height;
-            this.original = original;
-        }
-
-        List<RawStaffLineDetector.StaffLines> staffs() {
-            if (staffs == null) staffs = RawStaffLineDetector.detectPrepared(gray, width, height);
-            return staffs;
-        }
-
-        List<MeasureRegion> measures() {
-            if (measures == null) measures = directionMeasures(original, staffs(), height);
-            return measures;
-        }
-    }
-
-    private static List<MeasureRegion> directionMeasures(
-            List<MeasureRegion> measures, List<RawStaffLineDetector.StaffLines> staffs, int height) {
-        List<MeasureRegion> result = new ArrayList<>();
-        for (var measure : measures) {
-            float top = measure.top();
-            for (var staff : staffs) {
-                float delta = staff.top() - measure.top() * height;
-                if (delta >= 0
-                        && delta <= staff.gap() * 3
-                        && staff.bottom() < measure.bottom() * height) {
-                    top = staff.top() / (float) height;
-                    break;
-                }
-            }
-            result.add(new MeasureRegion(measure.left(), measure.right(), top, measure.bottom()));
-        }
-        return result;
     }
 
     /** OCR direction padding may cross the staff even though the actual digits do not. */

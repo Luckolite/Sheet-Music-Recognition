@@ -9788,15 +9788,16 @@
     },
     "ScoreNavigationDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNavigationDetector.java",
-      "source_sha256": "9f584515ff5f54c081fe838583dde0a0cb86498c0db8b1115e97387d7f991118",
-      "source_normalized_sha256": "9f584515ff5f54c081fe838583dde0a0cb86498c0db8b1115e97387d7f991118",
+      "source_sha256": "7948d419c7384a51042f983622271533350d99445e37fe2c68fa3af5088f2014",
+      "source_normalized_sha256": "7948d419c7384a51042f983622271533350d99445e37fe2c68fa3af5088f2014",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
-      "standalone_sha256": "95c4bac807ad3bcf2e9f296029f8b503b5d52dee57e18b8678b961a8aa466f05",
+      "standalone_sha256": "808a94c5062b68dc495f7173aff493f6a7cd1a59e929b0484bcdae509f411ed0",
       "reviewed_source_state": "Verified phrase ownership and shared barline anchoring in the app and standalone. Original synthetic controls cover Coda glyphs and repeated Segno.",
-      "reviewed_app_commit": "2e62510143e22e854aa8e6e0de2453f008798838",
+      "reviewed_app_commit": "92008877ade222263a8c7cbd37f75239a81fb71b",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreNavigationDetector.java",
       "recognition151_review_note": "Both producers retain raised Segno destinations, PDF navigation evidence, and the shared-barline Segno rule.",
-      "standalone_normalized_sha256": "d9e0bae577bdcabecf320dcf035f570168ac890f88bbbb5d5fcc17ca3e3bf231"
+      "standalone_normalized_sha256": "808a94c5062b68dc495f7173aff493f6a7cd1a59e929b0484bcdae509f411ed0",
+      "shared_direction_review": "Namespace-equivalent printed navigation and owner selection. NavigationEvidencePolicy preserves numbered coda, repeat qualifier, and trailing system behavior of the paired build. ASCII separators use a direct scan. Non-ASCII text keeps the original runtime regex."
     },
     "ScoreNavigationNoteProjection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNavigationNoteProjection.java",
@@ -11707,6 +11708,17 @@
       "recognition99_review_note": "Recognition99 proves persistent technique notation clocks from existing first-activation columns and validated written ownership; attack-local bow behavior and Guide292/audio97 layouts remain unchanged. Standalone missing sourceNoteIndex metadata is additive and preserves explicit existing identity. Model weights and audio format remain unchanged. A separate original counter also preserves originating written bar ownership for a terminal after-grace instruction; ordinary next-bar labels and other expressive membership remain unchanged.",
       "reviewed_app_commit": "053bce07730823a4efa5f40248f1e0931548cc24",
       "reviewed_app_state": "Reviewed recognition99 source committed; cumulative matched rollout deferred during active goal."
+    },
+    "TempoDirectionGeometry.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoDirectionGeometry.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoDirectionGeometry.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "92008877ade222263a8c7cbd37f75239a81fb71b",
+      "shared_direction_review": "Namespace-equivalent page-local geometry and staff reuse consumed by both tempo detectors. The tempo detector callers retain their existing recognition and ownership admission differences.",
+      "source_sha256": "110ff8a797f2e816d2fdca87d05f31d2171034bc62639d32c107ea4421027a62",
+      "source_normalized_sha256": "110ff8a797f2e816d2fdca87d05f31d2171034bc62639d32c107ea4421027a62",
+      "standalone_sha256": "f7766163dda811254949693be052c9dcaa29a854006f8156c0a5e6e880814cd0",
+      "standalone_normalized_sha256": "f7766163dda811254949693be052c9dcaa29a854006f8156c0a5e6e880814cd0"
     },
     "TempoChangeDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoChangeDetector.java",
