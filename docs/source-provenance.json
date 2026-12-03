@@ -10444,13 +10444,15 @@
     },
     "SeededWholeHeadRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SeededWholeHeadRecovery.java",
-      "source_sha256": "d0e5bd40966d39acc701f432c1b6396d740577201579c1d32d980a473fd1dbd7",
-      "source_normalized_sha256": "6210b798506c6c80c9375d5d72ce3984444a4d1f948aaad25240ce45288e82f5",
-      "standalone_sha256": "e91f1537f608e65aa228b28b653746450c0fb7fadd18c39f385e4c4feef2ad67",
-      "reviewed_app_commit": "5905b3d4a12b963e967acae7c6f02fe3e273194e",
+      "source_sha256": "1eeedc08252bbb74840e43da1ab1bc54adc2b3d452e8617a31ae2252b432832d",
+      "source_normalized_sha256": "1eeedc08252bbb74840e43da1ab1bc54adc2b3d452e8617a31ae2252b432832d",
+      "standalone_sha256": "c630c6e67a8e2360bf494bbd59492eb99f4dd043a58fd2530dbf69746cedc561",
+      "reviewed_app_commit": "5bee50e4d4b288d13066418fca0013d12ce5045f",
       "review_note": "Reviewed namespace-equivalent whole-head recovery anchored to small semantic fragments; closed opening and broad bilateral raw flanks reject flag pockets. Nine original Bravura regressions, no private score assets.",
       "reviewed_source_state": "Committed source; paired deployment and whole-library acceptance pending.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/SeededWholeHeadRecovery.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/SeededWholeHeadRecovery.java",
+      "seeded_whole_head_review": "Namespace-equivalent hollow recovery, displaced stack and column ends. The paired adapter retains terminal second and interior recovery admissions.",
+      "standalone_normalized_sha256": "c630c6e67a8e2360bf494bbd59492eb99f4dd043a58fd2530dbf69746cedc561"
     },
     "SegnoFragmentInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SegnoFragmentInk.java",
