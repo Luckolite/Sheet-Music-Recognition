@@ -2700,9 +2700,9 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BowDirectionDetector.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BowDirectionDetector.java",
       "license": "Apache-2.0",
-      "source_sha256": "d4fe97124d574256f72fc3cb11ed23b878dae8376c602041e49b6add14578554",
-      "source_normalized_sha256": "d4fe97124d574256f72fc3cb11ed23b878dae8376c602041e49b6add14578554",
-      "standalone_sha256": "1bfb9d594a6e0d6fabbb06fd70fddde05f9bf0eef77e1b52c7a26eff2624702c",
+      "source_sha256": "9e6bef70739f19ad09e32b3226a84f003bcd5278e738299c181a647605f49e78",
+      "source_normalized_sha256": "9e6bef70739f19ad09e32b3226a84f003bcd5278e738299c181a647605f49e78",
+      "standalone_sha256": "faf7c165ae0447d5c9fa9e5cc9a5fe05c9a9299272a658b79fe8972c0719a78f",
       "reviewed_source_state": "Reviewed working-tree bow291/recognition85 delta; final grouped source publication and packaged rollout pending",
       "reviewed_app_base_commit": "8812ebc0b8276b4a84b5852ea74ccc4b689c78b8",
       "bow291_review_note": "Complete connected raw bow bodies retain every component pixel and uniquely own one exact staff attack; ordinary word techniques and existing optical exclusion predicates remain unchanged. New pure-JDK helper; no private score fixture.",
@@ -2711,7 +2711,10 @@
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
         "scope": "Physical staff anchoring and literal bow placement on the retained attack. Standalone derives its own emitted owners."
-      }
+      },
+      "standalone_normalized_sha256": "faf7c165ae0447d5c9fa9e5cc9a5fe05c9a9299272a658b79fe8972c0719a78f",
+      "reviewed_app_commit": "5bfca7beacc60b32ca6aeaf56e12f13ec1cbd4af",
+      "shared_bow_lane_review": "Namespace-equivalent detector. It retains the direct scan for short phrases and uses a primitive chain of staff positions for denser pages. Encounter order and exact float distance ties are preserved. The shared original glyph regression exercises a unique owner and an equal-distance rival."
     },
     "BoxedRehearsalF.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BoxedRehearsalF.java",

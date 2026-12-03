@@ -28,32 +28,33 @@ final class BowDirectionDetector {
         if (staffs == null || staffs.isEmpty() || measures == null
                 || notes == null || notes.isEmpty() || notes.size() > 4096)
             return List.of();
-        var staffPositions = new HashMap<StaffLane, List<Integer>>();
-        for (int i = 0; i < staffs.size(); i++) {
-            var staff = staffs.get(i);
-            var lane = new StaffLane(staff.index(), staff.count());
-            staffPositions.computeIfAbsent(lane, ignored -> new ArrayList<>()).add(i);
-        }
-        List<NoteArticulationDetector.Anchor> anchors = new ArrayList<>(notes.size());
-        for (var note : notes) {
-            if (note.measureIndex() < 0 || note.measureIndex() >= measures.size()) return List.of();
-            var m = measures.get(note.measureIndex());
-            float x = (m.left() + (m.right() - m.left()) * note.positionInMeasure()) * width;
-            float y = note.pageY() * height, best = Float.POSITIVE_INFINITY;
-            int owner = -1;
-            boolean ambiguous = false;
-            var lane = new StaffLane(note.staffIndex(), note.staffCount());
-            for (int i : staffPositions.getOrDefault(lane, List.of())) {
-                var staff = staffs.get(i);
-                float distance = Math.abs(y - (staff.top() + staff.bottom()) * .5f);
-                if (distance < best) {
-                    best = distance;
-                    owner = i;
-                    ambiguous = false;
-                } else if (distance == best) ambiguous = true;
+        List<NoteArticulationDetector.Anchor> anchors;
+        if (staffs.size() >= 8 && notes.size() >= 48) {
+            anchors = indexedAnchors(staffs, measures, notes, width, height);
+            if (anchors == null) return List.of();
+        } else {
+            anchors = new ArrayList<>();
+            for (var note : notes) {
+                if (note.measureIndex() < 0 || note.measureIndex() >= measures.size()) return List.of();
+                var m = measures.get(note.measureIndex());
+                float x = (m.left() + (m.right() - m.left()) * note.positionInMeasure()) * width;
+                float y = note.pageY() * height, best = Float.POSITIVE_INFINITY;
+                int owner = -1;
+                boolean ambiguous = false;
+                for (int i = 0; i < staffs.size(); i++) {
+                    var staff = staffs.get(i);
+                    if (staff.index() != note.staffIndex() || staff.count() != note.staffCount())
+                        continue;
+                    float distance = Math.abs(y - (staff.top() + staff.bottom()) * .5f);
+                    if (distance < best) {
+                        best = distance;
+                        owner = i;
+                        ambiguous = false;
+                    } else if (distance == best) ambiguous = true;
+                }
+                float gap = owner < 0 ? 0 : staffs.get(owner).gap();
+                anchors.add(new NoteArticulationDetector.Anchor(x, y, gap, ambiguous ? -1 : owner));
             }
-            float gap = owner < 0 ? 0 : staffs.get(owner).gap();
-            anchors.add(new NoteArticulationDetector.Anchor(x, y, gap, ambiguous ? -1 : owner));
         }
         List<ScoreTechniqueChange> result = new ArrayList<>();
         for (var mark :
@@ -69,5 +70,41 @@ final class BowDirectionDetector {
                             mark.technique(), mark.placement()));
         }
         return List.copyOf(result);
+    }
+
+    private static List<NoteArticulationDetector.Anchor> indexedAnchors(
+            List<PlayingTechniqueDetector.Staff> staffs, List<MeasureRegion> measures,
+            List<ScoreNoteEvent> notes, int width, int height) {
+        var first = new HashMap<StaffLane, Integer>();
+        int[] next = new int[staffs.size()];
+        float[] centers = new float[staffs.size()];
+        // Descending insertion keeps the original staff order within each lane, including ties.
+        for (int i = staffs.size() - 1; i >= 0; i--) {
+            var staff = staffs.get(i);
+            Integer after = first.put(new StaffLane(staff.index(), staff.count()), i);
+            next[i] = after == null ? -1 : after;
+            centers[i] = (staff.top() + staff.bottom()) * .5f;
+        }
+        List<NoteArticulationDetector.Anchor> anchors = new ArrayList<>(notes.size());
+        for (var note : notes) {
+            if (note.measureIndex() < 0 || note.measureIndex() >= measures.size()) return null;
+            var m = measures.get(note.measureIndex());
+            float x = (m.left() + (m.right() - m.left()) * note.positionInMeasure()) * width;
+            float y = note.pageY() * height, best = Float.POSITIVE_INFINITY;
+            int owner = -1;
+            boolean ambiguous = false;
+            int head = first.getOrDefault(new StaffLane(note.staffIndex(), note.staffCount()), -1);
+            for (int i = head; i >= 0; i = next[i]) {
+                float distance = Math.abs(y - centers[i]);
+                if (distance < best) {
+                    best = distance;
+                    owner = i;
+                    ambiguous = false;
+                } else if (distance == best) ambiguous = true;
+            }
+            float gap = owner < 0 ? 0 : staffs.get(owner).gap();
+            anchors.add(new NoteArticulationDetector.Anchor(x, y, gap, ambiguous ? -1 : owner));
+        }
+        return anchors;
     }
 }
