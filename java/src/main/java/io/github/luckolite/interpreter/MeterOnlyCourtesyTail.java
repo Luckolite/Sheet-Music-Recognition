@@ -10,6 +10,18 @@ final class MeterOnlyCourtesyTail {
     static boolean matchesStackedSymbols(
             byte[] labels, byte[] gray, int width, int height,
             int left, int right, int top, int bottom, float gap) {
+        return matchesStackedSymbols(labels, gray, width, height, left, right, top, bottom, gap, false);
+    }
+
+    static boolean matchesPairedTerminalSymbols(
+            byte[] labels, byte[] gray, int width, int height,
+            int left, int right, int top, int bottom, float gap) {
+        return matchesStackedSymbols(labels, gray, width, height, left, right, top, bottom, gap, true);
+    }
+
+    private static boolean matchesStackedSymbols(
+            byte[] labels, byte[] gray, int width, int height,
+            int left, int right, int top, int bottom, float gap, boolean pairedNumeralAlias) {
         if (top < 0 || bottom >= height || gap < 6f || right - left > gap * 9f) return false;
         int rail = -1;
         for (int x = Math.max(0, Math.round(left - gap));
@@ -68,7 +80,10 @@ final class MeterOnlyCourtesyTail {
                         && Math.abs(staffRow - Math.round(staffRow)) <= .28f
                         && label != OmrMeasurePostProcessor.NOTEHEAD) continue;
                 if (label == OmrMeasurePostProcessor.NOTEHEAD && x >= before && x <= after
-                        && y >= top && y <= bottom && ++glyphFragments <= gap * gap * .14f)
+                        && y >= top && y <= bottom
+                        && (!pairedNumeralAlias || x >= Math.max(first[0], first[1]) - gap * .2f
+                                && x <= Math.min(last[0], last[1]) + gap * .2f)
+                        && ++glyphFragments <= gap * gap * (pairedNumeralAlias ? .44f : .14f))
                     continue;
                 if (label != OmrMeasurePostProcessor.NOTEHEAD && nearbyOwner(
                         labels, width, height, x, y, Math.max(first[0], first[1]), before, after)) continue;

@@ -4989,6 +4989,9 @@ final class OmrMeasurePostProcessor {
                 }
             }
             int playableRight = rawRight - inset;
+            if (lastSystem && index > 0 && index + 2 == boundaries.size()
+                    && pairedTerminalCourtesyTail(labels, gray, width, height, system, rawLeft,
+                            rawRight, playableLeft, playableRight, headTop, headBottom)) continue;
             if (index > 0 && index + 2 == boundaries.size()
                     && unprintedTailAfterClosingRule(labels, gray, width, height,
                             system, rawLeft, playableLeft, playableRight,
@@ -5189,6 +5192,58 @@ final class OmrMeasurePostProcessor {
         int rules = 0;
         for (int hit : hits) if (hit >= (last - first + 1) * .65f) rules++;
         return rules;
+    }
+
+    /** Both staves must carry a terminal key preview. One independently clean numeral
+     * stack can corroborate the other staff's partially mislabelled numeral. */
+    private static boolean pairedTerminalCourtesyTail(
+            byte[] labels, byte[] gray, int width, int height, SystemRun system,
+            int rawLeft, int rawRight, int playableLeft, int playableRight, float headTop, float headBottom) {
+        if (gray == null || system.members.size() != 2 || rawRight - rawLeft < system.gap
+                || rawRight - rawLeft > system.gap * 8 || playableRight <= playableLeft) return false;
+        int extendedRight = Math.min(width - 1, rawRight + Math.round(system.gap * 1.7f));
+        int[] starts = new int[2], ends = new int[2], tops = new int[2], bottoms = new int[2];
+        float[] gaps = new float[2];
+        boolean keysOnly = true;
+        for (int i = 0; i < 2; i++) {
+            var staff = system.members.get(i);
+            float x = (rawLeft + rawRight) * .5f;
+            float[] local = staff.track == null ? null : staff.track.at(x);
+            float gap = local == null ? staff.gap : local[1];
+            float shift = (x - width * .5f) * staff.slope;
+            int top = Math.round(local == null ? staff.top + shift : local[0] - 4 * gap);
+            int bottom = Math.round(local == null ? staff.bottom + shift : local[0]);
+            if (gap < 6 || top < 0 || bottom >= height || bottom <= top) return false;
+            keysOnly &= CourtesyKeyTailInk.matches(
+                    labels, gray, width, height, playableLeft, playableRight, top, gap);
+            // The inset is past the divider even when the stave model includes its edge.
+            starts[i] = Math.max(0, Math.round(top - gap * 1.45f));
+            ends[i] = Math.min(height - 1, Math.round(bottom + gap * 1.45f));
+            tops[i] = top;
+            bottoms[i] = bottom;
+            gaps[i] = gap;
+        }
+        // A stack or key on one stave cannot veto music in the interstaff ledger space.
+        for (int y = Math.max(0, Math.round(headTop)); y <= Math.min(height - 1, Math.round(headBottom)); y++) {
+            boolean inStaff = y >= starts[0] && y <= ends[0] || y >= starts[1] && y <= ends[1];
+            for (int x = inStaff ? extendedRight + 1 : playableLeft; x < width; x++)
+                if (labels[y * width + x] == NOTEHEAD && (gray[y * width + x] & 255) < 180)
+                    return false;
+        }
+        if (keysOnly) return true;
+        boolean cleanMeter = false;
+        for (int i = 0; i < 2; i++) {
+            float gap = gaps[i];
+            int key = 0;
+            for (int y = starts[i]; y <= ends[i]; y++)
+                for (int x = playableLeft; x <= playableRight; x++)
+                    if (labels[y * width + x] == CLEF_OR_KEY && (gray[y * width + x] & 255) < 165) key++;
+            if (key < gap * gap || !MeterOnlyCourtesyTail.matchesPairedTerminalSymbols(labels, gray, width, height,
+                    playableLeft, extendedRight, tops[i], bottoms[i], gap)) return false;
+            cleanMeter |= MeterOnlyCourtesyTail.matchesStackedSymbols(labels, gray, width, height,
+                    playableLeft, extendedRight, tops[i], bottoms[i], gap);
+        }
+        return cleanMeter;
     }
 
     private static boolean unprintedTailAfterClosingRule(
