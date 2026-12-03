@@ -45,36 +45,7 @@ final class CompactTrebleClef {
                     return false;
                 seen[y * w + x] = labels[at] == OmrMeasurePostProcessor.CLEF_OR_KEY && (gray[at] & 255) < 175;
             }
-        int[] queue = new int[seen.length];
-        int eyes = 0;
-        float mid = (w - 1) * .5f;
-        for (int origin = 0; origin < seen.length; origin++) {
-            if (seen[origin]) continue;
-            seen[origin] = true;
-            queue[0] = origin;
-            int count = 1, sumX = 0, sumY = 0, minY = h, maxY = -1;
-            boolean open = false;
-            for (int i = 0; i < count; i++) {
-                int at = queue[i], x = at % w, y = at / w;
-                sumX += x;
-                sumY += y;
-                minY = Math.min(minY, y);
-                maxY = Math.max(maxY, y);
-                open |= x == 0 || x == w - 1 || y == 0 || y == h - 1;
-                if (x > 0) count = visit(seen, queue, count, at - 1);
-                if (x + 1 < w) count = visit(seen, queue, count, at + 1);
-                if (y > 0) count = visit(seen, queue, count, at - w);
-                if (y + 1 < h) count = visit(seen, queue, count, at + w);
-            }
-            if (open || count < gap * gap * .16f || maxY - minY < gap * .55f) continue;
-            float cx = sumX / (float) count, cy = top + sumY / (float) count;
-            if (cx > mid && cy > staffBottom - gap * 3.7f && cy < staffBottom - gap * 2.8f)
-                eyes |= 1;
-            if (cy < staffBottom - gap * .45f && cy > staffBottom - gap * 1.35f) {
-                if (cx < mid - gap * .12f && maxY - minY > gap * 1.25f) eyes |= 2;
-                if (cx > mid + gap * .15f) eyes |= 4;
-            }
-        }
+        int eyes = clefCounterEyes(seen, w, h, top, staffBottom, gap, false);
         return eyes == 7 || returnCue && eyes == 5;
     }
 
@@ -106,6 +77,98 @@ final class CompactTrebleClef {
         }
         return false;
     }
+
+    /** Some written clef changes sit inside the top rule and have a short lower curl. */
+    static boolean matchesReduced(byte[] labels, byte[] gray, int width, int height,
+            int left, int top, int right, int bottom, float staffBottom, float gap) {
+        int w = right - left + 1, h = bottom - top + 1;
+        if (gray == null || labels == null || gap < 12 || gap > 28
+                || left < 0 || right >= width || top < 0 || bottom >= height
+                || w < gap * 1.55f || w > gap * 2.25f || h < gap * 4.45f || h > gap * 5.3f
+                || top < staffBottom - gap * 4.15f || top > staffBottom - gap * 3.35f
+                || bottom < staffBottom + gap * .65f || bottom > staffBottom + gap * 1.4f) return false;
+        var a = reducedClefRules(gray, width, height, left, -1, staffBottom, gap);
+        var b = reducedClefRules(gray, width, height, right, 1, staffBottom, gap);
+        if (a == null || b == null || Math.abs(a[0] - b[0]) > gap * .22f
+                || Math.abs(a[1] - b[1]) > gap * .08f) return false;
+        boolean[] seen = new boolean[w * h];
+        int mask = 0, tail = 0;
+        float mid = (w - 1) * .5f;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++) {
+                int at = (top + y) * width + left + x;
+                if ((gray[at] & 255) >= 175) continue;
+                byte label = labels[at];
+                // In a tight change the next head can reach the extreme right of the bottom curl.
+                if (label == OmrMeasurePostProcessor.NOTEHEAD
+                        && (w - 1 - x > gap * .25f || top + y < staffBottom - gap * .20f)) return false;
+                if (label == OmrMeasurePostProcessor.CLEF_OR_KEY) {
+                    mask++;
+                    if (x < mid && top + y > staffBottom + gap * .42f) tail++;
+                }
+                seen[y * w + x] = label == OmrMeasurePostProcessor.CLEF_OR_KEY
+                        || label == OmrMeasurePostProcessor.SYMBOL;
+            }
+        if (mask < gap * gap * 2f || tail < gap * gap * .10f) return false;
+        return clefCounterEyes(seen, w, h, top, staffBottom, gap, true) == 7;
+    }
+
+    private static int clefCounterEyes(boolean[] seen, int w, int h, int top, float staffBottom,
+            float gap, boolean reduced) {
+        int[] queue = new int[seen.length];
+        int eyes = 0;
+        float mid = (w - 1) * .5f;
+        for (int origin = 0; origin < seen.length; origin++) {
+            if (seen[origin]) continue;
+            seen[origin] = true;
+            queue[0] = origin;
+            int count = 1, sumX = 0, sumY = 0, minY = h, maxY = -1;
+            boolean open = false;
+            for (int i = 0; i < count; i++) {
+                int at = queue[i], x = at % w, y = at / w;
+                sumX += x;
+                sumY += y;
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+                open |= x == 0 || x == w - 1 || y == 0 || y == h - 1;
+                if (x > 0) count = visit(seen, queue, count, at - 1);
+                if (x + 1 < w) count = visit(seen, queue, count, at + 1);
+                if (y > 0) count = visit(seen, queue, count, at - w);
+                if (y + 1 < h) count = visit(seen, queue, count, at + w);
+            }
+            if (open || count < gap * gap * (reduced ? .12f : .16f)
+                    || maxY - minY < gap * (reduced ? .44f : .55f)) continue;
+            float cx = sumX / (float) count, cy = top + sumY / (float) count;
+            if (reduced) {
+                if (cx > mid && cy - top >= gap * .45f && cy - top <= gap * 1.22f) eyes |= 1;
+                float aboveBottom = staffBottom - cy;
+                if (aboveBottom < gap * .34f || aboveBottom > gap * 1.22f) continue;
+                if (cx < mid - gap * .08f) eyes |= 2;
+                if (cx > mid + gap * .15f) eyes |= 4;
+            } else {
+                if (cx > mid && cy > staffBottom - gap * 3.7f && cy < staffBottom - gap * 2.8f)
+                    eyes |= 1;
+                if (cy < staffBottom - gap * .45f && cy > staffBottom - gap * 1.35f) {
+                    if (cx < mid - gap * .12f && maxY - minY > gap * 1.25f) eyes |= 2;
+                    if (cx > mid + gap * .15f) eyes |= 4;
+                }
+            }
+        }
+        return eyes;
+    }
+
+    private static float[] reducedClefRules(byte[] gray, int width, int height, int edge, int direction,
+            float staffBottom, float gap) {
+        // A close repeat or next stem can cover one of the two rail sample columns.
+        for (float offset : new float[] {1, 2.4f}) {
+            var rules = PrintedDirectionStaff.printedRules(
+                    gray, width, height, edge + direction * offset * gap, staffBottom, gap);
+            if (rules != null && Math.abs(rules[0] - staffBottom) <= gap * .35f
+                    && Math.abs(rules[1] - gap) <= gap * .12f) return rules;
+        }
+        return null;
+    }
+
 
     private static int visit(boolean[] seen, int[] queue, int count, int at) {
         if (seen[at]) return count;

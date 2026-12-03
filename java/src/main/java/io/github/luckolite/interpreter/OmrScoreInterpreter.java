@@ -8706,6 +8706,7 @@ final class OmrScoreInterpreter {
                                     : ScoreNoteEvent.CLEF_TREBLE;
                     clefs.add(new ClefGlyph(complete.maxX, clef));
                 }
+            addReducedTrebleChanges(clefs, glyphs, result, noteStaffs, staff, labels, gray, source, width, height);
             boolean alreadyPrinted = false;
             for (ClefGlyph c : clefs) if (c.x < firstNoteX) alreadyPrinted = true;
             if (!alreadyPrinted && firstNoteX < width && staff.pitchTrack != null) {
@@ -8761,6 +8762,33 @@ final class OmrScoreInterpreter {
             result.removeIf(note -> consumed.contains(note.head));
         }
         return result;
+    }
+
+
+    /** A second clef starts a new pitch stream only after a preceding printed F clef. */
+    private static void addReducedTrebleChanges(List<ClefGlyph> clefs, List<Component> glyphs,
+            List<DetectedNote> notes, Staff[] noteStaffs, Staff staff, byte[] labels, byte[] gray,
+            byte[] source, int width, int height) {
+        if (source == null || gray == null || source.length != gray.length || staff.count != 2
+                || clefs.stream().noneMatch(c -> c.clef == ScoreNoteEvent.CLEF_BASS)) return;
+        for (Component glyph : glyphs) {
+            if (clefs.stream().anyMatch(c -> c.x >= glyph.minX && c.x <= glyph.maxX)) continue;
+            var prior = clefs.stream().filter(c -> c.x < glyph.minX)
+                    .max(Comparator.comparingDouble(ClefGlyph::x)).orElse(null);
+            if (prior == null || prior.clef != ScoreNoteEvent.CLEF_BASS) continue;
+            var printed = headerPrintedFrame(staff, glyph.centerX);
+            if (!CompactTrebleClef.matchesReduced(labels, gray, width, height,
+                    glyph.minX, glyph.minY, glyph.maxX, glyph.maxY, printed.pitchBottom, printed.pitchGap)
+                    || source != gray && !CompactTrebleClef.matchesReduced(labels, source, width, height,
+                            glyph.minX, glyph.minY, glyph.maxX, glyph.maxY, printed.pitchBottom, printed.pitchGap)) continue;
+            for (int i = 0; i < notes.size(); i++) {
+                float distance = notes.get(i).head.centerX - glyph.maxX;
+                if (noteStaffs[i] != staff || notes.get(i).event.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || distance <= 0 || distance > printed.pitchGap * 4) continue;
+                clefs.add(new ClefGlyph(glyph.maxX, ScoreNoteEvent.CLEF_TREBLE));
+                break;
+            }
+        }
     }
 
 
