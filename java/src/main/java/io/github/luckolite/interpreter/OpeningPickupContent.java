@@ -12,7 +12,7 @@ final class OpeningPickupContent {
         if (physicalPage != 0 || ownedOpening == null || ownedOpening.measureIndex() != 0
                 || ownedOpening.numerator() != 6 || ownedOpening.denominator() != 8
                 || score.firstMeasureNumber() > 1 || score.measures().size() < 3
-                || score.meterChanges().stream().noneMatch(ownedOpening::equals)
+                || !score.meterChanges().contains(ownedOpening)
                 || score.notes().stream().anyMatch(note -> note.measureIndex() == 0)) return false;
         var rests = score.rests().stream().filter(rest -> rest.measureIndex() == 0).limit(3).toList();
         if (rests.size() != 2) return false;
