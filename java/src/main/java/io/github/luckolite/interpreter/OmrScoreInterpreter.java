@@ -4058,6 +4058,8 @@ final class OmrScoreInterpreter {
         }
         var clockFinalHeads = new ArrayList<Component>();
         for (var printed : joined) clockFinalHeads.add(printed.head);
+        byte[] voiceSource = annotationGray != null && gray != null
+                && annotationGray.length == gray.length ? annotationGray : gray;
         // Append extra voices after the original heads, retaining all original source indices.
         for (int i = 0; i < tiedNotes.size(); i++) {
             var n = voicedNotes.get(i);
@@ -4081,36 +4083,30 @@ final class OmrScoreInterpreter {
             int upBeams = detectBeamCount(labels, gray, width, height, h, frame, false, false, up);
             int downBeams =
                     detectBeamCount(labels, gray, width, height, h, frame, false, false, down);
-            int[] bare =
-                    upBeams == n.beamCount() && downBeams == 0
-                            ? down
-                            : downBeams == n.beamCount() && upBeams == 0 ? up : null;
-            if (bare == null || Math.abs(bare[1] - h.centerY) > gap * 5) continue;
-            int[] beamed = bare == down ? up : down;
-            boolean owned = false;
-            for (var other : joined) {
-                if (other == printed) continue;
-                // A chord's outer contour is not an opposing shaft. Its beam stem
-                // must continue beyond the other heads before reaching its endpoint.
-                if (Math.abs(other.head.centerX - beamed[0]) < gap * .9f
-                        && (other.head.centerY - h.centerY) * beamed[2] > gap * .4f
-                        && (other.head.centerY - h.centerY) * beamed[2]
-                                < Math.abs(beamed[1] - h.centerY) + gap * .5f
-                        && (beamed[1] - other.head.centerY) * beamed[2] < gap * .9f) {
-                    owned = true;
-                    break;
-                }
-                float dx = Math.abs(other.head.centerX - bare[0]);
-                float dy = (other.head.centerY - h.centerY) * bare[2];
-                if (dx < gap * .9f
-                        && dy > gap * .4f
-                        && dy < Math.abs(bare[1] - h.centerY) + gap * .5f) {
-                    owned = true;
-                    break;
-                }
-            }
-            if (owned || !sharedBareStemClear(gray, width, height, h, gap, bare)) continue;
-            voicedNotes.set(i, n.withStemDirection(bare[2]));
+            if (upBeams != n.beamCount() && downBeams != n.beamCount()) continue;
+            // A single rail on each side can come from overlapping adjacent beamed notes.
+            // Require independent pairs of rails when neither shaft has a free tip.
+            if (Math.min(upBeams, downBeams) == 1) continue;
+            int[] rawUp = voiceSource == gray ? up
+                    : directionalVoiceShaft(voiceSource, width, height, h, gap, -1);
+            int[] rawDown = voiceSource == gray ? down
+                    : directionalVoiceShaft(voiceSource, width, height, h, gap, 1);
+            if (!corroboratesVoiceShaft(up, rawUp, gap) || !corroboratesVoiceShaft(down, rawDown, gap)
+                    || voiceSource != gray
+                            && (upBeams != detectBeamCount(labels, voiceSource, width, height, h, frame,
+                                        false, false, rawUp)
+                                || downBeams != detectBeamCount(labels, voiceSource, width, height, h, frame,
+                                        false, false, rawDown))
+                    || anotherHeadOwnsVoiceShaft(joined, printed, gap, up, upBeams > 0)
+                    || anotherHeadOwnsVoiceShaft(joined, printed, gap, down, downBeams > 0)) continue;
+            if (upBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, up)
+                            || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawUp))
+                    || downBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, down)
+                            || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawDown))) continue;
+            boolean firstUp = upBeams == n.beamCount()
+                    && (downBeams != n.beamCount() || n.stemDirection() <= 0);
+            int otherBeams = firstUp ? downBeams : upBeams;
+            voicedNotes.set(i, n.withStemDirection(firstUp ? -1 : 1));
             voicedNotes.add(
                     new ScoreNoteEvent(
                                     n.measureIndex(),
@@ -4121,9 +4117,9 @@ final class OmrScoreInterpreter {
                                     n.pageY(),
                                     false,
                                     0,
-                                    0,
+                                    otherBeams,
                                     n.writtenAccidental(),
-                                    1,
+                                    otherBeams == 0 ? 1 : 0,
                                     1,
                                     0,
                                     0,
@@ -4134,7 +4130,7 @@ final class OmrScoreInterpreter {
                                     n.octaveShift(),
                                     0,
                                     1,
-                                    -bare[2],
+                                    firstUp ? 1 : -1,
                                     n.kind())
                             .withVisualSize(n.visualSize())
                             .withHarmonicSemitones(n.harmonicSemitones())
@@ -4750,6 +4746,49 @@ final class OmrScoreInterpreter {
                     ScoreTremoloSource.ClockPolicy.UNRESOLVED);
         return new ScoreTremoloSource.Pair(
                 identity, first, second, physical.strokeCount(), evidenceList);
+    }
+
+    private static boolean corroboratesVoiceShaft(int[] prepared, int[] original, float gap) {
+        return prepared != null && original != null && prepared[2] == original[2]
+                && Math.abs(prepared[0] - original[0]) <= gap * .16f
+                && Math.abs(prepared[1] - original[1]) <= gap * .24f;
+    }
+
+    /** An intersecting slur may dirty a bare shaft below its independently clear tip. */
+    private static boolean bareVoiceTip(
+            byte[] gray, int width, int height, Component head, float gap, int[] stem) {
+        if (Math.abs(stem[1] - head.centerY) > gap * 5) return false;
+        if (sharedBareStemClear(gray, width, height, head, gap, stem)) return true;
+        int x = stem[0], y = stem[1], direction = stem[2];
+        int flank = Math.max(2, Math.round(gap * .24f)), reach = Math.round(gap * .8f);
+        int length = Math.round(gap * .75f), cap = Math.round(gap * .22f);
+        if (x - reach < 0 || x + reach >= width || y + direction * cap < 0
+                || y + direction * cap >= height || y - direction * length < 0
+                || y - direction * length >= height) return false;
+        int narrow = 0;
+        for (int i = 0; i < length; i++) {
+            int at = (y - direction * i) * width + x;
+            if ((gray[at] & 255) >= 170) continue;
+            boolean branch = false;
+            for (int dx = flank; dx <= reach; dx++)
+                if ((gray[at - dx] & 255) < 175 || (gray[at + dx] & 255) < 175) branch = true;
+            if (!branch) narrow++;
+        }
+        if (narrow < length - 1) return false;
+        for (int i = 1; i <= cap; i++)
+            if ((gray[(y + direction * i) * width + x] & 255) < 175) return false;
+        return true;
+    }
+
+    private static boolean anotherHeadOwnsVoiceShaft(
+            List<DetectedNote> notes, DetectedNote owner, float gap, int[] shaft, boolean beamed) {
+        for (var other : notes) {
+            if (other == owner || Math.abs(other.head.centerX - shaft[0]) >= gap * .9f) continue;
+            float dy = (other.head.centerY - owner.head.centerY) * shaft[2];
+            if (dy > gap * .4f && dy < Math.abs(shaft[1] - owner.head.centerY) + gap * .5f
+                    && (!beamed || (shaft[1] - other.head.centerY) * shaft[2] < gap * .9f)) return true;
+        }
+        return false;
     }
 
     /** A quarter shaft has no flag or beam branches outside staff crossings. */
