@@ -91,10 +91,12 @@ final class WrittenTwoBeatSpans {
             List<ScoreNoteEvent> notes, int measure, byte[] gray, byte[] source, int width, int height) {
         var upper = lane(notes, 0);
         var lower = lane(notes, 1);
-        // Standalone tremolo marks do not alter this detached accent voice's written advance.
+        // A detached upper attack may lose its flag in segmentation. Only the repeated
+        // printed rests and complete bass eighths decide the span.
         if (upper.size() < 2 || lower.size() != 4 || !score.tremoloSource().pairs().isEmpty()
                 || notes.stream().anyMatch(n -> !ordinary(n, n.staffIndex() == 0)
-                        || n.augmentationDots() != 0 || n.beamCount() < 1 || n.beamCount() > 2)
+                        || n.augmentationDots() != 0 || n.beamCount() > 2
+                        || n.beamCount() == 0 && (n.staffIndex() != 0 || n.stemDirection() == 0 || n.unbeamedDurationBeats() != 1))
                 || lower.stream().anyMatch(n -> n.beamCount() != 1)) return null;
 
         float a = lower.get(0).positionInMeasure(), b = lower.get(1).positionInMeasure();
