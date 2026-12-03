@@ -153,8 +153,12 @@ final class SymbolStemHeadRecovery {
      * Broken oval rims still need opposing edge contrast and an owned labelled shaft. The caller
      * must independently prove a complete beam to a retained note before admission.
      */
+    static List<Head> sparseOvals(byte[] labels, byte[] gray, int w, int h, float gap, int top, int bottom) {
+        return sparseOvals(labels, gray, w, h, gap, top, bottom, false);
+    }
+
     static List<Head> sparseOvals(
-            byte[] labels, byte[] gray, int w, int h, float gap, int top, int bottom) {
+            byte[] labels, byte[] gray, int w, int h, float gap, int top, int bottom, boolean rawShaft) {
         List<Head> out = new ArrayList<>();
         if (gray == null
                 || labels == null
@@ -171,6 +175,7 @@ final class SymbolStemHeadRecovery {
                 pixelRadius = Math.max(1, Math.round(gap * .07f));
         int firstDistance = Math.round(gap * .8f), lastDistance = Math.round(gap * 2.5f);
         int shaftRadius = Math.max(3, Math.round(gap * .22f));
+        int shaftFlank = rawShaft ? Math.max(3, Math.round(gap * .22f)) : 0;
         int halfHeight = (int) Math.ceil(Math.sqrt(ry * ry + .16f * rx * rx));
         long firstRow = Math.max(0, top) + (long) margin;
         long lastRow = Math.min(bottom, h - 1) - (long) margin;
@@ -200,8 +205,8 @@ final class SymbolStemHeadRecovery {
             boolean hasLower = lower.reset(w, h, y, gap, firstDistance, lastDistance, 1);
             if (!hasUpper && !hasLower) continue;
             candidates: for (int x = margin; x < limit; x += stride) {
-                if (!(hasUpper && upper.owns(labels, gray, w, x + rx, shaftRadius))
-                        && !(hasLower && lower.owns(labels, gray, w, x - rx, shaftRadius))) {
+                if (!(hasUpper && upper.owns(labels, gray, w, x + rx, shaftRadius, shaftFlank))
+                        && !(hasLower && lower.owns(labels, gray, w, x - rx, shaftRadius, shaftFlank))) {
                     int next = hasUpper ? upper.nextCenter(x, stride, rx, shaftRadius, limit) : limit;
                     if (hasLower)
                         next = Math.min(next, lower.nextCenter(x, stride, -rx, shaftRadius, limit));
@@ -351,15 +356,18 @@ final class SymbolStemHeadRecovery {
             return true;
         }
 
-        boolean owns(byte[] labels, byte[] gray, int width, float center, int radius) {
+        boolean owns(byte[] labels, byte[] gray, int width, float center, int radius, int shaftFlank) {
             int shaft = Math.round(center);
             int left = Math.max(0, shaft - radius), right = Math.min(width - 1, shaft + radius);
             if (witness < left) {
                 witness = Integer.MAX_VALUE;
                 for (int column = left; column < width; column++) {
                     int middle = middleRow + column;
-                    if (labels[middle] == 1 && (gray[middle] & 255) < 205
-                            && supportsShaft(labels, gray, firstRow + column)) {
+                    if ((shaftFlank > 0 || labels[middle] == 1)
+                            && (gray[middle] & 255) < 205
+                            && (shaftFlank == 0 ? supportsShaft(labels, gray, firstRow + column)
+                                    : column >= shaftFlank && column + shaftFlank < width
+                                            && supportsRawShaft(gray, firstRow + column, shaftFlank))) {
                         witness = column;
                         break;
                     }
@@ -379,6 +387,18 @@ final class SymbolStemHeadRecovery {
                 else hi = mid;
             }
             return Math.min(limit, x + lo * stride);
+        }
+
+        private boolean supportsRawShaft(byte[] gray, int at, int flank) {
+            int misses = 0;
+            int allowed = Math.max(1, total / 8);
+            for (int remaining = total; remaining > 0; remaining--, at += step) {
+                int ink = gray[at] & 255;
+                if (ink <= 170 && (gray[at - flank] & 255) >= ink + 24
+                        && (gray[at + flank] & 255) >= ink + 24) continue;
+                if (++misses > allowed) return false;
+            }
+            return true;
         }
 
         private boolean supportsShaft(byte[] labels, byte[] gray, int at) {

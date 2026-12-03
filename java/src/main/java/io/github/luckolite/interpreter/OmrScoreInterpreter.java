@@ -690,6 +690,7 @@ final class OmrScoreInterpreter {
         // Sparse raw ovals already prove a complete contrasted rim and an owned
         // labelled shaft. A genuine hollow unflagged head needs no beam partner.
         java.util.Map<Component, Staff> finiteCapFilledHeads = new java.util.HashMap<>();
+        var unlabelledHalfShafts = new java.util.IdentityHashMap<Component, Integer>(4);
         var finiteHollowCapBudget = new FiniteHollowShaftCap.Budget(262144);
         Map<Staff, List<SymbolStemHeadRecovery.Head>> sparseHeadsByStaff =
                 new java.util.IdentityHashMap<>();
@@ -704,7 +705,16 @@ final class OmrScoreInterpreter {
                             Math.round(owner.top - owner.gap * 2.5f),
                             Math.round(owner.bottom + owner.gap * 2.5f));
             sparseHeadsByStaff.put(owner, sparse);
-            for (var recovered : sparse) {
+            // Reuse the printed hollow-head reader when the lower member of
+            // a proved pair already owns an oval but neighbouring heads lack labels.
+            var candidates = sparse;
+            if (owner.count == 2 && owner.index == 1 && !sparse.isEmpty()
+                    && annotationGray != null && annotationGray != gray
+                    && rawHeadComponents.stream().noneMatch(head -> nearestHeadStaff(staffs, head.centerY) == owner))
+                candidates = SymbolStemHeadRecovery.sparseOvals(labels, gray, width, height, owner.gap,
+                        Math.round(owner.top - owner.gap * 2.5f),
+                        Math.round(owner.bottom + owner.gap * 2.5f), true);
+            for (var recovered : candidates) {
                 if (nearestHeadStaff(staffs, recovered.y()) != owner) continue;
                 Component candidate =
                         new Component(
@@ -732,11 +742,25 @@ final class OmrScoreInterpreter {
                     continue;
                 int[] own = attachedRawStem(gray, width, height, candidate, owner.gap);
                 if (own == null) continue;
+                boolean rawDerived = !sparse.contains(recovered);
+                int[] originalShaft = own;
+                if (rawDerived) {
+                    originalShaft = attachedRawStem(annotationGray, width, height, candidate, owner.gap);
+                    if (originalShaft == null || originalShaft[2] != own[2]
+                            || Math.abs(originalShaft[0] - own[0]) > owner.gap * .18f
+                            || Math.abs(originalShaft[1] - own[1]) > owner.gap * .30f
+                            || !enclosedHollowInk(annotationGray, width, candidate, true)
+                            || !independentHollowContours(annotationGray, width, height, candidate, owner.gap))
+                        continue;
+                }
                 // A projected staff-height shaft can still end in a complete hollow oval.
                 // Require observed paper caps and no unexplained continuation; never waive
                 // the existing oval, turning-counter or independently labelled-shaft proofs.
                 boolean fullStaffAxis = hasWholeStaffAxis(gray, width, height, owner, own[0]);
-                if (fullStaffAxis
+                boolean dualPaperCap = fullStaffAxis && rawDerived
+                        && paperCapInsideStaff(gray, width, height, owner, own)
+                        && paperCapInsideStaff(annotationGray, width, height, owner, originalShaft);
+                if (fullStaffAxis && !dualPaperCap
                         && !FiniteHollowShaftCap.proves(
                                 gray,
                                 width,
@@ -753,7 +777,7 @@ final class OmrScoreInterpreter {
                                 owner.bottom,
                                 finiteHollowCapBudget)) continue;
                 boolean finiteCapFilledBody = false;
-                if (fullStaffAxis) {
+                if (fullStaffAxis && !dualPaperCap) {
                     finiteCapFilledBody =
                             PaleFilledHeadBody.isFilled(
                                     gray,
@@ -793,6 +817,7 @@ final class OmrScoreInterpreter {
                 }
                 if (oppositeHead) continue;
                 rawHeadComponents.add(candidate);
+                if (rawDerived && !finiteCapFilledBody) unlabelledHalfShafts.put(candidate, -own[2]);
                 if (fullStaffAxis && finiteCapFilledBody)
                     finiteCapFilledHeads.put(candidate, owner);
                 recoveredFadedHeads.add(candidate);
@@ -2362,9 +2387,12 @@ final class OmrScoreInterpreter {
                     detectPrintedValue(
                             labels, gray, width, height, head, staff.gap, beamCount, heads);
             printedValueRoutes.put(head, printedValue);
-            float unbeamedDuration = printedValue.value();
+            int provedHalfShaft = unlabelledHalfShafts.getOrDefault(head, 0);
+            float unbeamedDuration = !unpitched && beamCount == 0 && provedHalfShaft != 0
+                    ? ScoreNoteEvent.DURATION_HALF : printedValue.value();
             int harmonicShaft = 0;
             if (!unpitched && beamCount == 0
+                    && unbeamedDuration == ScoreNoteEvent.DURATION_WHOLE
                     && printedValue.exit() == PrintedValueExit.OPEN_WITHOUT_STEM_WHOLE) {
                 harmonicShaft = openDiamondPairShaft(
                         labels, gray, width, height, head, symbolComponents, localGap);
@@ -3001,7 +3029,8 @@ final class OmrScoreInterpreter {
                                     unpitched
                                             ? ScoreNoteEvent.Kind.UNPITCHED
                                             : ScoreNoteEvent.Kind.PITCHED)
-                            .withStemDirection(unpitched ? crossStem[2] : harmonicShaft);
+                            .withStemDirection(unpitched ? crossStem[2]
+                                    : harmonicShaft != 0 ? harmonicShaft : provedHalfShaft);
             if (accidentalGraces.contains(head))
                 event = event.withArticulations(event.articulations() | NoteOrnament.GRACE);
             if (recoveredCreaseGraces.containsKey(head))
@@ -6065,6 +6094,26 @@ final class OmrScoreInterpreter {
      * A full-staff axis is ambiguous with a barline, not a new hollow-head shaft. This veto applies
      * only to additional raw recovery; ordinary labelled heads remain.
      */
+    /** A physically capped shaft terminates before the outer rule. */
+    private static boolean paperCapInsideStaff(byte[] gray, int width, int height, Staff staff, int[] stem) {
+        int x = stem[0], tip = stem[1], direction = stem[2];
+        int edge = Math.round(direction < 0 ? staff.top : staff.bottom);
+        float gap = staff.gap;
+        int margin = (edge - tip) * direction;
+        if (gray == null || x < 1 || x + 1 >= width || edge < 0 || edge >= height
+                || margin < gap * .34f || margin > gap * 1.1f) return false;
+        int white = 0;
+        for (int offset = 1; offset <= margin - Math.round(gap * .14f); offset++) {
+            int at = (tip + offset * direction) * width + x;
+            if ((gray[at - 1] & 255) < 225 || (gray[at] & 255) < 225 || (gray[at + 1] & 255) < 225) {
+                white = 0;
+                continue;
+            }
+            if (++white >= Math.max(3, Math.round(gap * .23f))) return true;
+        }
+        return false;
+    }
+
     private static boolean hasWholeStaffAxis(
             byte[] gray, int width, int height, Staff staff, int x) {
         int top = Math.round(staff.top), bottom = Math.round(staff.bottom);
