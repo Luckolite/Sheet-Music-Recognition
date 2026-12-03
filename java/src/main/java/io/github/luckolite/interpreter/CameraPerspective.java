@@ -39,8 +39,26 @@ final class CameraPerspective {
         double longOther = sideTilt ? Math.max(top, bottom) : Math.max(left, right);
         double shortOther = sideTilt ? Math.min(top, bottom) : Math.min(left, right);
         if (far > .82 * near || longOther > 1.45 * shortOther) return null;
-        for (Point point : new Point[]{tl, tr, br, bl}) {
-            if (!(point.x >= -.02 && point.x <= 1.02 && point.y >= 0 && point.y <= 1)) return null;
+        return checkedCorners(tl, tr, br, bl);
+    }
+
+    static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl) {
+        double top = tr.x - tl.x, bottom = br.x - bl.x;
+        double left = bl.y - tl.y, right = br.y - tr.y;
+        if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48) return null;
+        double widthRatio = Math.min(top, bottom) / Math.max(top, bottom);
+        double heightRatio = Math.min(left, right) / Math.max(left, right);
+        if (widthRatio < .62 || heightRatio < .62 || Math.min(widthRatio, heightRatio) > .85)
+            return null;
+        return checkedCorners(tl, tr, br, bl);
+    }
+
+    private static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl) {
+        Point[] corners = {tl, tr, br, bl};
+        for (int i = 0; i < corners.length; i++) {
+            Point a = corners[i], b = corners[(i + 1) % 4], c = corners[(i + 2) % 4];
+            if (!(a.x >= -.02 && a.x <= 1.02 && a.y >= 0 && a.y <= 1)
+                    || !((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 0)) return null;
         }
         return new CameraPerspective(tl, tr, br, bl);
     }

@@ -57,19 +57,49 @@ final class CameraPaperBoundary {
         if (top == null) return null;
         Edge bottom = findEdge(grid, 1);
         if (bottom == null) return null;
-        boolean sideTilt = converges(top, bottom);
-        if (!sideTilt && (Math.abs(top.slope()) > .085 || Math.abs(bottom.slope()) > .085)) return null;
         Edge left = findEdge(grid, 2);
         if (left == null) return null;
         Edge right = findEdge(grid, 3);
         if (right == null) return null;
-        if (sideTilt ? Math.abs(left.slope()) > .085 || Math.abs(right.slope()) > .085
-                : !converges(left, right)) return null;
+        boolean sideTilt = converges(top, bottom) && nearlyLevel(left, right);
+        boolean forwardTilt = converges(left, right) && nearlyLevel(top, bottom);
+        if (!sideTilt && !forwardTilt
+                && !projectiveConvergence(top, bottom, left, right, width, height)) return null;
 
         Edge bottomLine = new Edge(-bottom.slope(), LAST - bottom.intercept());
         Edge rightLine = new Edge(-right.slope(), LAST - right.intercept());
-        return CameraPerspective.fromCorners(intersection(top, left), intersection(top, rightLine),
-                intersection(bottomLine, rightLine), intersection(bottomLine, left), sideTilt);
+        var tl = intersection(top, left);
+        var tr = intersection(top, rightLine);
+        var br = intersection(bottomLine, rightLine);
+        var bl = intersection(bottomLine, left);
+        return sideTilt || forwardTilt ? CameraPerspective.fromCorners(tl, tr, br, bl, sideTilt)
+                : CameraPerspective.fromObliqueCorners(tl, tr, br, bl);
+    }
+
+    private static boolean nearlyLevel(Edge a, Edge b) {
+        return Math.abs(a.slope()) <= .085 && Math.abs(b.slope()) <= .085;
+    }
+
+    private static boolean projectiveConvergence(Edge top, Edge bottom, Edge left, Edge right,
+            int width, int height) {
+        // Each slope describes inward motion, so their sum cancels the common
+        // rotation of two parallel edges. Two positive spreads are a compound tilt.
+        double horizontal = Math.abs(top.slope() + bottom.slope());
+        double vertical = Math.abs(left.slope() + right.slope());
+        if (Math.max(horizontal, vertical) < .20) return false;
+        if (Math.min(horizontal, vertical) >= .14) return true;
+
+        boolean sideways = horizontal > vertical;
+        Edge first = sideways ? top : left;
+        Edge second = sideways ? bottom : right;
+        if (first.slope() * second.slope() > 0
+                && Math.min(Math.abs(first.slope()), Math.abs(second.slope())) >= .044) return true;
+        // A rotated sheet can put one converging edge near level. Require the
+        // perpendicular pair to independently show the matching paper rotation.
+        double rollX = (top.slope() - bottom.slope()) * height / (2.0 * width);
+        double rollY = (left.slope() - right.slope()) * width / (2.0 * height);
+        return rollX * rollY < 0 && Math.min(Math.abs(rollX), Math.abs(rollY)) >= .055
+                && Math.abs(rollX + rollY) <= .075;
     }
 
     // The slopes measure inward depths. Both ends converge towards the same edge
