@@ -106,7 +106,7 @@ public class PrintedCClefTest {
         makeCandidate.setAccessible(true);
         makeStaff.setAccessible(true);
         Object staff = makeStaff.newInstance(clef.staffBottom - 4 * gap, clef.staffBottom, gap);
-        var detect = OmrScoreInterpreter.class.getDeclaredMethod("openingCClefFlats",
+        var detect = OmrScoreInterpreter.class.getDeclaredMethod("openingHeaderFlats",
                 byte[].class, byte[].class, byte[].class, int.class, int.class,
                 java.util.List.class, java.util.List.class, staffType, float.class);
         detect.setAccessible(true);
