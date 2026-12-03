@@ -10493,6 +10493,7 @@ final class OmrScoreInterpreter {
         for (int measureIndex = 0; measureIndex < measures.size(); measureIndex++) {
             MeasureRegion measure = measures.get(measureIndex);
             Map<Integer, Integer> votes = new HashMap<>();
+            var inlineSharpVotes = new ArrayList<InlineSharpVote>(2);
             boolean fullOpeningSharps = false;
             int emptyWideMeterCopies = 0;
             Integer prior = result.isEmpty() ? null : result.get(result.size() - 1).fifths();
@@ -11025,6 +11026,9 @@ final class OmrScoreInterpreter {
                             && Math.abs(entry.getKey().component.centerY - frame.top) < frame.gap * .33f))
                         repeatedSharps.add(new RepeatedSharp(measureIndex, staff, x));
                 }
+                if (!firstInRow && clef == null && staff.count == 2 && !cancelledSignature
+                        && fifths >= 3 && fifths == run.size() && sharps == fifths)
+                    inlineSharpVotes.add(new InlineSharpVote(staff, boundary, firstHead, run, recognized));
                 votes.put(fifths, votes.getOrDefault(fifths, 0) + 1);
             }
             if (measureIndex == 0 && votes.isEmpty()
@@ -11053,6 +11057,11 @@ final class OmrScoreInterpreter {
             if (fullOpeningSharps && votes.size() == 1 && votes.containsKey(2)) {
                 votes.remove(2);
                 votes.put(4, 1);
+            }
+            if (courtesy == null && votes.size() == 2 && inlineSharpVotes.size() == 2) {
+                int pairedFifths = pairedInlineSharpFifths(labels, gray, repeatedSharpSource,
+                        width, height, inlineSharpVotes, candidates, headerAccidentals);
+                if (pairedFifths > 0) votes.put(pairedFifths, 2);
             }
             int bestFifths = 0, bestVotes = 0;
             for (Map.Entry<Integer, Integer> vote : votes.entrySet())
@@ -11185,6 +11194,120 @@ final class OmrScoreInterpreter {
             last = (firstMatch + lastMatch) / 2;
         }
         return true;
+    }
+
+    private record InlineSharpVote(Staff staff, float boundary, float firstHead,
+            List<SignatureGlyph> run, Map<AccidentalCandidate, Float> owners) {}
+
+    /** The matching staff can prove a fragmented leading sharp, never a missing whole run. */
+    private static int pairedInlineSharpFifths(byte[] labels, byte[] gray, byte[] source, int width,
+            int height, List<InlineSharpVote> paired, List<AccidentalCandidate> candidates,
+            List<Component> headerAccidentals) {
+        if (gray == null || source == null || gray.length != source.length || paired.size() != 2)
+            return 0;
+        var a = paired.get(0);
+        var b = paired.get(1);
+        if (a.staff.index == b.staff.index || Math.abs(a.boundary - b.boundary) > 1) return 0;
+        var complete = a.run.size() >= b.run.size() ? a : b;
+        var partial = complete == a ? b : a;
+        int count = complete.run.size();
+        float gap = complete.staff.gap;
+        if (count < 4 || count > 7 || partial.run.size() != count - 1
+                || Math.abs(partial.staff.gap - gap) > gap * .12f
+                || !orderedSignaturePitches(labels, width, height, complete.run, complete.owners, complete.staff)
+                || !orderedSignaturePitches(labels, width, height, partial.run, partial.owners, partial.staff))
+            return 0;
+        float firstX = complete.run.get(0).x;
+        if (firstX < complete.boundary - gap * .18f || firstX > complete.boundary + gap * .85f
+                || complete.firstHead - complete.run.get(count - 1).x < gap * 1.45f
+                || partial.firstHead - partial.run.get(count - 2).x < gap * 1.45f) return 0;
+        int upper = Math.round(Math.min(a.staff.top, b.staff.top) + gap * .4f);
+        int lower = Math.round(Math.max(a.staff.bottom, b.staff.bottom) - gap * .1f);
+        boolean crossedBoth = false;
+        for (int x = Math.round(complete.boundary - gap * 1.1f);
+                x <= Math.round(complete.boundary - gap * .2f); x++) {
+            if (x > 1 && x < width - 2 && upper >= 0 && lower < height
+                    && OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, upper, lower, gap)
+                    && (source == gray || OmrMeasurePostProcessor.verticalRuleAt(source, width, x, upper, lower, gap))) {
+                crossedBoth = true;
+                break;
+            }
+        }
+        if (!crossedBoth) return 0;
+        int shift = Integer.MIN_VALUE;
+        float offset = 0;
+        for (int i = 1; i < count; i++) {
+            var x = complete.run.get(i);
+            var y = partial.run.get(i - 1);
+            if (Math.abs(x.x - y.x) > gap * .24f) return 0;
+            int from = inlineSharpStep(labels, width, height, complete, x.x);
+            int to = inlineSharpStep(labels, width, height, partial, y.x);
+            if (from == Integer.MIN_VALUE || to == Integer.MIN_VALUE) return 0;
+            int stepShift = to - from;
+            if (i > 1 && shift != stepShift) return 0;
+            shift = stepShift;
+            offset += y.x - x.x;
+        }
+        int from = inlineSharpStep(labels, width, height, complete, firstX);
+        if (from == Integer.MIN_VALUE) return 0;
+        float projectedX = firstX + offset / (count - 1);
+        int to = from + shift;
+        if (!copiedInlineSharpCore(gray, width, height, complete.staff, firstX, from, partial.staff, projectedX, to)
+                || source != gray && !copiedInlineSharpCore(source, width, height, complete.staff,
+                        firstX, from, partial.staff, projectedX, to)) return 0;
+        if (headerAccidentals != null) {
+            for (var vote : paired)
+                for (var entry : vote.owners.entrySet())
+                    if (vote.run.stream().anyMatch(glyph -> Math.abs(glyph.x - entry.getValue()) < gap * .1f))
+                        headerAccidentals.add(entry.getKey().component);
+            var frame = headerPrintedFrame(partial.staff, projectedX);
+            float projectedY = frame.bottom - to * frame.gap * .5f;
+            for (var owner : candidates) {
+                var g = owner.component;
+                if (owner.label == OmrMeasurePostProcessor.CLEF_OR_KEY
+                        && Math.abs(g.centerX - projectedX) <= gap * .33f
+                        && g.minX >= projectedX - gap * .8f && g.maxX <= projectedX + gap * .72f
+                        && g.minY >= projectedY - gap * 1.75f && g.maxY <= projectedY + gap * 1.75f)
+                    headerAccidentals.add(g);
+            }
+        }
+        return count;
+    }
+
+    private static int inlineSharpStep(byte[] labels, int width, int height, InlineSharpVote vote, float x) {
+        for (var entry : vote.owners.entrySet()) {
+            if (Math.abs(entry.getValue() - x) >= vote.staff.gap * .1f) continue;
+            var frame = headerPrintedFrame(vote.staff, x);
+            float y = sharpPitchCenter(labels, width, height, entry.getKey(), frame.gap);
+            return Float.isFinite(y) ? Math.round((frame.bottom - y) * 2 / frame.gap) : Integer.MIN_VALUE;
+        }
+        return Integer.MIN_VALUE;
+    }
+
+    private static boolean copiedInlineSharpCore(byte[] gray, int width, int height,
+            Staff complete, float firstX, int from, Staff partial, float projectedX, int to) {
+        var reference = sharpCopyProfile(gray, width, height, firstX, complete, 4 - from * .5f);
+        if (reference == null) return false;
+        for (float dx : new float[]{-.14f, -.07f, 0, .07f, .14f})
+            for (float dy : new float[]{-.22f, -.11f, 0, .11f, .22f}) {
+                var copy = sharpCopyProfile(gray, width, height, projectedX + dx * partial.gap,
+                        partial, 4 - to * .5f + dy);
+                if (copy != null && sharpCoreSimilarity(reference, copy) >= .86f) return true;
+            }
+        return false;
+    }
+
+    // Omit the outer profile columns, where the adjacent shared bar can dominate both copies.
+    static double sharpCoreSimilarity(float[] reference, float[] copy) {
+        double dot = 0, a = 0, b = 0;
+        for (int row = 0; row < 28; row++)
+            for (int col = 3; col <= 13; col++) {
+                int at = row * 17 + col;
+                dot += reference[at] * copy[at];
+                a += reference[at] * reference[at];
+                b += copy[at] * copy[at];
+            }
+        return a == 0 || b == 0 ? 0 : dot / Math.sqrt(a * b);
     }
 
     private record RepeatedSharp(int measure, Staff staff, float x) {}
