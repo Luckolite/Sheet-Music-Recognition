@@ -4,6 +4,7 @@ package io.github.luckolite.interpreter;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.BitSet;
 import java.util.Comparator;
 import java.util.List;
 
@@ -18,12 +19,15 @@ final class WrittenThreeBeatSpans {
         if (!score.meterChanges().isEmpty() || gray == null || source == null
                 || gray.length != (long) width * height
                 || source.length != gray.length || spans.length != score.measures().size()) return;
-        if (spans.length >= 3) applyCompleteRows(score, gray, source, width, height, spans);
+        var recovered = new BitSet(spans.length);
+        if (spans.length >= 3) applyCompleteRows(score, gray, source, width, height, spans, recovered);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
+        for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
+            spans[bar] = 3;
     }
 
     private static void applyCompleteRows(ScorePageInterpretation score, byte[] gray, byte[] source,
-            int width, int height, float[] spans) {
+            int width, int height, float[] spans, BitSet recovered) {
 
         List<List<ScoreNoteEvent>> bars = new ArrayList<>(spans.length);
         boolean[][] rests = new boolean[spans.length][2];
@@ -48,6 +52,8 @@ final class WrittenThreeBeatSpans {
                     || end - start >= 3 && dottedPulseRow(regions, bars, score.rests(), spans,
                             start, end, gray, source, width, height))
                 Arrays.fill(spans, start, end, 3);
+            else if (end - start >= 3)
+                applyPairedLiteralRuns(regions, bars, score.rests(), spans, recovered, start, end, gray, source, width, height);
             start = end;
         }
     }
@@ -125,6 +131,140 @@ final class WrittenThreeBeatSpans {
         }
         return totals;
     }
+
+    private record LiteralColumn(float position, double onset, double duration, boolean rest) {}
+
+    /** Repeated independently complete lanes can prove a subrun within a varied printed system. */
+    private static void applyPairedLiteralRuns(List<MeasureRegion> regions, List<List<ScoreNoteEvent>> bars,
+            List<ScoreRestEvent> rests, float[] spans, BitSet recovered, int start, int end,
+            byte[] gray, byte[] source, int width, int height) {
+        int first = start;
+        for (int bar = start; bar <= end; bar++) {
+            if (bar < end && spans[bar] == 4
+                    && provesPairedLiteralBar(regions.get(bar), bars.get(bar), rests, bar, gray, source, width, height)
+                    && literalBoundary(regions, bar, end, gray, source, width, height)) continue;
+            if (bar - first >= 3 && (first == start
+                    || literalBoundary(regions, first - 1, end, gray, source, width, height)))
+                recovered.set(first, bar);
+            first = bar + 1;
+        }
+    }
+
+    private static boolean literalBoundary(List<MeasureRegion> regions, int bar, int end,
+            byte[] gray, byte[] source, int width, int height) {
+        var region = regions.get(bar);
+        float cut = bar + 1 < end ? (region.right() + regions.get(bar + 1).left()) * .5f : region.right();
+        return separator(region, cut, gray, source, width, height)
+                || bar + 1 == end && separator(region, cut + .012f, gray, source, width, height);
+    }
+
+    private static boolean provesPairedLiteralBar(MeasureRegion region, List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests, int bar, byte[] gray, byte[] source, int width, int height) {
+        if (!notes.stream().allMatch(n -> n.staffCount() == 2
+                && n.staffIndex() >= 0 && n.staffIndex() < 2 && !n.crossStaffBeam()
+                && n.kind() == ScoreNoteEvent.Kind.PITCHED && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && n.tupletDivisor() == 1 && (n.articulations() & NoteOrnament.GRACE) == 0
+                && NoteOrnament.tremoloBeams(n.articulations()) == 0)) return false;
+        var printedRests = rests.stream().filter(n -> n.measureIndex() == bar).toList();
+        if (printedRests.stream().anyMatch(r -> r.staffCount() != 2
+                || r.staffIndex() < 0 || r.staffIndex() > 1 || r.kind() != ScoreRestEvent.Kind.LITERAL
+                || r.durationBeats() != .25 && r.durationBeats() != .5 && r.durationBeats() != 1)) return false;
+        var upper = literalLane(lane(notes, 0), printedRests, 0);
+        var lower = literalLane(lane(notes, 1), printedRests, 1);
+        if (upper == null || lower == null) return false;
+        float gap = (region.bottom() - region.top()) * height / 20;
+        float barWidth = (region.right() - region.left()) * width;
+        if (Math.max(upper.get(0).position(), lower.get(0).position()) * barWidth > gap * 5)
+            return false;
+
+        int aligned = 0, complementaryRests = 0;
+        for (var above : upper) {
+            for (var below : lower) {
+                if (above.onset() != below.onset()) continue;
+                if (Math.abs(above.position() - below.position()) * barWidth > gap * .85f) return false;
+                aligned++;
+                if (above.rest() != below.rest()) complementaryRests++;
+            }
+        }
+        var moving = upper.size() >= lower.size() ? upper : lower;
+        if (!closesNearDivider(moving)) return false;
+        if (aligned >= 2) {
+            boolean longValue = upper.stream().anyMatch(column -> column.duration() >= 1.5)
+                    || lower.stream().anyMatch(column -> column.duration() >= 1.5);
+            return longValue ? opticalSustain(notes, 0, region, gray, source, width, height)
+                    || opticalSustain(notes, 1, region, gray, source, width, height) : complementaryRests >= 2;
+        }
+        // A single opening chord has no later shared attack. Its own dotted hollow heads
+        // must account for all three beats independently of the opposite moving staff.
+        return upper.size() == 1 && lower.size() >= 2
+                        && opticalSustain(notes, 0, region, gray, source, width, height)
+                || lower.size() == 1 && upper.size() >= 2
+                        && opticalSustain(notes, 1, region, gray, source, width, height);
+    }
+
+    private static boolean opticalSustain(List<ScoreNoteEvent> notes, int staff, MeasureRegion region,
+            byte[] gray, byte[] source, int width, int height) {
+        float position = -1;
+        boolean confirmed = false;
+        for (var note : lane(notes, staff)) {
+            double duration = mixedWrittenDuration(note);
+            if (duration < 1.5) continue;
+            if (note.positionInMeasure() - position > CHORD) {
+                if (position >= 0 && !confirmed) return false;
+                position = note.positionInMeasure();
+                confirmed = false;
+            }
+            if (!confirmed)
+                confirmed = duration == 1.5 ? physicalDuration(note, region, gray, source, width, height, true)
+                        : physicalDuration(note, region, gray, source, width, height, false)
+                                && (duration == 2 || physicalDuration(note, region, gray, source, width, height, true));
+        }
+        return confirmed;
+    }
+
+    private static List<LiteralColumn> literalLane(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, int staff) {
+        if (notes.isEmpty()) return null;
+        var positions = new ArrayList<LiteralColumn>();
+        for (int i = 0; i < notes.size(); ) {
+            var first = notes.get(i);
+            double duration = mixedWrittenDuration(first);
+            if (!Double.isFinite(duration)) return null;
+            float position = first.positionInMeasure();
+            do {
+                var note = notes.get(i++);
+                if (mixedWrittenDuration(note) != duration) return null;
+            } while (i < notes.size() && notes.get(i).positionInMeasure() - position <= CHORD);
+            positions.add(new LiteralColumn(position, 0, duration, false));
+        }
+        for (var rest : rests)
+            if (rest.staffIndex() == staff)
+                positions.add(new LiteralColumn(rest.positionInMeasure(), 0, rest.durationBeats(), true));
+        positions.sort(Comparator.comparingDouble(LiteralColumn::position));
+        double onset = 0;
+        float previous = -1;
+        for (int i = 0; i < positions.size(); i++) {
+            var column = positions.get(i);
+            if (column.position() - previous <= CHORD) return null;
+            positions.set(i, new LiteralColumn(column.position(), onset, column.duration(), column.rest()));
+            onset += column.duration();
+            previous = column.position();
+        }
+        return onset == 3 ? positions : null;
+    }
+
+    private static boolean closesNearDivider(List<LiteralColumn> columns) {
+        if (columns.size() < 2) return false;
+        var spacings = new double[columns.size() - 1];
+        for (int i = 0; i < spacings.length; i++) {
+            var column = columns.get(i);
+            spacings[i] = (columns.get(i + 1).position() - column.position()) / column.duration();
+        }
+        Arrays.sort(spacings);
+        var last = columns.get(columns.size() - 1);
+        double remaining = (1 - last.position()) / (last.duration() * spacings[spacings.length / 2]);
+        return remaining >= .40 && remaining <= 1.30;
+    }
+
 
     private enum MixedClosure { NONE, HALF_AND_QUARTER, SHORT_DOTTED }
 
