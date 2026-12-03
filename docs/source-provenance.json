@@ -3340,13 +3340,15 @@
     },
     "CourtesyKeyTailInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CourtesyKeyTailInk.java",
-      "source_sha256": "610e2c7f6018f8e2688c8608e59e0c23593c6c5d9bcf661cc49aa48e19a6228f",
-      "source_normalized_sha256": "73d004dd6fecbd4ac9ee1e53850f973f27a51b1c745e82063b061aa0b1cec85a",
-      "standalone_sha256": "7a3a8ed888d769b0e66fbf6321a91bee37b4659ed16131308c6cf7ad22fa5c9b",
+      "source_sha256": "f7aad9d595700a04bc87f0a21cf0050fbe9300d84bf6bd9cacf9ff6166ab0310",
+      "source_normalized_sha256": "f7aad9d595700a04bc87f0a21cf0050fbe9300d84bf6bd9cacf9ff6166ab0310",
+      "standalone_sha256": "086c7656c6fb4b65d7373b595ee6a6936b7962ba033c0055bf260463f43d7a9a",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
       "review_note": "Review of an empty, bounded inline key signature between a double bar and the next proved repeat opening. Both readers preserve the existing system-tail path and reuse structural clock remapping.",
-      "reviewed_app_commit": "ca632170bbbaa9d57597558eff9a627b850b9c66",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CourtesyKeyTailInk.java"
+      "reviewed_app_commit": "ba8cbf4ac0ff60257a216068f8a8353c82948636",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CourtesyKeyTailInk.java",
+      "shared_detector_review": "Namespace-equivalent courtesy key ink scanner. CourtesyKeyInkPolicy preserves labelled staff edge handling and the symbol-label limits of each build.",
+      "standalone_normalized_sha256": "086c7656c6fb4b65d7373b595ee6a6936b7962ba033c0055bf260463f43d7a9a"
     },
     "CourtesyMeasureRemap.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CourtesyMeasureRemap.java",
@@ -6037,10 +6039,13 @@
     },
     "NavigationSegnoGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NavigationSegnoGlyphs.java",
-      "source_sha256": "b1cca851374e37b82f3a8221c4ac392439f02574e4b9c4847b3cca9ec58a14e6",
-      "reviewed_app_commit": "bf8877bd1f89018871af570bc78f07f54546a92e",
-      "source_normalized_sha256": "b1cca851374e37b82f3a8221c4ac392439f02574e4b9c4847b3cca9ec58a14e6",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NavigationSegnoGlyphs.java"
+      "source_sha256": "28925df3e953f74fa11fc9c8412c9bc15e0b2df86e031c067dceceb16cd14ac7",
+      "reviewed_app_commit": "ba8cbf4ac0ff60257a216068f8a8353c82948636",
+      "source_normalized_sha256": "28925df3e953f74fa11fc9c8412c9bc15e0b2df86e031c067dceceb16cd14ac7",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NavigationSegnoGlyphs.java",
+      "shared_detector_review": "Namespace-equivalent horizontal run capture. The faint-ink scan runs only when the stronger pass encounters intermediate ink.",
+      "standalone_sha256": "9498b96930b6fc7563c3a342f83159acdf7e088fa2a3332a772150d4fdf0a191",
+      "standalone_normalized_sha256": "9498b96930b6fc7563c3a342f83159acdf7e088fa2a3332a772150d4fdf0a191"
     },
     "NavigationSignGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NavigationSignGlyphs.java",
