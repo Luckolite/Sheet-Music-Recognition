@@ -63,21 +63,23 @@ final class PortableOrnamentGlyphs {
 
     /** Internal single-call sharing; ornament recovery still evaluates each sample normally. */
     Match match(byte[] gray, int width, PortableNoteOrnaments.Bounds bounds, Query query) {
-        Match original = match(gray, width, bounds, templates(false), query, null);
-        if (original.accepted()
-                || templates(false).isEmpty()
+        var choices = templates(false);
+        Match original = match(gray, width, bounds, choices, query, null);
+        if (original.accepted() || choices.isEmpty()
                 || !MordentContour.matches(gray, width, bounds)) return original;
-        return recoverMordent(gray, width, bounds, original);
+        return recoverMordent(gray, width, bounds, original, choices);
     }
 
     Match matchWithMordentContour(byte[] gray, int width, PortableNoteOrnaments.Bounds bounds) {
-        Match original = templateMatch(gray, width, bounds);
-        return original.accepted() || templates(false).isEmpty()
-                ? original : recoverMordent(gray, width, bounds, original);
+        var choices = templates(false);
+        Match original = match(gray, width, bounds, choices);
+        return original.accepted() || choices.isEmpty()
+                ? original : recoverMordent(gray, width, bounds, original, choices);
     }
 
     private Match recoverMordent(
-            byte[] gray, int width, PortableNoteOrnaments.Bounds bounds, Match original) {
+            byte[] gray, int width, PortableNoteOrnaments.Bounds bounds, Match original,
+            List<Template> choices) {
         int w = bounds.width(), h = bounds.height();
         int[] tones = new int[256];
         for (int y = bounds.top; y < bounds.bottom; y++) {
@@ -99,7 +101,7 @@ final class PortableOrnamentGlyphs {
             for (int x = 0; x < w; x++) normalized[dest + x] = (byte) tones[gray[source + x] & 255];
         }
         Match recovered = match(normalized, w, new PortableNoteOrnaments.Bounds(0, 0, w, h),
-                templates(false), null, COMPACT_MORDENT);
+                choices, null, COMPACT_MORDENT);
         return recovered.kind() == NoteOrnament.MORDENT && recovered.accepted()
                 ? recovered
                 : original;
@@ -191,6 +193,8 @@ final class PortableOrnamentGlyphs {
         float[] scoredMask = null;
         float maskScore = 0;
         int choiceCount = choices.size();
+        if (choiceCount == 1 && recoveryTemplate == null)
+            return matchSingle(gray, width, bounds, choices.get(0), query, candidate, aspect);
         for (int i = 0; i < choiceCount + (recoveryTemplate == null ? 0 : 1); i++) {
             Template t = i < choiceCount ? choices.get(i) : recoveryTemplate;
             float relativeAspect = aspect / t.aspect;
@@ -221,6 +225,21 @@ final class PortableOrnamentGlyphs {
                 kind = e.getKey();
             } else second = Math.max(second, e.getValue());
         return new Match(kind, best, best - second);
+    }
+
+    private static Match matchSingle(
+            byte[] gray, int width, PortableNoteOrnaments.Bounds bounds, Template template,
+            Query query, float[] candidate, float aspect) {
+        float relativeAspect = aspect / template.aspect;
+        if (relativeAspect < .6f || relativeAspect > 1.6f) return NO_MATCH;
+        double ratio = Math.abs(Math.log(relativeAspect));
+        if (ratio > .45) return NO_MATCH;
+        if (candidate == null) {
+            candidate = recognitionMask(gray, width, bounds.left, bounds.top, bounds.right, bounds.bottom);
+            if (query != null) query.pixels = candidate;
+        }
+        float score = overlapScore(candidate, template.mask) - (float) ratio * .20f;
+        return score > 0 ? new Match(template.kind, score, score) : NO_MATCH;
     }
 
     private static float overlapScore(float[] candidate, float[] reference) {

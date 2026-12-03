@@ -6861,13 +6861,16 @@
     },
     "PageTrillEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PageTrillEvidence.java",
-      "source_sha256": "105eb2373b2036e1353fc433f514c9b3729f40d630d1db08bb19c45fbf56b358",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "105eb2373b2036e1353fc433f514c9b3729f40d630d1db08bb19c45fbf56b358",
+      "source_sha256": "10b360aeff670a75d376263f629233a73208c682d95d326cf96f95f8f8a9e819",
+      "reviewed_app_commit": "095428ed72dd554e9885aad3dd5efafc19d7a6d9",
+      "source_normalized_sha256": "10b360aeff670a75d376263f629233a73208c682d95d326cf96f95f8f8a9e819",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
       "review_note": "Private held global PageTrill call-local query mask reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PageTrillEvidence.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PageTrillEvidence.java",
+      "shared_ornament_review": "Namespace-equivalent page-local trill evidence. Cache the template family decision by proposal position and reuse the same original coordinate mask across samples.",
+      "standalone_sha256": "16110467c8f227e6ab9209133f42db9bc173a21aa8d4a8a80cf6eb3df3604aab",
+      "standalone_normalized_sha256": "16110467c8f227e6ab9209133f42db9bc173a21aa8d4a8a80cf6eb3df3604aab"
     },
     "PairedGraceBeamInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PairedGraceBeamInk.java",
@@ -7173,19 +7176,20 @@
     },
     "PortableNoteOrnaments.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableNoteOrnaments.java",
-      "source_sha256": "d9b3fd7760b42ff6b1f2360f30af3ecb218b33e9644e48b718d200ebfe0a1eb9",
-      "reviewed_app_commit": "b86ee5c9b5e744aeb5cff492afb1641c6cc8881d",
-      "source_normalized_sha256": "d9b3fd7760b42ff6b1f2360f30af3ecb218b33e9644e48b718d200ebfe0a1eb9",
+      "source_sha256": "56a8895b23232bd6a6dd82b2eff1518b9004bac61589b4a470362393e17fd400",
+      "reviewed_app_commit": "095428ed72dd554e9885aad3dd5efafc19d7a6d9",
+      "source_normalized_sha256": "56a8895b23232bd6a6dd82b2eff1518b9004bac61589b4a470362393e17fd400",
       "review_note": "Retain proved scoop ownership. During printed portamento cleanup, allow an already-identified slide only when it matches the same printed word and the same two independently proved notes.",
       "reviewed_app_state": "Standalone and app exact saved-source replay passed after local integration.",
       "scoped_reviewed_app_commit": "b86ee5c9b5e744aeb5cff492afb1641c6cc8881d",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableNoteOrnaments.java",
-      "standalone_sha256": "21641f46c394eff9ba9a4edbc0585c05a89771ce5b4b623262d18aef1d2bebc8",
+      "standalone_sha256": "5ea8e7ae07912ca81753496b60f5a8b9d0ea27f18e87a625907fed3cafa321ae",
       "license": "Apache-2.0",
       "recognition88_review_note": "Reviewed exact contextual global changes and namespace twins with original synthetic regressions. New helpers are selected explicitly by desktop decoder manifest; no models, private fixtures, schema, wire or audio changes.",
-      "standalone_normalized_sha256": "21641f46c394eff9ba9a4edbc0585c05a89771ce5b4b623262d18aef1d2bebc8",
+      "standalone_normalized_sha256": "5ea8e7ae07912ca81753496b60f5a8b9d0ea27f18e87a625907fed3cafa321ae",
       "current_source_review": "Exact paired ornament delta and original synthetic controls, with private saved input and playback verified outside Git.",
-      "app_optimization_port_review": "Reuses connected ink components while retaining platform-owned candidate and timing handling."
+      "app_optimization_port_review": "Reuses connected ink components while retaining platform-owned candidate and timing handling.",
+      "shared_ornament_review": "Namespace-equivalent geometry, ownership and template dispatch. ConnectedTrillPolicy preserves the existing peer-prefix and extension-evidence behavior of each build."
     },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
@@ -7239,17 +7243,18 @@
     },
     "PortableOrnamentGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOrnamentGlyphs.java",
-      "source_sha256": "f82c96deb02a72d7625ce5b62462281e99f96571a187c871b36bc129a9f481cd",
-      "reviewed_app_commit": "edf80e3956b279cdfb0292db5a9d8abf5467d31b",
+      "source_sha256": "56f88d1cd5976ac441b2111f284e12e2c5c3aa67fdbc3f19a7a4c9def9ab55ad",
+      "reviewed_app_commit": "095428ed72dd554e9885aad3dd5efafc19d7a6d9",
       "review_note": "Scoped review of shared ornament raster sampling and contrast normalization. The fixed-size sampling implementation is identical and remains in each direct caller. Existing template search, ownership and cache policies are retained.",
-      "source_normalized_sha256": "f82c96deb02a72d7625ce5b62462281e99f96571a187c871b36bc129a9f481cd",
+      "source_normalized_sha256": "56f88d1cd5976ac441b2111f284e12e2c5c3aa67fdbc3f19a7a4c9def9ab55ad",
       "reviewed_source_state": "Frozen recognition20 app source; reviewed standalone adaptation and original procedural controls.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "scoped_reviewed_app_commit": "edf80e3956b279cdfb0292db5a9d8abf5467d31b",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableOrnamentGlyphs.java",
-      "standalone_sha256": "5a91800f339acd64b7cfe20d81b596e116cdd6ae9f696b260700c1b8576e8fc3",
-      "standalone_normalized_sha256": "5a91800f339acd64b7cfe20d81b596e116cdd6ae9f696b260700c1b8576e8fc3",
-      "optimization_port_review": "Uses the same tone lookup for the compact mordent retry, preserving platform template registration."
+      "standalone_sha256": "f70589ed4f02642a20ee7e4de44d867d60bf95d68bb8dd9eb45e74e671e282af",
+      "standalone_normalized_sha256": "f70589ed4f02642a20ee7e4de44d867d60bf95d68bb8dd9eb45e74e671e282af",
+      "optimization_port_review": "Uses the same tone lookup for the compact mordent retry, preserving platform template registration.",
+      "shared_ornament_review": "Namespace-equivalent glyph matching and recovery. Lazy candidate masks, repeated-template overlap reuse and one-template scoring preserve the exact scores and margins."
     },
     "PrintedBeamBindingRange.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedBeamBindingRange.java",
