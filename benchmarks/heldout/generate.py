@@ -67,13 +67,13 @@ def reference(name, staves):
                     add(pitch, "step", spelling[0])
                     accidental = spelling[1:-1]
                     if accidental:
-                        add(pitch, "alter", {"#": 1, "b": -1}[accidental])
+                        add(pitch, "alter", {"#": 1, "b": -1, "n": 0}[accidental])
                     add(pitch, "octave", spelling[-1])
                     add(note, "duration", beats)
                     add(note, "voice", staff)
                     add(note, "type", DURATION_TYPES[int(beats)])
                     if accidental:
-                        add(note, "accidental", {"#": "sharp", "b": "flat"}[accidental])
+                        add(note, "accidental", {"#": "sharp", "b": "flat", "n": "natural"}[accidental])
                     add(note, "staff", staff)
     xml.indent(score)
     return xml.tostring(score, encoding="unicode", xml_declaration=True) + "\n"

@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "piano-chord-study",
+      "cohort": "synthetic-multi-system-piano",
+      "condition": "engraved",
+      "work": "piano-chord-study",
+      "image": {
+        "file": "piano-chord-study.png",
+        "sha256": "fb32aac8c0c30d9597d0709e9323de9c617717a73d0fb318796753b20d7c484d"
+      },
+      "reference": {
+        "file": "piano-chord-study.musicxml",
+        "sha256": "a005ccdf73267fe7a0ceb8b8a53055cefc6af48d95664938f652ee8ccd12676f"
+      }
+    },
+    {
+      "id": "piano-counterpoint",
+      "cohort": "synthetic-multi-system-piano",
+      "condition": "engraved",
+      "work": "piano-counterpoint",
+      "image": {
+        "file": "piano-counterpoint.png",
+        "sha256": "9697334204fbfb3481630542596d0445c1a689620902792f0a92cd8de0f6da81"
+      },
+      "reference": {
+        "file": "piano-counterpoint.musicxml",
+        "sha256": "72e779f75402d97665041624852097b42c841cad3ee2426ec884b0873c72633b"
+      }
+    }
+  ]
+}

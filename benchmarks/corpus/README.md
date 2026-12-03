@@ -1,8 +1,10 @@
 # Score Reader evaluation corpus v1
 
 The [original four synthetic exercises](../heldout/README.md) serve as a smoke
-test. This corpus measures recognition on independently published scores and
-real captures. The sample was frozen before running any engine.
+test. The [full-page piano benchmark](../complex/README.md) adds dense chords
+and independent voices across three systems per page. The real-score corpus
+below measures recognition on independently published scores and real
+captures. The sample was frozen before running any engine.
 
 [See the latest results by input type](BASELINE.md).
 

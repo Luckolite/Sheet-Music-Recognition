@@ -7,20 +7,20 @@ faint ledger lines, and two-staff piano chords.
 
 ## Latest verified result
 
-All **49 of 49 notes matched exactly**, with zero missed notes, zero extras,
-and 100% exact-note F1 on the original images and scorer.
+All **49 of 49 notes matched exactly**, with zero misses or extras and 100%
+exact-note F1. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/4ea925d98c74ec8a53e440029a237818915fccfa)
 
-| Page | Exact notes |
-| --- | ---: |
-| Accidentals on a tilted page | 10/10 |
-| Clean melody with mixed rhythms | 11/11 |
-| Faint ledger lines | 10/10 |
-| Two-staff piano chords | 18/18 |
+| Page | Exact notes | Recognition |
+| --- | ---: | ---: |
+| Accidentals on a tilted page | 10/10 | 54.6 s |
+| Clean melody with mixed rhythms | 11/11 | 31.5 s |
+| Faint ledger lines | 10/10 | 18.8 s |
+| Two-staff piano chords | 18/18 | 29.1 s |
+| Total / mean per page | 49/49 | 33.5 s |
 
-The reader chooses a smaller analysis plane when it verifies oversized staff
-rules in a short crop. MusicXML preserves the two staves within one piano part
-when the printed brace and opening connector prove the grouping. The result covers written-note and
-staff accuracy. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/102a94bed3b997501a12937868c2ed55f0e4700c)
+These are wall-clock observations from one serial run on a shared Windows CPU
+host with two inference threads. The tilted page ran first and includes OCR
+startup. The timer ends before MusicXML export.
 
 An exact match has the right pitch, start time, and duration in the same part,
 staff, and measure. A note read at the wrong pitch can count as both one
@@ -32,7 +32,7 @@ on these pages. Handwriting, defects in real scans, ornaments, lyrics,
 unpitched notation, and playback accuracy are outside this benchmark.
 The real-score benchmark covers engraved pages, paired phone photographs,
 and independent piano scans, and reports export coverage and exact-note
-accuracy for each group. [Real-score benchmark](../corpus/README.md)
+accuracy for each group. [Real-score benchmark](../corpus/README.md) · [Full-page piano benchmark](../complex/README.md)
 
 ## Run or verify the benchmark
 
