@@ -9130,14 +9130,16 @@
     },
     "RepeatedTupletNumeral.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedTupletNumeral.java",
-      "source_sha256": "13987dd1d5e7f0360caef31945921ca2b280195e10b8b553d487c42eec9b8c6a",
-      "source_normalized_sha256": "13987dd1d5e7f0360caef31945921ca2b280195e10b8b553d487c42eec9b8c6a",
+      "source_sha256": "e4571ce97832c6ee9fad3fd829ac08ce5c09cf6eb301d307d84913b317e82092",
+      "source_normalized_sha256": "e4571ce97832c6ee9fad3fd829ac08ce5c09cf6eb301d307d84913b317e82092",
       "reviewed_source_state": "Equivalent localized stem evidence repair in app and standalone; paired rollout pending.",
       "review_note": "Short numeral windows retain extended stem ownership through three-quarter height coverage; original rectangle regressions cover upper/lower/gray shafts, independent glyph ink and masked rows.",
-      "standalone_sha256": "853ead34cc7c0d254174879b7f5af35f961f5127f9a4fc663a16ae7209337bf7",
-      "reviewed_app_commit": "fbce250db88c1dcd9865afa4ee4387b2a0207876",
+      "standalone_sha256": "e868272092072f1bd9c568944af89e1cc2af19a5d52de0b3ab8e3ee39e2378e7",
+      "reviewed_app_commit": "084afcc44e6cb7a682e0987e370e0ebf38cc8cea",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RepeatedTupletNumeral.java",
-      "dense_decode_performance_review": "Indexes short vertical ink runs inside the searched window and preserves the direct scan for larger windows. The reference numeral, candidate order, occlusion bounds and ownership requirements are unchanged."
+      "dense_decode_performance_review": "Indexes short vertical ink runs inside the searched window and preserves the direct scan for larger windows. The reference numeral, candidate order, occlusion bounds and ownership requirements are unchanged.",
+      "shared_detector_review": "Shared repeated tuplet search prunes fully bounded arm samples once they cannot qualify.",
+      "standalone_normalized_sha256": "e868272092072f1bd9c568944af89e1cc2af19a5d52de0b3ab8e3ee39e2378e7"
     },
     "RestComponentRuleDomain.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestComponentRuleDomain.java",
@@ -12175,15 +12177,16 @@
     },
     "WaveGlissDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WaveGlissDetector.java",
-      "source_sha256": "b5ec80422c8c3a6e92a7bcf50cddd28ab6f00506a7eeefb7e178c90d22882749",
-      "source_normalized_sha256": "b5ec80422c8c3a6e92a7bcf50cddd28ab6f00506a7eeefb7e178c90d22882749",
-      "reviewed_app_commit": "dbf64cc20818bbed28f0fa3a81188490b0965348",
+      "source_sha256": "278cda748733297d4904c276ab9f417cf04295337e4b45134b20d00f4f1b976c",
+      "source_normalized_sha256": "278cda748733297d4904c276ab9f417cf04295337e4b45134b20d00f4f1b976c",
+      "reviewed_app_commit": "084afcc44e6cb7a682e0987e370e0ebf38cc8cea",
       "reviewed_app_state": "Reviewed uncommitted source snapshot for app890; recorded app commit remains the origin base.",
       "review_note": "Original raw guard and staff preparation retained; prepared entry consumes a separate owned clone. Original flood, moments, thresholds and candidate order remain unchanged. Apache-2.0/JDK-only changes; no private scores, models, weights, dependencies or record layouts changed.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WaveGlissDetector.java",
-      "standalone_sha256": "319c13eac3818587d4cb1b6526d6ef1bb7b074d31fddf8a993ca83903aeb14e2",
-      "standalone_normalized_sha256": "319c13eac3818587d4cb1b6526d6ef1bb7b074d31fddf8a993ca83903aeb14e2",
-      "app_optimization_port_review": "Retains the existing removed-staff-lines entry point using the read-only packed flood."
+      "standalone_sha256": "ca1bbedf60da423127e5835ebc17bb7828f74577f3612917bd890ee3ec77f845",
+      "standalone_normalized_sha256": "ca1bbedf60da423127e5835ebc17bb7828f74577f3612917bd890ee3ec77f845",
+      "app_optimization_port_review": "Retains the existing removed-staff-lines entry point using the read-only packed flood.",
+      "shared_detector_review": "Shared wave ribbon detection with unchanged compiled instructions and nonmutating ink flood."
     },
     "WholeHeadPocketEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WholeHeadPocketEvidence.java",
