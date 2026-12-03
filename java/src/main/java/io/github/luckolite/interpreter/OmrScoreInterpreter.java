@@ -9368,6 +9368,12 @@ final class OmrScoreInterpreter {
     private static boolean rawBassClef(
             Component body, byte[] gray, int width, int height, Staff staff,
             boolean verifyDotPair) {
+        return rawBassClef(body, gray, width, height, staff, verifyDotPair, 165);
+    }
+
+    private static boolean rawBassClef(
+            Component body, byte[] gray, int width, int height, Staff staff,
+            boolean verifyDotPair, int inkLimit) {
         if (gray == null
                 || body.minX <= 0
                 || body.minY <= 0
@@ -9398,7 +9404,7 @@ final class OmrScoreInterpreter {
             float distance = Math.abs((y - top) / gap - Math.round((y - top) / gap)) * gap;
             if (distance < ruleMargin) continue;
             for (int x = left; x <= right; x++)
-                if ((gray[y * width + x] & 255) < 165) ink[(y - first) * w + x - left] = 1;
+                if ((gray[y * width + x] & 255) < inkLimit) ink[(y - first) * w + x - left] = 1;
         }
         List<Component> dots = new ArrayList<>();
         for (Component dot : findComponents(ink, w, h, (byte) 1)) {
@@ -9433,7 +9439,7 @@ final class OmrScoreInterpreter {
             if (distance < gap * .15f) continue;
             int count = 0;
             for (int x = Math.max(0, body.minX); x <= Math.min(width - 1, body.maxX); x++)
-                if ((gray[y * width + x] & 255) < 165) count++;
+                if ((gray[y * width + x] & 255) < inkLimit) count++;
             if (count >= gap * .25f && count < gw * .8f) return true;
         }
         return false;
@@ -9934,13 +9940,13 @@ final class OmrScoreInterpreter {
                             && staffCenter >= other.top() - tolerance
                             && staffCenter <= other.bottom() + tolerance) firstInRow = false;
                 if (measureIndex == 0 && firstInRow && staff.count == 1) {
-                    var cClefFlats = openingCClefFlats(
+                    var provedFlats = openingHeaderFlats(
                             labels, gray, repeatedSharpSource, width, height,
                             headerCandidates, heads, staff, boundary);
-                    if (!cClefFlats.isEmpty()) {
+                    if (!provedFlats.isEmpty()) {
                         if (headerAccidentals != null)
-                            for (var flat : cClefFlats) headerAccidentals.add(flat.component);
-                        votes.merge(-cClefFlats.size(), 1, Integer::sum);
+                            for (var flat : provedFlats) headerAccidentals.add(flat.component);
+                        votes.merge(-provedFlats.size(), 1, Integer::sum);
                         continue;
                     }
                 }
@@ -11865,10 +11871,10 @@ final class OmrScoreInterpreter {
     }
 
     /**
-     * A C clef stays inside the staff and cannot use the taller treble header test.
+     * A C clef or displaced F clef may leave the complete key before the first bar.
      * Require both printed clef shapes and a complete, pitch-ordered run before the bar.
      */
-    private static List<AccidentalCandidate> openingCClefFlats(
+    private static List<AccidentalCandidate> openingHeaderFlats(
             byte[] labels, byte[] gray, byte[] source, int width, int height,
             List<AccidentalCandidate> candidates, List<Component> heads, Staff staff, float edge) {
         if (gray == null || source == null || gray.length != source.length) return List.of();
@@ -11893,11 +11899,23 @@ final class OmrScoreInterpreter {
             float[] rules = PrintedDirectionStaff.printedRules(
                     source, width, height, clef.maxX + frame.gap * 1.2f, frame.bottom, frame.gap);
             if (rules == null) continue;
-            int cClef = PrintedCClef.detect(source, width, height, clef.minX, clef.maxX,
+            int headerClef = PrintedCClef.detect(source, width, height, clef.minX, clef.maxX,
                     clef.minY, clef.maxY, rules[0], rules[1]);
-            if (cClef == ScoreNoteEvent.CLEF_UNKNOWN
-                    || cClef != PrintedCClef.detect(gray, width, height, clef.minX, clef.maxX,
-                            clef.minY, clef.maxY, rules[0], rules[1])) continue;
+            if (headerClef != ScoreNoteEvent.CLEF_UNKNOWN) {
+                if (headerClef != PrintedCClef.detect(gray, width, height, clef.minX, clef.maxX,
+                        clef.minY, clef.maxY, rules[0], rules[1])) continue;
+            } else {
+                // A shifted bass clef may leave all its flats before the playable edge.
+                float shift = Math.abs(staff.bottom - rules[0]);
+                if (shift < rules[1] * .25f || shift > rules[1] * 1.2f) continue;
+                var printed = new Staff(rules[0] - 4 * rules[1], rules[0], rules[1]);
+                if (!rawBassClef(clef, gray, width, height, printed, true)) continue;
+                int ink = ShadedInkWindow.limit(source, width, height, clef.minX,
+                        Math.round(printed.top), Math.round(clef.maxX + printed.gap * 1.6f),
+                        Math.round(printed.bottom), 165);
+                if (!rawBassClef(clef, source, width, height, printed, true, ink)) continue;
+                headerClef = ScoreNoteEvent.CLEF_BASS;
+            }
             var flats = new ArrayList<AccidentalCandidate>();
             int end = clef.maxX;
             for (var flat : header) {
@@ -11916,7 +11934,7 @@ final class OmrScoreInterpreter {
                 float position = (local[0] - center) * 2 / local[1];
                 int step = Math.round(position);
                 if (Math.abs(position - step) > .45f
-                        || Math.floorMod(cClef + step, 7) != (6 + flats.size() * 3) % 7)
+                        || Math.floorMod(headerClef + step, 7) != (6 + flats.size() * 3) % 7)
                     return List.of();
                 flats.add(flat);
                 end = glyph.maxX;
