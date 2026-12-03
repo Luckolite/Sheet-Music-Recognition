@@ -364,6 +364,8 @@ public final class MeterChangeDetector {
                 || labels.length != width * height
                 || gray.length != width * height) return List.of();
         var readings = new java.util.TreeMap<Integer, java.util.Set<ScoreMeterChange>>();
+        var openingCut = new ScoreMeterChange(0, 2, 2);
+        boolean keyOwnedCut = false, separateCut = false;
         var staffs = signatureStaffs(labels, gray, width, height);
         for (var geometry : staffs)
             for (var reading :
@@ -381,6 +383,10 @@ public final class MeterChangeDetector {
                         || !precedesNotes(
                                 crop, labels, gray, width, height, measure, measures, notes))
                     continue;
+                if (measure == 0 && reading.numerator() == 2) {
+                    if (CommonTimeMeter.keyOwnsCut(labels, gray, width, height, crop)) keyOwnedCut = true;
+                    else separateCut = true;
+                }
                 readings.computeIfAbsent(measure, ignored -> new java.util.HashSet<>())
                         .add(new ScoreMeterChange(measure, reading.numerator(), reading.numerator()));
             }
@@ -432,9 +438,16 @@ public final class MeterChangeDetector {
             }
             if (!readings.containsKey(0) && pairedOpeningMeter(openingTwoFour))
                 readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 2, 4)));
-            if (!readings.containsKey(0)) {
+            // Key-signature flats can supply the apparent cut and shoulders of a C.
+            // Replace that reading only when the two staves prove a separate numeric meter.
+            boolean replaceCut = keyOwnedCut && !separateCut;
+            if (!readings.containsKey(0) || replaceCut) {
                 int numerator = pairedOpeningEngravedMeter(crops, labels, gray, width, height, measures, notes);
-                if (numerator != 0) readings.put(0, java.util.Set.of(new ScoreMeterChange(0, numerator, 4)));
+                if (numerator != 0) {
+                    if (replaceCut) readings.get(0).remove(openingCut);
+                    readings.computeIfAbsent(0, ignored -> new java.util.HashSet<>())
+                            .add(new ScoreMeterChange(0, numerator, 4));
+                }
             }
         }
         var result = new ArrayList<ScoreMeterChange>();
