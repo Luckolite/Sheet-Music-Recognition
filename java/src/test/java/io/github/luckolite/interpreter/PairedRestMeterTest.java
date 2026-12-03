@@ -115,4 +115,27 @@ public class PairedRestMeterTest {
         assertNull(solved.meter());
         assertEquals(List.of(note), solved.notes());
     }
+    @Test
+    public void provedSilentPickupUsesEighthRestDuration() {
+        var score = silentOpening(new MeasureRegion(.30f, .40f, .13f, .81f));
+        var meter = new ScoreMeterChange(0, 6, 8);
+        assertTrue(OpeningPickupContent.provesPairedRestPickup(score, meter, 0));
+        assertEquals(.5, ScoreOpeningDuration.provedQuarterBeats(score.withOpeningPickup(true), 3), 0);
+        assertFalse(OpeningPickupContent.provesPairedRestPickup(score, meter, 1));
+        assertFalse(OpeningPickupContent.provesPairedRestPickup(score, null, 0));
+        assertFalse(OpeningPickupContent.provesPairedRestPickup(
+                silentOpening(new MeasureRegion(.125f, .43f, .13f, .81f)), meter, 0));
+    }
+
+    private static ScorePageInterpretation silentOpening(MeasureRegion first) {
+        var second = new MeasureRegion(.44f, .69f, .13f, .81f);
+        var third = new MeasureRegion(.70f, .97f, .13f, .81f);
+        var notes = List.of(
+                new ScoreNoteEvent(1, .15f, 4, 0, 2), new ScoreNoteEvent(1, .15f, 4, 1, 2),
+                new ScoreNoteEvent(2, .15f, 4, 0, 2), new ScoreNoteEvent(2, .15f, 4, 1, 2));
+        return new ScorePageInterpretation(List.of(first, second, third), notes, 0,
+                List.of(), List.of(), List.of(new ScoreMeterChange(0, 6, 8)), RESTS);
+    }
+
+
 }

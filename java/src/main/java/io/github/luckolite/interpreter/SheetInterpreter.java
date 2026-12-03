@@ -839,13 +839,15 @@ public final class SheetInterpreter {
                         finalInterpretation, words, staffs, gray, annotationGray, width, height, physicalPage);
         finalInterpretation =
                 finalInterpretation.withOpeningPickup(
-                        firstMeasureNumber <= 1
+                        (firstMeasureNumber <= 1
                                 && MeasureNumberReconciler.provesOpeningPickup(
                                         finalInterpretation.measures(), numbers)
                                 && OpeningPickupContent.keepsNumberedPickup(
                                         finalInterpretation.notes(),
                                         finalInterpretation.rests(),
-                                        finalInterpretation.meterChanges()));
+                                        finalInterpretation.meterChanges()))
+                            || OpeningPickupContent.provesPairedRestPickup(
+                                    finalInterpretation, openingMeter.meter(), physicalPage));
         finalInterpretation =
                 VerifiedCourtesyKeyTail.apply(
                         VerifiedCourtesyBoundary.apply(
