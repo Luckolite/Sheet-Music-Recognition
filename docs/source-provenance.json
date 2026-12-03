@@ -8913,7 +8913,12 @@
       },
       "standalone_normalized_sha256": "a059b58e64a24cc865af93ed1f688f59f4102039ef58a1f9a2adecfa9cdbdce0",
       "app_optimization_port_review": "Preserves existing app admission and uses packed dark counts and thin-line support checks.",
-      "optimization_port_review": "Skips uniformly bright blocks with the existing unsigned ink threshold and API-compatible reads."
+      "optimization_port_review": "Skips uniformly bright blocks with the existing unsigned ink threshold and API-compatible reads.",
+      "unbudgeted_staff_candidate_review": {
+        "reviewed_app_commit": "c8a24e6e26e2d4e88df9aa51d6c5a97982a12708",
+        "normalized_scope_sha256": "bdfe461b18d68153f41bfcfdc01ae55226a21626a7766e42a7325fa94bdf3405",
+        "scope": "Ordered unrestricted selection from sorted raw or semantic projection peaks shares the same rolling tolerance bounds and score rules. Platform budget predicates and printed-rule evidence paths retain their previous contracts."
+      }
     },
     "RawWholeRestVoiceEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawWholeRestVoiceEvidence.java",

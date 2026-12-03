@@ -592,6 +592,7 @@ final class RawStaffLineDetector {
         if (rowStrength == null || rowStrength.length != height || minimumStrength <= 0)
             return (quarterBudget == null || quarterBudget.allocate(1, 128) ? List.of() : null);
         List<Integer> peaks = localPeaks(rowStrength, minimumStrength, quarterBudget);
+        if (quarterBudget == null && peaks.size() < 5) return List.of();
         List<Candidate> candidates =
                 staffCandidates(peaks, rowStrength, minimumStrength, height, quarterBudget);
         if (quarterBudget == null && candidates.isEmpty()) return List.of();
@@ -982,9 +983,77 @@ final class RawStaffLineDetector {
         }
     }
 
+    /** Searches sorted projection peaks and retains the original endpoint and tie order. */
+    private static List<Candidate> unbudgetedStaffCandidates(
+            List<Integer> peaks, int[] strength, int minimumStrength, int height) {
+        var result = new ArrayList<Candidate>();
+        int peakCount = peaks.size();
+        if (peakCount < 5) return result;
+        int[] peakRows = new int[peakCount];
+        for (int i = 0; i < peakCount; i++) peakRows[i] = peaks.get(i);
+        int[] rows = new int[5], rangeStarts = new int[3];
+        float maximumGap = Math.max(40f, height * .035f);
+        float minimumScore = minimumStrength * 4.5f;
+        for (int first = 0; first + 4 < peakCount; first++) {
+            int top = peakRows[first], topStrength = strength[top];
+            rows[0] = top;
+            Arrays.fill(rangeStarts, first + 1);
+            for (int last = first + 4; last < peakCount; last++) {
+                int bottom = peakRows[last];
+                float gap = (bottom - top) / 4f;
+                if (gap < 2.5f) continue;
+                if (gap > maximumGap) break;
+                float tolerance = Math.max(2f, gap * .24f);
+                float error = 0f;
+                int totalStrength = topStrength + strength[bottom];
+                int previousIndex = first;
+                for (int line = 1; line < 4; line++) {
+                    float expected = top + line * gap;
+                    int cursor = rangeStarts[line - 1];
+                    // Reuse the lower bound, correcting for float rounding.
+                    while (cursor > first + 1 && expected - peakRows[cursor - 1] <= tolerance)
+                        cursor--;
+                    while (cursor < last && expected - peakRows[cursor] > tolerance)
+                        cursor++;
+                    rangeStarts[line - 1] = cursor;
+                    int bestIndex = -1, bestRow = -1;
+                    float bestDistance = Float.MAX_VALUE;
+                    for (int index = Math.max(previousIndex + 1, cursor); index < last; index++) {
+                        int row = peakRows[index];
+                        float distance = Math.abs(row - expected);
+                        if (row > expected && (distance > tolerance || distance > bestDistance)) break;
+                        if (distance > tolerance) continue;
+                        if (distance < bestDistance
+                                || (distance == bestDistance && bestIndex >= 0
+                                        && strength[row] > strength[bestRow])) {
+                            bestIndex = index;
+                            bestRow = row;
+                            bestDistance = distance;
+                            // Distinct rows below the float precision boundary cannot tie at zero.
+                            if (distance == 0f && row < (1 << 24) - 1) break;
+                        }
+                    }
+                    if (bestIndex < 0 || last - bestIndex < 4 - line) break;
+                    rows[line] = bestRow;
+                    totalStrength += strength[bestRow];
+                    previousIndex = bestIndex;
+                    error += Math.max(0f, bestDistance - .5f);
+                    if (line == 3) {
+                        float score = totalStrength - error * minimumStrength * .75f;
+                        if (score >= minimumScore) {
+                            rows[4] = bottom;
+                            result.add(new Candidate(rows.clone(), gap, score));
+                        }
+                    }
+                }
+            }
+        }
+        return result;
+    }
+
     private static List<Candidate> staffCandidates(
             List<Integer> peaks, int[] strength, int minimumStrength, int height) {
-        return staffCandidates(peaks, strength, minimumStrength, height, null);
+        return unbudgetedStaffCandidates(peaks, strength, minimumStrength, height);
     }
 
     private static List<Candidate> staffCandidates(
@@ -993,7 +1062,9 @@ final class RawStaffLineDetector {
             int minimumStrength,
             int height,
             FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+        if (quarterBudget == null)
+            return unbudgetedStaffCandidates(peaks, strength, minimumStrength, height);
+        FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
         List<Candidate> result =
                 (quarterBudget == null || quarterBudget.allocate(1, 256)
@@ -1002,45 +1073,26 @@ final class RawStaffLineDetector {
         float maximumGap = Math.max(40f, height * .035f);
         float minimumScore = minimumStrength * 4.5f;
         int peakCount = peaks.size();
-        int[] peakRows = null;
-        int[] scratchRows = null;
-        int[] rangeStarts = null;
-        if (quarterBudget == null && peakCount >= 5) {
-            peakRows = new int[peakCount];
-            for (int i = 0; i < peakCount; i++) peakRows[i] = peaks.get(i);
-            scratchRows = new int[5];
-            rangeStarts = new int[3];
-        }
         {
             if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
             for (int first = 0; first + 4 < peakCount; first++) {
                 if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
-                int top = peakRows == null ? peaks.get(first) : peakRows[first];
-                int topStrength = quarterBudget == null ? strength[top] : 0;
-                if (scratchRows != null) {
-                    scratchRows[0] = top;
-                    Arrays.fill(rangeStarts, first + 1);
-                }
+                int top = peaks.get(first);
                 {
                     if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
                     for (int last = first + 4; last < peakCount; last++) {
                         if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
-                        int bottom = peakRows == null ? peaks.get(last) : peakRows[last];
+                        int bottom = peaks.get(last);
                         float gap = (bottom - top) / 4f;
                         if (gap < 2.5f) continue;
                         if (gap > maximumGap) break;
 
                         float tolerance = Math.max(2f, gap * .24f);
-                        int[] rows =
-                                quarterBudget == null
-                                        ? scratchRows
-                                        : (quarterBudget.allocate(6, 72)
-                                        ? new int[] {top, -1, -1, -1, bottom}
-                                        : null);
+                        int[] rows = quarterBudget.allocate(6, 72)
+                                ? new int[] {top, -1, -1, -1, bottom} : null;
                         float error = 0f;
-                        int totalStrength = quarterBudget == null ? topStrength + strength[bottom] : 0;
                         int previousIndex = first;
                         boolean complete = true;
                         {
@@ -1058,24 +1110,12 @@ final class RawStaffLineDetector {
                                     if (quarterBudget != null)
                                         FaintQuarterRestInk.charge(quarterBudget, 1, 0);
                                     int start = previousIndex + 1;
-                                    if (rangeStarts != null) {
-                                        int cursor = rangeStarts[line - 1];
-                                        // Reuse the lower bound, correcting for float rounding.
-                                        while (cursor > first + 1
-                                                && expected - peakRows[cursor - 1] <= tolerance)
-                                            cursor--;
-                                        while (cursor < last && expected - peakRows[cursor] > tolerance)
-                                            cursor++;
-                                        rangeStarts[line - 1] = cursor;
-                                        start = Math.max(start, cursor);
-                                    }
-                                    boolean prepaid = quarterBudget == null
-                                            || quarterBudget.tryPrepayLocal(Math.max(0, last - start));
+                                    boolean prepaid = quarterBudget.tryPrepayLocal(Math.max(0, last - start));
                                     for (int index = start; index < last; index++) {
                                         if (!prepaid)
                                             FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
-                                        int row = peakRows == null ? peaks.get(index) : peakRows[index];
+                                        int row = peaks.get(index);
                                         float distance = Math.abs(row - expected);
                                         if (prepaid && row > expected
                                                 && (distance > tolerance || distance > bestDistance))
@@ -1096,12 +1136,11 @@ final class RawStaffLineDetector {
                                     }
                                 }
 
-                                if (bestIndex < 0 || (quarterBudget == null && last - bestIndex < 4 - line)) {
+                                if (bestIndex < 0) {
                                     complete = false;
                                     break;
                                 }
                                 rows[line] = bestRow;
-                                if (quarterBudget == null) totalStrength += strength[bestRow];
                                 previousIndex = bestIndex;
                                 // Evenly spaced printed lines need not land on integer pixels. Do
                                 // not
@@ -1114,26 +1153,16 @@ final class RawStaffLineDetector {
 
                         if (!complete) continue;
 
-                        if (quarterBudget != null) {
-                            FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-                            for (int row : rows) {
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                                totalStrength += strength[row];
-                            }
+                        int totalStrength = 0;
+                        FaintQuarterRestInk.charge(quarterBudget, 1, 64);
+                        for (int row : rows) {
+                            FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                            totalStrength += strength[row];
                         }
-
                         float score = totalStrength - error * minimumStrength * .75f;
-                        if (score < minimumScore) continue;
-                        if (quarterBudget == null) {
-                            rows[4] = bottom;
-                            result.add(new Candidate(rows.clone(), gap, score));
-                        } else {
-                            FaintQuarterRestInk.add(
-                                    quarterBudget,
-                                    result,
-                                    (quarterBudget.allocate(1, 256)
-                                            ? new Candidate(rows, gap, score)
-                                            : null));
+                        if (score >= minimumScore) {
+                            FaintQuarterRestInk.add(quarterBudget, result,
+                                    quarterBudget.allocate(1, 256) ? new Candidate(rows, gap, score) : null);
                         }
                     }
                 }
