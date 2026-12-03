@@ -177,6 +177,13 @@ final class PrintedRepeatGlyphs {
                         || Math.abs(right.spacing - left.spacing) > gap * .22f) continue;
                 var leftRails = bars(gray, width, height, left.x, left.y, left.spacing, gap, 1);
                 var rightRails = bars(gray, width, height, right.x, right.y, right.spacing, gap, -1);
+                // A gray seam can fuse two black repeat rails in the ordinary mask.
+                // Retry only when both dot pairs see the same broad connected band.
+                boolean fused = fusedRepeatRails(leftRails, rightRails, gap);
+                if (fused) {
+                    leftRails = bars(gray, width, height, left.x, left.y, left.spacing, gap, 1, 90);
+                    rightRails = bars(gray, width, height, right.x, right.y, right.spacing, gap, -1, 90);
+                }
                 if (leftRails.size() != 2 || rightRails.size() != 2) continue;
                 var a = leftRails.get(0);
                 var b = leftRails.get(1);
@@ -188,17 +195,32 @@ final class PrintedRepeatGlyphs {
                         || b.left - a.right - 1 < 1 || b.left - a.right - 1 > gap * .35f
                         || a.left - left.x < gap * .30f || right.x - b.right < gap * .30f)
                     continue;
-                if ((!staffRails(gray, width, height, left.x, left.y, left.spacing, 1)
-                                && !staffRails(gray, width, height, left.x, left.y, left.spacing, -1))
-                        || (!staffRails(gray, width, height, right.x, right.y, right.spacing, -1)
-                                && !staffRails(gray, width, height, right.x, right.y, right.spacing, 1)))
-                    continue;
+                if (!repeatDotStaff(gray, width, height, left, gap, fused)
+                        || !repeatDotStaff(gray, width, height, right, gap, fused)) continue;
                 float x = (a.right + b.left) * .5f;
                 if (centers.stream().noneMatch(old -> Math.abs(old - x) < gap * .4f))
                     centers.add(x);
             }
         }
         return centers;
+    }
+
+    private static boolean repeatDotStaff(
+            byte[] gray, int width, int height, DotPair pair, float gap, boolean fused) {
+        return staffRails(gray, width, height, pair.x, pair.y, pair.spacing, 1)
+                || staffRails(gray, width, height, pair.x, pair.y, pair.spacing, -1)
+                || fused && (staffRails(gray, width, height, pair.x, pair.y, gap, 1)
+                        || staffRails(gray, width, height, pair.x, pair.y, gap, -1));
+    }
+
+    private static boolean fusedRepeatRails(List<Bar> left, List<Bar> right, float gap) {
+        if (left.size() != 1 || right.size() != 1) return false;
+        var a = left.get(0);
+        var b = right.get(0);
+        return a.width() >= gap * 1.1f && a.width() <= gap * 1.9f
+                && b.width() >= gap * 1.1f && b.width() <= gap * 1.9f
+                && Math.abs(a.left - b.left) <= gap * .2f
+                && Math.abs(a.right - b.right) <= gap * .2f;
     }
 
     static List<Mark> detect(
@@ -458,6 +480,12 @@ final class PrintedRepeatGlyphs {
             float measuredGap,
             float gap,
             int side) {
+        return bars(gray, width, height, cx, cy, measuredGap, gap, side, 170);
+    }
+
+    private static ArrayList<Bar> bars(
+            byte[] gray, int width, int height, float cx, float cy,
+            float measuredGap, float gap, int side, int dark) {
         var result = new ArrayList<Bar>();
         int start = -1;
         int left = Math.max(0, Math.round(cx - gap * 2.5f)),
@@ -472,7 +500,7 @@ final class PrintedRepeatGlyphs {
                 for (int y = top, at = y * width + x;
                         needed > 0 && needed <= bottom - y + 1;
                         y++, at += width) {
-                    if ((gray[at] & 255) < 170) needed--;
+                    if ((gray[at] & 255) < dark) needed--;
                 }
                 solid = needed == 0;
             }
@@ -482,7 +510,7 @@ final class PrintedRepeatGlyphs {
                 start = -1;
             }
         }
-        joinFadedOuterBar(gray, width, top, bottom, gap, side, result);
+        if (dark == 170) joinFadedOuterBar(gray, width, top, bottom, gap, side, result);
         return result;
     }
 
