@@ -2,16 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
 import java.util.*;
 
 /** Isolated dynamic words and long straight hairpins, outside the five-line staff. */
 final class ScoreDynamicsDetector {
-    private static final VarHandle GRAY_WORDS =
-            MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
-
     private ScoreDynamicsDetector() {}
 
     static List<PlayingTechniqueDetector.Staff> alignStaffs(
@@ -411,7 +405,7 @@ final class ScoreDynamicsDetector {
         // Do not accept arbitrary trailing words or search inside lyrics.
         token =
                 token.replaceFirst(
-                        "^(ppp|pp|p|mp|mf|fff|ff|f)\\s+(?:(?:molto|poco|sempre|piu|più)\\s+)?(?:animato|scherzando|furioso|legato|espressivo|dolce|cantabile|marcato|sostenuto|tranquillo|agitato|maestoso|grazioso|giocoso|appassionato|leggiero)(?:\\s+con\\s+(?:brio|fuoco|anima))?$",
+                        "^(ppp|pp|p|mp|mf|fff|ff|f)\\s+(?:(?:molto|poco|sempre|piu|piÃ¹)\\s+)?(?:animato|scherzando|furioso|legato|espressivo|dolce|cantabile|marcato|sostenuto|tranquillo|agitato|maestoso|grazioso|giocoso|appassionato|leggiero)(?:\\s+con\\s+(?:brio|fuoco|anima))?$",
                         "$1");
         return switch (token) {
             case "ppp" -> -18;
@@ -433,7 +427,7 @@ final class ScoreDynamicsDetector {
                         || text.trim()
                                 .toLowerCase(Locale.ROOT)
                                 .matches(
-                                        "(?:(?:subito|sub|sempre|poco|a|più|piu|cantabile|sostenuto|marcato|dolce|tranquillo|espressivo|crescendo|diminuendo|cresc|dim|decresc|ppp|pp|p|mp|m|mf|fff|ff|f)[.,:;]?\\s*)+"));
+                                        "(?:(?:subito|sub|sempre|poco|a|piÃ¹|piu|cantabile|sostenuto|marcato|dolce|tranquillo|espressivo|crescendo|diminuendo|cresc|dim|decresc|ppp|pp|p|mp|m|mf|fff|ff|f)[.,:;]?\\s*)+"));
     }
 
     static List<String> packedLevels(String text) {
@@ -587,8 +581,8 @@ final class ScoreDynamicsDetector {
 
     private static int nextDirectionInk(byte[] gray, int start) {
         int p = start;
-        while (p <= gray.length - Long.BYTES) {
-            long word = (long) GRAY_WORDS.get(gray, p);
+        while (PackedRasterBytes.PREFER_PACKED_DIRECTION_SCAN && p <= gray.length - Long.BYTES) {
+            long word = PackedRasterBytes.readLittleEndian(gray, p);
             // With each high bit set, subtracting 17 stays within each byte.
             // Both high-bit tests pass only when all eight tones are at least 145.
             long highBits = 0x8080808080808080L;
@@ -1350,7 +1344,7 @@ final class ScoreDynamicsDetector {
                 Comparator.comparingInt(ScoreDynamicChange::measureIndex)
                         .thenComparingDouble(ScoreDynamicChange::positionInMeasure)
                         .thenComparingInt(c -> c.direction() == 0 ? 0 : 1));
-        if (paperProposals)
+        if (PairedDynamicWedges.RETAIN_IN_DETECTOR && paperProposals)
             PairedDynamicWedges.retain(events, arrivalLevels, measures, notes,
                     ownershipGray, width, height);
         return new Detection(scoped, events);

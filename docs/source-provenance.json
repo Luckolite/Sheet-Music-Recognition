@@ -9404,14 +9404,16 @@
     },
     "ScoreBoundaryTies.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreBoundaryTies.java",
-      "source_sha256": "69f2be5a7c528a5bedc71a32d897d21d54d6af38208a4ee4147593ca0f4e8bd7",
-      "reviewed_app_commit": "6ee9998a39c20ba3acf96e2adb885a235cf3185d",
-      "source_normalized_sha256": "3a41e081273ff9e77bcfee169bc1a71db6ac628518dd9a091ceaa3f32c609ffc",
+      "source_sha256": "6ae5a3faa1e2e489ba48c085b59abada216d14cef1f5b9ce42dace43be236a3b",
+      "reviewed_app_commit": "3db1094ffc0958f4c07b55b1d0b53f813de0ce75",
+      "source_normalized_sha256": "6ae5a3faa1e2e489ba48c085b59abada216d14cef1f5b9ce42dace43be236a3b",
       "reviewed_app_state": "Android and standalone Java tie matching require unique owners at both ends. Android conversion uses ScorePageTimeline to exclude arrangement starts from eligible page breaks. Standalone Python exports use the same arrangement boundaries through NavigationBridge. Synthetic tests cover both kinds of ambiguity, a restart and a genuine continuation. The app change is committed locally.",
       "review_note": "Reviewed uncommitted 882 worktree based on 650d1b3a312dcd7eb58f83945a6a3be321c9b4dd; full executable-token parity after package/diagnostics adaptation. Original synthetic geometry and framing controls; no private score, log, library, model, dependency or signing material. Reuse private lazy read-only sharp/flat key-order tables; preserve explicit-accidental/key-presence branches, sign selection, letter/fifths arithmetic, traversal and full tied-note construction. Original synthetic all-key/all-letter and early-return regression. Apache-2.0/JDK-only; no model or record-layout changes. Explicit PITCHED/UNPITCHED kind preserves all22 prior fields and source occurrence ownership; unpitched heads do not supply tonal identity. Actual standalone port and original synthetic regression are selected for the same batch. Physical typed analysis marker-23, guide282/80-byte note and recognition revision4 are reviewed separately from the unchanged protocol1. Models and production dependencies are unchanged. App904 resolves a proven predecessor's accidental from the already-resolved source occurrence, so a three-page true-tie chain preserves sharp/flat inheritance. Endpoint/rest/register/staff/kind checks and all23 components remain unchanged outside the correction. An original eighteen-case scalar regression covers true boundaries, breaks, explicit contradictions, key changes, input immutability and prior-field parity; no private score is included.",
-      "standalone_sha256": "7da76a066e85969b4911d003846e4f564511226312f4320cdec02b64048542a4",
+      "standalone_sha256": "e1482f0815c439c8e88db4c77c54332480f0f32d094e5a01f3b6c708ab3dd7e6",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreBoundaryTies.java",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "shared_dynamics_ties_review": "Namespace-equivalent boundary traversal and unique ownership. Direct same-staff position scans avoid stream allocation. The paired app and native audio caller supply declared-key or sounding-pitch policy through ScoreBoundaryTiePlayback.",
+      "standalone_normalized_sha256": "e1482f0815c439c8e88db4c77c54332480f0f32d094e5a01f3b6c708ab3dd7e6"
     },
     "ScoreClockContextAssembly.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreClockContextAssembly.java",
@@ -9534,17 +9536,17 @@
     },
     "ScoreDynamicsDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreDynamicsDetector.java",
-      "source_sha256": "d675b9573eb990ae852177d20e2ae8e1d653730e38a189244fb1eb299576e6a3",
-      "source_normalized_sha256": "4c6b4299cfba549698e8722577c4a3a61c2acc12fe7a5a9a37885a85016b9483",
+      "source_sha256": "a174c91fcced4c50a17a7d23f8a563ea089098be62bbb57a79976befc1fa276a",
+      "source_normalized_sha256": "a174c91fcced4c50a17a7d23f8a563ea089098be62bbb57a79976befc1fa276a",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
       "reviewed_app_base_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
       "reviewed_app_state": "Reviewed recognition108 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_sha256": "e74f9486f7467127c21708631b38fe0ed97961ff29550b6b11058765c972d933",
-      "reviewed_app_commit": "dbf64cc20818bbed28f0fa3a81188490b0965348",
+      "standalone_sha256": "918b2841954cce9c095e0e1a5f3782e0eaa11536e84b5dc2639cfb9ff8a2e3b0",
+      "reviewed_app_commit": "3db1094ffc0958f4c07b55b1d0b53f813de0ce75",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreDynamicsDetector.java",
       "recognition102_review_note": "Absolute dynamics snapped to exact source note columns use existing proved written/exported onsets. Compact lowercase dynamic reanchoring requires exactly one complete raw body covering one eligible note column; rival components abstain and existing exact anchors take precedence. Already-owned simultaneous same-pitch attacks merge only when both have positive finite equal written durations, preserving unequal original holds and source markings. Original constructed scalar/pixel regressions only; no song-specific rules, private score assets, models or record-layout changes.",
-      "standalone_normalized_sha256": "e74f9486f7467127c21708631b38fe0ed97961ff29550b6b11058765c972d933",
+      "standalone_normalized_sha256": "918b2841954cce9c095e0e1a5f3782e0eaa11536e84b5dc2639cfb9ff8a2e3b0",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
       "complete_opposed_hairpin_review": "Complete short pairs use independently accepted ordinary long-wedge, literal two-rail, same-staff, common-axis, paper-gap and unique-neighbor proof. Optional publication follows all legacy recovery/scoping/events/normalization and retains the original claim window. Original procedural controls and bounded atomic refusal.",
       "complete_faint_arms_review": "An original dark fragment seeds complete connected literal locally contrasted arms. Existing enclosing-section, ordinary-long geometry and owner/arrival laws remain. Same-staff membership reuse includes gap/phase. Input-linear optional work and fixed storage prepay; complete-set refusal. Every old route and claim retains priority; original procedural regressions only.",
@@ -9553,7 +9555,8 @@
       "recognition139_review_note": "Reviewed namespace-equivalent source port.",
       "recognition151_review_note": "Both attach printed fp evidence when the verified glyph binds an onset and emits the ordered attack and sustain pair. Standalone reuses the paper estimate for the same three contrast passes.",
       "curve_performance_review": "Reviewed public decoder optimizations ported to the app and native worker. App-specific callers and processing contracts are preserved. Android API 26 uses equivalent scalar operations for unavailable Java library methods.",
-      "app_optimization_port_review": "Shares packed ink components in the same staff-local dynamics proof."
+      "app_optimization_port_review": "Shares packed ink components in the same staff-local dynamics proof.",
+      "shared_dynamics_ties_review": "Namespace-equivalent detector with existing event-admission policy selected at the paired-wedge caller. Shared staff votes, bounded same-staff glyph grouping, and backend-selected paper scan preserve each runtime output."
     },
     "ScoreExpressionDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreExpressionDetector.java",

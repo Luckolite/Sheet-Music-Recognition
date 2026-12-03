@@ -23,6 +23,8 @@ final class PackedRasterBytes {
 
     static final boolean PREFER_PACKED_TUPLET_WINDOW = true;
 
+    static final boolean PREFER_PACKED_DIRECTION_SCAN = true;
+
     private PackedRasterBytes() {}
 
     static long readLittleEndian(byte[] raster, int offset) {
