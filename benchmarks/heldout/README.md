@@ -5,7 +5,7 @@ images on a Windows CPU and how many written notes it reads correctly. The
 pages cover accidentals on a tilted page, a clean melody with mixed rhythms,
 faint ledger lines, and two-staff piano chords.
 
-## Verified follow-up
+## Latest verified result
 
 All **49 of 49 notes matched exactly**, with zero missed notes, zero extras,
 and 100% exact-note F1 on the original images and scorer.
@@ -22,7 +22,13 @@ rules in a short crop. MusicXML preserves the two staves within one piano part
 when the printed brace and opening connector prove the grouping. This follow-up
 measures written-note and staff accuracy. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/102a94bed3b997501a12937868c2ed55f0e4700c)
 
-## Historical baseline
+An exact match has the right pitch, start time, and duration in the same part,
+staff, and measure. A note read at the wrong pitch can count as both one
+missed note and one extra note. F1 combines the share of predicted notes
+that match (precision) and the share of reference notes recovered (recall).
+
+<details>
+<summary>Earlier measurements</summary>
 
 **27 of 49 notes matched exactly.** Average read time was **19.0 seconds per page**.
 
@@ -42,14 +48,11 @@ Python 3.10.5, LiteRT 2.3.0, RapidOCR 3.9.2, ONNX Runtime 1.23.2, and
 Temurin Java 21.0.12.1.
 [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/a1d801ae88a606c30fde923a1e7254ff71711e44) · [Raw results and checksums](baseline/results.json) · [Score outputs](baseline/)
 
-An exact match has the right pitch, start time, and duration in the same part,
-staff, and measure. A note read at the wrong pitch can count as both one
-missed note and one extra note. F1 combines the share of predicted notes
-that match (precision) and the share of reference notes recovered (recall).
-
 The previous recorded run averaged 21.8 seconds per page and also matched
 27 notes exactly, with 37 extras. These are two separate runs, so the timing
 difference is an observation from this benchmark.
+
+</details>
 
 These are four synthetic pages. The results describe written pitched notes
 on these pages. Handwriting, defects in real scans, ornaments, lyrics,
