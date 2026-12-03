@@ -7575,7 +7575,7 @@ final class OmrScoreInterpreter {
         int unsupportedHeads(
                 MeasureRegion parent,
                 MeasureRegion noteRegion,
-                MeasureNumberReconciler.NumberToken countGlyph) {
+                MeasureNumberReconciler.NumberToken countGlyph, boolean provedCappedRest) {
             int ignored = 0;
             for (Component head : heads) {
                 // The count glyph already has its own exemption; never subtract it twice.
@@ -7592,25 +7592,44 @@ final class OmrScoreInterpreter {
                     continue;
                 if (staffs == null) staffs = findStaffs(labels, gray, width, height, measures);
                 if (staffs.isEmpty()) return 0;
-                if (!supported.computeIfAbsent(head, this::hasStaffSupport)) ignored += head.area;
+                if (!supported.computeIfAbsent(head, this::hasStaffSupport)
+                        || provedCappedRest && belongsToDifferentStaff(head, parent))
+                    ignored += head.area;
             }
             return ignored;
         }
 
-        private boolean hasStaffSupport(Component head) {
-            // Any plausible physical staff or faint ledger support keeps the note veto.
+        // A nearby system can extend past its last detected measure rectangle.
+        private boolean belongsToDifferentStaff(Component head, MeasureRegion parent) {
+            boolean parentStaffFound = false;
+            boolean neighboringStaffOwnsHead = false;
             for (var staff : staffs) {
-                float[] frame = localStaffPitch(labels, gray, width, height, staff, head);
-                var physical = new Staff(frame[0] - 4 * frame[1], frame[0], frame[1]);
-                physical.printedPhase = true;
-                if (head.centerY >= physical.top - physical.gap * 1.8f
-                                && head.centerY <= physical.bottom + physical.gap * 1.8f
-                        || hasHeadLedgerSupport(
-                                labels, gray, width, height, head, physical, true, staffs)) {
-                    return true;
+                float center = (staff.top + staff.bottom) * .5f / height;
+                boolean inParent = center >= parent.top() && center <= parent.bottom();
+                if (inParent) {
+                    parentStaffFound = true;
+                    if (hasStaffSupport(head, staff)) return false;
+                } else if (!neighboringStaffOwnsHead && hasStaffSupport(head, staff)) {
+                    neighboringStaffOwnsHead = true;
                 }
             }
+            return parentStaffFound && neighboringStaffOwnsHead;
+        }
+
+        private boolean hasStaffSupport(Component head) {
+            // Any plausible physical staff or faint ledger support keeps the note veto.
+            for (var staff : staffs)
+                if (hasStaffSupport(head, staff)) return true;
             return false;
+        }
+
+        private boolean hasStaffSupport(Component head, Staff staff) {
+            float[] frame = localStaffPitch(labels, gray, width, height, staff, head);
+            var physical = new Staff(frame[0] - 4 * frame[1], frame[0], frame[1]);
+            physical.printedPhase = true;
+            return head.centerY >= physical.top - physical.gap * 1.8f
+                            && head.centerY <= physical.bottom + physical.gap * 1.8f
+                    || hasHeadLedgerSupport(labels, gray, width, height, head, physical, true, staffs);
         }
     }
 

@@ -253,7 +253,8 @@ final class MultiMeasureRestDetector {
                             new OmrScoreInterpreter.RestLedgerEvidence(
                                     labels, gray, width, height, measures);
                 unsupportedLedgerHeads =
-                        ledgerEvidence.unsupportedHeads(parent, noteRegions.get(index), countGlyph);
+                        ledgerEvidence.unsupportedHeads(parent, noteRegions.get(index), countGlyph,
+                                hasCenteredCappedRest(gray, width, height, parent, countGlyph));
             }
             if (noteheadPixels[index]
                             - unsupportedLedgerHeads
@@ -594,6 +595,14 @@ final class MultiMeasureRestDetector {
             if (noteheadPixels - glyphHeads <= noteFreeLimit) return true;
         }
         return false;
+    }
+
+    private static boolean hasCenteredCappedRest(
+            byte[] gray, int width, int height, MeasureRegion parent,
+            MeasureNumberReconciler.NumberToken count) {
+        if (!centeredCount(count, parent)) return false;
+        var rest = cappedRestWindow(gray, width, height, parent);
+        return rest != null && centeredCount(count, rest);
     }
 
     private static List<MeasureNumberReconciler.NumberToken> nearbyRestCounts(
