@@ -192,7 +192,8 @@ public final class CameraPerspectiveTest {
     public void steepRolledPaperRequiresAllFourVisibleEdges() {
         double[][] side = {{.100, .306}, {.511, .173}, {.900, .575}, {.604, .827}};
         double[][] compound = {{.478, .250}, {.900, .290}, {.523, .750}, {.100, .595}};
-        for (var paper : List.of(side, compound)) {
+        double[][] levelEdge = {{.437, .235}, {.900, .231}, {.587, .769}, {.100, .650}};
+        for (var paper : List.of(side, compound, levelEdge)) {
             var map = CameraPaperBoundary.perspective(polygon(paper), WIDTH, HEIGHT);
             assertNotNull(map);
             var corners = new CameraPerspective.Point[]{
@@ -206,6 +207,8 @@ public final class CameraPerspectiveTest {
         assertNull(CameraPaperBoundary.perspective(polygon(rolledFlat), WIDTH, HEIGHT));
         for (var corner : side) corner[0] -= .137;
         assertNull(CameraPaperBoundary.perspective(polygon(side), WIDTH, HEIGHT));
+        for (var corner : levelEdge) corner[0] -= .137;
+        assertNull(CameraPaperBoundary.perspective(polygon(levelEdge), WIDTH, HEIGHT));
     }
 
     private static byte[] polygon(double[][] quad) {
