@@ -43,6 +43,7 @@ final class RegionalStaffSeeds {
 
         private final PageMemo previous;
         final Map<StaffPitchTrack.Query, Optional<StaffPitchTrack>> pitchTracks = new HashMap<>();
+        List<RawStaffLineDetector.StaffLines> rawStaffLines;
         private final Map<Seed, Optional<StaffPitchTrack>> regionalTracks = new HashMap<>();
         private List<Evidence> evidence;
         private byte[] gray;
@@ -56,7 +57,10 @@ final class RegionalStaffSeeds {
 
         private void bind(byte[] labels, byte[] gray, int width, int height) {
             boolean newGray = this.gray != gray || this.width != width || this.height != height;
-            if (newGray) pitchTracks.clear();
+            if (newGray) {
+                pitchTracks.clear();
+                rawStaffLines = null;
+            }
             if (newGray || this.labels != labels) {
                 regionalTracks.clear();
                 evidence = null;

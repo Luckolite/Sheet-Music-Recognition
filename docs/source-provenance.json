@@ -8918,6 +8918,11 @@
         "reviewed_app_commit": "c8a24e6e26e2d4e88df9aa51d6c5a97982a12708",
         "normalized_scope_sha256": "bdfe461b18d68153f41bfcfdc01ae55226a21626a7766e42a7325fa94bdf3405",
         "scope": "Ordered unrestricted selection from sorted raw or semantic projection peaks shares the same rolling tolerance bounds and score rules. Platform budget predicates and printed-rule evidence paths retain their previous contracts."
+      },
+      "raw_staff_page_reuse_review": {
+        "reviewed_app_commit": "94fd72c52d9e52ba64b22dbcbeb2c4c89c0672cc",
+        "normalized_scope_sha256": "122a907a90f190fd75d045c20729815f1c758062b59e12bac4d222b5aa6cf1e4",
+        "scope": "Same query cache and defensive snapshot copy. Each platform retains its existing projection, raster word provider, and staff-evidence filters."
       }
     },
     "RawWholeRestVoiceEvidence.java": {
@@ -9006,6 +9011,11 @@
         "reviewed_app_commit": "f6a88ca6d0dbc1f5a8a76b42557b084af60ae5ab",
         "normalized_scope_sha256": "ba84040ade8620ec3634612073dd2bf49999fa5ecb83e03356e62947f7df1977",
         "scope": "Same prepared-page track entry, strip projection, overlap reuse and fitted staff geometry across namespaces. Each runtime retains its existing page-level staff evidence scan and printed-rule support."
+      },
+      "raw_staff_page_reuse_review": {
+        "reviewed_app_commit": "94fd72c52d9e52ba64b22dbcbeb2c4c89c0672cc",
+        "normalized_scope_sha256": "7ddb45204e5d7be6f8c7dfbc7384a6537c906d3303619b1f0b01053d9723a24b",
+        "scope": "Same gray-raster scope and invalidation for the raw-staff result, including nested page lifetimes."
       }
     },
     "RepeatedCreditLetterConsensus.java": {

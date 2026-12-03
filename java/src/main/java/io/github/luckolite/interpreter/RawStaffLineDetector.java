@@ -48,6 +48,9 @@ final class RawStaffLineDetector {
         if (gray == null || width < 24 || height < 5 || gray.length != (long) width * height)
             return List.of();
 
+        var memo = RegionalStaffSeeds.boundGray(gray, width, height);
+        if (memo != null && memo.rawStaffLines != null) return copyStaffLines(memo.rawStaffLines);
+
         int minimumStrength = Math.max(24, Math.round(width * .25f));
         int[] rowStrength = new int[height];
         int rowsNeeded = 5;
@@ -56,16 +59,29 @@ final class RawStaffLineDetector {
             rowStrength[y] = strength;
             if (rowsNeeded > 0) {
                 if (strength >= minimumStrength) rowsNeeded--;
-                if (height - 1 - y < rowsNeeded) return List.of();
+                if (height - 1 - y < rowsNeeded) return rememberStaffLines(memo, List.of());
             }
         }
 
         List<StaffLines> detected =
                 detectFromStrength(rowStrength, minimumStrength, height, false, gray, width);
-        if (detected.size() < 4) return detected;
+        if (detected.size() < 4) return rememberStaffLines(memo, detected);
         List<StaffLines> result = new ArrayList<>(detected);
         retainDominantStaffScale(result, gray, width, height);
-        return List.copyOf(result);
+        return rememberStaffLines(memo, List.copyOf(result));
+    }
+
+    private static List<StaffLines> rememberStaffLines(
+            RegionalStaffSeeds.PageMemo memo, List<StaffLines> lines) {
+        if (memo != null) memo.rawStaffLines = copyStaffLines(lines);
+        return lines;
+    }
+
+    private static List<StaffLines> copyStaffLines(List<StaffLines> lines) {
+        if (lines.isEmpty()) return lines;
+        var copy = new ArrayList<StaffLines>(lines.size());
+        for (var staff : lines) copy.add(new StaffLines(staff.rows().clone(), staff.gap()));
+        return List.copyOf(copy);
     }
 
     private static long darkPixels(byte[] gray, int at) {
