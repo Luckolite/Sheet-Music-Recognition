@@ -2332,6 +2332,18 @@
         "scope": "Both adapters preserve optically proved beamed fourths with source-owned touching accidentals and stopped naturals. Standalone projects the harmonic and written beam roles to its event stream. Music Sheets retains them in its score and Guide extension."
       }
     },
+    "ArpeggioEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ArpeggioEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ArpeggioEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_notation_review": "Shared written arpeggio ownership and optical identity rebasing.",
+      "source_sha256": "c60a68c6e165d8ea43d7c462620c791c251cc54079e14107794d24589c072f28",
+      "source_normalized_sha256": "c60a68c6e165d8ea43d7c462620c791c251cc54079e14107794d24589c072f28",
+      "standalone_sha256": "510a92a21b7334651b49a08890bbf51cf85ba8d2f0e78a607fc5abb8dc515a74",
+      "standalone_normalized_sha256": "510a92a21b7334651b49a08890bbf51cf85ba8d2f0e78a607fc5abb8dc515a74"
+    },
     "ArtificialHarmonics.java": {
       "unlabelled_harmonic_touch_review": {
         "reviewed_app_commit": "6dd91dd984d49f549d1916941090eae5643c3653",
@@ -3368,16 +3380,16 @@
     },
     "CourtesyMeasureRemap.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CourtesyMeasureRemap.java",
-      "source_sha256": "3cfdd4243d8248ae2c322c36b3a2eb76f36fb98d99228b9a9dbfbf4ee9bc1380",
-      "source_normalized_sha256": "3cfdd4243d8248ae2c322c36b3a2eb76f36fb98d99228b9a9dbfbf4ee9bc1380",
-      "standalone_sha256": "15a12bac3570c0d02ff7b1ff8998fc6965dc5e7e58784cd457423bf6e8b97090",
+      "source_sha256": "794e706a80811bdad26ed81d018e13d8216a05c1e6d060176a4dd6ad6d29e302",
+      "source_normalized_sha256": "794e706a80811bdad26ed81d018e13d8216a05c1e6d060176a4dd6ad6d29e302",
+      "standalone_sha256": "e52bd112e32b5cc8ac643b12e4d95e021fffebcae215d97a0ef10b4338b3c1dd",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_app_commit": "6935981df17dc258c67169508bd6b3a51770e2d6",
+      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CourtesyMeasureRemap.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
       "reviewed_app_state": "Reviewed recognition109 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "15a12bac3570c0d02ff7b1ff8998fc6965dc5e7e58784cd457423bf6e8b97090",
+      "standalone_normalized_sha256": "e52bd112e32b5cc8ac643b12e4d95e021fffebcae215d97a0ef10b4338b3c1dd",
       "current_source_review": "Namespace-only port including retained harmonic evidence and legacy neutral-field controls.",
       "recognition151_review_note": "Both preserve the compound's target when courtesy measures are removed.",
       "november_24_flesch_app_review": {
@@ -3385,7 +3397,8 @@
         "scope": "Shared portable source evidence with namespace and source-wire adaptation."
       },
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
-      "shared_expression_column_review": "Direct caller of the relocated expression ownership and rebasing code."
+      "shared_expression_column_review": "Direct caller of the relocated expression ownership and rebasing code.",
+      "shared_notation_review": "Direct call to the relocated arpeggio optical ownership and rebasing code."
     },
     "CoverTitlePunctuationEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/CoverTitlePunctuationEvidence.java",
@@ -5451,6 +5464,18 @@
       "app_optimization_port_review": "Caches evidence for candidate bar positions while retaining nomination order and source bounds.",
       "optimization_port_review": "Reuses bounded row membership and keeps the existing barline witness."
     },
+    "MeasureNumberAnchorPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureNumberAnchorPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureNumberAnchorPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_notation_review": "The paired app/worker keeps its qualified bottom-folio and lower-margin evidence. The standalone build retains its existing upper-margin-only path. The constant removes the unused route at compilation.",
+      "source_sha256": "7c094bf0f1484bf369e7e5acb7c52702f6fd7511f9ba26987444effbb9990bd4",
+      "source_normalized_sha256": "7c094bf0f1484bf369e7e5acb7c52702f6fd7511f9ba26987444effbb9990bd4",
+      "standalone_sha256": "7e5be14400e4913d5164d6cc95be8aee3c51a9024fdf26e461107249191d904f",
+      "standalone_normalized_sha256": "7e5be14400e4913d5164d6cc95be8aee3c51a9024fdf26e461107249191d904f"
+    },
     "MeasureNumberReconciler.java": {
       "numbered_opening_barlines_review": {
         "reviewed_app_commit": "8de28e276f5a33ac47d6444ce951535f281a9915",
@@ -5466,15 +5491,15 @@
         "scope": "Unanchored measure-count split guard and raster wiring. Broader source differences remain subject to review."
       },
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureNumberReconciler.java",
-      "source_sha256": "ff107257f68c186f392f9be68a4151936d80dcb548e6a4242f1023e2cf9ba32e",
-      "reviewed_app_commit": "2e62510143e22e854aa8e6e0de2453f008798838",
-      "source_normalized_sha256": "ff107257f68c186f392f9be68a4151936d80dcb548e6a4242f1023e2cf9ba32e",
+      "source_sha256": "5e0dd369a2186350f7adcc48f292504ed41a477cc02f1cea7f712c0579325f9d",
+      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
+      "source_normalized_sha256": "5e0dd369a2186350f7adcc48f292504ed41a477cc02f1cea7f712c0579325f9d",
       "reviewed_source_state": "Committed paired recognition47/guide286/audio80 sources; final cumulative package, deployment and runtime verification remain pending.",
       "review_note": "Separate zero-offset agreement from at least two trusted printed system starts from an unknown first-measure number.",
       "scoped_reviewed_app_commit": "21815e0e7f8fc53e0cc41b9667eae3f9be85d4f7",
-      "standalone_sha256": "bdee513333d4866b214d5fa97b04b88bd8ddc1f819cabbeca6cd31d9e78b0ac0",
+      "standalone_sha256": "cfaf85bf37bd7401ca934d850288e63dbe31544dd15ac527ae83d9524d9a700b",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureNumberReconciler.java",
-      "standalone_normalized_sha256": "094e0a8cd185a1fc717cc3bd6485bcda22fb12d0909ba491c8e46850672d435f",
+      "standalone_normalized_sha256": "cfaf85bf37bd7401ca934d850288e63dbe31544dd15ac527ae83d9524d9a700b",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
       "optimization_port_review": "Skips row-layout and token routing work when no measure numbers were supplied.",
       "benchmark_replay_review": {
@@ -5482,7 +5507,8 @@
         "app_lf_sha256": "63175683514cd574ef9131592740e389e4d2dddbbe50034cb3ba53dfd36590d4",
         "standalone_lf_sha256": "50466ca1506fb0476171bfcfca955489c4255a1f7f2759cc09dfb9ce0d402961",
         "scope": "Matching early return preserves detected system bars when independently printed anchors already account for the gap. Existing app-only lower-margin and terminal-system logic remains."
-      }
+      },
+      "shared_notation_review": "Identical measure numbering and row reconciliation source. The compile-time margin policy and the terminal rhythm proof retain the prior behavior of each build."
     },
     "MeasureRegion.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureRegion.java",
@@ -6124,6 +6150,18 @@
       "reviewed_app_commit": "19ba8a8455b517c23c5aa87f54cfff6bcc1dbfff",
       "source_normalized_sha256": "c281db5e62d6c0a55bbb82ca5f1375880b54df0ea6537c2e50b33f27af006ab4",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NoteArticulation.java"
+    },
+    "WrittenMeterLaneEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenMeterLaneEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenMeterLaneEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
+      "reviewed_source_state": "committed-app-source",
+      "shared_notation_review": "Shared written-lane duration and tolerance proofs for meter corroboration.",
+      "source_sha256": "398e230b5e13490227ab801f4a1ad47a4eff6ee85be99c06796ad73f46b84514",
+      "source_normalized_sha256": "398e230b5e13490227ab801f4a1ad47a4eff6ee85be99c06796ad73f46b84514",
+      "standalone_sha256": "6ed2e5ed922274b64a7376b21f1b8dd1fb2fcbdb3cd122b7d18c57c9b8ada0c6",
+      "standalone_normalized_sha256": "6ed2e5ed922274b64a7376b21f1b8dd1fb2fcbdb3cd122b7d18c57c9b8ada0c6"
     },
     "NoteArticulationDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NoteArticulationDetector.java",
@@ -9683,19 +9721,20 @@
     "ScoreDynamicContinuation.java": {
       "physical_page_review": "Page-edge continuations require consecutive physical pages when source identity is known. The Android conversion caller passes its selection roster, and standalone tempo export reads decoded sourcePage identities.",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreDynamicContinuation.java",
-      "source_sha256": "d0dbd11af22c618f4774f81c9c4534dc7ce3ea84c7069d7a154277a178840406",
-      "source_normalized_sha256": "d0dbd11af22c618f4774f81c9c4534dc7ce3ea84c7069d7a154277a178840406",
-      "reviewed_app_commit": "6935981df17dc258c67169508bd6b3a51770e2d6",
+      "source_sha256": "70c027765f9763e22252c77c1322d0faf8f77a91c2678f1f3d4be65217c4e335",
+      "source_normalized_sha256": "70c027765f9763e22252c77c1322d0faf8f77a91c2678f1f3d4be65217c4e335",
+      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Reviewed global text/source-owner repair and original regressions; see docs/audited-ownership-repairs.md. Package-only Java port, except public timeline visibility and the pure written-tie helper API name/visibility. Existing models and record layouts are unchanged.",
-      "standalone_sha256": "a0cb2bf449392b11703cf4182f342deeaf45225e5fc9f756e6d2cbc521e80b5e",
+      "standalone_sha256": "d269a22bc8405222318ef85bfa036b265aa13c141396fcc9c4c164b333640f97",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreDynamicContinuation.java",
       "license": "Apache-2.0",
-      "standalone_normalized_sha256": "a0cb2bf449392b11703cf4182f342deeaf45225e5fc9f756e6d2cbc521e80b5e",
+      "standalone_normalized_sha256": "d269a22bc8405222318ef85bfa036b265aa13c141396fcc9c4c164b333640f97",
       "recognition139_review_note": "Reviewed app fix merged with the existing standalone adapters and formatting.",
       "recognition151_review_note": "Both implementations attach the verified compound to the exact dynamic column and remap its target through page assembly. Formatting differs.",
       "tempo_restore_review": "Namespace direct barline tempo, metric, and feel events by physical page when concatenating scores.",
-      "shared_expression_column_review": "Direct caller of the relocated expression ownership and rebasing code."
+      "shared_expression_column_review": "Direct caller of the relocated expression ownership and rebasing code.",
+      "shared_notation_review": "Direct call to the relocated arpeggio optical ownership and rebasing code."
     },
     "ScoreDynamicsDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreDynamicsDetector.java",

@@ -395,8 +395,8 @@ public final class ScoreDynamicContinuation {
                                                     e.printedText()))
                             .toList());
         }
-        if (ScoreArpeggioNotation.owns(event))
-            return ScoreArpeggioNotation.offsetEvidence(event, offset, page);
+        if (ArpeggioEvidence.owns(event))
+            return ArpeggioEvidence.offsetEvidence(event, offset, page);
         if (ScorePedalDetector.owns(event))
             return ScorePedalDetector.offsetEvidence(event, offset, page);
         if (ScoreRestFermataDetector.owns(event))

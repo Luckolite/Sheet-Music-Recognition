@@ -5,6 +5,7 @@ package io.github.luckolite.interpreter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 /** Uses printed measure-number anchors to correct missed staffs and bad barline guesses. */
 final class MeasureNumberReconciler {
@@ -153,7 +154,7 @@ final class MeasureNumberReconciler {
             boolean finalRowWithRest = index + 1 == rows.size() && !rowRests.isEmpty();
             // A complete terminal grand-staff bar overrides the guessed thirds.
             if (expectedFromTypicalFinalRow && expected == 3 && row.measures.size() == 1
-                    && rowRests.isEmpty() && PrintedMeasureRhythmGuard.completePairedEighthBar(
+                    && rowRests.isEmpty() && PrintedMeasureRhythmGuard.completeTerminalNumberedGrandStaffBar(
                             row.measures.get(0), labels, gray, width, height)) {
                 expected = 1;
                 expectedFromTypicalFinalRow = false;
@@ -733,6 +734,7 @@ final class MeasureNumberReconciler {
                                                                     && headerRow(header, layout)
                                                                             == 0));
         }
+        if (MeasureNumberAnchorPolicy.READ_MARGIN_NUMBER_EVIDENCE) removeTrailingFolioCandidates(candidates, layout);
         candidates.sort(Comparator.comparing(NumberToken::top));
         if (candidates.isEmpty()) return List.of();
         int[] length = new int[candidates.size()];
@@ -802,6 +804,26 @@ final class MeasureNumberReconciler {
         return bars == difference;
     }
 
+    /** A bottom folio cannot anchor an extra row when the established staff would run off-page. */
+    private static void removeTrailingFolioCandidates(List<NumberToken> candidates, List<Row> layout) {
+        if (layout.size() < 2) return;
+        Row last = layout.get(layout.size() - 1);
+        int supportingRows = 0;
+        float minimumSpan = Float.POSITIVE_INFINITY;
+        boolean[] seen = new boolean[layout.size()];
+        for (NumberToken header : candidates) {
+            int index = headerRow(header, layout);
+            if (index < 0) continue;
+            minimumSpan = Math.min(minimumSpan, layout.get(index).bottom - header.top);
+            if (!seen[index]) supportingRows++;
+            seen[index] = true;
+        }
+        if (supportingRows < 2) return;
+        final float staffSpan = minimumSpan;
+        candidates.removeIf(token -> token.top >= .94f && token.top > last.bottom + .025f
+                && token.top + staffSpan > 1f);
+    }
+
     private static int headerRow(NumberToken token, List<Row> layout) {
         if (layout == null) return -1;
         float centerY = (token.top + token.bottom) * .5f;
@@ -810,6 +832,43 @@ final class MeasureNumberReconciler {
             if (centerY >= row.top - .035f
                     && centerY <= row.top + .012f
                     && (token.left + token.right) * .5f <= row.left + .012f) return index;
+        }
+        return -1;
+    }
+
+    /** Consecutive printed numbers can prove a lower-left margin numbering convention. */
+    private static Map<NumberToken, Row> lowerMarginOwners(List<Row> layout, List<NumberToken> anchors) {
+        if (layout.size() < 2 || anchors.size() < 2) return Map.of();
+        int[] owners = new int[anchors.size()];
+        for (int i = 0; i < anchors.size(); i++) {
+            var token = anchors.get(i);
+            int upper = headerRow(token, layout);
+            owners[i] = upper >= 0 && !layout.get(upper).measures.isEmpty()
+                    ? -1 : lowerMarginRow(token, layout);
+        }
+        var result = new java.util.HashMap<NumberToken, Row>();
+        for (int i = 1; i < anchors.size(); i++) {
+            int from = owners[i - 1], to = owners[i];
+            if (from < 0 || to <= from) continue;
+            int bars = 0;
+            for (int row = from; row < to; row++) bars += layout.get(row).measures.size();
+            if (bars != anchors.get(i).value - anchors.get(i - 1).value) continue;
+            result.put(anchors.get(i - 1), layout.get(from));
+            result.put(anchors.get(i), layout.get(to));
+        }
+        return result;
+    }
+
+    private static int lowerMarginRow(NumberToken token, List<Row> layout) {
+        float center = (token.top + token.bottom) * .5f;
+        for (int i = 0; i < layout.size(); i++) {
+            var row = layout.get(i);
+            float height = row.bottom - row.top;
+            float offset = center - row.bottom;
+            if (!row.measures.isEmpty() && height <= .10f
+                    && offset >= -height * .07f && offset <= Math.min(.016f, height * .34f)
+                    && token.left < row.left && token.right >= row.left - .045f
+                    && token.right <= row.left + .003f) return i;
         }
         return -1;
     }
@@ -880,6 +939,8 @@ final class MeasureNumberReconciler {
     private static List<Row> augmentedRows(
             List<MeasureRegion> detected, List<NumberToken> anchors) {
         List<Row> rows = rows(detected);
+        Map<NumberToken, Row> lowerMargin;
+        if (MeasureNumberAnchorPolicy.READ_MARGIN_NUMBER_EVIDENCE) lowerMargin = lowerMarginOwners(rows, anchors);
         float medianHeight = medianHeight(rows);
         List<Float> lefts = new ArrayList<>(), rights = new ArrayList<>();
         for (Row row : rows) {
@@ -891,6 +952,7 @@ final class MeasureNumberReconciler {
         float rowStep = medianStep(rows);
         float matchDistance = Math.max(0.026f, rowStep * 0.34f);
         for (NumberToken anchor : anchors) {
+            if (MeasureNumberAnchorPolicy.READ_MARGIN_NUMBER_EVIDENCE && lowerMargin.containsKey(anchor)) continue;
             Row closest = null;
             float distance = matchDistance;
             for (Row row : rows) {
@@ -912,9 +974,19 @@ final class MeasureNumberReconciler {
     }
 
     private static void assignAnchors(List<Row> rows, List<NumberToken> anchors) {
+        Map<NumberToken, Row> lowerMargin;
+        if (MeasureNumberAnchorPolicy.READ_MARGIN_NUMBER_EVIDENCE) lowerMargin = lowerMarginOwners(rows, anchors);
         float rowStep = medianStep(rows);
         float matchDistance = Math.max(0.03f, rowStep * 0.4f);
         for (NumberToken anchor : anchors) {
+            Row owner;
+            if (MeasureNumberAnchorPolicy.READ_MARGIN_NUMBER_EVIDENCE) {
+                owner = lowerMargin.get(anchor);
+                if (owner != null) {
+                    if (owner.anchor == null) owner.anchor = anchor;
+                    continue;
+                }
+            }
             Row closest = null;
             float distance = matchDistance;
             for (Row row : rows) {

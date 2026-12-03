@@ -28,7 +28,7 @@ public final class ArpeggioOffsetOverflowTest {
 
     static void invalid(ScoreExpressiveEvent before, ScoreExpressiveEvent after) {
         assertEquals("page:9/" + before.eventId(), after.eventId());
-        assertTrue(ScoreArpeggioNotation.owns(after));
+        assertTrue(ArpeggioEvidence.owns(after));
         assertTrue(after.start().isEmpty());
         assertTrue(after.end().isEmpty());
         assertEquals(ScoreExpressiveEvent.Scope.UNRESOLVED, after.scope());
@@ -46,19 +46,19 @@ public final class ArpeggioOffsetOverflowTest {
     @Test
     public void targetMaxPlusPositiveOffsetRetainsUnresolvedInvalidEvidence() {
         var e = event(VALID.replace(":0:0:2:", ":" + Integer.MAX_VALUE + ":0:2:"), false);
-        invalid(e, ScoreArpeggioNotation.offsetEvidence(e, 1, 9));
+        invalid(e, ArpeggioEvidence.offsetEvidence(e, 1, 9));
     }
 
     @Test
     public void validTargetButAnchoredOverflowCannotFallbackToEventOffset() {
         var e = event(VALID, true);
-        invalid(e, ScoreArpeggioNotation.offsetEvidence(e, 1, 9));
+        invalid(e, ArpeggioEvidence.offsetEvidence(e, 1, 9));
     }
 
     @Test
     public void targetAndBothAnchorOverflowRetainNoGuessedAnchor() {
         var e = event(VALID.replace(":0:0:2:", ":" + Integer.MAX_VALUE + ":0:2:"), true);
-        invalid(e, ScoreArpeggioNotation.offsetEvidence(e, 1, 9));
+        invalid(e, ArpeggioEvidence.offsetEvidence(e, 1, 9));
     }
 
     @Test
@@ -66,7 +66,7 @@ public final class ArpeggioOffsetOverflowTest {
         for (String t :
                 List.of("arpeggio-column-v1:bad", "arpeggio-column-v1:nope:0:2:0x1.0p-2:0,3,7")) {
             var e = event(t, true);
-            invalid(e, ScoreArpeggioNotation.offsetEvidence(e, 1, 9));
+            invalid(e, ArpeggioEvidence.offsetEvidence(e, 1, 9));
         }
     }
 
@@ -85,7 +85,7 @@ public final class ArpeggioOffsetOverflowTest {
                         ScoreExpressiveEvent.Strength.POCO,
                         "q",
                         event(VALID, false).evidence());
-        var actual = ScoreArpeggioNotation.offsetEvidence(e, 2, 9);
+        var actual = ArpeggioEvidence.offsetEvidence(e, 2, 9);
         var expected =
                 new ScoreExpressiveEvent(
                         "page:9/valid",
@@ -112,14 +112,14 @@ public final class ArpeggioOffsetOverflowTest {
                         "arpeggio-column-v1:nope:0:2:0x1.0p-2:0,3,7",
                         "arpeggio-column-v1:2147483648:0:2:0x1.0p-2:0,3,7")) {
             var e = event(t, false);
-            assertEquals(e.offset(2), ScoreArpeggioNotation.offsetEvidence(e, 2, 9));
+            assertEquals(e.offset(2), ArpeggioEvidence.offsetEvidence(e, 2, 9));
         }
     }
 
     @Test
     public void validUnanchoredOffsetKeepsOriginalIdentityFields() {
         var e = event(VALID, false);
-        var q = ScoreArpeggioNotation.offsetEvidence(e, 5, 9);
+        var q = ArpeggioEvidence.offsetEvidence(e, 5, 9);
         assertEquals("page:9/original-optical", q.eventId());
         assertEquals(VALID.replace(":0:0:2:", ":5:0:2:"), q.targetEventId().orElseThrow());
         assertTrue(q.start().isEmpty());
@@ -129,7 +129,7 @@ public final class ArpeggioOffsetOverflowTest {
     @Test
     public void sentinelCannotResolveOrPlanAnyChordMembers() {
         var e = event(VALID, true);
-        var invalid = ScoreArpeggioNotation.offsetEvidence(e, 1, 9);
+        var invalid = ArpeggioEvidence.offsetEvidence(e, 1, 9);
         var page = new ScoreArpeggioTest().page().withExpressiveEvents(List.of(invalid));
         assertTrue(ScoreArpeggioNotation.targetIndices(page, invalid).isEmpty());
         assertTrue(ScoreArpeggioNotation.plan(page, List.of(0, 1, 2, 3), 4).isEmpty());

@@ -241,8 +241,8 @@ public final class MeterChangeDetector {
         for (int bar = choice.measureIndex();
                 bar < Math.min(nextChange, choice.measureIndex() + 3);
                 bar++) {
-            List<Double> totals = reliableLaneTotals(notes, bar);
-            if (totals.stream().anyMatch(total -> closeDuration(total, choice.quarterBeats())))
+            List<Double> totals = WrittenMeterLaneEvidence.reliableLaneTotals(notes, bar);
+            if (totals.stream().anyMatch(total -> WrittenMeterLaneEvidence.closeDuration(total, choice.quarterBeats())))
                 return false;
             for (double total : totals) {
                 if (total <= 0) continue;
@@ -250,58 +250,17 @@ public final class MeterChangeDetector {
                 for (int later = bar + 1;
                         later < Math.min(nextChange, choice.measureIndex() + 3);
                         later++)
-                    if (reliableLaneTotals(notes, later).stream()
-                            .anyMatch(other -> closeDuration(other, total))) supportingBars++;
+                    if (WrittenMeterLaneEvidence.reliableLaneTotals(notes, later).stream()
+                            .anyMatch(other -> WrittenMeterLaneEvidence.closeDuration(other, total))) supportingBars++;
                 if (supportingBars >= 2) alternatives.add(total);
             }
         }
         return !alternatives.isEmpty();
     }
 
-    private static List<Double> reliableLaneTotals(List<ScoreNoteEvent> notes, int bar) {
-        java.util.Map<Integer, List<ScoreNoteEvent>> lanes = new java.util.HashMap<>();
-        for (var note : notes)
-            if (note.measureIndex() == bar)
-                lanes.computeIfAbsent(
-                                note.staffCount() * 16 + note.staffIndex(),
-                                ignored -> new ArrayList<>())
-                        .add(note);
-        var totals = new ArrayList<Double>();
-        for (var lane : lanes.values()) {
-            lane.sort(java.util.Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
-            double total = 0, duration = 0;
-            float position = -1;
-            boolean reliable = true;
-            for (var note : lane) {
-                if (note.crossStaffBeam()
-                        || (note.beamCount() == 0 && note.unbeamedDurationBeats() == 0)) {
-                    reliable = false;
-                    break;
-                }
-                if (position < 0 || note.positionInMeasure() - position > .018f) {
-                    total += duration;
-                    duration = 0;
-                    position = note.positionInMeasure();
-                }
-                duration =
-                        Math.max(
-                                duration,
-                                ScoreNoteTiming.writtenDurationBeats(note)
-                                        + note.followingRestBeats()
-                                        + note.leadingRestBeats());
-            }
-            if (reliable && position >= 0) totals.add(total + duration);
-        }
-        return totals;
-    }
-
     static boolean supportsWrittenBar(ScoreMeterChange meter, List<ScoreNoteEvent> notes) {
-        return reliableLaneTotals(notes, meter.measureIndex()).stream()
-                .anyMatch(total -> closeDuration(total, meter.quarterBeats()));
-    }
-
-    private static boolean closeDuration(double left, double right) {
-        return Math.abs(left - right) < .04;
+        return WrittenMeterLaneEvidence.reliableLaneTotals(notes, meter.measureIndex()).stream()
+                .anyMatch(total -> WrittenMeterLaneEvidence.closeDuration(total, meter.quarterBeats()));
     }
 
     /** An OCR-only change can be a clef or other stacked ink in the same header slot. */

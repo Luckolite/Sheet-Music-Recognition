@@ -20,7 +20,7 @@ final class CourtesyMeasureRemap {
             return ScoreDynamicContinuation.remapCompound(event, mapper);
         return ScoreFermataDetector.remapTargetMeasures(event, mapper)
                 .or(() -> ScoreRestFermataDetector.remapTargetMeasures(event, mapper))
-                .or(() -> ScoreArpeggioNotation.remapTargetMeasures(event, mapper))
+                .or(() -> ArpeggioEvidence.remapTargetMeasures(event, mapper))
                 .or(() -> ExpressionColumns.remapTargetMeasures(event, mapper))
                 .or(() -> ScorePedalDetector.remapTargetMeasures(event, mapper));
     }

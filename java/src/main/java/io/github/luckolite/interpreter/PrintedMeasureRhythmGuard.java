@@ -1955,7 +1955,7 @@ final class PrintedMeasureRhythmGuard {
         return result;
     }
 
-    static boolean completePairedEighthBar(
+    static boolean completeTerminalNumberedGrandStaffBar(
             MeasureRegion region, byte[] labels, byte[] gray, int width, int height) {
         if (gray == null || labels == null || gray.length != (long) width * height
                 || labels.length != gray.length || region.cadenceQuarterBeats() != 0) return false;
