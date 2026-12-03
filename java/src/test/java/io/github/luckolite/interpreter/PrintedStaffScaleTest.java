@@ -133,9 +133,9 @@ public class PrintedStaffScaleTest {
         staffs.add(separateCompactStaff);
         var prune =
                 OmrScoreInterpreter.class.getDeclaredMethod(
-                        "removeCompressedOverlappingStaffAliases", List.class);
+                        "removeCompressedOverlappingStaffAliases", List.class, byte[].class, int.class, int.class);
         prune.setAccessible(true);
-        prune.invoke(null, staffs);
+        prune.invoke(null, staffs, null, 0, 0);
         assertEquals(5, staffs.size());
         assertFalse(
                 "The overlapping half-scale staff would own and reject a real ledger note",

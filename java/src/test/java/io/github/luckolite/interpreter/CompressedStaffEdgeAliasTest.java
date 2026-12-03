@@ -52,6 +52,16 @@ public final class CompressedStaffEdgeAliasTest {
     }
 
     @Test
+    public void discardsUnprintedOverlapShorterThanOneAliasGap() throws Exception {
+        assertEquals(2, count(false, 125));
+    }
+
+    @Test
+    public void retainsPrintedSmallStaffAtTheSameShallowOverlap() throws Exception {
+        assertEquals(3, count(true, 125));
+    }
+
+    @Test
     public void retainsSeparateSmallStaffWithWeakInk() throws Exception {
         assertEquals(3, count(false, 131));
     }

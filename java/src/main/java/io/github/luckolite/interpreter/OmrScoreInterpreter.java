@@ -16089,41 +16089,40 @@ final class OmrScoreInterpreter {
     /** A compressed semantic alias can overlap a complete page-scale staff and steal its notes. */
     private static void removeCompressedOverlappingStaffAliases(
             List<Staff> staffs, byte[] gray, int width, int height) {
+        if (staffs.size() < 2) return;
         float[] gaps = new float[staffs.size()];
         for (int i = 0; i < staffs.size(); i++) gaps[i] = staffs.get(i).gap;
-        float pageGap = gaps.length == 0 ? 0 : median(gaps);
-        staffs.removeIf(
-                alias -> {
-                    if (alias.gap >= pageGap * .6f) return false;
-                    for (Staff printed : staffs) {
-                        if (printed == alias || printed.gap < pageGap * .85f
-                                || printed.gap < alias.gap * 1.6f) continue;
-                        float overlap = Math.min(printed.bottom, alias.bottom)
-                                - Math.max(printed.top, alias.top);
-                        if (overlap < alias.gap) continue;
-                        float centerDistance = Math.abs(
-                                (printed.top + printed.bottom - alias.top - alias.bottom) * .5f);
-                        if (overlap >= alias.gap * 2f && centerDistance <= printed.gap * 2.5f)
-                            return true;
-                        if (gray != null && alias.gap < pageGap * .5f
-                                && centerDistance <= printed.gap * 3f
-                                && unprintedStaffEdgeAlias(alias, printed, gray, width, height))
-                            return true;
-                    }
-                    return false;
-                });
+        float pageGap = median(gaps);
+        var evidence = gray == null ? null : new java.util.IdentityHashMap<Staff, PrintedStaffAdmission.Evidence>();
+        staffs.removeIf(alias -> {
+            if (alias.gap >= pageGap * .6f) return false;
+            float center = (alias.top + alias.bottom) * .5f;
+            for (Staff printed : staffs) {
+                if (printed == alias || printed.gap < pageGap * .85f
+                        || printed.gap < alias.gap * 1.6f) continue;
+                float overlap = Math.min(printed.bottom, alias.bottom) - Math.max(printed.top, alias.top);
+                if (overlap <= 0) continue;
+                float centerDistance = Math.abs(center - (printed.top + printed.bottom) * .5f);
+                if (overlap >= alias.gap * 2f && centerDistance <= printed.gap * 2.5f) return true;
+                float edgeDistance = Math.min(Math.abs(center - printed.top), Math.abs(center - printed.bottom));
+                if (evidence == null || alias.gap >= pageGap * .5f || alias.pitchGap >= pageGap * .5f
+                        || edgeDistance > printed.gap * .5f) continue;
+                // Partial contact at an outer rule needs optical ownership on both sides.
+                var narrow = evidence.computeIfAbsent(alias, staff -> staffRailEvidence(staff, gray, width, height));
+                if (narrow.longestRun() >= Math.max(4, Math.round(alias.pitchGap))
+                        || narrow.alignedColumns() >= Math.max(4, Math.min(Math.round(alias.pitchGap * 2),
+                                Math.round(width * .02f)))) continue;
+                if (evidence.computeIfAbsent(printed, staff -> staffRailEvidence(staff, gray, width, height))
+                        .printed()) return true;
+            }
+            return false;
+        });
     }
 
-    private static boolean unprintedStaffEdgeAlias(
-            Staff alias, Staff printed, byte[] gray, int width, int height) {
-        var aliasRails = PrintedStaffAdmission.railEvidence(gray, width, height, 0, width - 1,
-                alias.pitchGap, (line, x) -> staffRuleAt(alias, line, x, width));
-        if (aliasRails.alignedColumns() >= Math.max(4, Math.round(width * .02f))
-                || aliasRails.longestRun() >= aliasRails.minimumRun()) return false;
-        // Cross-staff engraving can seed a compressed band across only one outer rule.
-        // Remove it only when the overlapping staff independently has printed rails.
+    private static PrintedStaffAdmission.Evidence staffRailEvidence(
+            Staff staff, byte[] gray, int width, int height) {
         return PrintedStaffAdmission.railEvidence(gray, width, height, 0, width - 1,
-                printed.pitchGap, (line, x) -> staffRuleAt(printed, line, x, width)).printed();
+                staff.pitchGap, (line, x) -> staffRuleAt(staff, line, x, width));
     }
 
     /**
