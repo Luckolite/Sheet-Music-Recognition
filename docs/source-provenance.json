@@ -6861,14 +6861,14 @@
     },
     "PageTrillEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PageTrillEvidence.java",
-      "source_sha256": "10b360aeff670a75d376263f629233a73208c682d95d326cf96f95f8f8a9e819",
-      "reviewed_app_commit": "095428ed72dd554e9885aad3dd5efafc19d7a6d9",
-      "source_normalized_sha256": "10b360aeff670a75d376263f629233a73208c682d95d326cf96f95f8f8a9e819",
+      "source_sha256": "86eef4cff602d9b77dc9c2cd2e22c470b9bf7130e0ae9d796199ff9d6b62307f",
+      "reviewed_app_commit": "a7f0852778f9477fce1428f94a427539608b57b7",
+      "source_normalized_sha256": "86eef4cff602d9b77dc9c2cd2e22c470b9bf7130e0ae9d796199ff9d6b62307f",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
       "review_note": "Private held global PageTrill call-local query mask reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PageTrillEvidence.java",
-      "shared_ornament_review": "Namespace-equivalent page-local trill evidence. Cache the template family decision by proposal position and reuse the same original coordinate mask across samples.",
+      "shared_ornament_review": "Shared page-local confirmation, crop construction, and geometry guards. The paired runtime uses the qualified bounds-keyed cache. Standalone uses its qualified proposal-indexed cache. Both preserve exact ordered glyph and page-trill results.",
       "standalone_sha256": "16110467c8f227e6ab9209133f42db9bc173a21aa8d4a8a80cf6eb3df3604aab",
       "standalone_normalized_sha256": "16110467c8f227e6ab9209133f42db9bc173a21aa8d4a8a80cf6eb3df3604aab"
     },
@@ -7243,10 +7243,10 @@
     },
     "PortableOrnamentGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOrnamentGlyphs.java",
-      "source_sha256": "56f88d1cd5976ac441b2111f284e12e2c5c3aa67fdbc3f19a7a4c9def9ab55ad",
-      "reviewed_app_commit": "095428ed72dd554e9885aad3dd5efafc19d7a6d9",
+      "source_sha256": "a3dbe75a6b14c51af23be715041434d9a13824258ee25bd5bb0fcf4f79d4e145",
+      "reviewed_app_commit": "a7f0852778f9477fce1428f94a427539608b57b7",
       "review_note": "Scoped review of shared ornament raster sampling and contrast normalization. The fixed-size sampling implementation is identical and remains in each direct caller. Existing template search, ownership and cache policies are retained.",
-      "source_normalized_sha256": "56f88d1cd5976ac441b2111f284e12e2c5c3aa67fdbc3f19a7a4c9def9ab55ad",
+      "source_normalized_sha256": "a3dbe75a6b14c51af23be715041434d9a13824258ee25bd5bb0fcf4f79d4e145",
       "reviewed_source_state": "Frozen recognition20 app source; reviewed standalone adaptation and original procedural controls.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "scoped_reviewed_app_commit": "edf80e3956b279cdfb0292db5a9d8abf5467d31b",
@@ -7254,7 +7254,7 @@
       "standalone_sha256": "f70589ed4f02642a20ee7e4de44d867d60bf95d68bb8dd9eb45e74e671e282af",
       "standalone_normalized_sha256": "f70589ed4f02642a20ee7e4de44d867d60bf95d68bb8dd9eb45e74e671e282af",
       "optimization_port_review": "Uses the same tone lookup for the compact mordent retry, preserving platform template registration.",
-      "shared_ornament_review": "Namespace-equivalent glyph matching and recovery. Lazy candidate masks, repeated-template overlap reuse and one-template scoring preserve the exact scores and margins."
+      "shared_ornament_review": "Shared aspect rejection, lazy masks, repeated-mask scoring, and mordent recovery. The paired runtime retains its measured common scoring loop for a single template. Standalone uses a direct single-template result to avoid a score map."
     },
     "PrintedBeamBindingRange.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedBeamBindingRange.java",
