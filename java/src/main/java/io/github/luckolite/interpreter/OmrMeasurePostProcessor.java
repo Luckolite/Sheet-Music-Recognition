@@ -4987,6 +4987,7 @@ final class OmrMeasurePostProcessor {
             SelectedMeasureOrigins origins,
             Consumer<MeasureRegion> onProvisionalMeasure) {
         List<Integer> boundaries = system.boundaries;
+        boolean skippedOpeningHeader = false;
         for (int index = 0; index + 1 < boundaries.size(); index++) {
             int rawLeft = boundaries.get(index), rawRight = boundaries.get(index + 1);
             float shiftLeft = system.slope * (rawLeft - width / 2f);
@@ -5123,9 +5124,15 @@ final class OmrMeasurePostProcessor {
                 int stemInk = countLabel(labels, width, height, STEM_OR_REST,
                         playableLeft, playableRight, system.top, system.bottom);
                 if (stemInk == 0 || stemInk <= Math.round(system.gap * .3f)
-                        && pairedHeaderMeterAtCut(gray, width, height, system, rawRight))
+                        && pairedHeaderMeterAtCut(gray, width, height, system, rawRight)) {
+                    skippedOpeningHeader = true;
                     continue;
+                }
             }
+            if (index == 1 && skippedOpeningHeader && boundaries.size() > 3
+                    && consecutiveOpeningHeader(labels, gray, width, height, system,
+                            playableLeft, playableRight, rawRight, boundaries.get(3),
+                            Math.round(headTop), Math.round(headBottom))) continue;
             if (index == 0 && boundaries.size() > 2
                     && openingRepeatMeterPocket(labels, gray, width, height, system, playableLeft,
                             playableRight, rawRight, boundaries.get(2) - inset, top, bottom)) continue;
@@ -5157,6 +5164,57 @@ final class OmrMeasurePostProcessor {
                 }
             }
         }
+    }
+
+    /** A second short, symbol-only header can follow a rejected clef or key pocket. */
+    private static boolean consecutiveOpeningHeader(
+            byte[] labels, byte[] gray, int width, int height, SystemRun system,
+            int left, int right, int cut, int nextCut, int headTop, int headBottom) {
+        float gap = system.gap;
+        int span = right - left;
+        if (gray == null || system.members.size() != 2 || span < gap * 2f || span > gap * 4.65f
+                || nextCut - cut < span * 2.5f
+                || countLabel(labels, width, height, NOTEHEAD, left, right, headTop, headBottom) != 0
+                || countLabel(labels, width, height, STEM_OR_REST, left, right, headTop, headBottom) != 0)
+            return false;
+        int radius = Math.round(gap * .35f);
+        for (int x = cut - radius; x <= cut + radius; x++)
+            if (verticalRuleAt(gray, width, x, system.top, system.bottom, gap)) return false;
+        for (var staff : system.members) {
+            int top = Math.max(0, Math.round(staff.top + Math.min(0, system.slope * (left - width * .5f))
+                    - gap * .65f));
+            int bottom = Math.min(height - 1, Math.round(staff.bottom
+                    + Math.max(0, system.slope * (cut - width * .5f)) + gap * .65f));
+            if (countLabel(labels, width, height, CLEF_OR_KEY, left, cut, top, bottom) < gap * 2f)
+                return false;
+        }
+        float shift = system.slope * (cut - width * .5f);
+        int upper = Math.round(system.firstStaff.top + shift);
+        int lower = Math.round(system.lastStaff.top + shift);
+        for (var crop : MeterChangeDetector.candidates(labels, gray, width, height)) {
+            float center = (crop.left() + crop.right()) * .5f;
+            if (crop.left() < left || Math.abs(center - cut) > gap * .75f
+                    || Math.abs(crop.gap() - gap) > gap * .15f) continue;
+            int dy;
+            if (Math.abs(crop.firstLine() - upper) <= gap * .6f) dy = lower - upper;
+            else if (Math.abs(crop.firstLine() - lower) <= gap * .6f) dy = upper - lower;
+            else continue;
+            if (matchesOppositeOpeningMeter(gray, width, height, crop, dy)) return true;
+        }
+        return false;
+    }
+
+    static boolean matchesOppositeOpeningMeter(byte[] gray, int width, int height,
+            MeterChangeDetector.Crop first, int dy) {
+        if (first.top() + dy < 0 || first.bottom() + dy >= height) return false;
+        var reading = MeterFontMatcher.readCrop(gray, width, height, first);
+        if (reading.text().isBlank() || Math.min(reading.topScore(), reading.bottomScore()) < .82f)
+            return false;
+        var peer = new MeterChangeDetector.Crop(first.left(), first.top() + dy, first.right(),
+                first.bottom() + dy, first.firstLine() + dy, first.gap());
+        var other = MeterFontMatcher.readCrop(gray, width, height, peer);
+        return reading.text().equals(other.text())
+                && Math.min(other.topScore(), other.bottomScore()) >= .82f;
     }
 
     /** A few stray stem pixels can belong to a printed meter that was split into a false bar. */

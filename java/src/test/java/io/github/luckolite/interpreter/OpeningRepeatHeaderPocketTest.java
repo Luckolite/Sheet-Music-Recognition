@@ -9,6 +9,26 @@ import static org.junit.Assert.*;
 public class OpeningRepeatHeaderPocketTest {
     static final int W = 600, H = 240;
 
+    @Test
+    public void aSecondHeaderPocketRequiresMatchingPrintedNumerals() throws Exception {
+        assertTrue(matchingCopies("3/4"));
+        assertFalse(matchingCopies("2/4"));
+    }
+
+    private static boolean matchingCopies(String lower) throws Exception {
+        int width = 80, height = 180, dy = 96;
+        byte[] gray = new byte[width * height];
+        java.util.Arrays.fill(gray, (byte) 255);
+        int[] upper = DarkMeterCoreTest.page(48, 1.4f, "3/4");
+        int[] peer = DarkMeterCoreTest.page(48, 1.4f, lower);
+        for (int i = 0; i < upper.length; i++) {
+            gray[i] = (byte) upper[i];
+            gray[i + width * dy] = (byte) peer[i];
+        }
+        var crop = new MeterChangeDetector.Crop(0, 0, width, 72, 8, 14);
+        return OmrMeasurePostProcessor.matchesOppositeOpeningMeter(gray, width, height, crop, dy);
+    }
+
     byte[] page(int opening, boolean header) {
         byte[] labels = new byte[W * H];
         for (int k = 0; k < 5; k++)
