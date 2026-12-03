@@ -8896,6 +8896,7 @@ final class OmrScoreInterpreter {
                     clefs.add(new ClefGlyph(header.maxX, clef));
                 }
             }
+            addDarkCoreBassReturns(clefs, glyphs, result, noteStaffs, staff, gray, source, width, height);
             var cue = splitClefPair(staff, glyphs, result, noteStaffs, clefs, labels, gray, width, height);
             if (cue != null) {
                 if (cueFragments == null) cueFragments = new java.util.HashSet<>();
@@ -8975,6 +8976,51 @@ final class OmrScoreInterpreter {
         float localGap = (near[1] + far[1]) * .5f;
         var physical = new Staff(bottom - 4 * localGap, bottom, localGap);
         return rawBassClef(glyph, gray, width, height, physical, true) ? physical : null;
+    }
+
+    /** Confirm a bass return after a played treble passage when a nearby rest joins one dot. */
+    private static void addDarkCoreBassReturns(
+            List<ClefGlyph> clefs, List<Component> glyphs, List<DetectedNote> notes, Staff[] noteStaffs,
+            Staff staff, byte[] gray, byte[] source, int width, int height) {
+        if (staff.count != 2 || staff.index != 1 || gray == null || source == null
+                || source.length != gray.length
+                || clefs.stream().noneMatch(clef -> clef.clef == ScoreNoteEvent.CLEF_TREBLE)) return;
+        for (Component glyph : glyphs) {
+            if (clefs.stream().anyMatch(clef -> clef.x >= glyph.minX && clef.x <= glyph.maxX)) continue;
+            var prior = clefs.stream().filter(clef -> clef.x < glyph.minX)
+                    .max(Comparator.comparingDouble(ClefGlyph::x)).orElse(null);
+            if (prior == null || prior.clef != ScoreNoteEvent.CLEF_TREBLE) continue;
+            var printed = headerPrintedFrame(staff, glyph.centerX);
+            float gap = printed.pitchGap;
+            float bodyWidth = glyph.maxX - glyph.minX + 1;
+            float bodyHeight = glyph.maxY - glyph.minY + 1;
+            if (bodyWidth < gap * 1.25f || bodyWidth > gap * 2.5f
+                    || bodyHeight < gap * 2.15f || bodyHeight > gap * 3.35f
+                    || glyph.area < gap * gap * .72f
+                    || Math.abs(glyph.minY - printed.top) > gap * .45f) continue;
+            boolean before = false, after = false;
+            for (int i = 0; i < notes.size(); i++) {
+                if (noteStaffs[i] != staff || notes.get(i).event.kind() != ScoreNoteEvent.Kind.PITCHED)
+                    continue;
+                var head = notes.get(i).head;
+                before |= head.minX > prior.x && head.maxX < glyph.minX;
+                after |= head.minX > glyph.maxX && head.centerX - glyph.maxX <= gap * 4;
+            }
+            if (!before || !after || !bassClefDarkCores(glyph, gray, width, height, printed)
+                    || source != gray && !bassClefDarkCores(glyph, source, width, height, printed))
+                continue;
+            float upper = bassTailCenter(gray, width, height, glyph.minX, glyph.maxX,
+                    printed.top, gap, 1.78f, 2.24f);
+            float lower = bassTailCenter(gray, width, height, glyph.minX, glyph.maxX,
+                    printed.top, gap, 2.35f, 2.90f);
+            if (lower < upper - gap * .31f)
+                clefs.add(new ClefGlyph(glyph.maxX, ScoreNoteEvent.CLEF_BASS));
+        }
+    }
+
+    private static boolean bassClefDarkCores(Component glyph, byte[] gray, int width, int height, Staff printed) {
+        return rawBassClef(glyph, gray, width, height, printed, true, 110)
+                || rawBassClef(glyph, gray, width, height, printed, true, 125);
     }
 
     private record ClefGlyph(float x, int clef) {}
