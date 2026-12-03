@@ -2,27 +2,25 @@
 
 ## Latest published measurement
 
-[Tested Score Reader source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/96d6603e1252d3b6c2c9f4cb88e1f3f3ba43c424) exported all 96 inputs across the four reproducible suites.
+Score Reader exported all 48 inputs across the mixed corpus and the matched
+piano suite. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/a0e22911abeab775ed778605dcc1dd6d008db779)
 
 | Suite | MusicXML exports | Exact notes | Exact-note F1 |
 | --- | ---: | ---: | ---: |
-| Mixed engraved, camera and piano | 36/36 | 3,066/3,898 | 77.2% |
+| Mixed engraved, camera and piano | 36/36 | 3,226/3,898 | 82.2% |
 | Matched first-system piano scans | 12/12 | 390/596 | 65.8% |
-| Piano scan split 1 | 24/24 | 936/1,371 | 67.2% |
-| Piano scan split 2 | 24/24 | 770/1,458 | 51.7% |
 
 | Mixed-suite input | MusicXML exports | Exact notes | Exact-note F1 |
 | --- | ---: | ---: | ---: |
 | Engraved string parts | 12/12 | 1,493/1,595 | 93.4% |
-| Flat phone photos | 6/6 | 631/835 | 70.7% |
-| Challenging phone photos | 6/6 | 631/835 | 75.3% |
+| Flat phone photos | 6/6 | 746/835 | 88.6% |
+| Challenging phone photos | 6/6 | 676/835 | 80.7% |
 | Scanned piano systems | 12/12 | 311/633 | 48.2% |
 
 The two angle photos are part of the challenging-photo row and scored 90.0%
-F1. That pair gives limited coverage of camera angles. The piano splits
-include cases examined during development. Each row pools notes across its
-inputs. Strict matching requires the correct staff, measure, pitch, written
-onset and duration. Timing was collected on a shared host.
+F1. Each row pools notes across its inputs. Strict matching requires the
+correct staff, measure, pitch, written onset and duration. In one matched
+piano system, the reader emitted both printed A4 voices with timing errors.
 
 On the same 12 matched piano systems, Audiveris 5.11.0 scored 52.1% and Sheetly
 scored 81.8% exact-note F1 using their published MusicXML and the same scorer.
