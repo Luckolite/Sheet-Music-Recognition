@@ -4872,6 +4872,9 @@ final class OmrMeasurePostProcessor {
                     continue;
             }
             if (index == 0 && boundaries.size() > 2
+                    && openingRepeatMeterPocket(labels, gray, width, height, system, playableLeft,
+                            playableRight, rawRight, boundaries.get(2) - inset, top, bottom)) continue;
+            if (index == 0 && boundaries.size() > 2
                     && outsideOpeningConnector(
                             labels, gray, width, height, system, rawLeft, rawRight,
                             Math.round(headTop), Math.round(headBottom))) continue;
@@ -4924,6 +4927,53 @@ final class OmrMeasurePostProcessor {
         return threeOverFourCounters(gray, width, height, x,
                 Math.round(bottom - 4 * gap), Math.round(bottom), gap);
     }
+
+    /** A meter-only prefix outside an incoming repeat cannot create a silent bar. */
+    private static boolean openingRepeatMeterPocket(byte[] labels, byte[] gray, int width, int height,
+            SystemRun system, int left, int right, int cut, int nextRight, float top, float bottom) {
+        float gap = system.gap;
+        if (gray == null || system.members.size() != 2 || gap < 10 || gap > 28
+                || left < 0 || right >= width || nextRight <= cut + gap * 4
+                || right - left < gap * 2 || right - left > gap * 4.1f) return false;
+        int headInk = 0;
+        int from = Math.max(0, Math.round(top * height)), to = Math.min(height - 1, Math.round(bottom * height));
+        for (int y = from; y <= to; y++)
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if ((gray[at] & 255) >= 165) continue;
+                if (labels[at] == STEM_OR_REST || labels[at] == NOTEHEAD && ++headInk > 2) return false;
+            }
+        var upper = system.firstStaff;
+        var lower = system.lastStaff;
+        var staffs = List.of(new PlayingTechniqueDetector.Staff(upper.top, upper.bottom, upper.gap, 0, 2),
+                new PlayingTechniqueDetector.Staff(lower.top, lower.bottom, lower.gap, 1, 2));
+        var slot = new MeasureRegion(left / (float) width, right / (float) width, top, bottom);
+        var music = new MeasureRegion((2 * cut - right) / (float) width, nextRight / (float) width, top, bottom);
+        boolean incoming = PrintedRepeatGlyphs.detect(gray, width, height, staffs, List.of(slot, music))
+                .stream().anyMatch(mark -> mark.boundary() == 1 && !mark.outgoing()
+                        && Math.abs(mark.x() * width - cut) <= gap
+                        && verticalRuleAt(gray, width, Math.round(mark.x() * width), upper.bottom, lower.top, gap));
+        if (!incoming) return false;
+        var meter = new MeterChangeDetector.Crop[2];
+        String text = null;
+        for (var crop : MeterChangeDetector.candidates(labels, gray, width, height)) {
+            float center = (crop.left() + crop.right()) * .5f;
+            if (center < left || center > right || crop.right() > cut
+                    || Math.abs(crop.gap() - gap) > gap * .15f) continue;
+            int staff = Math.abs(crop.firstLine() - upper.top) <= gap * .5f ? 0
+                    : Math.abs(crop.firstLine() - lower.top) <= gap * .5f ? 1 : -1;
+            if (staff < 0) continue;
+            var reading = MeterFontMatcher.readCrop(gray, width, height, crop);
+            if (reading.text().isBlank() || Math.min(reading.topScore(), reading.bottomScore()) < .84f) continue;
+            if (text != null && !text.equals(reading.text())) return false;
+            text = reading.text();
+            if (meter[staff] == null || crop.right() - crop.left() < meter[staff].right() - meter[staff].left())
+                meter[staff] = crop;
+        }
+        return meter[0] != null && meter[1] != null
+                && Math.abs(meter[0].left() + meter[0].right() - meter[1].left() - meter[1].right()) <= gap;
+    }
+
 
     private static boolean outsideOpeningConnector(
             byte[] labels, byte[] gray, int width, int height, SystemRun system,
