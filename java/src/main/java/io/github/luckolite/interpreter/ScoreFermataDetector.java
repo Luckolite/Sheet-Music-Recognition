@@ -20,7 +20,7 @@ public final class ScoreFermataDetector {
             int width,
             int height,
             List<PlayingTechniqueDetector.Staff> staffs) {
-        return withFermatas(score, labels, gray, width, height, staffs, (note, mark) -> false);
+        return withFermatas(score, labels, gray, width, height, staffs, null);
     }
 
     static ScorePageInterpretation withFermatas(
@@ -71,7 +71,7 @@ public final class ScoreFermataDetector {
                 continue;
             }
             var note = score.notes().get(mark.noteIndex());
-            if (claimedInk.test(note, mark)) continue;
+            if (claimedInk != null && claimedInk.test(note, mark)) continue;
             String target =
                     target(
                             note.measureIndex(),

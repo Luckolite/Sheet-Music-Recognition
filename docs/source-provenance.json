@@ -7745,13 +7745,15 @@
     },
     "PrintedDashSpan.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDashSpan.java",
-      "source_sha256": "6cca547624c1b956bd927307960f88fd2a7504b6e58f7e201f22308f1295dd91",
-      "source_normalized_sha256": "4b31f96fd05dbb4b65f5a2b3c80258e06a87f6726a65ad7ecde11a75bc2b8d44",
-      "standalone_sha256": "2536559e23d739f3f78fe0e0a38fbd9cf4cae306a68b01b0c14dc31381e08e23",
+      "source_sha256": "086c801cb4156b406cfa9cab4a48e980d6c2ef178a727a169f0c3162cb78c1fa",
+      "source_normalized_sha256": "086c801cb4156b406cfa9cab4a48e980d6c2ef178a727a169f0c3162cb78c1fa",
+      "standalone_sha256": "578690a38cc12bc032df3d48f11f56fa0caf46d63e9d9b5945c805f4c7867ed3",
       "reviewed_source_state": "working-tree",
       "review_note": "Use complete independently witnessed single-part staff rails and an anchored expression side to own printed tempo-dash continuations; competing expression claims veto shared runs, while generic ownership and numeric endpoint rules remain unchanged. Reject an upper partial quarter-rest proposal only when one connected complete open-chevron core owns every dark pixel plus its immediate antialias fringe. Ordinary and lower rest grammar remain unchanged. Twenty-nine original geometric regressions; no private score assets, song predicates, model or wire changes.",
-      "reviewed_app_commit": "c0374eebf5c075b83813a66051faa22bcb431360",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDashSpan.java"
+      "reviewed_app_commit": "a2f822ac4f0426da71e431c0722fb09f4d0b624f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDashSpan.java",
+      "shared_detector_review": "Namespace-equivalent optical continuation. Existing owner resolution is pure and cached by run order only when multiple continuations are possible.",
+      "standalone_normalized_sha256": "578690a38cc12bc032df3d48f11f56fa0caf46d63e9d9b5945c805f4c7867ed3"
     },
     "PrintedDirectionStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionStaff.java",
@@ -9641,16 +9643,17 @@
     },
     "ScoreFermataDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreFermataDetector.java",
-      "source_sha256": "6a65518e924f078801cf5ae2c3637fddf140d01bb75967c3040a48bf298f2f34",
-      "source_normalized_sha256": "6e98cedb62c68c30eb8915f8c63abf9baa08280f58debd2deda77e05935f95d6",
+      "source_sha256": "886c529d837050eed9394f8c63026d9cc7885a25887241c86d67aea35ef86e63",
+      "source_normalized_sha256": "886c529d837050eed9394f8c63026d9cc7885a25887241c86d67aea35ef86e63",
       "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material.",
       "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "standalone_sha256": "442c0bd9ee08adaecabf54bdb08c604c45eb033083ae6c7f181821c0400979f1",
-      "reviewed_app_commit": "bcc029d88d122ff3e4e0c33c83442e0c015cf30a",
+      "standalone_sha256": "81e36f673f9a7cc0df52dbf9591c5788a6013c61cba9ad3334a6022fb12a2237",
+      "reviewed_app_commit": "a2f822ac4f0426da71e431c0722fb09f4d0b624f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreFermataDetector.java",
-      "standalone_normalized_sha256": "07b55e6b503f1be532b31fadeff23d63fb68dcb010e26bf89bc7f6665e16ff04",
+      "standalone_normalized_sha256": "81e36f673f9a7cc0df52dbf9591c5788a6013c61cba9ad3334a6022fb12a2237",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "shared_detector_review": "Namespace-equivalent fermata capture and resolution. The default capture path has no ink claim predicate; standalone can retain its existing exclusion."
     },
     "ScoreFermataNotation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreFermataNotation.java",
@@ -14488,7 +14491,7 @@
       "recognition140_review_note": "Reviewed decoder-only illumination correction and namespace twins; original segmentation/OCR/annotation authority retained. Recognition140 cache invalidation, guide299/audio102 record layouts unchanged. Original synthetic regressions and model lineage only."
     },
     "CompactClosingSlur.java": {
-      "reviewed_app_commit": "5eb4eab3b4cb94b52604d1e4d94b5add1d3c8fe6",
+      "reviewed_app_commit": "a2f822ac4f0426da71e431c0722fb09f4d0b624f",
       "license": "Apache-2.0",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CompactClosingSlur.java",
       "source_sha256": "5caa9f4a6f43a0b8e196cf7f63ce21d4754f93a5d7e63d0f5b7f5f16ad838a04",
@@ -14497,7 +14500,8 @@
       "standalone_sha256": "6e161e3d24287af2d18ebd20f2ad8fb484fe716341224555c56a1a0ee2e8d4b6",
       "standalone_normalized_sha256": "6e161e3d24287af2d18ebd20f2ad8fb484fe716341224555c56a1a0ee2e8d4b6",
       "current_source_review": "Verified entire production implementation after Java namespace adaptation.",
-      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed."
+      "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
+      "shared_detector_review": "Namespace-equivalent compact closing slur proof. Both builds defer copying accepted spans and skip the edge contour if strong ink fails."
     }
   },
   "finite_curved_approach_review": {

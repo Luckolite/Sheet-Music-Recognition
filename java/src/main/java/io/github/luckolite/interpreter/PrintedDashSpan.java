@@ -110,7 +110,7 @@ final class PrintedDashSpan {
         var path = new ArrayList<PrintedDashChains.Run>();
         path.add(first);
         int row = firstSystem;
-        IdentityHashMap<PrintedDashChains.Run, Integer> owners = null;
+        int[] owners = null;
         for (; ; ) {
             var last = path.get(path.size() - 1);
             var system = systems.get(row);
@@ -126,14 +126,22 @@ final class PrintedDashSpan {
                 return Optional.of(new Span(firstSystem, row, path, End.PAGE_EDGE));
             var nextSystem = systems.get(row + 1);
             if (nextSystem.top() <= system.top()) return Optional.empty();
-            if (owners == null) {
-                owners = new IdentityHashMap<>();
-                owners.put(first, firstSystem);
-            }
+            if (owners == null && row + 2 < systems.size()) owners = new int[runs.size()];
             PrintedDashChains.Run next = null;
+            int runIndex = 0;
             for (var run : runs) {
-                if (Math.abs(run.left() - nextSystem.left()) > horizontalTolerance
-                        || owners.computeIfAbsent(run, resolveOwner::applyAsInt) != row + 1) continue;
+                int index = runIndex++;
+                if (Math.abs(run.left() - nextSystem.left()) > horizontalTolerance) continue;
+                // Zero represents unexamined ink. A resolver result of -1 represents no owner.
+                int cached = owners == null ? 0 : owners[index];
+                int owner;
+                if (cached == 0) {
+                    owner = resolveOwner.applyAsInt(run);
+                    if (owners != null) owners[index] = owner + 2;
+                } else {
+                    owner = cached - 2;
+                }
+                if (owner != row + 1) continue;
                 if (next != null) return Optional.empty();
                 next = run;
             }
