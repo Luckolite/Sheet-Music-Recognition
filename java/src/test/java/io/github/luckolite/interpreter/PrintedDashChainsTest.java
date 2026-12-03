@@ -71,6 +71,18 @@ public class PrintedDashChainsTest {
     }
 
     @Test
+    public void diagonalInkAcrossWordBoundaryJoinsTheDashOnlyBelowCutoff() {
+        var g = page();
+        for (int x = 58; x <= 154; x += 32) box(g, x, 80, 6, 1);
+        box(g, 65, 78, 1, 1);
+        box(g, 66, 77, 1, 1);
+        g[79 * w + 64] = (byte) 165;
+        assertEquals(1, PrintedDashChains.detect(g, w, h, 11).size());
+        g[79 * w + 64] = (byte) 164;
+        assertTrue(PrintedDashChains.detect(g, w, h, 11).isEmpty());
+    }
+
+    @Test
     public void inputIsUnchanged() {
         var g = page();
         for (int x = 30; x < 330; x += 15) box(g, x, 80, 6, 2);

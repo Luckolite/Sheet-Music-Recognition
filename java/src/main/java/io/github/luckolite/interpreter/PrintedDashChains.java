@@ -8,6 +8,16 @@ import java.util.*;
 final class PrintedDashChains {
     record Run(float left, float right, float y, int dashes) {}
 
+    record Spacing(float maximumGap, int minimumCount, double maximumVariation) {}
+
+    @FunctionalInterface
+    interface MarkShape {
+        boolean accepts(int width, int height, int ink);
+    }
+
+    private static final List<Spacing> DASH_SPACING =
+            List.of(new Spacing(1.5f, 8, .45), new Spacing(4f, 4, .15));
+
     private record Mark(int left, int right, int top, int bottom) {
         float y() {
             return (top + bottom) * .5f;
@@ -19,84 +29,67 @@ final class PrintedDashChains {
     }
 
     static List<Run> detect(byte[] gray, int width, int height, float gap, boolean roundThickness) {
+        double thickness = roundThickness ? Math.ceil(gap * .2f) : gap * .2f;
+        return detect(gray, width, height, gap,
+                (w, h, ink) -> w >= 2 && w <= gap * 1.4f
+                        && h <= Math.max(3, thickness) && w >= 2 * h && ink >= w * .65f,
+                DASH_SPACING);
+    }
+
+    static List<Run> detect(
+            byte[] gray, int width, int height, float gap, MarkShape shape, List<Spacing> spacing) {
         if (gray == null
                 || width < 1
                 || height < 1
                 || (long) width * height != gray.length
                 || !Float.isFinite(gap)
                 || gap < 4) return List.of();
-        double thickness = roundThickness ? Math.ceil(gap * .2f) : gap * .2f;
+
         var marks = new ArrayList<Mark>();
-        boolean[] seen = new boolean[gray.length];
-        int[] queue = new int[gray.length];
-        for (int seed = 0; seed < gray.length; seed++) {
-            if (seen[seed] || (gray[seed] & 255) >= 165) continue;
-            int read = 0, count = 1;
-            queue[0] = seed;
-            seen[seed] = true;
-            int left = seed % width, right = left, top = seed / width, bottom = top;
-            while (read < count) {
-                int at = queue[read++], x = at % width, y = at / width;
-                left = Math.min(left, x);
-                right = Math.max(right, x);
-                top = Math.min(top, y);
-                bottom = Math.max(bottom, y);
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int xx = x + dx, yy = y + dy;
-                        if (xx < 0 || xx >= width || yy < 0 || yy >= height) continue;
-                        int next = yy * width + xx;
-                        if (!seen[next] && (gray[next] & 255) < 165) {
-                            seen[next] = true;
-                            queue[count++] = next;
-                        }
-                    }
-            }
-            int w = right - left + 1, h = bottom - top + 1;
-            if (w >= 2
-                    && w <= gap * 1.4f
-                    && h <= Math.max(3, thickness)
-                    && w >= 2 * h
-                    && count >= w * .65f) marks.add(new Mark(left, right, top, bottom));
-        }
+        new PrintedInkComponents().scan(gray, width, 0, 0, width, height, 164,
+                (left, top, right, bottom, ink) -> {
+                    if (shape.accepts(right - left, bottom - top, ink))
+                        marks.add(new Mark(left, right - 1, top, bottom - 1));
+                    return true;
+                });
+
         marks.sort(Comparator.comparingDouble(Mark::y));
         var result = new ArrayList<Run>();
         var row = new ArrayList<Mark>();
         float rowY = 0;
         for (var mark : marks) {
             if (!row.isEmpty() && mark.y() - rowY > Math.max(2, gap * .15f)) {
-                collect(row, gap, width, height, result);
+                collect(row, gap, width, height, result, spacing);
                 row.clear();
             }
             if (row.isEmpty()) rowY = mark.y();
             row.add(mark);
         }
-        collect(row, gap, width, height, result);
+        collect(row, gap, width, height, result, spacing);
         return List.copyOf(result);
     }
 
-    private static void collect(List<Mark> row, float gap, int width, int height, List<Run> out) {
-        collect(row, gap, width, height, out, 1.5f, 8, .45);
-        collect(row, gap, width, height, out, 4f, 4, .15);
+    private static void collect(
+            List<Mark> row, float gap, int width, int height, List<Run> out, List<Spacing> spacing) {
+        row.sort(Comparator.comparingInt(Mark::left));
+        for (var pass : spacing)
+            collectSorted(row, gap, width, height, out, pass);
     }
 
     /** Sparse extension dashes need tighter spacing consistency than dense chains. */
-    private static void collect(
+    private static void collectSorted(
             List<Mark> row,
             float gap,
             int width,
             int height,
             List<Run> out,
-            float maximumGap,
-            int minimumCount,
-            double maximumVariation) {
-        row.sort(Comparator.comparingInt(Mark::left));
+            Spacing spacing) {
         int start = 0;
         for (int i = 1; i <= row.size(); i++) {
-            if (i != row.size() && row.get(i).left() - row.get(i - 1).right() <= gap * maximumGap)
+            if (i != row.size() && row.get(i).left() - row.get(i - 1).right() <= gap * spacing.maximumGap())
                 continue;
             int count = i - start;
-            if (count >= minimumCount) {
+            if (count >= spacing.minimumCount()) {
                 var first = row.get(start);
                 var last = row.get(i - 1);
                 double mean = (last.left() - first.left()) / (double) (count - 1),
@@ -111,7 +104,7 @@ final class PrintedDashChains {
                 }
                 if (mean > 0
                         && last.right() - first.left() >= gap * 8
-                        && Math.sqrt(variance / (count - 1)) / mean <= maximumVariation) {
+                        && Math.sqrt(variance / (count - 1)) / mean <= spacing.maximumVariation()) {
                     var run =
                             new Run(
                                     first.left() / (float) width,
