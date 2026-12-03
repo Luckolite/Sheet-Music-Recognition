@@ -544,6 +544,8 @@ final class PrintedAccidentalSpineRecovery {
             java.util.function.Consumer<SourceLocalAccidental.ProvedMark> printed) {
         if (labels == null || raw == null || normalized == null || labels.length != (long) width * height
                 || labels.length != raw.length || labels.length != normalized.length) return score;
+        score = reconcileSharpLikeEighthNaturals(score, labels, raw, normalized, width, height, printed);
+        score = reconcileOpeningNaturalStacks(score, labels, raw, normalized, width, height, printed);
         var notes = score.notes();
         ArrayList<ScoreNoteEvent> edited = null;
         for (int i = 1; i < notes.size(); i++) {
@@ -591,6 +593,138 @@ final class PrintedAccidentalSpineRecovery {
         return edited == null ? score : score.withNotes(edited,
                 java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
                 .withClockContextSource(score.clockContextSource());
+    }
+
+    /** Read the opposed ends of a natural before staff rules can supply sharp-like crossbars. */
+    private static ScorePageInterpretation reconcileSharpLikeEighthNaturals(ScorePageInterpretation score,
+            byte[] labels, byte[] raw, byte[] prepared, int width, int height,
+            java.util.function.Consumer<SourceLocalAccidental.ProvedMark> printed) {
+        var notes = score.notes();
+        List<ScoreNoteEvent> edited = null;
+        for (int i = 1; i < notes.size(); i++) {
+            var first = notes.get(i - 1);
+            var second = notes.get(i);
+            int measure = first.measureIndex();
+            if (measure != second.measureIndex() || measure < 0 || measure >= score.measures().size()
+                    || first.staffIndex() != second.staffIndex() || first.clefBottomDiatonic() != second.clefBottomDiatonic()
+                    || !plainEighthSixthHead(first) || !plainEighthSixthHead(second)
+                    || Math.abs(first.positionInMeasure() - second.positionInMeasure()) > .013f
+                    || Math.abs(first.staffStep() - second.staffStep()) != 5
+                    || (i > 1 && anotherOpeningHead(notes.get(i - 2), first))
+                    || (i + 1 < notes.size() && anotherOpeningHead(notes.get(i + 1), second))) continue;
+            var region = score.measures().get(measure);
+            float gap = Math.abs(first.pageY() - second.pageY()) * height * .4f;
+            for (int owner = i - 1; owner <= i; owner++) {
+                var note = notes.get(owner);
+                if (note.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_SHARP || note.stemDirection() != -1
+                        || !StackedNaturalColumn.naturalBesideSixth(labels, raw, prepared, width, height,
+                                headX(region, note, width), note.pageY() * height, gap)) continue;
+                if (edited == null) edited = new ArrayList<>(notes);
+                var corrected = note.withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_NATURAL);
+                edited.set(owner, corrected);
+                printed.accept(new SourceLocalAccidental.ProvedMark(corrected, ScoreNoteEvent.ACCIDENTAL_NATURAL, false));
+            }
+        }
+        return edited == null ? score : score.withNotes(edited,
+                java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource());
+    }
+
+    private static boolean plainEighthSixthHead(ScoreNoteEvent note) {
+        return note.staffCount() == 2 && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && note.beamCount() == 1
+                && note.stemDirection() <= 0 && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && note.octaveShift() == 0 && !note.crossStaffBeam()
+                && !note.tiedFromPrevious() && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static ScorePageInterpretation reconcileOpeningNaturalStacks(ScorePageInterpretation score,
+            byte[] labels, byte[] raw, byte[] prepared, int width, int height,
+            java.util.function.Consumer<SourceLocalAccidental.ProvedMark> printed) {
+        var notes = score.notes();
+        List<ScoreNoteEvent> edited = null;
+        for (int i = 1; i < notes.size(); i++) {
+            var a = notes.get(i - 1);
+            var b = notes.get(i);
+            int measure = a.measureIndex();
+            if (measure <= 0 || measure != b.measureIndex() || measure >= score.measures().size()
+                    || !beamedOpeningNaturalHead(a) || !beamedOpeningNaturalHead(b)
+                    || Math.abs(a.positionInMeasure() - b.positionInMeasure()) > .013f
+                    || Math.abs(a.staffStep() - b.staffStep()) != 5
+                    || (i > 1 && anotherOpeningHead(notes.get(i - 2), a))
+                    || (i + 1 < notes.size() && anotherOpeningHead(notes.get(i + 1), b))) continue;
+            var region = score.measures().get(measure);
+            float x = (headX(region, a, width) + headX(region, b, width)) * .5f;
+            float upper = Math.min(a.pageY(), b.pageY()) * height;
+            float lower = Math.max(a.pageY(), b.pageY()) * height;
+            float gap = (lower - upper) * .4f;
+            if (!StackedNaturalColumn.atOpeningDyad(labels, raw, prepared, width, height,
+                    region.left() * width, x, upper, lower, gap)) continue;
+            if (edited == null) edited = new ArrayList<>(notes);
+            for (int owner = i - 1; owner <= i; owner++) {
+                var corrected = notes.get(owner).withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_NATURAL);
+                edited.set(owner, corrected);
+                printed.accept(new SourceLocalAccidental.ProvedMark(corrected, ScoreNoteEvent.ACCIDENTAL_NATURAL, false));
+                carryOpeningNatural(notes, edited, owner, region, labels, raw, width, height, gap);
+            }
+        }
+        return edited == null ? score : score.withNotes(edited,
+                java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource());
+    }
+
+    /**
+     * These naturals are proved after the ordinary accidental-state pass. Carry
+     * the value through the same written voice, without creating a new mark.
+     */
+    private static void carryOpeningNatural(List<ScoreNoteEvent> original, List<ScoreNoteEvent> edited, int owner,
+            MeasureRegion region, byte[] labels, byte[] raw, int width, int height, float gap) {
+        var seed = original.get(owner);
+        for (int i = owner + 1; i < original.size(); i++) {
+            var note = original.get(i);
+            if (note.measureIndex() != seed.measureIndex()) break;
+            if (note.staffIndex() != seed.staffIndex() || note.staffCount() != seed.staffCount()
+                    || note.diatonicPitchIdentity() != seed.diatonicPitchIdentity() || note.octaveShift() != seed.octaveShift()
+                    || note.positionInMeasure() <= seed.positionInMeasure() + .022f) continue;
+            if (note.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                    || possibleCarryOverride(note, region, labels, raw, width, height, gap)) break;
+            if (plainDownstemEighth(note) && note.clefBottomDiatonic() == seed.clefBottomDiatonic())
+                edited.set(i, note.withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_NATURAL));
+        }
+    }
+
+    private static boolean possibleCarryOverride(ScoreNoteEvent note, MeasureRegion region,
+            byte[] labels, byte[] raw, int width, int height, float gap) {
+        float x = headX(region, note, width), y = note.pageY() * height;
+        int left = Math.round(x - gap * 1.57f), right = Math.round(x - gap * .52f);
+        int top = Math.round(y - gap * 1.35f), bottom = Math.round(y + gap * 1.23f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return true;
+        int supported = 0;
+        for (int row = top; row <= bottom; row++)
+            for (int column = left; column <= right; column++) {
+                int pixel = row * width + column;
+                if ((labels[pixel] == 3 || labels[pixel] == 5) && (raw[pixel] & 255) < 172
+                        && ++supported >= gap * gap * .075f) return true;
+            }
+        return false;
+    }
+
+    private static boolean beamedOpeningNaturalHead(ScoreNoteEvent note) {
+        return plainDownstemEighth(note) && note.positionInMeasure() >= .045f && note.positionInMeasure() <= .17f
+                && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY;
+    }
+
+    private static boolean plainDownstemEighth(ScoreNoteEvent note) {
+        return note.staffCount() == 2 && note.staffIndex() == 0 && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && note.beamCount() == 1
+                && note.stemDirection() == -1 && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && note.octaveShift() == 0 && !note.crossStaffBeam()
+                && !note.tiedFromPrevious() && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static boolean anotherOpeningHead(ScoreNoteEvent other, ScoreNoteEvent note) {
+        return other.measureIndex() == note.measureIndex() && other.staffIndex() == note.staffIndex()
+                && Math.abs(other.positionInMeasure() - note.positionInMeasure()) <= .022f;
     }
 
     private static boolean followsSamePitchFlat(List<ScoreNoteEvent> notes, int index, MeasureRegion bar,

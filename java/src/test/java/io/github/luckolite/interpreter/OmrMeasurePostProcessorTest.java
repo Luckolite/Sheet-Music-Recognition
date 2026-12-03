@@ -11,6 +11,43 @@ import static org.junit.Assert.assertTrue;
 
 public final class OmrMeasurePostProcessorTest {
     @Test
+    public void recoversAFullHeightDividerAcrossTwoEdgeOnlyStaffMasks() {
+        int width = 620, height = 280, left = 60, center = 312, right = 560;
+        int upper = 60, lower = 165, gap = 12;
+        byte[] labels = new byte[width * height], gray = new byte[labels.length];
+        java.util.Arrays.fill(gray, (byte) 255);
+        for (int top : new int[] {upper, lower}) {
+            for (int rail = 0; rail < 5; rail++) {
+                int y = top + rail * gap;
+                for (int x = left; x <= right; x++) {
+                    labels[y * width + x] = OmrMeasurePostProcessor.STAFF;
+                    gray[(y + (x / 5 % 3) - 1) * width + x] = (byte) 164;
+                }
+            }
+            for (int y = top; y <= top + 4 * gap; y++) {
+                labels[y * width + left] = OmrMeasurePostProcessor.STEM_OR_REST;
+                labels[y * width + right] = OmrMeasurePostProcessor.STEM_OR_REST;
+            }
+        }
+        for (int y = upper; y <= lower + 4 * gap; y++) {
+            gray[y * width + left] = (byte) 112;
+            gray[y * width + center + (y / 4 % 3) - 1] = (byte) 112;
+            gray[y * width + right] = (byte) 112;
+        }
+
+        var measures = OmrMeasurePostProcessor.process(labels, gray, width, height);
+        assertEquals(2, measures.size());
+        assertEquals(measures.get(0).top(), measures.get(1).top(), .0001f);
+        assertEquals(measures.get(0).bottom(), measures.get(1).bottom(), .0001f);
+        assertTrue(measures.get(0).right() < (float) center / width);
+        assertTrue(measures.get(1).left() > (float) center / width);
+
+        for (int y = upper + 4 * gap + 1; y < lower; y++)
+            gray[y * width + center + (y / 4 % 3) - 1] = (byte) 255;
+        assertEquals(1, OmrMeasurePostProcessor.process(labels, gray, width, height).size());
+    }
+
+    @Test
     public void turnsOmrStaffAndBarLabelsIntoFourMeasures() {
         byte[] page = page(600, 500);
         staff(page, 600, 100, true);

@@ -159,6 +159,7 @@ public class ScoreNoteEventKindTest {
                 Map.of("writtenAccidental", ScoreNoteEvent.ACCIDENTAL_FLAT));
         assertCopy(source, source.withStaffStep(source.staffStep() + 1), Map.of("staffStep", source.staffStep() + 1));
         assertCopy(source, source.withBeamAndStem(3, -1), Map.of("beamCount", 3, "stemDirection", -1));
+        assertCrossedBassCopy(source);
         var touch = new ScoreNoteEvent.OpenStringTouch(4, .5f, 0);
         assertCopy(pitched, pitched.withHarmonicSemitones(24), Map.of("harmonicSemitones", 24));
         assertCopy(pitched, pitched.withOpenStringTouch(touch), Map.of("openStringTouch", touch));
@@ -177,6 +178,7 @@ public class ScoreNoteEventKindTest {
                         "withStemDirection",
                         "withStaffStep",
                         "withBeamAndStem",
+                        "withCrossedBassDyad",
                         "withTupletRatio",
                         "withBoundaryTies",
                         "withOctaveShift",
@@ -219,6 +221,7 @@ public class ScoreNoteEventKindTest {
                 source,
                 source.withArticulations(NoteArticulation.TENUTO),
                 Map.of("articulations", NoteArticulation.TENUTO));
+        assertCrossedBassCopy(source.withCrossStaffBeam());
     }
 
     @Test
@@ -313,6 +316,24 @@ public class ScoreNoteEventKindTest {
         for (RecordComponent component : ScoreNoteEvent.class.getRecordComponents())
             values.put(component.getName(), component.getAccessor().invoke(note));
         return values;
+    }
+
+    private static void assertCrossedBassCopy(ScoreNoteEvent source) throws Exception {
+        var bass = unpitched().withClef(ScoreNoteEvent.CLEF_BASS).withTupletRatio(3, 2);
+        assertCopy(
+                source,
+                source.withCrossedBassDyad(bass),
+                Map.of(
+                        "staffStep", source.clefBottomDiatonic() + source.staffStep() - ScoreNoteEvent.CLEF_BASS,
+                        "staffIndex", bass.staffIndex(),
+                        "augmentationDots", bass.augmentationDots(),
+                        "beamCount", 1,
+                        "unbeamedDurationBeats", 0f,
+                        "tupletDivisor", 3,
+                        "clefBottomDiatonic", ScoreNoteEvent.CLEF_BASS,
+                        "crossStaffBeam", false,
+                        "tupletNormalNotes", 2,
+                        "stemDirection", -1));
     }
 
     private static void assertCopy(

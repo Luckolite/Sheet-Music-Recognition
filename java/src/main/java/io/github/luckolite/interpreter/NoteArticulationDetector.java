@@ -18,7 +18,13 @@ final class NoteArticulationDetector {
             float staffTop,
             float staffBottom,
             int staffIndex,
-            int staffCount) {
+            int staffCount,
+            LedgerRows ownedLedgers) {
+        Anchor(float x, float y, float gap, int staff, StaffPitchTrack track,
+                float staffTop, float staffBottom, int staffIndex, int staffCount) {
+            this(x, y, gap, staff, track, staffTop, staffBottom, staffIndex, staffCount, null);
+        }
+
         Anchor(float x, float y, float gap, int staff, StaffPitchTrack track) {
             this(x, y, gap, staff, track, Float.NaN, Float.NaN, -1, 0);
         }
@@ -26,6 +32,19 @@ final class NoteArticulationDetector {
         Anchor(float x, float y, float gap, int staff) {
             this(x, y, gap, staff, null);
         }
+    }
+
+    /** Two registered ledger strokes belonging to the head, in original page coordinates. */
+    record LedgerRows(float outer, float inner) {
+        private boolean contains(float y, float gap) {
+            return Math.abs(y - outer) <= gap * .17f || Math.abs(y - inner) <= gap * .17f;
+        }
+    }
+
+    private static boolean ownedLedgerDash(Anchor note, Glyph glyph) {
+        return note.ownedLedgers != null && Math.abs(note.x - glyph.x()) <= note.gap * .52f
+                && glyph.bottom - glyph.top + 1 <= note.gap * .32f
+                && note.ownedLedgers.contains(glyph.y(), note.gap);
     }
 
     private record Glyph(int left, int top, int right, int bottom, int count, int[] pixels) {
@@ -2480,6 +2499,7 @@ final class NoteArticulationDetector {
                                         glyph.right,
                                         glyph.bottom,
                                         note.track)) continue;
+                        if (candidate == NoteArticulation.TENUTO && ownedLedgerDash(note, glyph)) continue;
                         if (raw
                                 && candidate == NoteArticulation.TENUTO
                                 && (ledgerStackDash(glyph, note, gray, width, height)
@@ -2570,6 +2590,7 @@ final class NoteArticulationDetector {
                         Anchor note = notes.get(n);
                         if (note.staff == owner.staff
                                 && Math.abs(note.x - owner.x) < owner.gap * .45f
+                                && (mark != NoteArticulation.TENUTO || !ownedLedgerDash(note, glyph))
                                 && (mark != NoteArticulation.STACCATO
                                         || !outwardDotOnIndependentVoice(owner, note, glyph.y(),
                                                 annotationGray == null ? gray : annotationGray, width, height))) {

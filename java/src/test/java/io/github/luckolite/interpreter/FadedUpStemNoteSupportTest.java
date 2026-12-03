@@ -84,6 +84,28 @@ public class FadedUpStemNoteSupportTest {
     }
 
     @Test
+    public void fadedDownShaftRequiresAnAttachedBeamWiderThanTheShaft() {
+        Page page = new Page(16, true, true);
+        assertFalse(mirroredDownProof(page));
+        int end = 190 - Math.round(3.5f * page.gap);
+        for (int y = end - 2; y <= end + 3; y++) {
+            for (int x = page.r - 12; x <= page.r + 14; x++) page.put(x, y, 0, 65);
+        }
+        assertTrue(mirroredDownProof(page));
+    }
+
+    private static boolean mirroredDownProof(Page page) {
+        byte[] labels = new byte[W * H], gray = new byte[W * H];
+        for (int i = 0; i < W * H; i++) {
+            labels[i] = page.labels[W * H - 1 - i];
+            gray[i] = page.gray[W * H - 1 - i];
+        }
+        return FadedUpStemNoteSupport.provesDownStemEndingInBeam(labels, gray, W, H,
+                W - 1 - page.r, H - 1 - page.b, W - 1 - page.l, H - 1 - page.t, page.gap,
+                new FadedUpStemNoteSupport.Budget(262144));
+    }
+
+    @Test
     public void refusesBeforeBudgetAndLeavesInputExact() {
         Page p = new Page(16, true, false);
         byte[] g = p.gray.clone(), l = p.labels.clone();

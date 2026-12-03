@@ -94,6 +94,14 @@ public class RawBeamedTwoBulbRestTest {
     }
 
     @Test
+    public void openingSixteenthRestNeedsBothOriginalBulbs() {
+        var scene = new Scene();
+        assertNotNull(RawBeamedTwoBulbRests.openingRest(scene.g, scene.w, scene.h, 236, 122, 14));
+        scene.erase(198, 115, 210, 125);
+        assertNull(RawBeamedTwoBulbRests.openingRest(scene.g, scene.w, scene.h, 236, 122, 14));
+    }
+
+    @Test
     public void raisedCompleteRawGlyphIsRecovered() {
         new Scene().positive();
     }

@@ -626,6 +626,17 @@ public record ScoreNoteEvent(
                 0);
     }
 
+    ScoreNoteEvent withCrossedBassDyad(ScoreNoteEvent bass) {
+        int bassClef = bass.clefBottomDiatonic == CLEF_UNKNOWN ? CLEF_BASS : bass.clefBottomDiatonic;
+        int step = clefBottomDiatonic + staffStep - bassClef;
+        return new ScoreNoteEvent(measureIndex, positionInMeasure, step, bass.staffIndex, staffCount,
+                pageY, tiedFromPrevious, bass.augmentationDots, 1, writtenAccidental, 0,
+                bass.tupletDivisor, followingRestBeats, articulations, bassClef, false,
+                leadingRestBeats, compactOpening, octaveShift, boundaryTies, bass.tupletNormalNotes,
+                -1, kind, visualSize, harmonicSemitones, openStringTouch);
+    }
+
+
     ScoreNoteEvent withStaffStep(int step) {
         return new ScoreNoteEvent(measureIndex, positionInMeasure, step, staffIndex, staffCount,
                 pageY, tiedFromPrevious, augmentationDots, beamCount, writtenAccidental, unbeamedDurationBeats,

@@ -1403,18 +1403,18 @@ final class ClosedOctaveTripletBars {
             float y,
             float gap,
             PrintedBeamShafts.Budget budget) {
-        var contrast =
-                new PrintedBeamShaftPixels.Frame(
-                        gray,
-                        gray,
-                        width,
-                        height,
-                        0,
-                        units -> {
-                            if (!budget.take(units)) throw new ShaftQuotaExceeded();
-                        },
-                        true);
         try {
+            var contrast =
+                    new PrintedBeamShaftPixels.Frame(
+                            gray,
+                            gray,
+                            width,
+                            height,
+                            0,
+                            units -> {
+                                if (!budget.take(units)) throw new ShaftQuotaExceeded();
+                            },
+                            true);
             return PrintedBeamShafts.at(gray, width, height, x, y, gap, budget, contrast);
         } catch (ShaftQuotaExceeded exhausted) {
             return List.of();

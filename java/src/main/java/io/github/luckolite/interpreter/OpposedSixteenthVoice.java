@@ -126,6 +126,191 @@ final class OpposedSixteenthVoice {
         return new Clock(positions, moving, placements);
     }
 
+    /** Four eighths and eight sixteenths have independent beams on one staff. */
+    record EighthsOverSixteenths(List<ScoreNoteEvent> eighths, List<ScoreNoteEvent> sixteenths) {
+        Placement placement(ScoreNoteEvent target) {
+            int index = eighths.indexOf(target);
+            if (index >= 0) return new Placement(index * .5, .5);
+            index = sixteenths.indexOf(target);
+            return index < 0 ? null : new Placement(index * .25, .25);
+        }
+
+        float gap(int height) {
+            var all = new ArrayList<>(eighths);
+            all.addAll(sixteenths);
+            var positions = new float[SLOTS];
+            for (int i = 0; i < SLOTS; i++) positions[i] = sixteenths.get(i).positionInMeasure();
+            return staffGap(all, positions, height);
+        }
+
+        boolean printedRails(MeasureRegion bar, byte[] source, int width, int height, float gap) {
+            var down = new PairedTremoloInk.Stem[SLOTS];
+            for (int i = 0; i < SLOTS; i++)
+                down[i] = sourceStem(sixteenths.get(i), bar, source, width, height, gap, -1);
+            return doubleRail(source, width, height, gap, -1, down, 0)
+                    && doubleRail(source, width, height, gap, -1, down, 4)
+                    && oneRail(eighths.get(0), eighths.get(1), bar, source, width, height, gap)
+                    && oneRail(eighths.get(2), eighths.get(3), bar, source, width, height, gap);
+        }
+    }
+
+    private static boolean oneRail(ScoreNoteEvent left, ScoreNoteEvent right, MeasureRegion bar,
+            byte[] source, int width, int height, float gap) {
+        var first = sourceStem(left, bar, source, width, height, gap, 1);
+        var last = sourceStem(right, bar, source, width, height, gap, 1);
+        int inset = Math.round(gap * .22f);
+        if (first == null || last == null || last.x() - first.x() < 1.7f * gap
+                || Math.abs(last.endY() - first.endY()) > .38f * (last.x() - first.x())
+                || !BeamInkConnectivity.connected(source, width, height, first.x(), first.endY() + inset,
+                        last.x(), last.endY() + inset, gap)) return false;
+        // A second beam would run inward, toward the heads. An outside slur is unrelated.
+        for (int offset = Math.round(gap * .72f); offset <= Math.round(gap * 1.4f); offset++) {
+            int from = first.x() + inset, to = last.x() - inset;
+            int ink = 0;
+            for (int x = from; x <= to; x++) {
+                int y = Math.round(railY(first, last, x)) + offset;
+                if (y >= 0 && y < height && (source[y * width + x] & 255) < 150) ink++;
+            }
+            if (ink >= (to - from + 1) * .82f) return false;
+        }
+        return true;
+    }
+
+    /** Follow a real, head-connected shaft on the source plane without treating gray paper as ink. */
+    static PairedTremoloInk.Stem sourceStem(ScoreNoteEvent note, MeasureRegion bar, byte[] source,
+            int width, int height, float gap, int direction) {
+        float cx = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+        int head = Math.round(note.pageY() * height);
+        int from = Math.round(.25f * gap), to = Math.round(.83f * gap);
+        int missesAllowed = Math.round(.27f * gap), maxLength = Math.round(5.45f * gap);
+        PairedTremoloInk.Stem best = null;
+        int bestQuality = 0;
+        for (int offset = from; offset <= to; offset++) {
+            int x = Math.round(cx) + direction * offset;
+            if (x < 0 || x >= width) continue;
+            int end = 0, misses = 0, ink = 0, dark = 0;
+            boolean attached = false;
+            for (int distance = 0; distance <= maxLength; distance++) {
+                int y = head - direction * distance;
+                if (y < 0 || y >= height) break;
+                int pixel = source[y * width + x] & 255;
+                if (pixel < 170) {
+                    end = distance;
+                    misses = 0;
+                    ink++;
+                    if (pixel < 150) {
+                        dark++;
+                        attached |= distance <= .18f * gap;
+                    }
+                } else if (++misses > missesAllowed) break;
+            }
+            if (!attached || end < 1.9f * gap || end == maxLength || ink < .86f * (end + 1)
+                    || dark < .58f * (end + 1)) continue;
+            int quality = dark + ink;
+            if (quality > bestQuality) {
+                best = new PairedTremoloInk.Stem(x, head, head - direction * end);
+                bestQuality = quality;
+            }
+        }
+        return best;
+    }
+
+    static EighthsOverSixteenths eighthsOverSixteenths(List<ScoreNoteEvent> upper) {
+        if (upper.size() != 12) return null;
+        var eighths = new ArrayList<ScoreNoteEvent>(4);
+        var sixteenths = new ArrayList<ScoreNoteEvent>(SLOTS);
+        for (var note : upper) {
+            if (note.staffIndex() != 0 || note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.tupletDivisor() != 1
+                    || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0 || note.crossStaffBeam()
+                    || note.tiedFromPrevious() || note.augmentationDots() != 0
+                    || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0) return null;
+            if (note.beamCount() == 1 && note.stemDirection() == 1) eighths.add(note);
+            else if (note.beamCount() == 2 && note.stemDirection() <= 0) sixteenths.add(note);
+            else return null;
+        }
+        if (eighths.size() != 4 || sixteenths.size() != SLOTS) return null;
+        float first = sixteenths.get(0).positionInMeasure();
+        float last = sixteenths.get(SLOTS - 1).positionInMeasure();
+        float step = (last - first) / (SLOTS - 1);
+        if (first > .17f || last < .84f || step < .095f || step > .15f
+                || first > 1.25f * step || 1 - last > 1.25f * step) return null;
+        for (int i = 1; i < SLOTS; i++) {
+            float gap = sixteenths.get(i).positionInMeasure() - sixteenths.get(i - 1).positionInMeasure();
+            if (gap < .66f * step || gap > 1.4f * step) return null;
+        }
+        for (int i = 0; i < eighths.size(); i++) {
+            var eighth = eighths.get(i);
+            var sixteenth = sixteenths.get(i * 2);
+            if (Math.abs(eighth.positionInMeasure() - sixteenth.positionInMeasure()) > COLUMN
+                    || eighth.staffStep() - sixteenth.staffStep() < 2) return null;
+        }
+        return new EighthsOverSixteenths(eighths, sixteenths);
+    }
+
+    record EighthAroundQuarter(ScoreNoteEvent opening, ScoreNoteEvent early, ScoreNoteEvent following,
+            ScoreNoteEvent high, ScoreNoteEvent low, ScoreNoteEvent closing) {
+        float gap(int height) {
+            var choices = List.of(new ScoreNoteEvent[] {opening, early}, new ScoreNoteEvent[] {high, low});
+            float sum = 0;
+            for (var pair : choices)
+                sum += 2 * height * (pair[1].pageY() - pair[0].pageY())
+                        / (pair[0].staffStep() - pair[1].staffStep());
+            return sum * .5f;
+        }
+
+        boolean printed(MeasureRegion bar, byte[] source, int width, int height, float gap) {
+            var first = sourceStem(opening, bar, source, width, height, gap, 1);
+            var last = sourceStem(closing, bar, source, width, height, gap, 1);
+            var upper = sourceStem(high, bar, source, width, height, gap, 1);
+            var lower = sourceStem(low, bar, source, width, height, gap, 1);
+            if (first == null || last == null || upper == null || lower == null
+                    || Math.abs(upper.x() - lower.x()) > .12f * gap
+                    || Math.abs(upper.endY() - lower.endY()) > .15f * gap
+                    || !OmrScoreInterpreter.printedUpFlag(source, width, height, first, gap)
+                    || !OmrScoreInterpreter.printedUpFlag(source, width, height, last, gap)) return false;
+            var pair = new PairedTremoloInk.Stem[] {
+                    sourceStem(early, bar, source, width, height, gap, -1),
+                    sourceStem(following, bar, source, width, height, gap, -1)};
+            return doubleRails(source, width, height, gap, -1, pair, 0, 1, 1.7f, .34f);
+        }
+    }
+
+    static EighthAroundQuarter eighthAroundQuarter(List<ScoreNoteEvent> upper) {
+        if (upper.size() != 6) return null;
+        for (var n : upper)
+            if (n.staffCount() != 2 || n.staffIndex() != 0 || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.visualSize() != ScoreNoteEvent.VisualSize.FULL || n.tupletDivisor() != 1
+                    || n.augmentationDots() != 0 || n.tiedFromPrevious() || n.crossStaffBeam()
+                    || n.leadingRestBeats() != 0 || n.followingRestBeats() != 0
+                    || (n.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(n.articulations()) != 0) return null;
+        var opening = upper.get(0).beamCount() == 1 ? upper.get(0) : upper.get(1);
+        var early = opening == upper.get(0) ? upper.get(1) : upper.get(0);
+        var following = upper.get(2);
+        var high = upper.get(3).staffStep() > upper.get(4).staffStep() ? upper.get(3) : upper.get(4);
+        var low = high == upper.get(3) ? upper.get(4) : upper.get(3);
+        var closing = upper.get(5);
+        float x0 = opening.positionInMeasure(), x2 = following.positionInMeasure();
+        float x3 = high.positionInMeasure(), x4 = closing.positionInMeasure();
+        if (opening.beamCount() != 1 || opening.stemDirection() < 0 || x0 > .20f
+                || early.beamCount() != 2 || early.stemDirection() != -1
+                || opening.staffStep() - early.staffStep() < 2
+                || Math.abs(x0 - early.positionInMeasure()) > COLUMN
+                || following.beamCount() != 2 || following.stemDirection() != -1
+                || x2 - x0 < .09f || x2 - x0 > .18f
+                || high.beamCount() != 0 || low.beamCount() != 0
+                || high.unbeamedDurationBeats() != 1 || low.unbeamedDurationBeats() != 1
+                || high.stemDirection() != 1 || low.stemDirection() != 1
+                || high.staffStep() - low.staffStep() < 2
+                || Math.abs(x3 - low.positionInMeasure()) > COLUMN || x3 - x2 < .06f || x3 - x2 > .15f
+                || closing.beamCount() != 1 || closing.stemDirection() != 1
+                || closing.staffStep() != low.staffStep() || x4 - x3 < .29f || x4 - x3 > .50f
+                || x4 < .67f || x4 > .90f) return null;
+        return new EighthAroundQuarter(opening, early, following, high, low, closing);
+    }
+
     private static int nearest(float[] positions, float x) {
         int slot = 0;
         for (int i = 1; i < positions.length; i++)
@@ -155,25 +340,36 @@ final class OpposedSixteenthVoice {
 
     private static boolean doubleRail(byte[] gray, int width, int height, float gap, int direction,
             PairedTremoloInk.Stem[] stems, int start) {
+        return doubleRails(gray, width, height, gap, direction, stems, start, start + 3, 3, .24f);
+    }
+
+    private static boolean doubleRails(byte[] gray, int width, int height, float gap, int direction,
+            PairedTremoloInk.Stem[] stems, int start, int end, float spacing, float slope) {
+        return doubleRails(gray, width, height, gap, direction, stems, start, end, spacing, slope, 160);
+    }
+
+    static boolean doubleRails(byte[] gray, int width, int height, float gap, int direction,
+            PairedTremoloInk.Stem[] stems, int start, int end, float spacing, float slope, int cutoff) {
         var first = stems[start];
-        var last = stems[start + 3];
-        if (first == null || last == null || last.x() - first.x() < 3 * gap
-                || Math.abs(last.endY() - first.endY()) > .24f * (last.x() - first.x())) return false;
+        var last = stems[end];
+        if (first == null || last == null || last.x() - first.x() < spacing * gap
+                || Math.abs(last.endY() - first.endY()) > slope * (last.x() - first.x())) return false;
         int[] dark = new int[23];
         int samples = 0;
         int skip = Math.round(gap * .42f);
-        for (int i = start + 1; i <= start + 2; i++) {
+        for (int i = start + 1; i < end; i++) {
             var knot = stems[i];
             if (knot == null || Math.abs(knot.endY() - railY(first, last, knot.x())) > gap * .4f) return false;
         }
         for (int x = first.x() + skip; x <= last.x() - skip; x++) {
-            if (Math.abs(x - stems[start + 1].x()) <= skip || Math.abs(x - stems[start + 2].x()) <= skip)
+            if (end - start >= 2 && Math.abs(x - stems[start + 1].x()) <= skip
+                    || end - start == 3 && Math.abs(x - stems[start + 2].x()) <= skip)
                 continue;
             samples++;
             int center = Math.round(railY(first, last, x));
             for (int i = 0; i < dark.length; i++) {
                 int y = center + direction * Math.round((i - 3) * .10f * gap);
-                if (y >= 0 && y < height && (gray[y * width + x] & 255) < 160) dark[i]++;
+                if (y >= 0 && y < height && (gray[y * width + x] & 255) < cutoff) dark[i]++;
             }
         }
         int firstBand = 0, secondBand = 0;

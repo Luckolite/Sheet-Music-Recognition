@@ -58,10 +58,14 @@ public final class ScoreNoteTiming {
     private record OpeningBassClock(java.util.Map<ScoreNoteEvent, Double> beats, double length) {}
 
     private static boolean literalOpeningAttack(ScoreNoteEvent note) {
+        return note.boundaryTies() == 0 && regularOpeningAttack(note);
+    }
+
+    private static boolean regularOpeningAttack(ScoreNoteEvent note) {
         return note.kind() == ScoreNoteEvent.Kind.PITCHED
                 && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
                 && !grace(note) && !note.crossStaffBeam() && !note.tiedFromPrevious()
-                && note.boundaryTies() == 0 && note.leadingRestBeats() == 0
+                && note.leadingRestBeats() == 0
                 && note.followingRestBeats() == 0 && note.augmentationDots() == 0
                 && note.tupletDivisor() == 1 && note.tupletNormalNotes() == 1
                 && Float.isFinite(note.positionInMeasure());
@@ -180,6 +184,51 @@ public final class ScoreNoteTiming {
         return new OpeningDupleClock(beats, pickup);
     }
 
+    /** The complete bass half-note voice fixes the written pulse after a long printed header. */
+    private static java.util.Map<ScoreNoteEvent, Double> openingCommonTimeClock(ScorePageInterpretation score) {
+        if (score.firstMeasureNumber() > 1 || score.openingPickup() || score.measures().isEmpty()
+                || !score.meterChanges().contains(new ScoreMeterChange(0, 4, 4))
+                || score.rests().stream().anyMatch(rest -> rest.measureIndex() == 0)) return java.util.Map.of();
+
+        var upper = new ArrayList<ScoreNoteEvent>();
+        var bass = new ArrayList<ScoreNoteEvent>();
+        for (var note : score.notes()) {
+            if (note.measureIndex() != 0) continue;
+            // A boundary hint without a proved tie does not move a first-bar attack.
+            if (!regularOpeningAttack(note) || note.staffCount() != 2
+                    || note.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
+                    || note.stemDirection() < 0 || note.beamCount() != 0) return java.util.Map.of();
+            (note.staffIndex() == 0 ? upper : bass).add(note);
+        }
+        if (upper.size() != 6 || bass.size() != 2
+                || bass.stream().anyMatch(note -> writtenDurationBeats(note) != 2 || note.stemDirection() != 1))
+            return java.util.Map.of();
+
+        var order = Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure);
+        upper.sort(order);
+        bass.sort(order);
+        var attacks = buildRhythmGroups(upper);
+        if (attacks.size() != 3 || attacks.stream().anyMatch(group -> group.notes.size() != 2
+                || group.notes.stream().noneMatch(note -> note.stemDirection() == 1))) return java.util.Map.of();
+        var first = attacks.get(0);
+        var middle = attacks.get(1);
+        var last = attacks.get(2);
+        double left = middle.position - first.position, right = last.position - middle.position;
+        if (first.position < .16 || first.position > .43 || last.position < .60
+                || Math.abs(first.position - bass.get(0).positionInMeasure()) > .035
+                || Math.abs(last.position - bass.get(1).positionInMeasure()) > .035
+                || Math.min(left, right) < .12 || Math.max(left, right) > 1.35 * Math.min(left, right)
+                || uniformLiteralDuration(first) != 1 || uniformLiteralDuration(middle) != 1
+                || last.notes.stream().noneMatch(note -> writtenDurationBeats(note) == 2)
+                || last.notes.stream().anyMatch(note -> writtenDurationBeats(note) != 1
+                        && writtenDurationBeats(note) != 2)) return java.util.Map.of();
+
+        var onsets = new java.util.IdentityHashMap<ScoreNoteEvent, Double>();
+        for (int i = 0; i < attacks.size(); i++)
+            for (var note : attacks.get(i).notes) onsets.put(note, (double) i);
+        return onsets;
+    }
+
     private static boolean supportsEighthPickup(RhythmGroup chord) {
         boolean flagged = false;
         for (var note : chord.notes) {
@@ -247,8 +296,15 @@ public final class ScoreNoteTiming {
         private final java.util.IdentityHashMap<ScoreNoteEvent, Double> tremoloAdvances;
         private final java.util.Map<ScoreNoteEvent, ScoreNoteEvent> tremoloPredecessors;
         private OpeningDupleClock openingDuple;
+        private java.util.Map<ScoreNoteEvent, Double> opposedThirtySecondOnsets = java.util.Map.of();
         private OpeningBassClock openingBass;
+        private java.util.Map<ScoreNoteEvent, Double> commonTimeOpeningOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> shortSixteenthOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> eighthRelayOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> restLedEighthBassOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> mixedDupleOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> alternatingTripletOnsets = java.util.Map.of();
 
         double provedOpeningDuplePickup() {
             return openingDuple == null ? Double.NaN : openingDuple.pickup();
@@ -257,7 +313,13 @@ public final class ScoreNoteTiming {
         private TimingSession() {
             openingDuple = previous == null ? null : previous.openingDuple;
             openingBass = previous == null ? null : previous.openingBass;
-            if (previous != null) counterStaffOnsets = previous.counterStaffOnsets;
+            if (previous != null) {
+                commonTimeOpeningOnsets = previous.commonTimeOpeningOnsets;
+                opposedThirtySecondOnsets = previous.opposedThirtySecondOnsets;
+                counterStaffOnsets = previous.counterStaffOnsets;
+                shortSixteenthOnsets = previous.shortSixteenthOnsets;
+                alternatingTripletOnsets = previous.alternatingTripletOnsets;
+            }
             tremoloAdvances =
                     previous == null ? new java.util.IdentityHashMap<>() : previous.tremoloAdvances;
             tremoloPredecessors = previous == null ? java.util.Map.of() : previous.tremoloPredecessors;
@@ -282,7 +344,14 @@ public final class ScoreNoteTiming {
             openingDuple = openingDupleClock(score);
             openingBass = openingDuple == null && tremoloAdvances.isEmpty()
                     ? openingBassClock(score) : null;
+            commonTimeOpeningOnsets = openingCommonTimeClock(score);
+            opposedThirtySecondOnsets = OpposedThirtySecondClock.onsets(score);
             counterStaffOnsets = RepeatedBeamedTriplets.counterStaffOnsets(score);
+            shortSixteenthOnsets = ShortSixteenthMeasure.onsets(score);
+            eighthRelayOnsets = WrittenThreeBeatSpans.eighthRelayOnsets(score);
+            restLedEighthBassOnsets = WrittenThreeBeatSpans.restLedEighthBassOnsets(score);
+            mixedDupleOnsets = ShortSixteenthMeasure.mixedDupleOnsets(score);
+            alternatingTripletOnsets = AlternatingRestLedTriplets.onsets(score);
         }
 
         private Double get(List<ScoreNoteEvent> notes, TimingKey key) {
@@ -764,13 +833,32 @@ public final class ScoreNoteTiming {
             Double anchored = timing.openingDuple.beats().get(target);
             if (anchored != null && anchored < beatsPerMeasure) return anchored;
         }
+        if (timing != null && beatsPerMeasure == 4 && !timing.tremoloAdvances.containsKey(target)) {
+            Double anchored = timing.commonTimeOpeningOnsets.get(target);
+            if (anchored != null) return anchored;
+        }
         if (timing != null && timing.openingBass != null
                 && timing.openingBass.length() <= .78 * beatsPerMeasure) {
             Double anchored = timing.openingBass.beats().get(target);
             if (anchored != null) return anchored;
         }
+        if (timing != null && !timing.tremoloAdvances.containsKey(target)) {
+            Double onset = timing.opposedThirtySecondOnsets.get(target);
+            if (onset != null && onset + .125 <= beatsPerMeasure) return onset;
+        }
         if (timing != null && beatsPerMeasure >= 3) {
             Double anchored = timing.counterStaffOnsets.get(target);
+            if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
+        }
+        if (timing != null && beatsPerMeasure >= 2) {
+            Double anchored = timing.shortSixteenthOnsets.get(target);
+            if (anchored == null) anchored = timing.mixedDupleOnsets.get(target);
+            if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
+        }
+        if (timing != null && beatsPerMeasure == 3) {
+            Double anchored = timing.alternatingTripletOnsets.get(target);
+            if (anchored == null) anchored = timing.eighthRelayOnsets.get(target);
+            if (anchored == null) anchored = timing.restLedEighthBassOnsets.get(target);
             if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
         }
         var earlierEndpoint = timing == null ? null : timing.tremoloPredecessors.get(target);
@@ -814,6 +902,26 @@ public final class ScoreNoteTiming {
                                                         < target.positionInMeasure()
                                                                 - SAME_ONSET_POSITION))
                 && Math.abs(advanceDurationBeats(target) - safeBeats) < .001) return 0;
+        if (safeBeats == 3 && target.staffCount() == 2) {
+            var measure = measureNotes(target, notes);
+            var opposedBass = WrittenThreeBeatSpans.opposedBassBar(measure);
+            if (opposedBass != null) {
+                double onset = opposedBass.onset(target);
+                if (Double.isFinite(onset)) return onset;
+            }
+            if (target.staffIndex() == 1) {
+                var quarterBass = WrittenThreeBeatSpans.opposedQuarterBass(measure);
+                if (quarterBass != null) {
+                    double onset = quarterBass.onset(target);
+                    if (Double.isFinite(onset)) return onset;
+                }
+            }
+            var halfChord = WrittenThreeBeatSpans.splitHalfChordBar(measure);
+            if (halfChord != null) {
+                double onset = halfChord.onset(target);
+                if (Double.isFinite(onset)) return onset;
+            }
+        }
         var parallelTriplets =
                 ParallelTripletClock.find(target, measureNotes(target, notes), safeBeats);
         if (parallelTriplets != null) {
@@ -921,18 +1029,26 @@ public final class ScoreNoteTiming {
 
     private static OpposedSixteenthVoice.Placement opposedSixteenthPlacement(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, double beats) {
-        if (target == null || notes == null || beats != 2 || target.staffCount() != 2 || target.staffIndex() != 1)
+        if (target == null || notes == null || beats != 2 || target.staffCount() != 2)
             return null;
         var voice = measureVoice(target, notes);
         var session = SESSION.get();
-        if (session == null) {
+        return session == null ? opposedSixteenthClock(voice).get(target)
+                : session.opposedSixteenths.computeIfAbsent(voice, ScoreNoteTiming::opposedSixteenthClock).get(target);
+    }
+
+    private static java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement> opposedSixteenthClock(
+            List<ScoreNoteEvent> voice) {
+        if (voice.isEmpty()) return java.util.Map.of();
+        if (voice.get(0).staffIndex() == 1) {
             var clock = OpposedSixteenthVoice.find(voice);
-            return clock == null ? null : clock.placements().get(target);
+            return clock == null ? OpposedRestLedDuple.bassPlacements(voice) : clock.placements();
         }
-        return session.opposedSixteenths.computeIfAbsent(voice, lane -> {
-            var clock = OpposedSixteenthVoice.find(lane);
-            return clock == null ? java.util.Map.of() : clock.placements();
-        }).get(target);
+        var clock = OpposedSixteenthVoice.eighthsOverSixteenths(voice);
+        if (clock == null) return java.util.Map.of();
+        var placements = new java.util.IdentityHashMap<ScoreNoteEvent, OpposedSixteenthVoice.Placement>();
+        for (var note : voice) placements.put(note, clock.placement(note));
+        return placements;
     }
 
 
@@ -1361,8 +1477,19 @@ public final class ScoreNoteTiming {
                 && Double.isFinite(pairedSession.openingDuple.pickup())
                 && pairedSession.openingDuple.beats().containsKey(target))
             return pairedSession.openingDuple.pickup();
+        if (pairedSession != null && !pairedSession.tremoloAdvances.containsKey(target)) {
+            Double onset = pairedSession.opposedThirtySecondOnsets.get(target);
+            if (onset != null && onset + .125 <= beatsPerMeasure) return .125;
+        }
         if (pairedSession != null && beatsPerMeasure >= 3
                 && pairedSession.counterStaffOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
+        if (pairedSession != null && beatsPerMeasure >= 2 && pairedSession.mixedDupleOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
+        if (pairedSession != null && beatsPerMeasure == 3 && pairedSession.eighthRelayOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return .5;
+        if (pairedSession != null && beatsPerMeasure == 3
+                && pairedSession.alternatingTripletOnsets.containsKey(target)
                 && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
         if (pairedSession != null && pairedSession.tremoloAdvances.containsKey(target))
             return pairedSession.tremoloAdvances.get(target);
@@ -1380,6 +1507,11 @@ public final class ScoreNoteTiming {
         if (sixteenths != null) return sixteenths.duration();
         var opposedGrid = restLedSixteenthPlacement(target, notes, beatsPerMeasure);
         if (opposedGrid != null) return opposedGrid.duration();
+        if (beatsPerMeasure == 2 && target != null && notes != null && target.staffCount() == 2
+                && target.staffIndex() == 0 && target.beamCount() == 1 && target.positionInMeasure() <= .20f) {
+            var rhythm = OpposedSixteenthVoice.eighthAroundQuarter(measureVoice(target, notes));
+            if (rhythm != null && rhythm.opening().equals(target)) return .5;
+        }
         var repeated = repeatedRhythm(target, notes, beatsPerMeasure);
         if (repeated != null) return repeated.duration();
         if (target != null && notes != null && Float.isFinite(beatsPerMeasure)) {
@@ -1395,6 +1527,10 @@ public final class ScoreNoteTiming {
             if (dotted != null)
                 for (int i = 0; i < groups.size(); i++)
                     if (groups.get(i).contains(target)) return dotted[i];
+        }
+        if (beatsPerMeasure == 3 && target != null && target.staffCount() == 2 && notes != null) {
+            var halfChord = WrittenThreeBeatSpans.splitHalfChordBar(measureNotes(target, notes));
+            if (halfChord != null && Double.isFinite(halfChord.onset(target))) return writtenDurationBeats(target);
         }
         if (hasIndependentDuration(target, notes)) return advanceDurationBeats(target);
         if (target == null || notes == null || notes.isEmpty()) return advanceDurationBeats(target);

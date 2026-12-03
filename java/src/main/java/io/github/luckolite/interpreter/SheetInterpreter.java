@@ -1066,6 +1066,10 @@ public final class SheetInterpreter {
                         finalInterpretation, gray, annotationGray, width, height);
         finalInterpretation = ClosedDottedSixteenths.restoreDottedSixthLedgerOpening(
                 finalInterpretation, inheritedMeter, labels, gray, annotationGray, width, height);
+        finalInterpretation = ClosedDottedSixteenths.restoreGrandStaffDottedDyadPair(
+                finalInterpretation, gray, annotationGray, width, height);
+        finalInterpretation = ClosedDottedSixteenths.restoreOpposedStemDottedSixteenth(
+                finalInterpretation, gray, annotationGray, width, height);
         finalInterpretation = ClosedDottedSixteenths.restoreClosedDottedSixthHooks(
                 finalInterpretation, inheritedMeter, gray, annotationGray, width, height, physicalPage);
         finalInterpretation = ClosedDottedSixteenths.restoreStaffRuleHookOctaves(
@@ -1285,6 +1289,7 @@ public final class SheetInterpreter {
         var phrasing = PrintedStaccatoSlurs.apply(
                 terminalCadence, physicalPage, labels, gray, annotationGray, width, height);
         var finalPage = OpeningPortatoSixteenths.restore(phrasing, gray, annotationGray, width, height);
+        finalPage = ShortSixteenthMeasure.restoreMixedDupleRails(finalPage, gray, annotationGray, width, height, physicalPage);
         var continued = RepeatedBeamedTriplets.apply(finalPage, labels, annotationGray, width, height, inheritedMeter);
         continued = PrintedTabCapo.capture(continued, tabs, tabWords, width, height, physicalPage);
         continued = CenteredWholeMeasureRest.recover(continued, gray, annotationGray, width, height);

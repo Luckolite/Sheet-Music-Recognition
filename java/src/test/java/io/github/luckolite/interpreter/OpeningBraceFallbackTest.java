@@ -54,6 +54,28 @@ public final class OpeningBraceFallbackTest {
         assertFalse(GrandStaffDynamics.hasBrace(gray, W, H, BEFORE_FIRST_ATTACK, TOP, BOTTOM, GAP));
     }
 
+    @Test
+    public void faintRailBesideFirstBarStillRequiresTheCurvedBrace() {
+        byte[] gray = page();
+        drawSplitBrace(gray);
+        fadeInk(gray);
+        assertTrue(GrandStaffDynamics.hasBrace(gray, W, H, RULE + 5, TOP, BOTTOM, GAP));
+
+        gray = page();
+        for (int y = TOP; y <= BOTTOM; y++) gray[y * W + 96] = 0;
+        for (int x = 96; x < 115; x++) {
+            gray[TOP * W + x] = 0;
+            gray[BOTTOM * W + x] = 0;
+        }
+        fadeInk(gray);
+        assertFalse(GrandStaffDynamics.hasBrace(gray, W, H, RULE + 5, TOP, BOTTOM, GAP));
+    }
+
+    private static void fadeInk(byte[] gray) {
+        for (int i = 0; i < gray.length; i++)
+            if (gray[i] == 0) gray[i] = (byte) 156;
+    }
+
     private static byte[] page() {
         byte[] gray = new byte[W * H];
         Arrays.fill(gray, (byte) 255);

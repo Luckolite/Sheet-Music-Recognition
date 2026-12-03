@@ -1,0 +1,72 @@
+// Copyright 2026 Luckolite
+// SPDX-License-Identifier: Apache-2.0
+package io.github.luckolite.interpreter;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+import java.util.Arrays;
+import org.junit.Test;
+
+public class ExpandedSecondLowerLedgerTest {
+    private static final int WIDTH = 150, HEIGHT = 180, CY = 130;
+    private static final float BOTTOM = 80, GAP = 20;
+
+    @Test
+    public void recognizesOvalOnSecondLedgerWithExpandedSpacing() throws Exception {
+        byte[] decoder = page(104, CY), source = page(104, CY + 1);
+        assertTrue(proves(decoder, source));
+    }
+
+    @Test
+    public void preservesSpaceWhenThereIsNoLedgerThroughTheOval() throws Exception {
+        byte[] source = page(104, 120);
+        assertFalse(proves(source, source));
+    }
+
+    @Test
+    public void ignoresBeamAndRequiresTheOriginalInk() throws Exception {
+        byte[] decoder = page(104, CY), source = page(104, CY + 6);
+        assertFalse(proves(decoder, source));
+        line(decoder, 24, 126, CY);
+        assertFalse(proves(decoder, decoder));
+    }
+
+    @Test
+    public void interveningPrintedLedgerProtectsTheThirdLine() throws Exception {
+        byte[] page = page(103, CY);
+        line(page, 54, 96, 116);
+        assertFalse(proves(page, page));
+    }
+
+    private static boolean proves(byte[] decoder, byte[] source) throws Exception {
+        Class<?> component = Arrays.stream(OmrScoreInterpreter.class.getDeclaredClasses())
+                .filter(type -> type.getSimpleName().equals("Component")).findFirst().orElseThrow();
+        var constructor = component.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        var head = constructor.newInstance(270, 65, 85, CY - 9, CY + 9, 75f, (float) CY);
+        var method = OmrScoreInterpreter.class.getDeclaredMethod("expandedSecondLowerLedger",
+                byte[].class, byte[].class, int.class, int.class, component, float.class, float.class, int.class);
+        method.setAccessible(true);
+        return (boolean) method.invoke(null, decoder, source, WIDTH, HEIGHT, head, BOTTOM, GAP, -5);
+    }
+
+    private static byte[] page(int inner, int outer) {
+        byte[] page = new byte[WIDTH * HEIGHT];
+        Arrays.fill(page, (byte) 255);
+        line(page, 54, 96, inner);
+        line(page, 54, 96, outer);
+        for (int y = CY - 9; y <= CY + 9; y++) {
+            for (int x = 65; x <= 85; x++) {
+                if (Math.pow((x - 75) / 10.5, 2) + Math.pow((y - CY) / 9.2, 2) <= 1)
+                    page[y * WIDTH + x] = 15;
+            }
+        }
+        return page;
+    }
+
+    private static void line(byte[] page, int left, int right, int row) {
+        for (int y = row - 1; y <= row + 1; y++)
+            Arrays.fill(page, y * WIDTH + left, y * WIDTH + right + 1, (byte) 35);
+    }
+}

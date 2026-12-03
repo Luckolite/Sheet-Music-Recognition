@@ -2794,6 +2794,272 @@ final class ClosedDottedSixteenths {
         return false;
     }
 
+    /** A single primary beam and a short backward hook carry a dotted eighth and a sixteenth. */
+    static ScorePageInterpretation restoreGrandStaffDottedDyadPair(
+            ScorePageInterpretation score, byte[] gray, byte[] raw, int width, int height) {
+        if (gray == null || raw == null || gray.length != (long) width * height
+                || gray.length != raw.length) return score;
+        var ink = new Ink(gray, width, height);
+        var source = new Ink(raw, width, height);
+        var bars = groupedHeads(score, width, height);
+        var rests = new java.util.BitSet(bars.size());
+        for (var rest : score.rests()) if (rest.measureIndex() >= 0) rests.set(rest.measureIndex());
+        List<ScoreNoteEvent> corrected = null;
+        var replaced = new java.util.HashSet<Integer>();
+        for (int bar = 0; bar < bars.size(); bar++) {
+            if (rests.get(bar) || score.measures().get(bar).cadenceQuarterBeats() != 0) continue;
+            var row = bars.get(bar);
+            var upper = row.stream().filter(h -> h.note.staffIndex() == 0)
+                    .sorted(Comparator.comparingDouble(Head::x)).toList();
+            if (upper.size() != 8 || row.size() < 10 || row.size() > 15
+                    || row.stream().noneMatch(h -> h.note.staffIndex() == 1)) continue;
+            float gap = (score.measures().get(bar).bottom() - score.measures().get(bar).top()) * height / 18f;
+            if (gap < 12 || gap > 26) continue;
+            var columns = new ArrayList<Dyad>(4);
+            for (int i = 0; i < 8; i += 2) {
+                var a = upper.get(i);
+                var b = upper.get(i + 1);
+                var dyad = a.y < b.y ? new Dyad(a, b) : new Dyad(b, a);
+                int interval = dyad.upper.note.staffStep() - dyad.lower.note.staffStep();
+                if (b.x - a.x > gap * .22f || interval < 3 || interval > 7
+                        || Math.abs(dyad.lower.y - dyad.upper.y - gap * interval / 2) > gap * .32f
+                        || !dottedPairHead(a.note, i / 2) || !dottedPairHead(b.note, i / 2)
+                        || i > 0 && (a.x - upper.get(i - 1).x < gap * 1.75f
+                        || a.x - upper.get(i - 1).x > gap * 5.2f)) break;
+                columns.add(dyad);
+            }
+            if (columns.size() != 4) continue;
+            var dotted = columns.get(1);
+            var shorter = columns.get(2);
+            if (dotted.upper.note.beamCount() == 0 && dotted.lower.note.beamCount() == 0
+                    || dotted.upper.note.clefBottomDiatonic() != shorter.upper.note.clefBottomDiatonic()
+                    || dotted.lower.note.clefBottomDiatonic() != shorter.lower.note.clefBottomDiatonic()
+                    || dotted.upper.note.staffStep() != shorter.upper.note.staffStep()
+                    || dotted.lower.note.staffStep() != shorter.lower.note.staffStep()
+                    || !provesGrandStaffPair(ink, dotted, shorter, gap)
+                    || source.pixels != ink.pixels && !provesGrandStaffPair(source, dotted, shorter, gap)) continue;
+            if (corrected == null) corrected = new ArrayList<>(score.notes());
+            for (var head : List.of(dotted.upper, dotted.lower, shorter.upper, shorter.lower)) {
+                boolean leading = head == dotted.upper || head == dotted.lower;
+                var rhythm = rhythm(head.note, leading ? 1 : 2, leading ? 1 : 0);
+                if (rhythm == head.note) continue;
+                corrected.set(head.index, rhythm);
+                replaced.add(head.index);
+            }
+        }
+        return corrected == null ? score : score.withNotes(corrected, IntStream.range(0, corrected.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource().withoutNoteObservations(replaced));
+    }
+
+    private static boolean dottedPairHead(ScoreNoteEvent note, int column) {
+        if (note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.stemDirection() != -1
+                || note.crossStaffBeam() || note.tupletDivisor() != 1 || note.tupletNormalNotes() != 1
+                || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                || NoteOrnament.tremoloBeams(note.articulations()) != 0
+                || (note.articulations() & NoteOrnament.GRACE) != 0) return false;
+        if (column == 1)
+            return note.augmentationDots() == 1
+                    && (note.beamCount() == 1 || note.beamCount() == 0 && note.unbeamedDurationBeats() == 1);
+        return note.augmentationDots() == 0 && (column == 2
+                ? note.beamCount() == 1 : note.beamCount() == 0 && note.unbeamedDurationBeats() == 1);
+    }
+
+    private static boolean provesGrandStaffPair(Ink ink, Dyad dotted, Dyad shorter, float gap) {
+        if (!dot(ink, dotted.upper, shorter.upper.x, gap) || !dot(ink, dotted.lower, shorter.lower.x, gap))
+            return false;
+        int left = sharedDyadAxis(ink, dotted, gap), right = sharedDyadAxis(ink, shorter, gap);
+        if (left < 0 || right - left < gap * 2.1f || right - left > gap * 4.3f
+                || left < gap || right + gap >= ink.w) return false;
+        int radius = Math.max(2, Math.round(gap * .17f));
+        int inset = Math.round(gap * .26f), flank = Math.round(gap * .54f);
+        for (int primary = Math.round(shorter.lower.y + gap * 2.84f);
+                primary <= Math.round(shorter.lower.y + gap * 3.45f); primary++) {
+            int stemEnd = primary - Math.round(gap * .22f);
+            if (!axisCoverage(ink, left, Math.round(dotted.lower.y + gap * .33f), stemEnd, gap, .78f)
+                    || !axisCoverage(ink, right, Math.round(shorter.lower.y + gap * .33f), stemEnd, gap, .78f)
+                    || pairRailWeight(ink, left - flank, primary, radius) > radius + 1
+                    || pairRailWeight(ink, right + flank, primary, radius) > radius + 1
+                    || !thickPairBand(ink, left + inset, right - inset, primary, radius)) continue;
+            for (int distance = Math.round(gap * .62f); distance <= Math.round(gap * .94f); distance++) {
+                int hook = primary - distance;
+                if (thickPairBand(ink, right - Math.round(gap * .62f), right - inset, hook, radius)
+                        && pairRailWeight(ink, right + flank, hook, radius) <= radius + 1
+                        && pairRailWeight(ink, right - Math.round(gap * 1.14f), hook, radius) <= radius + 1)
+                    return !thirdPairRail(ink, right, primary, gap, radius);
+            }
+        }
+        return false;
+    }
+
+    private static boolean thirdPairRail(Ink ink, int right, int primary, float gap, int radius) {
+        int near = Math.round(gap * .26f), far = Math.round(gap * .54f);
+        for (int depth = Math.round(gap * 1.29f); depth <= Math.round(gap * 1.97f); depth++)
+            if (thickPairBand(ink, right - far, right - near, primary - depth, radius)
+                    || thickPairBand(ink, right + near, right + far, primary - depth, radius)) return true;
+        return false;
+    }
+
+    /** Staff rules can cross the shaft, so use the contrast between the two noteheads. */
+    private static int sharedDyadAxis(Ink ink, Dyad dyad, float gap) {
+        int from = Math.round(dyad.upper.y + gap * .30f), to = Math.round(dyad.lower.y - gap * .30f);
+        int first = Math.round(dyad.lower.x - gap * .68f), last = Math.round(dyad.lower.x - gap * .38f);
+        int flank = Math.max(3, Math.round(gap * .22f));
+        if (from <= 0 || to >= ink.h || first < flank || last + flank >= ink.w) return -1;
+        int best = -1, coverage = 0;
+        for (int x = first; x <= last; x++) {
+            int hits = 0;
+            for (int y = from; y <= to; y++) {
+                int at = y * ink.w + x;
+                int side = Math.max(ink.pixels[at - flank] & 255, ink.pixels[at + flank] & 255);
+                if (side - (ink.pixels[at] & 255) >= 14) hits++;
+            }
+            if (hits > coverage) {
+                best = x;
+                coverage = hits;
+            }
+        }
+        return coverage >= (to - from + 1) * .88f ? best : -1;
+    }
+
+    private static boolean axisCoverage(Ink ink, int x, int first, int last, float gap, float fraction) {
+        if (first < 0 || last >= ink.h || first >= last) return false;
+        int flank = Math.max(3, Math.round(gap * .22f));
+        int hits = 0;
+        for (int y = first; y <= last; y++) {
+            int at = y * ink.w + x;
+            int side = Math.max(ink.pixels[at - flank] & 255, ink.pixels[at + flank] & 255);
+            if (side - (ink.pixels[at] & 255) >= 14) hits++;
+        }
+        return hits >= (last - first + 1) * fraction;
+    }
+
+    private static boolean thickPairBand(Ink ink, int first, int last, int y, int radius) {
+        for (int x = first; x <= last; x++)
+            if (pairRailWeight(ink, x, y, radius) < radius * 2) return false;
+        return true;
+    }
+
+    private static int pairRailWeight(Ink ink, int x, int y, int radius) {
+        if (x < 0 || x >= ink.w || y - radius < 0 || y + radius >= ink.h) return 0;
+        int dark = 0;
+        for (int row = y - radius; row <= y + radius; row++)
+            if ((ink.pixels[row * ink.w + x] & 255) < 165) dark++;
+        return dark;
+    }
+
+    /** Recover the upper dotted sixteenth when its opposed lower flag concealed the two upper rails. */
+    static ScorePageInterpretation restoreOpposedStemDottedSixteenth(
+            ScorePageInterpretation score, byte[] gray, byte[] raw, int width, int height) {
+        if (gray == null || raw == null || gray.length != (long) width * height
+                || gray.length != raw.length) return score;
+        var bars = groupedHeads(score, width, height);
+        var ink = new Ink(gray, width, height);
+        var source = new Ink(raw, width, height);
+        List<ScoreNoteEvent> repaired = null;
+        var observations = new java.util.HashSet<Integer>();
+        for (int bar = 1; bar < bars.size(); bar++) {
+            var measure = score.measures().get(bar);
+            var previous = score.measures().get(bar - 1);
+            if (measure.cadenceQuarterBeats() != 0 || !WrittenThreeBeatSpans.sameRow(previous, measure)) continue;
+            var row = upperOpposedEnding(bars.get(bar), 0);
+            var model = upperOpposedEnding(bars.get(bar - 1), 2);
+            if (row.isEmpty() || model.isEmpty()) continue;
+            var target = row.get(3);
+            var following = row.get(4);
+            var analogue = model.get(3);
+            var modelFollowing = model.get(4);
+            if (Math.abs(target.note.positionInMeasure() - analogue.note.positionInMeasure()) > .055f
+                    || Math.abs(following.note.positionInMeasure() - modelFollowing.note.positionInMeasure()) > .055f
+                    || following.note.staffStep() != modelFollowing.note.staffStep()
+                    || Math.abs(target.note.staffStep() - analogue.note.staffStep()) > 2) continue;
+            float gap = (measure.bottom() - measure.top()) * height / 17f;
+            if (gap < 12 || gap > 24 || !dot(ink, target, following.x, gap)
+                    || !dot(source, target, following.x, gap) || !opposedUpperRails(ink, target, following, gap)
+                    || !opposedUpperRails(source, target, following, gap)
+                    || !opposedUpperRails(ink, analogue, modelFollowing, gap)
+                    || !opposedUpperRails(source, analogue, modelFollowing, gap)) continue;
+            if (repaired == null) repaired = new ArrayList<>(score.notes());
+            repaired.set(target.index, rhythm(target.note, 2, 1));
+            observations.add(target.index);
+        }
+        return repaired == null ? score : score.withNotes(repaired, IntStream.range(0, repaired.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource().withoutNoteObservations(observations));
+    }
+
+    private static List<Head> upperOpposedEnding(List<Head> row, int expectedRails) {
+        var upper = row.stream().filter(h -> h.note.staffIndex() == 0)
+                .sorted(Comparator.comparingDouble(Head::x)).toList();
+        if (upper.size() != 5 || row.stream().noneMatch(h -> h.note.staffIndex() == 1)) return List.of();
+        for (int i = 0; i < upper.size(); i++) {
+            var n = upper.get(i).note;
+            int beams = i == 0 ? 1 : i == 3 ? expectedRails : 2;
+            int dots = i == 0 || i == 3 ? 1 : 0;
+            if (n.staffCount() != 2 || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.visualSize() != ScoreNoteEvent.VisualSize.FULL || n.beamCount() != beams
+                    || n.augmentationDots() != dots || n.stemDirection() != (i == 3 ? 0 : 1)
+                    || n.crossStaffBeam() || n.tupletDivisor() != 1 || n.tupletNormalNotes() != 1
+                    || n.leadingRestBeats() != 0 || n.followingRestBeats() != 0
+                    || (n.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(n.articulations()) != 0) return List.of();
+        }
+        var dotted = upper.get(3).note;
+        var next = upper.get(4).note;
+        if (dotted.staffStep() > -2 || next.staffStep() - dotted.staffStep() < 2
+                || next.staffStep() - dotted.staffStep() > 6
+                || expectedRails == 0 && dotted.unbeamedDurationBeats() != 1
+                || !upper.get(1).note.tiedFromPrevious()
+                || upper.get(1).note.staffStep() != upper.get(0).note.staffStep()) return List.of();
+        return upper;
+    }
+
+    private static boolean opposedUpperRails(Ink ink, Head dotted, Head next, float gap) {
+        int left = upwardRibbonAxis(ink, dotted, 4.1f, gap);
+        int right = upwardRibbonAxis(ink, next, 2.25f, gap);
+        if (left < gap || right >= ink.w - gap || right - left < gap * 2.7f || right - left > gap * 4.7f)
+            return false;
+        int radius = Math.max(2, Math.round(gap * .16f));
+        for (int outer = Math.round(next.y - gap * 3.75f); outer <= Math.round(next.y - gap * 3.22f); outer++) {
+            for (int spacing = Math.round(gap * .73f); spacing <= Math.round(gap * .98f); spacing++) {
+                int inner = outer + spacing;
+                boolean rails = true;
+                for (float fraction : new float[]{.24f, .48f, .71f}) {
+                    int x = Math.round(left + (right - left) * fraction);
+                    if (pairRailWeight(ink, x, outer, radius) < 2 * radius
+                            || pairRailWeight(ink, x, inner, radius) < 2 * radius
+                            || !separatedUpperRails(ink, x, outer, inner)) {
+                        rails = false;
+                        break;
+                    }
+                }
+                int outside = left - Math.round(gap * .75f);
+                if (rails && pairRailWeight(ink, outside, outer, radius) < 2 * radius
+                        && pairRailWeight(ink, outside, inner, radius) < 2 * radius)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean separatedUpperRails(Ink ink, int x, int outer, int inner) {
+        if (outer < 0 || inner >= ink.h) return false;
+        int mid = (outer + inner) / 2;
+        int dark = Math.max(ink.pixels[outer * ink.w + x] & 255, ink.pixels[inner * ink.w + x] & 255);
+        for (int y = mid - 2; y <= mid + 2; y++)
+            if ((ink.pixels[y * ink.w + x] & 255) - dark >= 55) return true;
+        return false;
+    }
+
+    private static int upwardRibbonAxis(Ink ink, Head head, float reach, float gap) {
+        int first = Math.round(head.y - gap * reach);
+        int last = Math.round(head.y - gap * .45f);
+        int left = Math.round(head.x + gap * .41f), right = Math.round(head.x + gap * .77f);
+        if (left < gap || right >= ink.w - gap || first < 0 || last >= ink.h) return -1;
+        for (int x = left; x <= right; x++)
+            if (axisCoverage(ink, x, first, last, gap, .70f)) return x;
+        return -1;
+    }
+
     static ScorePageInterpretation restoreClosedDottedSixthHooks(
             ScorePageInterpretation score, ScoreMeterChange inherited,
             byte[] gray, byte[] original, int width, int height, int physicalPage) {
@@ -5044,7 +5310,11 @@ final class ClosedDottedSixteenths {
     }
 
     private static ScoreNoteEvent rhythm(ScoreNoteEvent n,boolean dotted) {
-        if(n.augmentationDots()==(dotted?1:0) && n.beamCount()==(dotted?2:3)) return n;
+        return rhythm(n, dotted ? 2 : 3, dotted ? 1 : 0);
+    }
+
+    private static ScoreNoteEvent rhythm(ScoreNoteEvent n, int beams, int dots) {
+        if (n.augmentationDots() == dots && n.beamCount() == beams) return n;
         return new ScoreNoteEvent(
                 n.measureIndex(),
                 n.positionInMeasure(),
@@ -5053,8 +5323,8 @@ final class ClosedDottedSixteenths {
                 n.staffCount(),
                 n.pageY(),
                 n.tiedFromPrevious(),
-                dotted ? 1 : 0,
-                dotted ? 2 : 3,
+                dots,
+                beams,
                 n.writtenAccidental(),
                 0,
                 n.tupletDivisor(),

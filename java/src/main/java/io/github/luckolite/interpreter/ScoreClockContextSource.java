@@ -34,6 +34,30 @@ public record ScoreClockContextSource(
                 glyphLedgers, restValues, voiceGroups, syncAnchors, missing);
     }
 
+    boolean ownsNote(int index) {
+        return printedValues.stream().anyMatch(value -> value.noteIndex() == index
+                        && (value.selectedMembers() != 0 || value.status() == Status.SOURCE_PREMISE))
+                || voiceGroups.stream().anyMatch(group -> group.noteIndices().contains(index));
+    }
+
+    /** Existing ink and voice premises stay attached to the same retained notes. */
+    ScoreClockContextSource withoutUnownedNotes(BitSet removed) {
+        if (removed.isEmpty()) return this;
+        int[] owner = new int[noteCount];
+        int next = 0;
+        for (int i = 0; i < noteCount; i++) owner[i] = removed.get(i) ? -1 : next++;
+        var values = new ArrayList<PrintedValue>();
+        for (var value : printedValues) {
+            int index = owner[value.noteIndex()];
+            if (index >= 0) values.add(value.withNoteIndex(index));
+        }
+        var voices = voiceGroups.stream()
+                .map(group -> group.withNoteIndices(group.noteIndices().stream().map(i -> owner[i]).toList()))
+                .toList();
+        return new ScoreClockContextSource(origin, next, measureCount, restCount, partWords, numbers, meters,
+                values, glyphLedgers, restValues, voices, syncAnchors, missing);
+    }
+
     public enum Status {
         UNKNOWN,
         OBSERVATION,
@@ -334,6 +358,12 @@ public record ScoreClockContextSource(
             String parentSha256,
             Model model,
             Status status) {
+        private PrintedValue withNoteIndex(int index) {
+            return index == noteIndex ? this : new PrintedValue(index, measure, staff, staffs, kind, baseBeats,
+                    dots, beams, route, originalExit, admissionFlags, selectedMembers, parentMembers,
+                    parentLeaves, residualMembers, selectedSha256, parentSha256, model, status);
+        }
+
         public PrintedValue {
             integer(noteIndex, 0, 999999);
             integer(measure, 0, 9999);
@@ -440,6 +470,11 @@ public record ScoreClockContextSource(
             String membersSha256,
             String sourceRoute,
             Status status) {
+        private VoiceGroup withNoteIndices(List<Integer> notes) {
+            return notes.equals(noteIndices) ? this : new VoiceGroup(measure, staff, staffs, voiceId, ordinal,
+                    kind, notes, restIndices, membersSha256, sourceRoute, status);
+        }
+
         public VoiceGroup {
             integer(measure, 0, 9999);
             integer(staff, 0, 127);

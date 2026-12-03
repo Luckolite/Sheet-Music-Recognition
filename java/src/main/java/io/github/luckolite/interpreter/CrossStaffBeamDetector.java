@@ -365,6 +365,143 @@ final class CrossStaffBeamDetector {
         return support < (bottom - top + 1) * .80f ? Float.NaN : best - .6f * gap;
     }
 
+    /**
+     * A repeating bass figure can put its dyad on the upper staff. Keep the
+     * diatonic pitch, but clock each dyad with the lower end of its own beam.
+     */
+    static void restoreCrossedBassDyads(java.util.List<ScoreNoteEvent> notes,
+            java.util.List<Head> heads, byte[] gray, int width, int height) {
+        if (gray == null || gray.length != (long) width * height || notes.size() != heads.size()) return;
+        var byMeasure = new java.util.LinkedHashMap<Integer, java.util.List<Integer>>();
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffCount() == 2 && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                    && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                    && (note.articulations() & NoteOrnament.GRACE) == 0)
+                byMeasure.computeIfAbsent(note.measureIndex(), ignored -> new java.util.ArrayList<>()).add(i);
+        }
+        int candidates = 4096;
+        for (var bar : byMeasure.values()) {
+            if (bar.size() < 6 || bar.size() > 64) continue;
+            var pairs = new java.util.ArrayList<CrossedDyad>();
+            int lowerAttacks = 0;
+            for (int bass : bar) {
+                var note = notes.get(bass);
+                var bottom = heads.get(bass);
+                if (note.staffIndex() != 1 || note.beamCount() != 1 || note.stemDirection() < 0
+                        || note.augmentationDots() != 0 || note.tupletDivisor() != 1
+                        || bottom.gap < 7 || bottom.gap > 36) continue;
+                lowerAttacks++;
+                CrossedDyad match = null;
+                for (int lower : bar) {
+                    var low = notes.get(lower);
+                    var lowHead = heads.get(lower);
+                    float gap = bottom.gap;
+                    float advance = bottom.x - lowHead.x;
+                    if (low.staffIndex() != 0 || low.stemDirection() > 0 || low.beamCount() > 1
+                            || low.tupletDivisor() != 1 || low.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
+                            || advance < 2.5f * gap || advance > 5.7f * gap
+                            || bottom.y - lowHead.y < 5.5f * gap || bottom.y - lowHead.y > 11 * gap) continue;
+                    int higher = -1;
+                    boolean third = false;
+                    for (int upper : bar) {
+                        if (upper == lower) continue;
+                        var high = notes.get(upper);
+                        var highHead = heads.get(upper);
+                        if (high.staffIndex() != 0 || high.stemDirection() > 0 || high.beamCount() > 1
+                                || high.tupletDivisor() != 1 || high.clefBottomDiatonic() != low.clefBottomDiatonic()
+                                || Math.abs(highHead.x - lowHead.x) > .24f * gap) continue;
+                        float separation = lowHead.y - highHead.y;
+                        if (separation < 0 && separation > -2.3f * gap) third = true;
+                        if (separation < .72f * gap || separation > 2.3f * gap) continue;
+                        if (higher < 0 || highHead.y > heads.get(higher).y) higher = upper;
+                    }
+                    if (higher < 0 || third) continue;
+                    if (--candidates < 0) return;
+                    if (!crossedDyadRail(gray, width, height, heads.get(higher), lowHead, bottom)) continue;
+                    if (match != null) {
+                        match = null;
+                        break;
+                    }
+                    match = new CrossedDyad(higher, lower, bass);
+                }
+                if (match != null) pairs.add(match);
+            }
+            if (pairs.size() < 3 || pairs.size() != lowerAttacks) continue;
+            var unique = new java.util.HashSet<Integer>();
+            if (pairs.stream().anyMatch(p -> !unique.add(p.higher) || !unique.add(p.lower))) continue;
+            for (var pair : pairs) {
+                var bass = notes.get(pair.bass);
+                notes.set(pair.higher, notes.get(pair.higher).withCrossedBassDyad(bass));
+                notes.set(pair.lower, notes.get(pair.lower).withCrossedBassDyad(bass));
+            }
+        }
+    }
+
+    private record CrossedDyad(int higher, int lower, int bass) {}
+
+    private static boolean crossedDyadRail(byte[] gray, int width, int height,
+            Head high, Head low, Head bass) {
+        float gap = bass.gap;
+        int left = Math.round((high.x + low.x) * .5f - .54f * gap);
+        int right = Math.round(bass.x + .54f * gap);
+        int inset = Math.round(.48f * gap), thickness = Math.max(2, Math.round(.20f * gap));
+        int from = left + inset, to = right - inset, span = to - from;
+        int top = Math.round(low.y + 1.8f * gap), bottom = Math.round(bass.y - 1.8f * gap);
+        int side = Math.max(2, Math.round(.21f * gap));
+        if (top >= bottom || top < thickness || bottom + thickness >= height
+                || left - side < 0 || right + side >= width) return false;
+        for (int a = top; a <= bottom; a++) {
+            if (!dyadRailPoint(gray, width, from, a, thickness)) continue;
+            for (int b = a + Math.max(2, Math.round(.07f * span));
+                    b <= Math.min(bottom, a + Math.round(.5f * span)); b++) {
+                if (!dyadRailPoint(gray, width, to, b, thickness)) continue;
+                float slope = (b - a) / (float) span;
+                int entrance = Math.round(a - slope * inset), exit = Math.round(b + slope * inset);
+                if (!shaftRemnant(gray, width, left, Math.round(high.y + .7f * gap), entrance - thickness,
+                                side, gap, true)
+                        || !shaftRemnant(gray, width, right, exit + thickness, Math.round(bass.y - .65f * gap),
+                                side, gap, false)) continue;
+                int thick = 0, body = 0;
+                for (int x = from; x <= to; x++) {
+                    int y = Math.round(a + slope * (x - from));
+                    if ((gray[y * width + x] & 255) < 164) body++;
+                    if (dyadRailPoint(gray, width, x, y, 2)) thick++;
+                }
+                if (body >= .94f * (span + 1) && thick >= .80f * (span + 1)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean dyadRailPoint(byte[] gray, int width, int x, int y, int thickness) {
+        return (gray[y * width + x] & 255) < 160
+                && (gray[(y - thickness) * width + x] & 255) < 175
+                && (gray[(y + thickness) * width + x] & 255) < 175;
+    }
+
+    private static boolean shaftRemnant(byte[] gray, int width, int x, int from, int to,
+            int side, float gap, boolean faded) {
+        int span = to - from;
+        if (span < 1.5f * gap) return false;
+        int endpoint = Math.max(3, Math.round(.55f * gap));
+        int railHits = 0, hits = 0;
+        for (int y = from; y < to; y++) {
+            boolean ink = false;
+            for (int scan = x - side; scan <= x + side; scan++)
+                if ((gray[y * width + scan] & 255) < 175) {
+                    ink = true;
+                    break;
+                }
+            if (!ink) continue;
+            hits++;
+            if (faded ? to - y <= endpoint : y - from < endpoint) railHits++;
+        }
+        return hits >= span * (faded ? .48f : .55f)
+                && railHits >= endpoint * .50f;
+    }
+
+
     /** Additive opposed-pair proof requires the original heads' printed stem metadata. */
     static java.util.List<ScoreNoteEvent> markOpposed(
             java.util.List<ScoreNoteEvent> notes,

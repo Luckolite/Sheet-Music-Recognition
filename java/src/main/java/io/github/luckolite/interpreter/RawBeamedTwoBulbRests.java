@@ -409,6 +409,71 @@ final class RawBeamedTwoBulbRests {
         return result;
     }
 
+    static boolean twoBulbsAndDescendingTail(byte[] gray, int width, int height, float x, float y, float gap) {
+        int left = Math.round(x - gap), right = Math.round(x + gap * 1.3f);
+        int top = Math.round(y - gap * 2.05f), bottom = Math.round(y + gap);
+        if (left < 1 || right + 1 >= width || top < 0 || bottom >= height) return false;
+        var cores = compactCores(gray, width, left, top, right, bottom, gap, new Budget(45000));
+        if (cores.size() != 2) return false;
+        var a = cores.get(0);
+        var b = cores.get(1);
+        if (a.y() > b.y()) {
+            var swap = a;
+            a = b;
+            b = swap;
+        }
+        float fall = b.y() - a.y(), inset = a.x() - b.x();
+        if (fall < gap * .73f || fall > gap * 1.16f || inset < gap * .10f || inset > gap * .47f
+                || Math.abs(x - (a.x() + b.x()) * .5f) > gap * .25f) return false;
+        return descendingTail(gray, width, height, b, gap);
+    }
+
+    /** Find a sixteenth-rest body in the bounded leading space of a separate printed beam. */
+    static Glyph openingRest(byte[] gray, int width, int height, float headX, float headY, float gap) {
+        int left = Math.round(headX - gap * 3.05f), right = Math.round(headX - gap * 1.61f);
+        int top = Math.round(headY - gap * .75f), bottom = Math.round(headY + gap * 2.6f);
+        if (left < 1 || right + 1 >= width || top < 0 || bottom >= height) return null;
+        var cores = compactCores(gray, width, left, top, right, bottom, gap, new Budget(45000));
+        if (cores.size() < 2 || cores.size() > 4) return null;
+        var ordered = new ArrayList<>(cores);
+        ordered.sort(Comparator.comparingDouble(Core::y));
+        var a = ordered.get(0);
+        var b = ordered.get(ordered.size() - 1);
+        float fall = b.y() - a.y(), inset = a.x() - b.x();
+        if (fall < .77f * gap || fall > 1.18f * gap || inset < .04f * gap || inset > .42f * gap) return null;
+        for (int i = 1; i < ordered.size() - 1; i++) {
+            var extra = ordered.get(i);
+            if (Math.abs(extra.x() - a.x()) > .27f * gap || extra.y() - a.y() > .38f * gap) return null;
+        }
+        if (!descendingTail(gray, width, height, b, gap)) return null;
+        return new Glyph(Math.round(b.x() - gap * .31f), Math.round(a.y() - gap * .33f),
+                Math.round(a.x() + gap * .55f), Math.round(b.y() + gap * 1.03f), a, b);
+    }
+
+    private static boolean descendingTail(byte[] gray, int width, int height, Core b, float gap) {
+        int tailStart = Math.round(b.y() + gap * .54f), tailEnd = Math.round(b.y() + gap * 1.1f);
+        int tailLeft = Math.round(b.x() + gap * .14f), tailRight = Math.round(b.x() + gap * .72f);
+        if (tailStart < 0 || tailEnd >= height || tailLeft < 0 || tailRight >= width) return false;
+        float previous = Float.NaN;
+        int witnessed = 0;
+        for (int row = tailStart; row <= tailEnd; row++) {
+            if (rule(gray, width, height, row, Math.round(b.x()), gap)) continue;
+            int first = width, last = -1;
+            for (int px = tailLeft; px <= tailRight; px++) {
+                if ((gray[row * width + px] & 255) < 145) {
+                    first = Math.min(first, px);
+                    last = px;
+                }
+            }
+            if (last < first || last - first > gap * .42f) continue;
+            float center = (first + last) * .5f;
+            if (Float.isFinite(previous) && center > previous + 1) return false;
+            previous = center;
+            witnessed++;
+        }
+        return witnessed >= gap * .30f;
+    }
+
     private static List<Core> compactCores(byte[] g, int w, int l, int t, int r, int b,
             float gap, Budget budget) {
         int radius = Math.max(2, Math.round(gap * .22f)), sw = r - l + 1, sh = b - t + 1;

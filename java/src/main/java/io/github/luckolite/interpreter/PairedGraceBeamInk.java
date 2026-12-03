@@ -85,6 +85,231 @@ final class PairedGraceBeamInk {
         return java.util.List.copyOf(results);
     }
 
+    record ClosedDoubleBeam(float slope, float axis, int top, int bottom, int ink) {
+        float offset(float x) { return (x - axis) * slope; }
+    }
+
+    /** Sloped double beams can retain a light seam even when a faint shaft stops optical tracing. */
+    static ClosedDoubleBeam closedDownstemQuartet(byte[] gray, byte[] source, int width, int height,
+            float[] xs, float[] ys, float gap) {
+        if (gray == null || source == null || gray.length != (long) width * height
+                || source.length != gray.length || xs.length != 4 || ys.length != 4
+                || gap < 11 || gap > 29) return null;
+        for (int i = 0; i < xs.length; i++)
+            if (!Float.isFinite(xs[i]) || !Float.isFinite(ys[i]) || ys[i] < 0 || ys[i] >= height) return null;
+        int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[3] - gap * .54f);
+        if (right - left < gap * 4 || right - left > gap * 7 || left < gap
+                || right + gap >= width) return null;
+        for (int i = 1; i < xs.length; i++)
+            if (xs[i] - xs[i - 1] < gap * 1.06f || xs[i] - xs[i - 1] > gap * 2.75f) return null;
+        var normalized = downstemQuartetPlane(gray, width, height, xs, ys, gap, left, right);
+        if (normalized == null || source == gray) return normalized;
+        var original = downstemQuartetPlane(source, width, height, xs, ys, gap, left, right);
+        return original != null && Math.abs(original.slope - normalized.slope) <= .10f
+                        && Math.abs(original.top - normalized.top) < gap * .23f
+                        && Math.abs(original.bottom - normalized.bottom) < gap * .23f
+                ? normalized : null;
+    }
+
+    record ClosedSingleBeam(int left, int right, float axis, float slope, int row) {
+        float at(float x) { return row + (x - axis) * slope; }
+    }
+
+    /** Require one full-depth beam with paper between it and the adjacent double rail. */
+    static ClosedSingleBeam closedDownstemPair(byte[] ink, int width, int height, float[] xs, float[] ys,
+            float gap, ClosedDoubleBeam preceding, float previousHeadX, int strongShafts) {
+        int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[1] - gap * .54f);
+        int previous = Math.round(previousHeadX - gap * .54f);
+        if (right - left < gap * 1.5f || right - left > gap * 3.4f
+                || left - previous < gap * 1.3f || previous < gap || right + gap >= width) return null;
+        float axis = (left + right) * .5f;
+        int low = Math.round(Math.max(ys[0], ys[1]) + gap * 1.4f);
+        int high = Math.round(Math.min(ys[0], ys[1]) + gap * 3.8f);
+        int depth = Math.max(2, Math.round(gap * .20f));
+        int padding = Math.round(gap * 1.5f);
+        if (low < padding || high + padding >= height || low >= high) return null;
+        for (int angle = -7; angle <= 7; angle++) {
+            float slope = angle * .025f;
+            for (int y = low; y <= high; y++) {
+                if (!closedQuartetRails(ink, width, left, right, gap, axis, slope, y - depth, y + depth, 145)
+                        || !quartetShaftsReach(ink, width, xs, ys, gap, axis, slope, y, strongShafts)) continue;
+                if (singlePairPaper(ink, width, previous, left, right, gap, axis, slope, y, preceding))
+                    return new ClosedSingleBeam(left, right, axis, slope, y);
+            }
+        }
+        return null;
+    }
+
+    /** A grace-shaped model island inside a full rail has no independent oval or shaft contour. */
+    static boolean ownsGraceAlias(byte[] ink, int width, float x, float y, float gap, ClosedSingleBeam beam) {
+        if (!Float.isFinite(x + y) || x - beam.left() < gap * .80f || beam.right() - x < gap * .47f
+                || Math.abs(y - beam.at(x)) > gap * .33f) return false;
+        int from = Math.round(x - gap * .55f), to = Math.round(x + gap * .20f);
+        int cap = Math.round(gap * .72f), clear = Math.round(gap * .57f);
+        int firstTop = 0, firstBottom = 0;
+        for (int col = from; col <= to; col++) {
+            int row = Math.round(beam.at(col));
+            if (row - cap - clear < 0 || row + cap + clear >= ink.length / width
+                    || (ink[row * width + col] & 255) >= 155) return false;
+            int top = row, bottom = row;
+            while (top > row - cap && (ink[(top - 1) * width + col] & 255) < 165) top--;
+            while (bottom < row + cap && (ink[(bottom + 1) * width + col] & 255) < 165) bottom++;
+            if (bottom - top < gap * .56f || bottom - top > gap * 1.06f) return false;
+            if (col == from) {
+                firstTop = top - row;
+                firstBottom = bottom - row;
+            } else if (Math.abs(top - row - firstTop) > gap * .22f
+                    || Math.abs(bottom - row - firstBottom) > gap * .22f) return false;
+            for (int d = 3; d <= clear; d++) {
+                if ((ink[(top - d) * width + col] & 255) < 171
+                        || (ink[(bottom + d) * width + col] & 255) < 171) return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean singlePairPaper(byte[] ink, int width, int previous, int left, int right,
+            float gap, float axis, float slope, int rail, ClosedDoubleBeam preceding) {
+        int margin = Math.round(gap * .30f), clear = Math.round(gap * .87f), pair = 0, corridor = 0;
+        for (int x = left + margin; x <= right - margin; x++) {
+            int y = Math.round(rail + (x - axis) * slope);
+            if ((ink[(y - clear) * width + x] & 255) > 145
+                    && (ink[(y + clear) * width + x] & 255) > 145) pair++;
+        }
+        for (int x = previous + margin; x <= left - margin; x++) {
+            int from = Math.round(Math.min(preceding.top() + preceding.offset(x),
+                    rail + (x - axis) * slope - gap * .4f));
+            int to = Math.round(Math.max(preceding.bottom() + preceding.offset(x),
+                    rail + (x - axis) * slope + gap * .4f));
+            int dark = 0;
+            for (int y = from; y <= to; y++) if ((ink[y * width + x] & 255) < 145) dark++;
+            if (dark < gap * .34f) corridor++;
+        }
+        return pair >= (right - left - 2 * margin + 1) * .72f
+                && corridor >= (left - previous - 2 * margin + 1) * .62f;
+    }
+
+    private static ClosedDoubleBeam downstemQuartetPlane(byte[] gray, int width, int height,
+            float[] xs, float[] ys, float gap, int left, int right) {
+        float axis = (left + right) * .5f;
+        int margin = Math.round(gap * .28f);
+        int[] columns = new int[16];
+        for (int i = 0; i < columns.length; i++)
+            columns[i] = Math.round(left + margin + (right - left - 2 * margin) * i / 15f);
+        var profile = new int[Math.round(gap * 6) + 2];
+        var sorted = new int[profile.length];
+        ClosedDoubleBeam best = null;
+        int bestContrast = 0;
+        for (int angle = -26; angle <= 26; angle++) {
+            float slope = angle * .015f;
+            float low = -Float.MAX_VALUE, high = Float.MAX_VALUE;
+            for (int i = 0; i < xs.length; i++) {
+                float stem = xs[i] - gap * .54f;
+                float base = ys[i] - (stem - axis) * slope;
+                low = Math.max(low, base + gap * .90f);
+                high = Math.min(high, base + gap * 5.90f);
+            }
+            int start = Math.round(low), rows = Math.round(high) - start + 1;
+            int vertical = Math.round(gap * 2);
+            if (rows < gap || start - vertical < 0 || start + rows + vertical >= height) continue;
+            int darkest = 255;
+            for (int i = 0; i < rows; i++) {
+                int a = 0, b = 0;
+                for (int j = 0; j < columns.length; j++) {
+                    int x = columns[j], y = Math.round(start + i + (x - axis) * slope);
+                    int tone = gray[y * width + x] & 255;
+                    if (j < 8) a += tone;
+                    else b += tone;
+                }
+                int tone = Math.max(a, b) / 8;
+                profile[i] = tone;
+                sorted[i] = tone;
+                darkest = Math.min(darkest, tone);
+            }
+            java.util.Arrays.sort(sorted, 0, rows);
+            int range = sorted[(int) (rows * .80f)] - darkest;
+            if (range < 42) continue;
+            int cutoff = Math.round(darkest + range * .30f);
+            int first = -1, firstEnd = -1, second = -1, secondEnd = -1, runs = 0;
+            for (int i = 0; i < rows;) {
+                if (profile[i] > cutoff) {
+                    i++;
+                    continue;
+                }
+                int from = i++;
+                while (i < rows && profile[i] <= cutoff) i++;
+                if (i - from < gap * .27f) continue;
+                if (++runs == 1) { first = from; firstEnd = i; }
+                if (runs == 2) { second = from; secondEnd = i; }
+            }
+            if (runs != 2 || firstEnd - first > gap * 1.09f || secondEnd - second > gap * 1.09f
+                    || second <= firstEnd || second - firstEnd > gap * .43f) continue;
+            int innerRail = (first + firstEnd - 1) / 2, outerRail = (second + secondEnd - 1) / 2;
+            if (outerRail - innerRail < gap * .48f || outerRail - innerRail > gap * 1.2f) continue;
+            int seam = 0, a = 255, b = 255;
+            for (int i = first; i < firstEnd; i++) a = Math.min(a, profile[i]);
+            for (int i = firstEnd; i < second; i++) seam = Math.max(seam, profile[i]);
+            for (int i = second; i < secondEnd; i++) b = Math.min(b, profile[i]);
+            int contrast = seam - Math.max(a, b);
+            if (contrast <= bestContrast || contrast < range * .25f) continue;
+            if (!closedQuartetRails(gray, width, left, right, gap, axis, slope,
+                            start + innerRail, start + outerRail, cutoff)
+                    || !quartetShaftsReach(gray, width, xs, ys, gap, axis, slope, start + innerRail)) continue;
+            best = new ClosedDoubleBeam(slope, axis, start + first, start + secondEnd - 1, cutoff);
+            bestContrast = contrast;
+        }
+        return best;
+    }
+
+    private static boolean closedQuartetRails(byte[] gray, int width, int left, int right, float gap,
+            float axis, float slope, int first, int second, int cutoff) {
+        int inner = Math.round(gap * .22f), outer = Math.round(gap * .55f);
+        for (int y : new int[] {first, second}) {
+            for (int side : new int[] {-1, 1}) {
+                int out = (side < 0 ? left : right) + side * outer;
+                if ((gray[Math.round(y + (out - axis) * slope) * width + out] & 255) <= cutoff)
+                    return false;
+            }
+            int hits = 0;
+            for (int x = left + inner; x <= right - inner; x++) {
+                int row = Math.round(y + (x - axis) * slope);
+                if ((gray[row * width + x] & 255) <= cutoff + 9) hits++;
+            }
+            if (hits < (right - left - 2 * inner + 1) * .89f) return false;
+        }
+        return true;
+    }
+
+    private static boolean quartetShaftsReach(byte[] gray, int width, float[] xs, float[] ys, float gap,
+            float axis, float slope, int rail) {
+        return quartetShaftsReach(gray, width, xs, ys, gap, axis, slope, rail, 2);
+    }
+
+    private static boolean quartetShaftsReach(byte[] gray, int width, float[] xs, float[] ys, float gap,
+            float axis, float slope, int rail, int minimumStrong) {
+        int halo = Math.max(2, Math.round(gap * .23f)), shift = Math.round(gap * .20f);
+        int strong = 0;
+        for (int i = 0; i < xs.length; i++) {
+            int center = Math.round(xs[i] - gap * .54f), start = Math.round(ys[i] + gap * .40f);
+            int end = Math.round(rail + (center - axis) * slope - gap * .14f);
+            if (end - start < gap * .7f) return false;
+            float best = 0;
+            for (int x = center - shift; x <= center + shift; x++) {
+                int hits = 0;
+                for (int row = start; row < end; row++) {
+                    int at = row * width + x, tone = gray[at] & 255;
+                    if (tone < 195 && Math.max(gray[at - halo] & 255, gray[at + halo] & 255) - tone >= 9)
+                        hits++;
+                }
+                best = Math.max(best, hits / (float) (end - start));
+            }
+            if (best < .21f) return false;
+            if (best >= .45f) strong++;
+        }
+        return strong >= minimumStrong;
+    }
+
+
     static int count(byte[] gray, int width, int height, int[] a, int[] b, float gap) {
         return count(gray, width, height, a, b, gap, 1.5f, 3f, Float.NaN, null);
     }

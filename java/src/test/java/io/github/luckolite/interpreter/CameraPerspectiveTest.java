@@ -323,8 +323,294 @@ public final class CameraPerspectiveTest {
         }
     }
 
+    @Test
+    public void refitsFourVisibleEdgesWhenGridRoundsTheShortEdgeInward() {
+        int width = 768, height = 1024;
+        double[][] corners = {{394.04, 270.32}, {691.20, 351.73}, {359.16, 753.68}, {76.80, 562.66}};
+        double[][] paper = new double[4][2];
+        for (int i = 0; i < paper.length; i++) {
+            paper[i][0] = (corners[i][0] - .5) / width;
+            paper[i][1] = (corners[i][1] - .5) / height;
+        }
+        var gray = polygon(paper, width, height);
+        var map = CameraPaperBoundary.perspective(gray, width, height);
+        assertNotNull(map);
+        for (int i = 0; i < corners.length; i++) {
+            var source = map.source(i == 1 || i == 2 ? 1 : 0, i >= 2 ? 1 : 0);
+            assertEquals(corners[i][0], source.x() * width, 1.25);
+            assertEquals(corners[i][1], source.y() * height, 1.25);
+        }
+
+        // The upper edge has a missing section at one of its contrast witnesses.
+        for (int y = 282; y <= 340; y++)
+            Arrays.fill(gray, y * width + 513, y * width + 572, (byte) 81);
+        assertNull(CameraPaperBoundary.perspective(gray, width, height));
+
+        for (var point : paper) {
+            point[0] = .5 + (point[0] - .5) * .97;
+            point[1] = .5 + (point[1] - .5) * .97;
+        }
+        assertNull(CameraPaperBoundary.perspective(polygon(paper, width, height), width, height));
+
+        double[][] nearParallel = {{.490, .195}, {.835, .445}, {.515, .770}, {.164, .528}};
+        assertNull(CameraPaperBoundary.perspective(polygon(nearParallel, width, height), width, height));
+    }
+
     private static byte[] polygon(double[][] quad) {
         return polygon(quad, WIDTH, HEIGHT);
+    }
+
+    @Test
+    public void recoversLevelShortEdgeWithStronglyLeaningFlanks() {
+        int width = 768, height = 1024;
+        double[][][] shapes = {
+                {{368.24, 299.46}, {691.20, 410.02}, {389.95, 724.54}, {76.80, 720.98}},
+                {{378.05, 299.46}, {691.20, 303.02}, {399.76, 724.54}, {76.80, 613.98}},
+        };
+        for (var corners : shapes) {
+            double[][] paper = new double[4][2];
+            for (int i = 0; i < paper.length; i++) {
+                paper[i][0] = (corners[i][0] - .5) / width;
+                paper[i][1] = (corners[i][1] - .5) / height;
+            }
+            var map = CameraPaperBoundary.perspective(polygon(paper, width, height), width, height);
+            assertNotNull(map);
+            for (int i = 0; i < corners.length; i++) {
+                var point = map.source(i == 1 || i == 2 ? 1 : 0, i >= 2 ? 1 : 0);
+                assertEquals(corners[i][0], point.x() * width, 1.25);
+                assertEquals(corners[i][1], point.y() * height, 1.25);
+                paper[i][0] = .5 + (paper[i][0] - .5) * .96;
+                paper[i][1] = .5 + (paper[i][1] - .5) * .96;
+            }
+            assertNull(CameraPaperBoundary.perspective(polygon(paper, width, height), width, height));
+        }
+
+        double[][] nearlyParallel = {{.48, .29}, {.90, .30}, {.52, .71}, {.10, .70}};
+        assertNull(CameraPaperBoundary.perspective(polygon(nearlyParallel, width, height), width, height));
+    }
+
+    @Test
+    public void ordersFourVisibleEdgesByTheOpeningBrace() {
+        double[][] physical = {{94.58, 520.80}, {260.19, 87.04}, {673.42, 511.46}, {653.72, 936.96}};
+        assertOpeningBraceOrientsPaper(physical, false, 0);
+    }
+
+    @Test
+    public void recoversForeshortenedCompoundRollOnlyWithTheOpeningBraceAndEveryBorder() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{428.50, 277.18}, {691.20, 483.00}, {361.43, 746.82}, {76.80, 647.03}}, true, 0);
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{406.57, 277.18}, {691.20, 376.97}, {339.50, 746.82}, {76.80, 541.00}}, true, 0);
+    }
+
+    @Test
+    public void recoversCompoundRollWithInterruptedRailsAndAnUntouchedBrace() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{404.19, 312.15}, {691.20, 457.74}, {368.69, 711.85}, {76.80, 667.44}}, true, 2);
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{399.31, 312.15}, {691.20, 356.56}, {363.81, 711.85}, {76.80, 566.26}}, true, 2);
+    }
+
+    @Test
+    public void recoversCompoundRollWhenTheProvedOppositeFlankIsNearlyDiagonal() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{386.74, 305.99}, {691.20, 434.58}, {379.00, 718.01}, {76.80, 693.42}}, true, 3);
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{388.99, 305.99}, {691.20, 330.58}, {381.26, 718.01}, {76.80, 589.42}}, true, 3);
+    }
+
+    @Test
+    public void ordersACompactCompoundViewRecoveredFromTheAlternateFrame() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{418.71, 283.77}, {691.20, 401.22}, {320.48, 740.23}, {76.80, 520.17}},
+                true, 2);
+    }
+
+    @Test
+    public void ordersFourSignedEdgesOfACompactNegativeRoll() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{76.80, 511.30}, {318.50, 301.37}, {691.20, 612.83}, {422.81, 722.63}},
+                true, 2);
+    }
+
+    @Test
+    public void ordersACompactCompoundViewWithAnAlmostLevelShortEdge() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{409.23, 318.00}, {691.20, 381.27}, {347.10, 706.00}, {76.80, 544.21}},
+                true, 2);
+    }
+
+    @Test
+    public void ordersACompoundViewWithAnAlmostVerticalFlank() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{79.95, 547.18}, {219.79, 87.04}, {677.64, 495.91}, {688.05, 936.96}},
+                true, 0);
+    }
+
+    @Test
+    public void ordersACompoundViewWithOnePrintedTrebleStaff() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{409.23, 318.00}, {691.20, 381.27}, {347.10, 706.00}, {76.80, 544.21}});
+    }
+
+    @Test
+    public void ordersACompoundViewWithConvergingShortEdgesInTheAlternateFrame() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{395.59, 336.22}, {691.20, 345.57}, {379.63, 687.78}, {76.80, 586.75}});
+    }
+
+    @Test
+    public void ordersACompoundViewWhoseCornerCannotBeWitnessedInTheAlternateFrame() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{113.49, 539.30}, {213.35, 87.04}, {623.16, 509.01}, {654.51, 936.96}});
+    }
+
+    @Test
+    public void ordersACompoundViewWithASteepForeshortenedFlank() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{76.80, 502.14}, {374.94, 350.04}, {691.20, 606.70}, {410.28, 673.96}});
+    }
+
+    @Test
+    public void ordersACompoundViewWithTwoConvergingFlanks() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{691.20, 90.79}, {586.90, 559.88}, {86.80, 933.21}, {76.80, 376.51}});
+    }
+
+    @Test
+    public void ordersACompoundViewWithANearlyHorizontalBorderRefit() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{401.42, 350.23}, {691.20, 347.51}, {364.09, 676.49}, {76.80, 591.13}});
+    }
+
+    @Test
+    public void ordersACompoundViewWithAFlankFoundInTheOppositeSignedScan() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{96.45, 536.72}, {148.07, 87.04}, {591.50, 506.68}, {671.55, 936.96}});
+    }
+
+    @Test
+    public void ordersACompactViewWhoseBordersAgreeInTheWiderFrame() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{405.98, 365.49}, {691.20, 390.98}, {372.63, 658.51}, {76.80, 555.29}});
+    }
+
+    @Test
+    public void ordersACompoundViewWhoseAxesAreFoundInSeparateSignedScans() {
+        assertPrintedTrebleOrientsPaper(
+                new double[][] {{102.28, 609.58}, {76.80, 103.92}, {557.54, 479.96}, {691.20, 920.08}});
+    }
+
+    private static void assertPrintedTrebleOrientsPaper(double[][] physical) {
+        int width = 768, height = 1024;
+        var corners = new CameraPerspective.Point[4];
+        for (int i = 0; i < corners.length; i++) {
+            physical[i][0] /= width;
+            physical[i][1] /= height;
+            corners[i] = new CameraPerspective.Point(physical[i][0], physical[i][1]);
+        }
+        var drawing = CameraPerspective.checkedCorners(corners[0], corners[1], corners[2], corners[3]);
+        byte[] score = polygon(physical, width, height);
+        byte[] noClef = score.clone();
+        byte[] ambiguous = score.clone();
+        byte[] reversed = score.clone();
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                int at = y * width + x;
+                if (score[at] == 81) continue;
+                var point = drawing.analysis((x + .5) / width, (y + .5) / height);
+                double u = point.x() * width, v = point.y() * 994;
+                double rail = 475 + Math.round((v - 475) / 11) * 11;
+                boolean runs = u > 193 && u < 575 && v > 473 && v < 521 && Math.abs(v - rail) < 1.5;
+                boolean opening = openingTrebleInk(u, v);
+                if (runs) score[at] = noClef[at] = ambiguous[at] = reversed[at] = 0;
+                if (opening) score[at] = ambiguous[at] = 0;
+                if (openingTrebleInk(width - u, 994 - v)) ambiguous[at] = reversed[at] = 0;
+            }
+        }
+        assertNull(CameraPaperBoundary.perspective(noClef, width, height));
+        assertNull(CameraPaperBoundary.perspective(ambiguous, width, height));
+        var opposite = CameraPaperBoundary.perspective(reversed, width, height);
+        assertNotNull(opposite);
+        assertEquals(corners[2].x(), opposite.source(0, 0).x(), 2.0 / width);
+        assertEquals(corners[2].y(), opposite.source(0, 0).y(), 2.0 / height);
+        var perspective = CameraPaperBoundary.perspective(score, width, height);
+        assertNotNull(perspective);
+        for (int i = 0; i < corners.length; i++) {
+            var point = perspective.source(i == 1 || i == 2 ? 1 : 0, i >= 2 ? 1 : 0);
+            assertEquals(corners[i].x(), point.x(), 2.0 / width);
+            assertEquals(corners[i].y(), point.y(), 2.0 / height);
+        }
+    }
+
+    private static boolean openingTrebleInk(double x, double y) {
+        boolean crown = Math.pow((x - 218) / 5.8, 2) + Math.pow((y - 465) / 8, 2) < 1;
+        boolean curl = Math.pow((x - 212) / 8, 2) + Math.pow((y - 529) / 8, 2) < 1;
+        boolean neck = y > 465 && y < 529 && Math.abs(x - (218 - (y - 465) * .06)) < 2.1;
+        double eye = Math.pow((x - 208) / 11, 2) + Math.pow((y - 506) / 10, 2);
+        return crown || curl || neck || eye > .5 && eye < 1;
+    }
+
+    @Test
+    public void ordersForeshortenedGrandStaffFromOriginalRailWindows() {
+        assertOpeningBraceOrientsPaper(
+                new double[][] {{395.59, 336.22}, {691.20, 345.57}, {379.63, 687.78}, {76.80, 586.75}},
+                true, 4);
+    }
+
+    private static void assertOpeningBraceOrientsPaper(
+            double[][] physical, boolean requireUnbrokenEdges, int railGap) {
+        int width = 768, height = 1024;
+        double[][] paper = new double[4][2];
+        var corners = new CameraPerspective.Point[4];
+        for (int i = 0; i < corners.length; i++) {
+            paper[i][0] = physical[i][0] / width;
+            paper[i][1] = physical[i][1] / height;
+            corners[i] = new CameraPerspective.Point(paper[i][0], paper[i][1]);
+        }
+        var drawing = CameraPerspective.checkedCorners(corners[0], corners[1], corners[2], corners[3]);
+        byte[] upright = polygon(paper, width, height);
+        byte[] unbraced = upright.clone();
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++) {
+                int index = y * width + x;
+                if (upright[index] == 81) continue;
+                var point = drawing.analysis((x + .5) / width, (y + .5) / height);
+                double u = point.x() * 768, v = point.y() * 994;
+                if (v < 413 || v > 579) continue;
+                boolean rule = Math.abs(u - 215) < 1.7 || Math.abs(u - 650) < 1.7;
+                if (!rule && u > 215 && u < 650) {
+                    double nearest = v < 495 ? 415 + Math.round((v - 415) / 11.5) * 11.5
+                            : 532 + Math.round((v - 532) / 11.5) * 11.5;
+                    rule = (v < 462 || v > 530) && Math.abs(v - nearest) < 1.4
+                            && (int) u % (5 + railGap) < 5;
+                }
+                if (rule) upright[index] = unbraced[index] = 0;
+                double t = (v - 415) / 163;
+                double brace = 208 - 5 * Math.sin(2 * Math.PI * t) * Math.sin(2 * Math.PI * t)
+                        - 12 * Math.exp(-Math.pow((t - .5) / .055, 2));
+                if (t >= 0 && t <= 1 && Math.abs(u - brace) < 2.1) upright[index] = 0;
+            }
+        assertNull(CameraPaperBoundary.perspective(unbraced, width, height));
+        var result = CameraPaperBoundary.perspective(upright, width, height);
+        assertNotNull(result);
+        for (int i = 0; i < corners.length; i++) {
+            var point = result.source(i == 1 || i == 2 ? 1 : 0, i >= 2 ? 1 : 0);
+            assertEquals(physical[i][0], point.x() * width, 2);
+            assertEquals(physical[i][1], point.y() * height, 2);
+        }
+        var opening = drawing.source(.27, .50);
+        var mapped = result.analysis(opening.x(), opening.y());
+        assertEquals(.27, mapped.x(), .004);
+        assertEquals(.50, mapped.y(), .004);
+
+        if (requireUnbrokenEdges) {
+            int x = (int) Math.round((physical[0][0] + physical[1][0]) / 2);
+            int y = (int) Math.round((physical[0][1] + physical[1][1]) / 2);
+            for (int row = y - 25; row <= y + 25; row++)
+                Arrays.fill(upright, row * width + x - 22, row * width + x + 23, (byte) 81);
+            assertNull(CameraPaperBoundary.perspective(upright, width, height));
+        }
     }
 
     private static byte[] polygon(double[][] quad, int width, int height) {

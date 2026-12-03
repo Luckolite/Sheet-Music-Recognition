@@ -7,6 +7,123 @@ import java.util.List;
 
 /** Complete offset spines and four connectors prove two vertically joined naturals. */
 final class StackedNaturalColumn {
+    /** A preceding boundary can eat the upper left spine in the accidental mask. */
+    static boolean atOpeningDyad(byte[] labels, byte[] raw, byte[] prepared, int width, int height,
+            float boundary, float headX, float upperY, float lowerY, float gap) {
+        int first = Math.round(Math.max(boundary - .34f * gap, headX - 1.65f * gap));
+        int last = Math.round(Math.min(boundary + .24f * gap, headX - 1.10f * gap));
+        int lowX = first - 1, highX = last + Math.round(gap * .73f) + 1;
+        if (!(gap >= 12 && gap <= 26) || lowX < 0 || highX >= width
+                || upperY - 1.5f * gap < 0 || lowerY + 1.5f * gap >= height) return false;
+        for (int left = first; left <= last; left++) {
+            for (int distance = Math.round(gap * .39f); distance <= Math.round(gap * .68f); distance++) {
+                int right = left + distance;
+                if (headX - right < gap * .58f || headX - right > gap * .96f) continue;
+                if (hasStackedEndcaps(raw, width, left, right, upperY, lowerY, gap)
+                        && hasStackedEndcaps(prepared, width, left, right, upperY, lowerY, gap)
+                        && hasStackedConnectors(labels, raw, prepared, width, left, right, upperY, gap)
+                        && hasStackedConnectors(labels, raw, prepared, width, left, right, lowerY, gap)) return true;
+            }
+        }
+        return false;
+    }
+
+    static boolean naturalBesideSixth(byte[] labels, byte[] raw, byte[] prepared,
+            int width, int height, float x, float y, float gap) {
+        int first = Math.round(x - gap * 1.63f), last = Math.round(x - gap * 1.10f);
+        int minDistance = Math.round(gap * .39f), maxDistance = Math.round(gap * .68f);
+        if (!(gap >= 12 && gap <= 26) || first < 1 || last + maxDistance + 1 >= width
+                || y - gap * 1.5f < 0 || y + gap * 1.5f >= height) return false;
+        for (int left = first; left <= last; left++) {
+            for (int distance = minDistance; distance <= maxDistance; distance++) {
+                int right = left + distance;
+                if (x - right < gap * .58f || x - right > gap * .95f) continue;
+                if (hasNaturalEndcaps(raw, width, left, right, y, y, gap, .89f)
+                        && hasNaturalEndcaps(prepared, width, left, right, y, y, gap, .89f)
+                        && hasNaturalConnectors(labels, raw, prepared, width, left, right, y, gap, true))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasStackedEndcaps(byte[] ink, int width, int left, int right,
+            float upperY, float lowerY, float gap) {
+        return hasNaturalEndcaps(ink, width, left, right, upperY, lowerY, gap, 1.04f);
+    }
+
+    private static boolean hasNaturalEndcaps(byte[] ink, int width, int left, int right,
+            float upperY, float lowerY, float gap, float lowerCap) {
+        int top = Math.round(upperY - gap * 1.17f), bottom = Math.round(lowerY + gap * lowerCap);
+        int band = Math.max(4, Math.round(gap * .24f));
+        int exposedLeft = 0, exposedRight = 0, spineLeft = 0, spineRight = 0;
+        for (int y = top; y < top + band; y++)
+            if (shaftTone(ink, width, left, y) < 170 && shaftTone(ink, width, right, y) >= 176)
+                exposedLeft++;
+        for (int y = bottom; y < bottom + band; y++)
+            if (shaftTone(ink, width, right, y) < 170 && shaftTone(ink, width, left, y) >= 176)
+                exposedRight++;
+        int start = Math.round(upperY - gap * .47f), end = Math.round(lowerY + gap * .70f);
+        for (int y = start; y <= end; y++) {
+            if (shaftTone(ink, width, left, y) < 170) spineLeft++;
+            if (shaftTone(ink, width, right, y) < 170) spineRight++;
+        }
+        return exposedLeft >= band * .75f && exposedRight >= band * .75f
+                && Math.min(spineLeft, spineRight) >= (end - start + 1) * .81f;
+    }
+
+    private static int shaftTone(byte[] gray, int width, int x, int y) {
+        int at = y * width + x;
+        return Math.min(gray[at] & 255, Math.min(gray[at - 1] & 255, gray[at + 1] & 255));
+    }
+
+    private static boolean hasStackedConnectors(byte[] labels, byte[] raw, byte[] prepared,
+            int width, int left, int right, float headY, float gap) {
+        return hasNaturalConnectors(labels, raw, prepared, width, left, right, headY, gap, false);
+    }
+
+    private static boolean hasNaturalConnectors(byte[] labels, byte[] raw, byte[] prepared,
+            int width, int left, int right, float headY, float gap, boolean requireOpening) {
+        int first = Math.round(headY - .62f * gap), last = Math.round(headY - .13f * gap);
+        int minimum = Math.round(gap * .72f), maximum = Math.round(gap * 1.18f);
+        for (int top = first; top <= last; top++) {
+            for (float slope : new float[] {-.42f, -.58f, -.74f}) {
+                if (!stackedConnector(labels, raw, prepared, width, left, right, top, slope)) continue;
+                for (int lower = top + minimum; lower <= top + maximum; lower++)
+                    if (stackedConnector(labels, raw, prepared, width, left, right, lower, slope)
+                            && (!requireOpening || openCounter(raw, prepared, width, left, right,
+                                    (top + lower) * .5f, slope))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean openCounter(byte[] raw, byte[] prepared, int width, int left, int right,
+            float center, float slope) {
+        int clear = 0;
+        for (int x = left + 2; x < right - 1; x++) {
+            int at = Math.round(center + (x - left) * slope) * width + x;
+            if ((raw[at] & 255) >= 171 && (prepared[at] & 255) >= 182) clear++;
+        }
+        return clear >= (right - left - 3) * .62f;
+    }
+
+    private static boolean stackedConnector(byte[] labels, byte[] raw, byte[] prepared,
+            int width, int left, int right, int start, float slope) {
+        int ink = 0;
+        for (int x = left + 2; x < right - 1; x++) {
+            int y = start + Math.round((x - left) * slope);
+            for (int d = -1; d <= 1; d++) {
+                int at = (y + d) * width + x;
+                if (labels[at] != 3 && labels[at] != 5 || (raw[at] & 255) >= 165
+                        || (prepared[at] & 255) >= 170) continue;
+                ink++;
+                break;
+            }
+        }
+        return ink >= (right - left - 3) * .78f;
+    }
+
     static float[] centers(
             byte[] pixels,
             int width,

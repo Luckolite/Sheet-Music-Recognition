@@ -78,6 +78,7 @@ final class OmrMeasurePostProcessor {
         List<SystemRun> systems = mergeAlignedStaffs(staffs, labels, gray, width, height);
         if (gray != null) recoverLeadingInsetStack(systems, gray, width, height);
         recoverIndependentGrandStaffBars(systems, labels, gray, width, height);
+        recoverFaintConnectedBars(systems, labels, gray, width, height);
         recoverWideGrandStaffRepeats(systems, gray, width, height);
         if (gray != null)
             for (int i = systems.size() - 2; i >= 0; i--)
@@ -3802,6 +3803,154 @@ final class OmrMeasurePostProcessor {
         }
     }
 
+    /** Rescues a finite connected rule when a tilted or pale stroke falls between columns. */
+    private static void recoverFaintConnectedBars(
+            List<SystemRun> systems, byte[] labels, byte[] gray, int width, int height) {
+        if (gray == null) return;
+        var work = new GrandBarWork(4_000_000, 100_000);
+        for (var system : systems) {
+            if (system.members.size() != 2) continue;
+            var upper = system.firstStaff;
+            var lower = system.lastStaff;
+            float gap = system.gap;
+            int depth = lower.bottom - upper.top;
+            if (gap < 8 || gap > 32 || depth < gap * 6 || depth > gap * 22
+                    || Math.abs(upper.gap - lower.gap) > gap * .2f
+                    || Math.max(Math.abs(upper.slope), Math.abs(lower.slope)) > .025f) continue;
+            int separation = minimumMeasureGap(width, gap);
+            var proved = new ArrayList<Integer>();
+            for (int i = 1; i < system.boundaries.size() && system.boundaries.size() < 32; i++) {
+                int left = system.boundaries.get(i - 1), right = system.boundaries.get(i);
+                if (right - left < gap * 22) continue;
+                var recovered = new ArrayList<Integer>();
+                for (int x = left + separation; x < right - separation; x++) {
+                    if (!work.pay(25, 0)) return;
+                    if (!recovered.isEmpty() && x - recovered.get(recovered.size() - 1) < separation)
+                        continue;
+                    int upperBottom = Math.round(upper.bottom + upper.slope * (x - width * .5f));
+                    int lowerTop = Math.round(lower.top + lower.slope * (x - width * .5f));
+                    int middle = (upperBottom + lowerTop) / 2;
+                    if (middle < 0 || middle >= height || (gray[middle * width + x] & 255) >= 190)
+                        continue;
+                    int upperTop = Math.round(upper.top + upper.slope * (x - width * .5f));
+                    int lowerBottom = Math.round(lower.bottom + lower.slope * (x - width * .5f));
+                    int reach = Math.max(3, Math.round(gap * .32f));
+                    if (x < reach * 2 || x + reach * 2 >= width
+                            || upperTop <= gap || lowerBottom + gap >= height) continue;
+                    boolean semantic = grandSemanticRule(labels, width, x, upper,
+                                    upperTop - upper.top, height)
+                            || grandSemanticRule(labels, width, x, lower,
+                                    lowerTop - lower.top, height);
+                    if (!semantic || !work.pay(9L * 14 * depth, 0)) continue;
+                    if (!faintConnectedAxis(gray, width, height, x, upperTop, upperBottom,
+                                    lowerTop, lowerBottom, reach, gap)) continue;
+                    if (!work.pay(7000, 2048)) return;
+                    if (!horizontalStaffBeside(gray, width, height, x, upper.top,
+                                    upper.gap, upper.slope, upper.track)
+                            || !horizontalStaffBeside(gray, width, height, x, lower.top,
+                                    lower.gap, lower.slope, lower.track)) continue;
+                    recovered.add(x);
+                }
+                if (recovered.isEmpty()) continue;
+                var boundaries = new ArrayList<>(system.boundaries);
+                int count = Math.min(32 - boundaries.size(), recovered.size());
+                boundaries.addAll(i, recovered.subList(0, count));
+                system.boundaries = boundaries;
+                i += count;
+                proved.addAll(recovered.subList(0, count));
+            }
+            removeUnconnectedBarAliases(system, proved, gray, width);
+        }
+    }
+
+    /** A nearby staff-only cut can survive merging even though the piano bar continues lower. */
+    private static void removeUnconnectedBarAliases(
+            SystemRun system, List<Integer> proved, byte[] gray, int width) {
+        if (proved.size() < 3) return;
+        var upper = system.firstStaff;
+        var lower = system.lastStaff;
+        var boundaries = new ArrayList<>(system.boundaries);
+        for (int i = boundaries.size() - 2; i >= 1; i--) {
+            int x = boundaries.get(i);
+            if (proved.contains(x)) continue;
+            boolean close = proved.stream().anyMatch(cut -> Math.abs(cut - x) <= system.gap * 3.4f);
+            if (!close) continue;
+            float tolerance = system.gap * .58f;
+            boolean upperCut = upper.boundaries.stream().anyMatch(cut -> Math.abs(cut - x) < tolerance);
+            boolean lowerCut = lower.boundaries.stream().anyMatch(cut -> Math.abs(cut - x) < tolerance);
+            if (upperCut == lowerCut) continue;
+            int top = Math.round(upper.bottom + upper.slope * (x - width * .5f) + system.gap);
+            int bottom = Math.round(lower.top + lower.slope * (x - width * .5f) - system.gap);
+            if (bottom - top < system.gap * 2) continue;
+            int radius = Math.max(1, Math.round(system.gap * .22f));
+            int ink = 0;
+            for (int y = top; y <= bottom; y++) {
+                for (int col = x - radius; col <= x + radius; col++) {
+                    if ((gray[y * width + col] & 255) >= 190) continue;
+                    ink++;
+                    break;
+                }
+            }
+            if (ink < (bottom - top + 1) * .22f) boundaries.remove(i);
+        }
+        system.boundaries = boundaries;
+    }
+
+
+    private static boolean faintConnectedAxis(
+            byte[] gray, int width, int height, int x, int first, int upperBottom,
+            int lowerTop, int last, int reach, float gap) {
+        int inset = Math.max(2, Math.round(gap * .22f));
+        int start = first + inset, end = last - inset;
+        int middle = (upperBottom + lowerTop) / 2;
+        int span = end - start + 1;
+        for (int drift = -reach; drift <= reach; drift++) {
+            float slope = drift / (float) (last - first);
+            int dark = 0, blank = 0, isolated = 0, betweenDark = 0, faint = 0;
+            for (int y = start; y <= end; y++) {
+                int col = Math.round(x + (y - middle) * slope);
+                int row = y * width;
+                int ink = gray[row + col] & 255;
+                if (ink < 190) {
+                    dark++;
+                    if (ink >= 165) faint++;
+                    blank = 0;
+                } else if (++blank > 2) break;
+                if (y <= upperBottom + inset || y >= lowerTop - inset) continue;
+                if (ink < 190) betweenDark++;
+                if (ink < 190 && (gray[row + col - reach] & 255) >= ink + 25
+                        && (gray[row + col + reach] & 255) >= ink + 25) isolated++;
+            }
+            int between = lowerTop - upperBottom - 2 * inset - 1;
+            if (dark < span * .98f || faint < 2
+                    || betweenDark < between * .99f || isolated < between * .83f)
+                continue;
+            int topX = Math.round(x + (first - middle) * slope);
+            int bottomX = Math.round(x + (last - middle) * slope);
+            if (clearBeyondFaintBar(gray, width, x, middle, slope, first, gap, -1)
+                    && clearBeyondFaintBar(gray, width, x, middle, slope, last, gap, 1)
+                    && !ClosedHeadBarlineGuard.attached(
+                            gray, width, height, topX, first, upperBottom, gap)
+                    && !ClosedHeadBarlineGuard.attached(
+                            gray, width, height, bottomX, lowerTop, last, gap)) return true;
+        }
+        return false;
+    }
+
+
+    private static boolean clearBeyondFaintBar(
+            byte[] gray, int width, int x, int middle, float slope, int edge, float gap, int direction) {
+        int paper = 0, required = Math.max(2, Math.round(gap * .23f));
+        for (int distance = Math.round(gap * .15f); distance <= gap * .85f; distance++) {
+            int y = edge + direction * distance;
+            int col = Math.round(x + (y - middle) * slope);
+            if ((gray[y * width + col] & 255) >= 190) {
+                if (++paper >= required) return true;
+            } else paper = 0;
+        }
+        return false;
+    }
+
     /** A mild staff projection still needs one real, narrow common bar through both staffs. */
     private static boolean finiteProjectedGrandBar(
             byte[] gray, int width, int height, int x, float gap, float[] upper, float[] lower) {
@@ -4283,6 +4432,8 @@ final class OmrMeasurePostProcessor {
                 boolean paleLeftConnector = gray != null && !visiblyConnected && !wideEngraving
                         && previous.members.size() == 1
                         && insetPrintedLeftConnector(gray, width, height, previous.lastStaff, staff, gap);
+                int recoveredDivider = gray != null && previous.members.size() == 1
+                        ? missedTwoBarFrameDivider(gray, width, height, previous.lastStaff, staff, gap) : -1;
                 StaffRun cue = previous.lastStaff;
                 boolean insetCue =
                         labels != null
@@ -4301,6 +4452,7 @@ final class OmrMeasurePostProcessor {
                         || visiblyConnected
                         || wideEngraving
                         || paleLeftConnector
+                        || recoveredDivider >= 0
                         || insetCue) {
                     List<Integer> upperBoundaries = previous.boundaries,
                             lowerBoundaries = staff.boundaries;
@@ -4340,6 +4492,9 @@ final class OmrMeasurePostProcessor {
                     previous.gap = (previous.gap + staff.gap) / 2f;
                     previous.boundaries =
                             mergeBoundaries(upperBoundaries, lowerBoundaries, width, previous.gap);
+                    if (recoveredDivider >= 0)
+                        previous.boundaries = List.of(previous.boundaries.get(0), recoveredDivider,
+                                previous.boundaries.get(previous.boundaries.size() - 1));
                     if (paleLeftConnector)
                         previous.boundaries = recoverPalePairedBars(
                                 previous.boundaries, gray, width, height, upper, staff, previous.gap);
@@ -4349,6 +4504,57 @@ final class OmrMeasurePostProcessor {
             systems.add(new SystemRun(staff));
         }
         return systems;
+    }
+
+    /** Two edge-only staves can share a proved interior cut despite broken segmented rules. */
+    private static int missedTwoBarFrameDivider(
+            byte[] gray, int width, int height, StaffRun upper, StaffRun lower, float gap) {
+        int space = lower.top - upper.bottom;
+        int left = Math.max(upper.left, lower.left), right = Math.min(upper.right, lower.right);
+        if (upper.boundaries.size() != 2 || lower.boundaries.size() != 2
+                || space < gap * 2 || space > gap * 9 || right - left < gap * 14
+                || Math.abs(upper.gap - lower.gap) > gap * .12f
+                || Math.abs(upper.left - lower.left) > gap || Math.abs(upper.right - lower.right) > gap)
+            return -1;
+
+        int first = Math.round(left + gap * 4), last = Math.round(right - gap * 4);
+        int middle = (upper.bottom + lower.top) / 2;
+        int firstHit = -1, lastHit = -1;
+        for (int x = first; x <= last; x++) {
+            if ((gray[middle * width + x] & 255) > RAW_BARLINE_DARK
+                    || !verticalRuleAt(gray, width, x, upper.top, lower.bottom, gap)
+                    || !horizontalStaffBeside(gray, width, height, x, upper.top, upper.gap, upper.slope, upper.track)
+                    || !horizontalStaffBeside(gray, width, height, x, lower.top, lower.gap, lower.slope, lower.track))
+                continue;
+            if (firstHit < 0) firstHit = x;
+            if (x - firstHit > gap) return -1;
+            lastHit = x;
+        }
+        int reach = Math.round(gap * 1.3f);
+        if (firstHit < 0
+                || !fullFrameRuleNear(gray, width, upper, lower, left, reach, gap)
+                || !fullFrameRuleNear(gray, width, upper, lower, right, reach, gap)) return -1;
+        int divider = (firstHit + lastHit) / 2;
+        // The common frame proves the layout, but cannot disown an unlabelled notehead on its middle axis.
+        return grandThinAxis(gray, width, divider, upper.top, lower.bottom, gap,
+                        dividerStaffRows(upper, divider, width), dividerStaffRows(lower, divider, width))
+                ? divider : -1;
+    }
+
+    private static float[] dividerStaffRows(StaffRun staff, int x, int width) {
+        float[] local = staff.track == null ? null : staff.track.at(x);
+        float bottom = local == null ? staff.bottom + staff.slope * (x - width * .5f) : local[0];
+        float step = local == null ? staff.gap : local[1];
+        var rows = new float[5];
+        for (int i = 0; i < rows.length; i++) rows[i] = bottom - (4 - i) * step;
+        return rows;
+    }
+
+    private static boolean fullFrameRuleNear(
+            byte[] gray, int width, StaffRun upper, StaffRun lower, int edge, int reach, float gap) {
+        for (int x = Math.max(0, edge - reach); x <= Math.min(width - 1, edge + reach); x++)
+            if (verticalRuleAt(gray, width, x, upper.top, lower.bottom, gap)) return true;
+        return false;
     }
 
     /**
@@ -5407,7 +5613,7 @@ final class OmrMeasurePostProcessor {
             byte[] labels, byte[] gray, int width, int height, SystemRun system,
             int rawLeft, int rawRight, int playableLeft, int playableRight, float headTop, float headBottom) {
         if (gray == null || system.members.size() != 2 || rawRight - rawLeft < system.gap
-                || rawRight - rawLeft > system.gap * 8 || playableRight <= playableLeft) return false;
+                || rawRight - rawLeft > system.gap * 16 || playableRight <= playableLeft) return false;
         int extendedRight = Math.min(width - 1, rawRight + Math.round(system.gap * 1.7f));
         int[] starts = new int[2], ends = new int[2], tops = new int[2], bottoms = new int[2];
         float[] gaps = new float[2];
@@ -5437,6 +5643,9 @@ final class OmrMeasurePostProcessor {
                 if (labels[y * width + x] == NOTEHEAD && (gray[y * width + x] & 255) < 180)
                     return false;
         }
+        if (MeterOnlyCourtesyTail.matchesPairedCommonTimeAfterKey(labels, gray, width, height,
+                rawLeft, playableLeft, extendedRight, tops, bottoms, gaps)) return true;
+        if (rawRight - rawLeft > system.gap * 8) return false;
         if (keysOnly) return true;
         boolean cleanMeter = false;
         for (int i = 0; i < 2; i++) {

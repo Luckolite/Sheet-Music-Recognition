@@ -32,6 +32,50 @@ final class AccidentalSlurSpines {
         return prove(gray, width, firstX, ownerX, ownerY, gap, ScoreNoteEvent.ACCIDENTAL_SHARP, true, 2);
     }
 
+    /** Narrow proof for a printed sharp that widens an otherwise regular beamed attack grid. */
+    static boolean confirmsPrintedSharp(byte[] gray, byte[] source, int width, int height,
+            float previousX, float x, float y, float gap) {
+        if (source == null || source.length != (long) width * height || gray == null
+                || gray.length != source.length) return false;
+        var prepared = proveInterruptedSharp(gray, width, previousX, x, y, gap);
+        if (prepared.size() != 2) return false;
+        if (source == gray) return true;
+        var original = proveInterruptedSharp(source, width, previousX, x, y, gap);
+        if (sameSharp(prepared, original, 0, 0, gap)) return true;
+
+        // Use a bounded, source-only contrast view when shaded paper obscures the spine breaks.
+        int left = Math.round(x - 4 * gap), right = Math.round(x + gap);
+        int top = Math.round(y - 3 * gap), bottom = Math.round(y + 3 * gap);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        int span = right - left + 1, rows = bottom - top + 1;
+        var local = new byte[span * rows];
+        var levels = new int[256];
+        for (int row = 0; row < rows; row++) {
+            System.arraycopy(source, (top + row) * width + left, local, row * span, span);
+            for (int i = row * span; i < (row + 1) * span; i++) levels[local[i] & 255]++;
+        }
+        int count = levels[0], paper = 0;
+        while (paper < 255 && count < local.length * .65f) count += levels[++paper];
+        int pivot = Math.max(135, Math.min(165, paper - 35));
+        for (int i = 0; i < local.length; i++)
+            local[i] = (byte) Math.max(0, Math.min(255, ((local[i] & 255) - pivot) * 3 + INK));
+        original = proveInterruptedSharp(local, span, previousX - left, x - left, y - top, gap);
+        return sameSharp(prepared, original, left, top, gap);
+    }
+
+    private static boolean sameSharp(List<Spine> prepared, List<Spine> original, int x, int y, float gap) {
+        if (original.size() != 2) return false;
+        for (int i = 0; i < original.size(); i++) {
+            var a = prepared.get(i);
+            var b = original.get(i);
+            if (Math.abs(a.left() - b.left() - x) > gap * .18f
+                    || Math.abs(a.right() - b.right() - x) > gap * .18f
+                    || Math.abs(a.top() - b.top() - y) > gap * .34f
+                    || Math.abs(a.bottom() - b.bottom() - y) > gap * .34f) return false;
+        }
+        return true;
+    }
+
     static List<Spine> proveThinNaturalPrefix(
             byte[] gray, int width, float firstX, float ownerX, float ownerY, float gap) {
         return prove(gray, width, firstX, ownerX, ownerY, gap, ScoreNoteEvent.ACCIDENTAL_NATURAL, false, 1);

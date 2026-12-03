@@ -182,4 +182,51 @@ public class SingleShaftChordRhythmTest {
         assertArrayEquals(a, labels);
         assertArrayEquals(b, gray);
     }
+
+    private void bassChordWithSideInk(boolean sideInk, boolean rooted) throws Exception {
+        Arrays.fill(gray, (byte) 255);
+        Arrays.fill(labels, (byte) 0);
+        notes.clear();
+        var hc = component.getDeclaredConstructors()[0];
+        hc.setAccessible(true);
+        var nc = detected.getDeclaredConstructors()[0];
+        nc.setAccessible(true);
+        for (int i = 0; i < 3; i++) {
+            int y = 70 + i * 2 * G;
+            for (int yy = y - 7; yy <= y + 7; yy++)
+                for (int x = 91; x <= 109; x++)
+                    if (Math.pow((x - 100) / 9d, 2) + Math.pow((yy - y) / 7d, 2) <= 1) {
+                        labels[yy * W + x] = 2;
+                        gray[yy * W + x] = 0;
+                    }
+            var head = hc.newInstance(190, 91, 109, y - 7, y + 7, 100f, (float) y);
+            var event = new ScoreNoteEvent(0, .9f, 8 - i * 4, 1, 2, y / (float) H,
+                    false, 0, 1, 2, 0f);
+            notes.add(nc.newInstance(event, head, (float) G));
+        }
+        shaft(91, 70, 171);
+        if (sideInk)
+            for (int y = 155; y <= 162; y++)
+                for (int x = rooted ? 91 : 108; x <= 118; x++)
+                    gray[y * W + x] = 0;
+    }
+
+    @Test
+    public void separatedSideInkCannotFlagABareBassChord() throws Exception {
+        bassChordWithSideInk(true, false);
+        assertTrue(run().stream().allMatch(n -> n.beamCount() == 0
+                && n.unbeamedDurationBeats() == 1));
+    }
+
+    @Test
+    public void attachedSideInkKeepsTheBassChordFlag() throws Exception {
+        bassChordWithSideInk(true, true);
+        assertTrue(run().stream().allMatch(n -> n.beamCount() == 1));
+    }
+
+    @Test
+    public void absentSideInkDoesNotAuthorizeTheDetachedInkCorrection() throws Exception {
+        bassChordWithSideInk(false, false);
+        assertTrue(run().stream().allMatch(n -> n.beamCount() == 1));
+    }
 }

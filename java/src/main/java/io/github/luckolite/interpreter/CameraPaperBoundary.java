@@ -70,7 +70,7 @@ final class CameraPaperBoundary {
             known++;
             steep |= Math.abs(edge.slope()) >= .42;
         }
-        if (known < 2 || known == 4 && !steep) return rolledPaper(grid, width, height);
+        if (known < 2 || known == 4 && !steep) return rolledPaper(grid, gray, width, height);
         // A strongly rolled view can push a real border past the ordinary
         // depth or slope window. Retry only after finding other paper edges.
         top = findEdge(grid, 0, 47, .70);
@@ -85,11 +85,11 @@ final class CameraPaperBoundary {
             else if (bottom == null && top != null) bottom = findEdge(grid, 1, 52, .84, 19, 45);
         }
         CameraPerspective expanded = perspective(top, bottom, left, right, width, height);
-        return expanded != null ? expanded : rolledPaper(grid, width, height);
+        return expanded != null ? expanded : rolledPaper(grid, gray, width, height);
     }
 
     /** Prove a bright paper interior and four edges before widening the search for strong roll. */
-    private static CameraPerspective rolledPaper(int[][] grid, int width, int height) {
+    private static CameraPerspective rolledPaper(int[][] grid, byte[] gray, int width, int height) {
         // Printed ink can occupy the center cell even on clearly bright paper.
         int[] interiorTones = new int[9];
         int sample = 0;
@@ -100,23 +100,59 @@ final class CameraPaperBoundary {
         if (interior < 145
                 || interior - grid[8][8] < 28 || interior - grid[8][119] < 28
                 || interior - grid[119][8] < 28 || interior - grid[119][119] < 28) return null;
-        CameraPerspective direct = rolledEdges(grid, width, height);
+        var directProposal = new PaperProposal(true);
+        CameraPerspective direct = rolledEdges(grid, width, height, directProposal);
         if (direct != null) return direct;
 
         // The original frame can show a complete edge on too few scan rows or
         // columns when the page rolls far enough. Refit in both bounded orientations.
-        CameraPerspective positive = rotatedPaper(grid, width, height, ALTERNATE_FRAME_ANGLE, 4);
-        CameraPerspective negative = rotatedPaper(grid, width, height, -ALTERNATE_FRAME_ANGLE, 4);
+        var positiveProposal = new PaperProposal(false);
+        var negativeProposal = new PaperProposal(false);
+        CameraPerspective positive = rotatedPaper(
+                grid, width, height, ALTERNATE_FRAME_ANGLE, 4, positiveProposal);
+        CameraPerspective negative = rotatedPaper(
+                grid, width, height, -ALTERNATE_FRAME_ANGLE, 4, negativeProposal);
+        PaperProposal widerPositive = null;
+        PaperProposal widerNegative = null;
         if (positive == null && negative == null) {
+            widerPositive = new PaperProposal(false, true);
+            widerNegative = new PaperProposal(false, true);
             // A steep pitch can leave the short paper edges difficult to sample after
             // the first reorientation. A wider turn requires every source witness.
-            positive = rotatedPaper(grid, width, height, COMPLETE_EDGE_FRAME_ANGLE, 5);
-            negative = rotatedPaper(grid, width, height, -COMPLETE_EDGE_FRAME_ANGLE, 5);
+            positive = rotatedPaper(grid, width, height, COMPLETE_EDGE_FRAME_ANGLE, 5, widerPositive);
+            negative = rotatedPaper(grid, width, height, -COMPLETE_EDGE_FRAME_ANGLE, 5, widerNegative);
         }
-        return positive == null ? negative : negative == null ? positive : null;
+        if (positive == null && negative == null) {
+            // A complete proposal can miss a physical size floor by a fraction of
+            // one grid sample. Refit the original pixels before applying that same gate.
+            positive = refineRotatedPaper(grid, gray, width, height, ALTERNATE_FRAME_ANGLE, positiveProposal);
+            negative = refineRotatedPaper(grid, gray, width, height, -ALTERNATE_FRAME_ANGLE, negativeProposal);
+        }
+        if (positive != null || negative != null)
+            return positive == null ? negative : negative == null ? positive : null;
+        if (directProposal.corners != null && !directProposal.ambiguous) {
+            var sheared = refinePaperCorners(gray, width, height, grid,
+                    RotatedFrame.of(0, height / (double) width), directProposal.corners);
+            if (sheared != null) return sheared;
+        }
+        if (directProposal.unordered != null && !directProposal.unorderedAmbiguous) {
+            var oriented = orientPaperOutline(gray, width, height, grid, directProposal.unordered,
+                    0, directProposal.unorderedRequiresCompleteBorder, false);
+            if (oriented != null) return oriented;
+        }
+        var foreshortened = directProposal.foreshortened;
+        if (foreshortened != null && !directProposal.foreshortenedAmbiguous) {
+            int railGap = foreshortened.railGap();
+            var oriented = orientPaperOutline(
+                    gray, width, height, grid, foreshortened.corners(), railGap, railGap == 3, false);
+            if (oriented != null) return oriented;
+        }
+        var oriented = orientRotatedOutline(gray, width, height, grid, positiveProposal, negativeProposal);
+        return oriented != null || widerPositive == null ? oriented
+                : orientRotatedOutline(gray, width, height, grid, widerPositive, widerNegative);
     }
 
-    private static CameraPerspective rolledEdges(int[][] grid, int width, int height) {
+    private static CameraPerspective rolledEdges(int[][] grid, int width, int height, PaperProposal proposal) {
         Edge top = findEdge(grid, 0, 61, 1.05, 17, 47);
         Edge bottom = findEdge(grid, 1, 61, 1.05, 17, 47);
         Edge left = findEdge(grid, 2, 61, 1.05, 17, 47);
@@ -130,10 +166,61 @@ final class CameraPaperBoundary {
                 if (ordinaryRoll != null) return ordinaryRoll;
             }
         }
-        return steepPaper(grid, width, height);
+        return steepPaper(grid, width, height, proposal);
     }
 
-    private static CameraPerspective steepPaper(int[][] grid, int width, int height) {
+    private record ForeshortenedOutline(CameraPerspective.Point[] corners, int railGap) {}
+
+    private enum OutlineProof { SHORT_FLANK, TRANSPOSED, LEVEL_BORDER_REFIT, NEARLY_LEVEL, STANDARD, SIGNED }
+
+    private static final class PaperProposal {
+        private final boolean sourceFrame;
+        private final boolean widerFrame;
+        private CameraPerspective.Point[] corners;
+        private CameraPerspective.Point[] unordered;
+        private ForeshortenedOutline foreshortened;
+        private boolean ambiguous;
+        private OutlineProof outlineProof;
+        private boolean unorderedRequiresCompleteBorder;
+        private boolean unorderedAmbiguous;
+        private boolean foreshortenedAmbiguous;
+
+        PaperProposal(boolean sourceFrame) {
+            this(sourceFrame, false);
+        }
+
+        PaperProposal(boolean sourceFrame, boolean widerFrame) {
+            this.sourceFrame = sourceFrame;
+            this.widerFrame = widerFrame;
+        }
+
+        void record(CameraPerspective.Point[] candidate, OutlineProof proof) {
+            if (corners == null) {
+                corners = candidate;
+                outlineProof = proof;
+            } else if (!sourceFrame && Arrays.equals(corners, candidate)) {
+                if (proof.compareTo(outlineProof) > 0) outlineProof = proof;
+            } else {
+                ambiguous = true;
+            }
+        }
+
+        void recordUnordered(CameraPerspective.Point[] candidate, boolean requireCompleteBorder) {
+            if (unordered == null) {
+                unordered = candidate;
+                unorderedRequiresCompleteBorder = requireCompleteBorder;
+            } else {
+                unorderedAmbiguous = true;
+            }
+        }
+
+        void recordForeshortened(CameraPerspective.Point[] candidate, int railGap) {
+            if (foreshortened == null) foreshortened = new ForeshortenedOutline(candidate, railGap);
+            else foreshortenedAmbiguous = true;
+        }
+    }
+
+    private static CameraPerspective steepPaper(int[][] grid, int width, int height, PaperProposal proposal) {
         // At strong roll the geometric sides occupy disjoint sections of the scan.
         // The neighboring side can otherwise win an independent scan with longer support.
         Edge[][] edges = new Edge[2][4];
@@ -145,35 +232,226 @@ final class CameraPaperBoundary {
             edges[0][side] = fitEdge(transitions, 1.30, 9, sign, 15, 30);
             edges[1][side] = fitEdge(transitions, 1.30, 9, -sign, 15, 30);
         }
-        CameraPerspective positive = provedSteepPaper(grid, edges[0], width, height, false, false);
-        CameraPerspective negative = provedSteepPaper(grid, edges[1], width, height, false, false);
+        PaperProposal wider = proposal != null && proposal.widerFrame ? proposal : null;
+        if (wider != null) proposal = null;
+        PaperProposal sourceOnly = proposal != null && proposal.sourceFrame ? proposal : null;
+        CameraPerspective positive = provedSteepPaper(grid, edges[0], width, height, false, false, proposal);
+        CameraPerspective negative = provedSteepPaper(grid, edges[1], width, height, false, false, proposal);
         if (positive == null && negative == null) {
-            positive = steepPaperWithLevelEdge(grid, transitionsBySide, edges[0], width, height);
-            negative = steepPaperWithLevelEdge(grid, transitionsBySide, edges[1], width, height);
+            positive = steepPaperWithLevelEdge(grid, transitionsBySide, edges[0], width, height, proposal);
+            negative = steepPaperWithLevelEdge(grid, transitionsBySide, edges[1], width, height, proposal);
         }
         if (positive == null && negative == null) {
-            positive = steepPaperWithTransposedEdge(grid, transitionsBySide, edges[0], true, width, height);
-            negative = steepPaperWithTransposedEdge(grid, transitionsBySide, edges[1], false, width, height);
+            positive = steepPaperWithTransposedEdge(grid, transitionsBySide, edges[0], true, width, height, proposal);
+            negative = steepPaperWithTransposedEdge(grid, transitionsBySide, edges[1], false, width, height, proposal);
+        }
+        if (positive == null && negative == null && proposal != null && !proposal.sourceFrame
+                && proposal.corners == null) {
+            recordOutlineWithReversedShortEdge(grid, transitionsBySide, edges[0], edges[1], width, height, proposal);
+            recordOutlineWithReversedShortEdge(grid, transitionsBySide, edges[1], edges[0], width, height, proposal);
+            if (proposal.corners == null) {
+                recordOutlineWithShortFlank(grid, transitionsBySide, edges[0], width, height, proposal);
+                recordOutlineWithShortFlank(grid, transitionsBySide, edges[1], width, height, proposal);
+            }
+        }
+        if (positive == null && negative == null && sourceOnly != null) {
+            recordForeshortenedOutline(grid, transitionsBySide, edges[0], width, height, sourceOnly);
+            recordForeshortenedOutline(grid, transitionsBySide, edges[1], width, height, sourceOnly);
+            if (sourceOnly.corners == null && sourceOnly.unordered == null && sourceOnly.foreshortened == null) {
+                recordOutlineWithVerticalFlank(grid, transitionsBySide, edges[0], width, height, sourceOnly);
+                recordOutlineWithVerticalFlank(grid, transitionsBySide, edges[1], width, height, sourceOnly);
+                if (sourceOnly.unordered == null) {
+                    recordOutlineWithConvergingFlanks(grid, transitionsBySide, edges[0], edges[1],
+                            width, height, sourceOnly);
+                    recordOutlineWithConvergingFlanks(grid, transitionsBySide, edges[1], edges[0],
+                            width, height, sourceOnly);
+                }
+            }
+        }
+        if (positive == null && negative == null && wider != null) {
+            recordWiderOutline(grid, transitionsBySide, edges[0], edges[1], width, height, wider);
+            recordWiderOutline(grid, transitionsBySide, edges[1], edges[0], width, height, wider);
         }
         return positive == null ? negative : negative == null ? positive : null;
     }
 
+    private static void recordWiderOutline(int[][] grid, EdgeTransitions[] transitions, Edge[] edges,
+            Edge[] alternate, int width, int height, PaperProposal proposal) {
+        if (edges[0] != null || edges[1] != null || edges[2] == null || edges[3] == null
+                || Math.min(Math.abs(edges[2].slope()), Math.abs(edges[3].slope())) < .55
+                || alternate[0] == null || alternate[1] == null) return;
+        int levelSide = Math.abs(alternate[0].slope()) < Math.abs(alternate[1].slope()) ? 0 : 1;
+        var weak = alternate[levelSide];
+        var steep = alternate[1 - levelSide];
+        if (Math.abs(steep.slope()) < .16 || Math.abs(steep.slope()) > .32
+                || Math.abs(weak.slope()) < .04 || Math.abs(weak.slope()) > .08) return;
+        var level = fitEdge(transitions[levelSide], .08, 9, 0, 15, 30);
+        if (level == null || Math.abs(level.slope()) < .04 || Math.abs(level.slope()) > .08
+                || level.slope() * steep.slope() >= 0 || Math.abs(level.slope() - weak.slope()) > .025) return;
+        var candidate = edges.clone();
+        candidate[levelSide] = level;
+        candidate[1 - levelSide] = steep;
+        if (!projectiveConvergence(candidate[0], candidate[1], candidate[2], candidate[3], width, height)) return;
+        var outline = paperCorners(candidate[0], candidate[1], candidate[2], candidate[3]);
+        if (minimumSideWitnesses(grid, outline) == 5) proposal.record(outline, OutlineProof.STANDARD);
+    }
+
+    /** In the alternate frame, strong convergence can reverse the pitch of one short edge. */
+    private static void recordOutlineWithReversedShortEdge(int[][] grid, EdgeTransitions[] transitions,
+            Edge[] edges, Edge[] reversed, int width, int height, PaperProposal proposal) {
+        if (edges[2] == null || edges[3] == null
+                || Math.min(Math.abs(edges[2].slope()), Math.abs(edges[3].slope())) < .55
+                || edges[0] != null || edges[1] != null) return;
+        int levelSide = reversed[0] == null || Math.abs(reversed[0].slope()) <= .08 ? 0 : 1;
+        var slanted = reversed[1 - levelSide];
+        var weak = reversed[levelSide];
+        if (slanted == null || Math.abs(slanted.slope()) < .16 || Math.abs(slanted.slope()) > .32
+                || weak != null && Math.abs(weak.slope()) > .08) return;
+        var level = fitEdge(transitions[levelSide], .08, 9, 0, 15, 30);
+        if (level == null || Math.abs(level.slope()) > .08) return;
+        // A shallow edge can switch signs under sampling. Only defer it with
+        // a second signed observation and an independent near-zero refit.
+        boolean needsBorderRefit = slanted.slope() * level.slope() <= 0;
+        if (needsBorderRefit && (weak == null || Math.abs(level.slope()) > .03)
+                || !needsBorderRefit && weak != null) return;
+        var candidate = edges.clone();
+        candidate[levelSide] = level;
+        candidate[1 - levelSide] = slanted;
+        if (!projectiveConvergence(candidate[0], candidate[1], candidate[2], candidate[3], width, height)) return;
+        var outline = paperCorners(candidate[0], candidate[1], candidate[2], candidate[3]);
+        if (minimumSideWitnesses(grid, outline) == 5)
+            proposal.record(outline, needsBorderRefit ? OutlineProof.LEVEL_BORDER_REFIT : OutlineProof.NEARLY_LEVEL);
+    }
+
+    /** Severe compound tilt can steepen a flank while leaving an adjacent short edge almost level. */
+    private static void recordOutlineWithShortFlank(int[][] grid, EdgeTransitions[] transitions,
+            Edge[] edges, int width, int height, PaperProposal proposal) {
+        if ((edges[0] == null) == (edges[1] == null) || (edges[2] == null) == (edges[3] == null)) return;
+        int shortEdge = edges[0] == null ? 0 : 1;
+        int flank = edges[2] == null ? 2 : 3;
+        var oppositeShort = edges[1 - shortEdge];
+        var oppositeFlank = edges[5 - flank];
+        if (Math.abs(oppositeShort.slope()) < .11 || Math.abs(oppositeShort.slope()) > .26
+                || Math.abs(oppositeFlank.slope()) < .85 || Math.abs(oppositeFlank.slope()) > 1.15) return;
+        var steep = fitEdge(transitions[flank], 1.55, 9, oppositeFlank.slope() > 0 ? -1 : 1, 15, 30);
+        if (steep == null || Math.abs(steep.slope()) <= 1.30 || Math.abs(steep.slope()) > 1.55) return;
+        var level = fitEdge(transitions[shortEdge], .08, 9, 0, 15, 30);
+        if (level == null || Math.abs(level.slope()) > .08 || level.slope() * oppositeShort.slope() <= 0) return;
+        var candidate = edges.clone();
+        candidate[flank] = steep;
+        candidate[shortEdge] = level;
+        if (!projectiveConvergence(candidate[0], candidate[1], candidate[2], candidate[3], width, height)) return;
+        var outline = paperCorners(candidate[0], candidate[1], candidate[2], candidate[3]);
+        if (minimumSideWitnesses(grid, outline) == 5) proposal.record(outline, OutlineProof.SHORT_FLANK);
+    }
+
+    /** Strong compound roll can leave one flank almost vertical despite the other three leaning. */
+    private static void recordOutlineWithVerticalFlank(int[][] grid, EdgeTransitions[] transitions,
+            Edge[] edges, int width, int height, PaperProposal proposal) {
+        if (edges[0] == null || edges[1] == null
+                || Math.min(Math.abs(edges[0].slope()), Math.abs(edges[1].slope())) < .40) return;
+        for (int side = 2; side < 4; side++) {
+            var opposite = edges[5 - side];
+            if (opposite == null || Math.abs(opposite.slope()) < .30) continue;
+            // The signed scan can follow a nearby contrast segment instead of the border
+            // when the flank's small slope has the other sign. Fit its own source transitions.
+            var vertical = fitEdge(transitions[side], .08, 9, 0, 15, 30);
+            if (vertical == null || Math.abs(vertical.slope()) > .08
+                    || edges[side] != null && vertical.slope() * edges[side].slope() >= 0) continue;
+            var candidate = edges.clone();
+            candidate[side] = vertical;
+            if (!projectiveConvergence(candidate[0], candidate[1], candidate[2], candidate[3], width, height))
+                continue;
+            var outline = paperCorners(candidate[0], candidate[1], candidate[2], candidate[3]);
+            if (minimumSideWitnesses(grid, outline) == 5) proposal.recordUnordered(outline, true);
+        }
+    }
+
+    /** Perspective can make the two inward flank slopes share a sign even under strong roll. */
+    private static void recordOutlineWithConvergingFlanks(int[][] grid, EdgeTransitions[] transitions,
+            Edge[] edges, Edge[] alternate, int width, int height, PaperProposal proposal) {
+        if (edges[0] == null || edges[1] == null
+                || Math.min(Math.abs(edges[0].slope()), Math.abs(edges[1].slope())) < .30) return;
+        if (edges[2] == null && edges[3] == null && alternate[2] != null && alternate[3] != null) {
+            var left = alternate[2];
+            var right = alternate[3];
+            double weaker = Math.min(Math.abs(left.slope()), Math.abs(right.slope()));
+            double stronger = Math.max(Math.abs(left.slope()), Math.abs(right.slope()));
+            // The short and long borders can belong to separate signed scans.
+            // Require two different flank slopes and convergence on both axes.
+            double shortRoll = edges[0].slope() - edges[1].slope();
+            double longRoll = left.slope() - right.slope();
+            if (weaker >= .04 && weaker <= .09 && stronger >= .34 && stronger <= .48
+                    && Math.abs(edges[0].slope() + edges[1].slope()) >= .12
+                    && left.slope() * right.slope() < 0 && shortRoll * longRoll > 0
+                    && projectiveConvergence(edges[0], edges[1], left, right, width, height)) {
+                var outline = paperCorners(edges[0], edges[1], left, right);
+                if (minimumSideWitnesses(grid, outline) == 5) {
+                    proposal.recordUnordered(outline, true);
+                    return;
+                }
+            }
+        }
+        for (int side = 2; side < 4; side++) {
+            var slanted = alternate[side];
+            if (edges[side] != null || slanted == null
+                    || Math.abs(slanted.slope()) < .24 || Math.abs(slanted.slope()) > .40) continue;
+            int nearSide = 5 - side;
+            var vertical = edges[nearSide];
+            if (vertical == null) {
+                if (alternate[nearSide] == null || Math.abs(alternate[nearSide].slope()) > .10) continue;
+                vertical = fitEdge(transitions[nearSide], .08, 9, 0, 15, 30);
+                if (vertical == null || Math.abs(vertical.slope()) > .08) continue;
+            } else if (Math.abs(vertical.slope()) < .10 || Math.abs(vertical.slope()) > .20) {
+                continue;
+            }
+            if (vertical.slope() * slanted.slope() <= 0) continue;
+            var candidate = edges.clone();
+            candidate[side] = slanted;
+            candidate[nearSide] = vertical;
+            if (!projectiveConvergence(candidate[0], candidate[1], candidate[2], candidate[3], width, height))
+                continue;
+            var outline = paperCorners(candidate[0], candidate[1], candidate[2], candidate[3]);
+            if (minimumSideWitnesses(grid, outline) == 5) proposal.recordUnordered(outline, true);
+        }
+    }
+
+    /** Compound tilt can exceed the flank scan's slope even when three sides remain measurable. */
+    private static void recordForeshortenedOutline(int[][] grid, EdgeTransitions[] transitions,
+            Edge[] edges, int width, int height, PaperProposal proposal) {
+        if (edges[0] == null || edges[1] == null || (edges[2] == null) == (edges[3] == null)) return;
+        int missing = edges[2] == null ? 2 : 3;
+        double opposite = edges[5 - missing].slope();
+        double oppositeSlope = Math.abs(opposite);
+        if (oppositeSlope < 1.0) return;
+        var flank = fitEdge(transitions[missing], 1.80, 9, opposite > 0 ? -1 : 1, 15, 30);
+        if (flank == null || Math.abs(flank.slope()) <= 1.30 || Math.abs(flank.slope()) > 1.80) return;
+        edges = edges.clone();
+        edges[missing] = flank;
+        if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return;
+        var outline = paperCorners(edges[0], edges[1], edges[2], edges[3]);
+        // Allow the third empty rail sample only in the near-unit flank range.
+        if (minimumSideWitnesses(grid, outline) == 5)
+            proposal.recordForeshortened(outline, oppositeSlope < 1.15 ? 3 : 2);
+    }
+
     private static CameraPerspective steepPaperWithLevelEdge(int[][] grid, EdgeTransitions[] transitions,
-            Edge[] edges, int width, int height) {
+            Edge[] edges, int width, int height, PaperProposal proposal) {
         // Compound tilt can cancel the roll on one short edge. Refit that edge only after
         // the opposite edge and both flanks provide independent signed transitions.
         if (edges[2] == null || edges[3] == null) return null;
         int levelSide = edges[0] == null || Math.abs(edges[0].slope()) <= .10 ? 0 : 1;
         Edge level = edges[levelSide], opposite = edges[1 - levelSide];
+        boolean rotated = proposal != null && !proposal.sourceFrame;
         if (level != null && Math.abs(level.slope()) > .10
-                || opposite == null || Math.abs(opposite.slope()) < .20) return null;
+                || opposite == null || Math.abs(opposite.slope()) < (rotated ? .18 : .20)) return null;
         edges = edges.clone();
         edges[levelSide] = fitEdge(transitions[levelSide], .10, 9, 0, 15, 30);
-        return provedSteepPaper(grid, edges, width, height, true, false);
+        return provedSteepPaper(grid, edges, width, height, true, false, proposal);
     }
 
     private static CameraPerspective steepPaperWithTransposedEdge(int[][] grid, EdgeTransitions[] transitions,
-            Edge[] edges, boolean positiveRoll, int width, int height) {
+            Edge[] edges, boolean positiveRoll, int width, int height, PaperProposal proposal) {
         if (edges[2] == null || edges[3] == null || (edges[0] == null) == (edges[1] == null)) return null;
         int missing = edges[0] == null ? 0 : 1;
         if (Math.abs(edges[1 - missing].slope()) < .45) return null;
@@ -191,38 +469,91 @@ final class CameraPaperBoundary {
                 / transposed.slope();
         edges = edges.clone();
         edges[missing] = missing == 0 ? new Edge(slope, intercept) : new Edge(-slope, LAST - intercept);
-        return provedSteepPaper(grid, edges, width, height, false, true);
+        return provedSteepPaper(grid, edges, width, height, false, true, proposal);
     }
 
     private static CameraPerspective provedSteepPaper(int[][] grid, Edge[] edges, int width, int height,
-            boolean levelEdge, boolean transposedEdge) {
+            boolean levelEdge, boolean transposedEdge, PaperProposal proposal) {
         for (var edge : edges) if (edge == null) return null;
-        double rollX = Math.abs(edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
-        double rollY = Math.abs(edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
-        if (rollX < (levelEdge ? .12 : .23) || rollY < (levelEdge ? .40 : .23)
-                || Math.abs(Math.atan(rollX) - Math.atan(rollY)) > MAX_ROLL_DISAGREEMENT) return null;
+        double signedX = (edges[0].slope() - edges[1].slope()) * height / (2.0 * width);
+        double signedY = (edges[2].slope() - edges[3].slope()) * width / (2.0 * height);
+        double rollX = Math.abs(signedX), rollY = Math.abs(signedY);
+        boolean weakAxis = rollX < (levelEdge ? .12 : .23) || rollY < (levelEdge ? .40 : .23);
+        double xAngle = Math.atan(rollX), yAngle = Math.atan(rollY);
+        boolean unequalRotation = Math.abs(xAngle - yAngle) > MAX_ROLL_DISAGREEMENT;
+        // Pitch and yaw can nearly level a short edge while the two flanks still lean
+        // strongly in the same direction. Defer this source-only proposal until its
+        // four original edges can be checked at pixel resolution.
+        if (weakAxis || unequalRotation && (proposal == null || !proposal.sourceFrame || !levelEdge
+                || signedX * signedY >= 0 || yAngle < STRONG_SOURCE_ROLL)) {
+            // A row-scanned short edge can complete a real outline whose corner
+            // falls inside the alternate frame but too near its synthetic boundary.
+            if (proposal != null && !proposal.sourceFrame && transposedEdge && unequalRotation
+                    && !weakAxis && signedX * signedY < 0 && xAngle > yAngle
+                    && projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) {
+                var outline = paperCorners(edges[0], edges[1], edges[2], edges[3]);
+                double margin = paperCornerMargin(outline);
+                if (margin >= 0 && margin < 4.5 / GRID) proposal.record(outline, OutlineProof.TRANSPOSED);
+            }
+            // A nearly level short edge can make one roll axis weak in the alternate
+            // frame. Defer to full source-border profiles and the printed orientation.
+            if (proposal != null && !proposal.sourceFrame && levelEdge && weakAxis
+                    && signedX * signedY < 0 && rollX >= .07 && yAngle >= STRONG_SOURCE_ROLL
+                    && projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) {
+                var outline = paperCorners(edges[0], edges[1], edges[2], edges[3]);
+                if (minimumSideWitnesses(grid, outline) == 5) proposal.record(outline, OutlineProof.NEARLY_LEVEL);
+            }
+            if (proposal != null && proposal.sourceFrame && !levelEdge && !transposedEdge
+                    && Math.max(xAngle, yAngle) >= STRONG_SOURCE_ROLL
+                    && projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) {
+                var outline = paperCorners(edges[0], edges[1], edges[2], edges[3]);
+                if (minimumSideWitnesses(grid, outline) == 5) proposal.recordUnordered(outline, false);
+            }
+            return null;
+        }
         if (!projectiveConvergence(edges[0], edges[1], edges[2], edges[3], width, height)) return null;
         var corners = paperCorners(edges[0], edges[1], edges[2], edges[3]);
         int sideProof = minimumSideWitnesses(grid, corners);
         if (sideProof < 4) return null;
         boolean completeSideProof = sideProof == 5;
+        if (unequalRotation) {
+            if (completeSideProof) proposal.record(corners, OutlineProof.STANDARD);
+            return null;
+        }
         if (levelEdge && rollX < .14 && !completeSideProof) return null;
         // A strong signed roll can shorten the horizontal projection even when all four
         // borders are directly visible. Require every side sample before using the edge-length gate.
         double frameAspect = height / (double) width;
         var projection = CameraPerspective.fromObliqueCorners(
                 corners[0], corners[1], corners[2], corners[3], frameAspect, .42, transposedEdge);
-        if (projection != null || transposedEdge || !completeSideProof || Math.min(rollX, rollY) < .40)
-            return projection;
-        return CameraPerspective.fromObliqueCorners(
-                corners[0], corners[1], corners[2], corners[3], frameAspect, .42, true);
+        if (projection == null && !transposedEdge && completeSideProof && Math.min(rollX, rollY) >= .40)
+            projection = CameraPerspective.fromObliqueCorners(
+                    corners[0], corners[1], corners[2], corners[3], frameAspect, .42, true);
+        if (projection == null && proposal != null && !proposal.sourceFrame && completeSideProof && !transposedEdge)
+            proposal.record(corners, levelEdge ? OutlineProof.STANDARD : OutlineProof.SIGNED);
+        return projection;
     }
 
     private static CameraPerspective rotatedPaper(int[][] grid, int width, int height, double angle,
-            int requiredSourceWitnesses) {
-        double aspect = height / (double) width;
-        var frame = new RotatedFrame(Math.cos(angle), Math.sin(angle) * aspect, Math.sin(angle) / aspect);
-        CameraPerspective fitted = rolledEdges(frame.samples(grid), width, height);
+            int requiredSourceWitnesses, PaperProposal proposal) {
+        var frame = RotatedFrame.of(angle, height / (double) width);
+        var fitted = rolledEdges(frame.samples(grid), width, height, proposal);
+        return rotatedProjection(grid, width, height, angle, requiredSourceWitnesses, frame, fitted);
+    }
+
+    private static CameraPerspective refineRotatedPaper(int[][] grid, byte[] gray, int width, int height,
+            double angle, PaperProposal proposal) {
+        if (proposal.corners == null || proposal.ambiguous || proposal.outlineProof == OutlineProof.NEARLY_LEVEL
+                || proposal.outlineProof == OutlineProof.TRANSPOSED
+                || proposal.outlineProof == OutlineProof.SHORT_FLANK
+                || proposal.outlineProof == OutlineProof.LEVEL_BORDER_REFIT) return null;
+        var frame = RotatedFrame.of(angle, height / (double) width);
+        var fitted = refinePaperCorners(gray, width, height, grid, frame, proposal.corners);
+        return rotatedProjection(grid, width, height, angle, 5, frame, fitted);
+    }
+
+    private static CameraPerspective rotatedProjection(int[][] grid, int width, int height, double angle,
+            int requiredSourceWitnesses, RotatedFrame frame, CameraPerspective fitted) {
         if (fitted == null) return null;
 
         var tl = frame.source(fitted.source(0, 0));
@@ -251,14 +582,407 @@ final class CameraPaperBoundary {
 
         // Compound convergence can counteract rotation more on one axis. The combined
         // estimate needs every source witness and must still meet the oblique size checks.
-        return witnesses == 5 ? CameraPerspective.fromObliqueCorners(tl, tr, br, bl, aspect, .42) : null;
+        return witnesses == 5 ? CameraPerspective.fromObliqueCorners(tl, tr, br, bl, height / (double) width, .42) : null;
+    }
+
+    private static CameraPerspective refinePaperCorners(byte[] gray, int width, int height,
+            int[][] grid, RotatedFrame frame, CameraPerspective.Point[] coarse) {
+        var source = Arrays.stream(coarse).map(frame::source).toArray(CameraPerspective.Point[]::new);
+        var refined = refinePaperOutline(gray, width, height, grid, source, false);
+        if (refined == null) return null;
+        double aspect = height / (double) width;
+        if (CameraPerspective.fromObliqueCorners(
+                refined[0], refined[1], refined[2], refined[3], aspect, .42) == null) return null;
+        var fitted = Arrays.stream(refined).map(frame::analysis).toArray(CameraPerspective.Point[]::new);
+        return CameraPerspective.fromObliqueCorners(fitted[0], fitted[1], fitted[2], fitted[3], aspect, .42);
+    }
+
+    private static CameraPerspective.Point[] refinePaperOutline(byte[] gray, int width, int height,
+            int[][] grid, CameraPerspective.Point[] source, boolean requireCompleteBorder) {
+        return refinePaperOutline(gray, width, height, grid, source, requireCompleteBorder, false);
+    }
+
+    private static CameraPerspective.Point[] refinePaperOutline(byte[] gray, int width, int height,
+            int[][] grid, CameraPerspective.Point[] source, boolean requireCompleteBorder,
+            boolean allowOneShallowCorner) {
+        if (minimumSideWitnesses(grid, source) != 5) return null;
+        var sides = new PixelLine[4];
+        for (int i = 0; i < sides.length; i++) {
+            sides[i] = refinePaperSide(
+                    gray, width, height, source[i], source[(i + 1) % 4], requireCompleteBorder);
+            if (sides[i] == null) return null;
+        }
+        var refined = new CameraPerspective.Point[4];
+        for (int i = 0; i < refined.length; i++) {
+            refined[i] = intersect(sides[(i + 3) % 4], sides[i], width, height);
+            if (refined[i] == null) return null;
+            double displacement = Math.hypot(refined[i].x() - source[i].x(), refined[i].y() - source[i].y());
+            if (displacement > 1.75 / GRID) {
+                if (!allowOneShallowCorner || displacement > 2.75 / GRID) return null;
+                allowOneShallowCorner = false;
+            }
+        }
+        return minimumSideWitnesses(grid, refined) == 5 ? refined : null;
+    }
+
+    /** A complete outline alone cannot determine which edge starts a heavily rolled score. */
+    private static CameraPerspective orientPaperOutline(byte[] gray, int width, int height,
+            int[][] grid, CameraPerspective.Point[] outline, int railGap, boolean completeBorder,
+            boolean allowShorterEdges) {
+        var corners = refinePaperOutline(gray, width, height, grid, outline, completeBorder);
+        if (corners == null) return null;
+        // Four pixel-refined source borders and the printed opening must prove this narrower view.
+        boolean foreshortened = railGap > 0;
+        double minimumWidth = foreshortened ? .39 : .40;
+        double minimumHeight = foreshortened ? .408 : .42;
+        var oriented = orientRefinedOutline(gray, width, height, corners, minimumWidth, minimumHeight, 0, completeBorder);
+        return oriented == null && foreshortened
+                ? orientRefinedOutline(gray, width, height, corners,
+                        allowShorterEdges ? .375 : .38, allowShorterEdges ? .39 : .40, railGap, completeBorder)
+                : oriented;
+    }
+
+    /** A bounded rotated frame may expose all four edges of a shorter compound view. */
+    private static CameraPerspective orientRotatedOutline(byte[] gray, int width, int height, int[][] grid,
+            PaperProposal positive, PaperProposal negative) {
+        boolean positiveReady = positive.corners != null && !positive.ambiguous;
+        boolean negativeReady = negative.corners != null && !negative.ambiguous;
+        if (positiveReady == negativeReady) return null;
+        var proposal = positiveReady ? positive : negative;
+        double angle = proposal.widerFrame ? COMPLETE_EDGE_FRAME_ANGLE : ALTERNATE_FRAME_ANGLE;
+        var frame = RotatedFrame.of(positiveReady ? angle : -angle, height / (double) width);
+        var source = Arrays.stream(proposal.corners).map(frame::source).toArray(CameraPerspective.Point[]::new);
+        // The rotated grid only proposes the outline. Require every original border profile
+        // and a printed opening before accepting the shorter physical edges.
+        if (proposal.widerFrame) {
+            var original = refinePaperOutline(gray, width, height, grid, source, true);
+            return original == null ? null
+                    : orientRefinedOutline(gray, width, height, original, .37, .365, 2, true, true);
+        }
+        if (proposal.outlineProof == OutlineProof.LEVEL_BORDER_REFIT) {
+            var original = refinePaperOutline(gray, width, height, grid, source, true, true);
+            return original == null ? null : orientRefinedOutline(gray, width, height, original, .375, .39, 2, true);
+        }
+        if (proposal.outlineProof == OutlineProof.SHORT_FLANK) {
+            var original = refinePaperOutline(gray, width, height, grid, source, true);
+            return original == null ? null : orientRefinedOutline(gray, width, height, original, .375, .365, 2, true);
+        }
+        if (proposal.outlineProof == OutlineProof.TRANSPOSED)
+            return orientPaperOutline(gray, width, height, grid, source, 0, true, false);
+        return orientPaperOutline(gray, width, height, grid, source, 2, true,
+                proposal.outlineProof != OutlineProof.STANDARD);
+    }
+
+    private static CameraPerspective orientRefinedOutline(byte[] gray, int width, int height,
+            CameraPerspective.Point[] corners, double minimumWidth, double minimumHeight, int railGap,
+            boolean completeBorder) {
+        return orientRefinedOutline(gray, width, height, corners, minimumWidth, minimumHeight, railGap,
+                completeBorder, false);
+    }
+
+    private static CameraPerspective orientRefinedOutline(byte[] gray, int width, int height,
+            CameraPerspective.Point[] corners, double minimumWidth, double minimumHeight, int railGap,
+            boolean completeBorder, boolean widerRailWindows) {
+        CameraPerspective best = null;
+        for (int i = 0; i < corners.length; i++) {
+            var tl = corners[i];
+            var tr = corners[(i + 1) % 4];
+            var br = corners[(i + 2) % 4];
+            var bl = corners[(i + 3) % 4];
+            double acrossX = (tr.x() - tl.x() + br.x() - bl.x()) * width;
+            double acrossY = (tr.y() - tl.y() + br.y() - bl.y()) * height;
+            double downX = (bl.x() - tl.x() + br.x() - tr.x()) * width;
+            double downY = (bl.y() - tl.y() + br.y() - tr.y()) * height;
+            // Measure the existing oblique limits in the frame of the proposed page axes.
+            // The rotation preserves the true visible lengths of all four edges.
+            double angle = Math.atan2(acrossY - downX, acrossX + downY);
+            double aspect = height / (double) width;
+            var aligned = RotatedFrame.of(angle, aspect);
+            if (CameraPerspective.fromObliqueCorners(aligned.analysis(tl), aligned.analysis(tr),
+                    aligned.analysis(br), aligned.analysis(bl), aspect, minimumWidth, minimumHeight, false) == null)
+                continue;
+            var candidate = CameraPerspective.checkedCorners(tl, tr, br, bl);
+            if (candidate == null || !hasPrintedOpening(candidate, gray, width, height, railGap,
+                    completeBorder, widerRailWindows))
+                continue;
+            if (best != null) return null;
+            best = candidate;
+        }
+        return best;
+    }
+
+    private static boolean hasPrintedOpening(
+            CameraPerspective candidate, byte[] gray, int width, int height, int railGap,
+            boolean completeBorder, boolean widerRailWindows) {
+        int probeWidth = 768, probeHeight = 994;
+        var raster = new byte[probeWidth * probeHeight];
+        for (int y = 0; y < probeHeight; y++)
+            for (int x = 0; x < probeWidth; x++) {
+                var point = candidate.source((x + .5) / probeWidth, (y + .5) / probeHeight);
+                raster[y * probeWidth + x] = (byte) Math.round(
+                        sourceTone(gray, width, height, point.x() * width, point.y() * height));
+            }
+        byte[] ink = orientationInk(raster, probeWidth, probeHeight);
+        byte[] staffInk = railGap > 0 ? joinStaffSamples(ink, probeWidth, probeHeight, railGap) : ink;
+        var staffs = RawStaffLineDetector.detectDeskewed(staffInk, probeWidth, probeHeight);
+        boolean projectedStaffs = completeBorder && staffs.isEmpty();
+        if (projectedStaffs) {
+            // Foreshortening can fragment the thin rules enough to fail the page-wide
+            // staff check. A projection proposes their rows for local ink checks.
+            int[] strength = new int[probeHeight];
+            for (int y = 0; y < strength.length; y++)
+                strength[y] = RawStaffLineDetector.countDarkRow(staffInk, y * probeWidth, probeWidth);
+            staffs = RawStaffLineDetector.detectFromStrength(strength, probeWidth / 5, probeHeight);
+            if (staffs.size() > 2) return false;
+        }
+        if (completeBorder && staffs.size() == 1)
+            return hasOpeningTrebleClef(ink, staffInk, probeWidth, probeHeight, staffs.get(0), widerRailWindows);
+        for (int i = 0; i + 1 < staffs.size(); i++) {
+            var upper = staffs.get(i);
+            var lower = staffs.get(i + 1);
+            float gap = (upper.gap() + lower.gap()) * .5f;
+            int span = lower.bottom() - upper.top();
+            if (upper.top() <= 0 || lower.bottom() >= probeHeight - 1 || gap < 6 || gap > 36
+                    || lower.top() - upper.bottom() < gap
+                    || Math.abs(upper.gap() - lower.gap()) > gap * .20f
+                    || span < gap * 8 || span > gap * 27) continue;
+            int right = Math.min(Math.round(probeWidth * .65f),
+                    probeWidth - Math.round((projectedStaffs ? 13 : 12) * gap));
+            for (int x = Math.round(4 * gap); x < right; x++) {
+                if (!joinsStaffPair(ink, probeWidth, upper.top(), lower.bottom(), x)
+                        || staffColumnSupport(staffInk, probeWidth, upper, lower, x - Math.round(2 * gap)) > 3)
+                    continue;
+                boolean staffToRight = true;
+                for (int step = 3; step <= 11 && staffToRight; step += 4) {
+                    int column = x + Math.round(step * gap);
+                    if (projectedStaffs) {
+                        // Three disjoint windows must each contain all ten original
+                        // rules. One resampled column can fall between rule fragments.
+                        int window = Math.round(3 * gap);
+                        int start = column - window / 2;
+                        staffToRight = railWindowSupport(ink, probeWidth, upper, start, window) == 5
+                                && railWindowSupport(ink, probeWidth, lower, start, window) == 5;
+                    } else {
+                        staffToRight = staffColumnSupport(staffInk, probeWidth, upper, lower, column) >= 8;
+                    }
+                }
+                if (staffToRight && GrandStaffDynamics.hasBrace(ink, probeWidth, probeHeight,
+                        x + Math.round(1.4f * gap), upper.top(), lower.bottom(), gap)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasOpeningTrebleClef(byte[] ink, byte[] rails, int width, int height,
+            RawStaffLineDetector.StaffLines staff, boolean widerRailWindows) {
+        int gap = Math.round(staff.gap());
+        if (gap < 8 || gap > 28 || staff.top() < gap * 2 || staff.bottom() + gap * 2 >= height) return false;
+        // With stronger foreshortening, two disjoint raw windows can preserve
+        // all five rules even when their individual resampled columns are uneven.
+        byte[] continuation = widerRailWindows ? ink : rails;
+        int window = (widerRailWindows ? 3 : 1) * gap;
+        int offset = (widerRailWindows ? 1 : 2) * gap;
+        int entry = gap * 4;
+        while (entry < width / 3 && !(railWindowSupport(rails, width, staff, entry, gap) >= 4
+                && railWindowSupport(continuation, width, staff, entry + offset, window) == 5
+                && railWindowSupport(continuation, width, staff, entry + offset + 3 * gap, window) == 5
+                && railWindowSupport(rails, width, staff, entry - 2 * gap, gap) <= 1)) entry++;
+        if (entry >= width / 3) return false;
+        int left = entry - gap / 2, right = entry + 4 * gap;
+        // The opening G clef has ink both above and below the staff. Its crown
+        // sits right of the lower curl, and original ink connects the two.
+        double crown = outerClefCenter(ink, width, left, right, staff.top(), -1, gap);
+        double curl = outerClefCenter(ink, width, left, right, staff.bottom(), 1, gap);
+        if (!(crown >= curl + gap * .10 && crown <= curl + gap)) return false;
+        return !new PrintedInkComponents().scan(ink, width, left, staff.top() - 2 * gap,
+                right, staff.bottom() + 2 * gap + 1, 0,
+                (minX, top, maxX, bottom, count) -> top > staff.top() - gap || bottom <= staff.bottom() + gap);
+    }
+
+    private static int railWindowSupport(byte[] rails, int width, RawStaffLineDetector.StaffLines staff,
+            int left, int columns) {
+        int supported = 0;
+        for (int y : staff.rows()) {
+            int hits = 0;
+            for (int x = left; x < left + columns; x++) {
+                int at = y * width + x;
+                if (rails[at - width] == 0 || rails[at] == 0 || rails[at + width] == 0) hits++;
+            }
+            if (hits >= (columns + 1) / 2) supported++;
+        }
+        return supported;
+    }
+
+    private static double outerClefCenter(
+            byte[] ink, int width, int left, int right, int rail, int direction, int gap) {
+        int minX = right, maxX = left, depth = 0, sum = 0, count = 0;
+        for (int distance = Math.round(gap * .55f); distance <= Math.round(gap * 1.85f); distance++) {
+            int row = (rail + direction * distance) * width;
+            for (int x = left; x < right; x++) {
+                if (ink[row + x] != 0) continue;
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+                depth = distance;
+                sum += x;
+                count++;
+            }
+        }
+        int span = maxX - minX + 1;
+        return minX > left && maxX < right - 1 && span >= gap * .65 && span <= gap * 2.25
+                && count >= gap * gap * .50 && depth >= gap * 1.1 ? sum / (double) count : Double.NaN;
+    }
+
+    /** Join only short holes bounded by two original horizontal ink samples. */
+    private static byte[] joinStaffSamples(byte[] ink, int width, int height, int maximumGap) {
+        byte[] rails = ink.clone();
+        for (int row = 0; row < height; row++) {
+            int start = row * width, end = start + width;
+            int previous = -1;
+            for (int pixel = start; pixel < end; pixel++) {
+                if (ink[pixel] != 0) continue;
+                int gap = pixel - previous - 1;
+                if (previous >= start && gap > 0 && gap <= maximumGap)
+                    Arrays.fill(rails, previous + 1, pixel, (byte) 0);
+                previous = pixel;
+            }
+        }
+        return rails;
+    }
+
+    private static byte[] orientationInk(byte[] gray, int width, int height) {
+        // Compare to nearby paper so a camera lighting gradient cannot erase thin rules.
+        int radius = 8;
+        byte[] ink = new byte[gray.length];
+        Arrays.fill(ink, (byte) 255);
+        int a = radius * (width + 1), b = radius * (width - 1);
+        for (int y = radius; y < height - radius; y++)
+            for (int x = radius; x < width - radius; x++) {
+                int i = y * width + x;
+                int paper = Math.max(Math.max(gray[i - a] & 255, gray[i - b] & 255),
+                        Math.max(gray[i + a] & 255, gray[i + b] & 255));
+                if (paper - (gray[i] & 255) >= 22) ink[i] = 0;
+            }
+        return ink;
+    }
+
+    private static boolean joinsStaffPair(byte[] ink, int width, int top, int bottom, int x) {
+        int hits = 0;
+        for (int y = top; y <= bottom; y++) {
+            int i = y * width + x;
+            if (ink[i - 1] == 0 || ink[i] == 0 || ink[i + 1] == 0) hits++;
+        }
+        return hits >= .92 * (bottom - top + 1);
+    }
+
+    private static int staffColumnSupport(byte[] ink, int width, RawStaffLineDetector.StaffLines upper,
+            RawStaffLineDetector.StaffLines lower, int x) {
+        int hits = 0;
+        for (var staff : List.of(upper, lower))
+            for (int y : staff.rows()) {
+                int i = y * width + x;
+                if (ink[i - width] == 0 || ink[i] == 0 || ink[i + width] == 0) hits++;
+            }
+        return hits;
+    }
+
+    private record PixelLine(double x, double y, double dx, double dy) {}
+
+    private static PixelLine refinePaperSide(byte[] gray, int width, int height,
+            CameraPerspective.Point a, CameraPerspective.Point b, boolean requireCompleteBorder) {
+        double x = a.x() * width, y = a.y() * height;
+        double dx = (b.x() - a.x()) * width, dy = (b.y() - a.y()) * height;
+        double length = Math.hypot(dx, dy);
+        if (length <= 0) return null;
+        double nx = -dy / length, ny = dx / length;
+        int radius = (int) Math.ceil(1.5 * Math.max(width, height) / GRID);
+        var profile = new double[2 * radius + 7];
+        var offsets = new double[11];
+        int steps = offsets.length + 1;
+        int count = 0, first = steps, last = 0;
+        double sumT = 0, sumU = 0, sumTT = 0, sumTU = 0;
+        for (int i = 1; i <= offsets.length; i++) {
+            double t = i / (double) steps;
+            for (int p = 0; p < profile.length; p++) {
+                int normal = p - radius - 3;
+                profile[p] = sourceTone(gray, width, height,
+                        x + t * dx + normal * nx, y + t * dy + normal * ny);
+            }
+            double offset = paperTransition(profile, radius);
+            offsets[i - 1] = offset;
+            if (!Double.isFinite(offset)) continue;
+            count++;
+            first = Math.min(first, i);
+            last = i;
+            sumT += t;
+            sumU += offset;
+            sumTT += t * t;
+            sumTU += t * offset;
+        }
+        // A line must have corroboration near both ends as well as through the middle.
+        if (count < (requireCompleteBorder ? offsets.length : 8) || first > 3 || last < 9) return null;
+        double slope = (count * sumTU - sumT * sumU) / (count * sumTT - sumT * sumT);
+        double intercept = (sumU - slope * sumT) / count;
+        double tolerance = Math.max(1.25, radius * .10);
+        for (int i = 0; i < offsets.length; i++)
+            if (Math.abs(offsets[i] - (intercept + slope * (i + 1) / steps)) > tolerance) return null;
+        return new PixelLine(x + intercept * nx, y + intercept * ny, dx + slope * nx, dy + slope * ny);
+    }
+
+    private static double paperTransition(double[] profile, int radius) {
+        int end = profile.length - 1;
+        double outside = middleTone(profile[0], profile[1], profile[2]);
+        double inside = middleTone(profile[end - 2], profile[end - 1], profile[end]);
+        if (!(inside >= 145 && inside - outside >= 28)) return Double.NaN;
+        double middle = (inside + outside) * .5;
+        double crossing = Double.NaN;
+        for (int i = 4; i <= end - 3; i++) {
+            double before = profile[i - 1], after = profile[i];
+            if (!(before <= middle && after > middle
+                    && profile[i - 3] < middle && profile[i + 3] > middle)) continue;
+            if (Double.isFinite(crossing)) return Double.NaN;
+            crossing = i - radius - 4 + (middle - before) / (after - before);
+        }
+        return crossing;
+    }
+
+    private static double middleTone(double a, double b, double c) {
+        return a + b + c - Math.min(a, Math.min(b, c)) - Math.max(a, Math.max(b, c));
+    }
+
+    private static double sourceTone(byte[] gray, int width, int height, double x, double y) {
+        x -= .5;
+        y -= .5;
+        int left = (int) Math.floor(x), top = (int) Math.floor(y);
+        if (left < 0 || left >= width - 1 || top < 0 || top >= height - 1) return Double.NaN;
+        int at = top * width + left;
+        double fx = x - left, fy = y - top;
+        return (1 - fy) * ((1 - fx) * (gray[at] & 255) + fx * (gray[at + 1] & 255))
+                + fy * ((1 - fx) * (gray[at + width] & 255) + fx * (gray[at + width + 1] & 255));
+    }
+
+    private static CameraPerspective.Point intersect(PixelLine a, PixelLine b, int width, int height) {
+        double divisor = a.dx() * b.dy() - a.dy() * b.dx();
+        if (Math.abs(divisor) < 1) return null;
+        double t = ((b.x() - a.x()) * b.dy() - (b.y() - a.y()) * b.dx()) / divisor;
+        return new CameraPerspective.Point((a.x() + t * a.dx()) / width, (a.y() + t * a.dy()) / height);
     }
 
     private record RotatedFrame(double cos, double sinByAspect, double sinOverAspect) {
+        static RotatedFrame of(double angle, double aspect) {
+            double sin = Math.sin(angle);
+            return new RotatedFrame(Math.cos(angle), sin * aspect, sin / aspect);
+        }
+
         private CameraPerspective.Point source(CameraPerspective.Point point) {
             double x = point.x() - .5, y = point.y() - .5;
             return new CameraPerspective.Point(.5 + cos * x - sinByAspect * y,
                     .5 + sinOverAspect * x + cos * y);
+        }
+
+        private CameraPerspective.Point analysis(CameraPerspective.Point point) {
+            double x = point.x() - .5, y = point.y() - .5;
+            return new CameraPerspective.Point(.5 + cos * x + sinByAspect * y,
+                    .5 - sinOverAspect * x + cos * y);
         }
 
         private int[][] samples(int[][] grid) {
@@ -278,11 +1002,17 @@ final class CameraPaperBoundary {
         }
     }
 
-    private static int minimumSideWitnesses(int[][] grid, CameraPerspective.Point[] corners) {
+    private static double paperCornerMargin(CameraPerspective.Point[] corners) {
+        double margin = 1;
         for (var corner : corners) {
-            double x = corner.x() * GRID - .5, y = corner.y() * GRID - .5;
-            if (!(x >= 4 && x <= LAST - 4 && y >= 4 && y <= LAST - 4)) return 0;
+            margin = Math.min(margin, Math.min(corner.x(), 1 - corner.x()));
+            margin = Math.min(margin, Math.min(corner.y(), 1 - corner.y()));
         }
+        return margin;
+    }
+
+    private static int minimumSideWitnesses(int[][] grid, CameraPerspective.Point[] corners) {
+        if (!(paperCornerMargin(corners) >= 4.5 / GRID)) return 0;
         int minimumWitnesses = 5;
         for (int i = 0; i < corners.length; i++) {
             var first = corners[i];

@@ -42,6 +42,18 @@ public class RoundedTenutoInkTest {
     }
 
     @Test
+    public void onlyTheRegisteredLedgerRowLosesItsTenutoRole() {
+        rect(108, 131, 97, 99);
+        for (var rows : List.of(new NoteArticulationDetector.LedgerRows(98, 84),
+                                new NoteArticulationDetector.LedgerRows(88, 74))) {
+            var note = new NoteArticulationDetector.Anchor(120, 120, 14, 0,
+                    null, Float.NaN, Float.NaN, 1, 2, rows);
+            int result = NoteArticulationDetector.detect(labels, gray, W, H, List.of(note))[0];
+            assertEquals(rows.outer() == 98 ? 0 : NoteArticulation.TENUTO, result);
+        }
+    }
+
+    @Test
     public void fractionalWidthAllowsOnlyOneRasterPixel() {
         rect(108, 131, 97, 99);
         assertEquals(NoteArticulation.TENUTO, marks());

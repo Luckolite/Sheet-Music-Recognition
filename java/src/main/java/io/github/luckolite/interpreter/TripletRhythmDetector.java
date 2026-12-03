@@ -954,6 +954,7 @@ final class TripletRhythmDetector {
         List<ScoreNoteEvent> result =
                 new ArrayList<>(beamedTuplets(
                         notes, soundingGroups, measures, gray, width, height, 7, virtualStart, false));
+        recoverRepeatedSeptuplets(result, virtualStart, measures, gray, width, height);
         List<Glyph> clearThrees = new ArrayList<>();
         List<OwnedPrintedThree> ownedPrintedThrees = new ArrayList<>();
         List<Onset> groups = virtualStart >= notes.size()
@@ -2498,6 +2499,83 @@ final class TripletRhythmDetector {
         }
         return List.copyOf(result);
     }
+
+    private record RepeatedPitch(int measure, int staff, int pitch) {}
+
+    /**
+     * Some repeated-note groups have shortened or faint stems near the beam starts.
+     * A printed seven can resolve those local beam estimates only when both rails
+     * terminate at the seven actual, equally spaced attacks.
+     */
+    private static void recoverRepeatedSeptuplets(List<ScoreNoteEvent> notes, int realCount,
+            List<MeasureRegion> measures, byte[] gray, int width, int height) {
+        var repeats = new java.util.HashMap<RepeatedPitch, List<Integer>>();
+        for (int i = 0; i < Math.min(realCount, notes.size()); i++) {
+            var n = notes.get(i);
+            if (n.staffCount() != 2 || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.visualSize() != ScoreNoteEvent.VisualSize.FULL || n.tupletDivisor() != 1
+                    || n.augmentationDots() != 0 || n.tiedFromPrevious() || n.crossStaffBeam()
+                    || n.measureIndex() < 0 || n.measureIndex() >= measures.size()
+                    || (n.articulations() & NoteOrnament.GRACE) != 0) continue;
+            repeats.computeIfAbsent(new RepeatedPitch(n.measureIndex(), n.staffIndex(), n.staffStep()), key -> new ArrayList<>())
+                    .add(i);
+        }
+        List<RawStaffLineDetector.StaffLines> printed = null;
+        for (var attacks : repeats.values()) {
+            if (attacks.size() < 7) continue;
+            attacks.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            for (int start = 0; start <= attacks.size() - 7; start++) {
+                var group = attacks.subList(start, start + 7);
+                var bar = measures.get(notes.get(group.get(0)).measureIndex());
+                float[] xs = new float[7];
+                float high = Float.POSITIVE_INFINITY, low = Float.NEGATIVE_INFINITY, centerY = 0;
+                float smallest = Float.POSITIVE_INFINITY, largest = 0;
+                int beamed = 0;
+                boolean blocked = false;
+                for (int i = 0; i < xs.length; i++) {
+                    var n = notes.get(group.get(i));
+                    xs[i] = (bar.left() + n.positionInMeasure() * (bar.right() - bar.left())) * width;
+                    float y = n.pageY() * height;
+                    high = Math.min(high, y);
+                    low = Math.max(low, y);
+                    centerY += y;
+                    if (n.beamCount() >= 2) beamed++;
+                    if (n.tupletDivisor() != 1) blocked = true;
+                    if (i > 0) {
+                        float distance = xs[i] - xs[i - 1];
+                        smallest = Math.min(smallest, distance);
+                        largest = Math.max(largest, distance);
+                    }
+                }
+                if (blocked || beamed < 3 || smallest < 8 || largest > smallest * 1.3f
+                        || low - high > smallest * .23f) continue;
+                if (printed == null) printed = RawStaffLineDetector.detect(gray, width, height);
+                float y = centerY / xs.length;
+                float gap = 0;
+                for (var staff : printed) {
+                    if (y < staff.top() - staff.gap() * .28f || y > staff.bottom() + staff.gap() * .28f)
+                        continue;
+                    if (gap != 0) {
+                        gap = 0;
+                        break;
+                    }
+                    gap = staff.gap();
+                }
+                if (gap < 8 || smallest < gap * .85f || largest > gap * 2.1f) continue;
+                var numeral = findContrastedNumeral(gray, width, height, xs[0], xs[6], high, low, gap,
+                        true, Float.NaN, Float.NaN, 7);
+                if (numeral == null || Math.abs((numeral.left() + numeral.right() - xs[0] - xs[6]) * .5f)
+                        > gap * .7f || insideOtherSystem(numeral, bar, measures, width, height)) continue;
+                int beamSide = numeral.bottom() < high ? 1 : -1;
+                if (!BoundedTupletBeam.repeatedTwo(gray, width, height, xs, y, gap, beamSide)) continue;
+                for (int index : group)
+                    notes.set(index, notes.get(index).withBeamAndStem(2, -beamSide).withTupletRatio(7, 4));
+            }
+        }
+    }
+
+
+
 
     /**
      * A numeral on the side opposite the stems can align with the two central heads even

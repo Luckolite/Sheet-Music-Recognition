@@ -33,6 +33,16 @@ final class FadedUpStemNoteSupport {
             int b,
             float gap,
             Budget budget) {
+        return proves(labels, gray, w, h, l, t, r, b, gap, budget, -1);
+    }
+
+    static boolean provesDownStemEndingInBeam(byte[] labels, byte[] gray, int w, int h,
+            int l, int t, int r, int b, float gap, Budget budget) {
+        return proves(labels, gray, w, h, l, t, r, b, gap, budget, 1);
+    }
+
+    private static boolean proves(byte[] labels, byte[] gray, int w, int h,
+            int l, int t, int r, int b, float gap, Budget budget, int direction) {
         if (labels == null
                 || gray == null
                 || budget == null
@@ -52,14 +62,16 @@ final class FadedUpStemNoteSupport {
         int ww = r - l + 1, hh = b - t + 1;
         if (ww < gap * .55f || ww > gap * 1.6f || hh < gap * .4f || hh > gap * 1.2f) return false;
         int reach = Math.round(gap * 4), radius = Math.max(1, Math.round(gap * .30f));
-        int first = r - radius, last = r + radius, paperStep = Math.max(3, Math.round(gap * .4f));
-        if (first - paperStep - 2 < 0 || last + paperStep + 2 >= w || t - reach < 0) return false;
+        int edge = direction < 0 ? r : l;
+        int first = edge - radius, last = edge + radius, paperStep = Math.max(3, Math.round(gap * .4f));
+        if (first - paperStep - 2 < 0 || last + paperStep + 2 >= w || (direction < 0 ? t - reach < 0 : b + reach >= h)) return false;
         long columns = (long) last - first + 1;
         // Prepay every possible label/gray lookup, including roots and six exterior samples.
         long charge =
                 (long) ww * hh * 2
-                        + columns * ((long) hh * (2 * radius + 3) + (long) (reach + hh + 1) * 12);
-        if (charge > 32768 || !budget.debit(charge)) return false;
+                        + columns * ((long) hh * (2 * radius + 3) + (long) (reach + hh + 1) * 12
+                                + (direction > 0 ? (long) (reach - (int) (gap * 2.5f) + 2) * 2 * paperStep : 0));
+        if (charge > (direction < 0 ? 32768 : 65536) || !budget.debit(charge)) return false;
         int semantic = 0, supported = 0;
         int[] quadrants = new int[4];
         int[] rootFrom = new int[hh];
@@ -72,7 +84,7 @@ final class FadedUpStemNoteSupport {
                     if ((gray[y * w + x] & 255) < 205) {
                         supported++;
                         quadrants[(y > my ? 2 : 0) + (x > mx ? 1 : 0)]++;
-                        rootFrom[y - t] = x;
+                        if (direction < 0 || rootFrom[y - t] < 0) rootFrom[y - t] = x;
                     }
                 }
         if (semantic < Math.max(8, Math.round(gap * gap * .11f)) || supported * 2 < semantic)
@@ -91,7 +103,7 @@ final class FadedUpStemNoteSupport {
                         connected = false;
                         break;
                     }
-                if (connected) root = y;
+                if (connected && (direction < 0 || root < 0)) root = y;
             }
             if (root < 0) continue;
             int blanks = 0,
@@ -100,7 +112,9 @@ final class FadedUpStemNoteSupport {
                     semanticRows = 0,
                     supportRows = 0,
                     lastInk = root;
-            for (int y = root; y >= root - reach; y--) {
+            int darkBeamRows = 0;
+            for (int distance = 0; distance <= reach; distance++) {
+                int y = root + distance * direction;
                 int leftPaper =
                         median(
                                 gray[y * w + x - paperStep - 1] & 255,
@@ -133,13 +147,25 @@ final class FadedUpStemNoteSupport {
                     if (++blanks > maximumGap) break;
                 }
                 int complete = segments + segment / minimumSegment;
-                if (root - lastInk >= gap * 2.5f
+                darkBeamRows = direction > 0 && distance >= gap * 2.5f
+                        && wideDarkInk(gray, w, x, y, paperStep) ? darkBeamRows + 1 : 0;
+                if (Math.abs(root - lastInk) >= gap * 2.5f
                         && complete >= 3
                         && supportRows >= gap * 1.8f
-                        && semanticRows >= Math.max(6, Math.round(gap * .72f))) return true;
+                        && semanticRows >= Math.max(6, Math.round(gap * .72f))
+                        && (direction < 0 || darkBeamRows >= 3)) return true;
             }
         }
         return false;
+    }
+
+    private static boolean wideDarkInk(byte[] gray, int width, int x, int y, int reach) {
+        int left = 0, right = 0;
+        for (int dx = 1; dx <= reach; dx++) {
+            if ((gray[y * width + x - dx] & 255) < 175) left++;
+            if ((gray[y * width + x + dx] & 255) < 175) right++;
+        }
+        return left * 4 >= reach * 3 && right * 4 >= reach * 3;
     }
 
     private static int median(int a, int b, int c) {

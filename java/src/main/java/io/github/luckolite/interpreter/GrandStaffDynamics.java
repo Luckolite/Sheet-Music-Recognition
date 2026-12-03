@@ -132,9 +132,17 @@ final class GrandStaffDynamics {
         float span = bottom - top;
         if (!Float.isFinite(gap + top + bottom) || gap < 6 || gap > 36
                 || span < gap * 8 || span > gap * 27) return false;
-        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 0);
+        int inkThreshold = 145;
+        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 0, inkThreshold, gap);
         // A thin scanned rule can drift into the neighboring column.
-        if (rule < 0) rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 1);
+        if (rule < 0) rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 1, inkThreshold, gap);
+        if (rule < 0) {
+            // A washed-out opening rule can sit within the quantized first-bar boundary.
+            // It still needs the long rule and a separate verified brace contour.
+            inkThreshold = 161;
+            rule = openingRule(gray, width, height, beforeX, top, bottom, gap,
+                    1, inkThreshold, 0);
+        }
         if (rule < 0) return false;
         int left = Math.max(0, Math.round(rule - gap * 4));
         int right = Math.min(width, Math.round(rule - gap * .22f));
@@ -146,7 +154,8 @@ final class GrandStaffDynamics {
         int[] queue = new int[seen.length];
         var fragments = new ArrayList<BraceTrace>();
         for (int p = 0; p < seen.length; p++) {
-            if (seen[p] || (gray[(p / w + y0) * width + p % w + left] & 255) >= 145) continue;
+            if (seen[p] || (gray[(p / w + y0) * width + p % w + left] & 255) >= inkThreshold)
+                continue;
             int size = 1;
             queue[0] = p;
             seen[p] = true;
@@ -160,7 +169,7 @@ final class GrandStaffDynamics {
                 for (int ny = Math.max(0, y - 1); ny <= Math.min(h - 1, y + 1); ny++)
                     for (int nx = Math.max(0, x - 1); nx <= Math.min(w - 1, x + 1); nx++) {
                         int p2 = ny * w + nx;
-                        if (!seen[p2] && (gray[(ny + y0) * width + nx + left] & 255) < 145) {
+                        if (!seen[p2] && (gray[(ny + y0) * width + nx + left] & 255) < inkThreshold) {
                             seen[p2] = true;
                             queue[size++] = p2;
                         }
@@ -202,19 +211,20 @@ final class GrandStaffDynamics {
     }
 
     private static int openingRule(byte[] gray, int width, int height, int beforeX,
-            float top, float bottom, float gap, int tolerance) {
+            float top, float bottom, float gap, int tolerance, int inkThreshold, float clearance) {
         int a = Math.max(0, Math.round(top + gap * .4f));
         int b = Math.min(height - 1, Math.round(bottom - gap * .4f));
-        int start = Math.max(tolerance, Math.round(beforeX - gap * 13));
-        int end = Math.min(width - 1 - tolerance, Math.round(beforeX - gap));
+        float reach = clearance == 0 ? gap : gap * 13;
+        int start = Math.max(tolerance, Math.round(beforeX - reach));
+        int end = Math.min(width - 1 - tolerance, Math.round(beforeX - clearance));
         int best = -1, support = 0;
         for (int x = start; x <= end; x++) {
             int ink = 0, run = 0, longest = 0;
             for (int y = a; y <= b; y++) {
                 int pixel = y * width + x;
-                boolean dark = (gray[pixel] & 255) < 145;
-                if (tolerance != 0) dark |= (gray[pixel - 1] & 255) < 145
-                        || (gray[pixel + 1] & 255) < 145;
+                boolean dark = (gray[pixel] & 255) < inkThreshold;
+                if (tolerance != 0) dark |= (gray[pixel - 1] & 255) < inkThreshold
+                        || (gray[pixel + 1] & 255) < inkThreshold;
                 if (dark) {
                     ink++;
                     longest = Math.max(longest, ++run);

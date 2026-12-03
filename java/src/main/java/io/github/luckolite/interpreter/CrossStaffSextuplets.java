@@ -36,7 +36,7 @@ final class CrossStaffSextuplets {
                 columns.get(n.measureIndex()).add(i);
         }
         var numerals = new ArrayList<Group>();
-        var accepted = new ArrayList<Group>();
+        var continued = new ArrayList<Group>();
         for (int m = 0; m < columns.size(); m++) {
             final int barIndex = m;
             var meter = meters.stream().filter(x -> x.measureIndex() <= barIndex)
@@ -53,7 +53,9 @@ final class CrossStaffSextuplets {
                 float right = beat + 1 == anchors.size() ? 1
                         : notes.get(anchors.get(beat + 1)).positionInMeasure();
                 int rest = openingRest(rests, m, left);
-                if (rest < 0) continue;
+                boolean mayContinue = numerals.size() == 1 && numerals.get(0).measure() < m
+                        && sameSystem(measures.get(m - 1), bar);
+                if (rest < 0 && !mayContinue) continue;
                 var moving = ordered.stream().filter(i -> {
                     var n = notes.get(i);
                     return n.positionInMeasure() > left + .025f
@@ -73,9 +75,31 @@ final class CrossStaffSextuplets {
                             * (bar.right() - bar.left())) * width, n.pageY() * height);
                 }
                 float gap = staff.gap();
-                if (!printedRails(gray, width, height, heads, gap, 3.1f)) continue;
-                if (printedSix(gray, width, height, heads, staff)) numerals.add(group);
-                accepted.add(group);
+                boolean rails = printedRails(gray, width, height, heads, gap, 3.1f);
+                if (rest >= 0 && rails) {
+                    if (printedSix(gray, width, height, heads, staff)) numerals.add(group);
+                }
+                if (!mayContinue) continue;
+                if (rest >= 0 && rails) {
+                    continued.add(group.withSustain(sharedQuarter(notes, ordered, moving.get(0),
+                            gray, width, height, heads[0], gap)));
+                    continue;
+                }
+                if (!sameSystem(measures.get(m - 1), bar)
+                        || !rails && !printedRails(gray, width, height, heads, gap, 3.1f, true))
+                    continue;
+                var exemplar = numerals.get(0);
+                var recovered = repeatedRest(gray, width, height, gap, bar, m, left,
+                        rests.get(exemplar.rest()), measures.get(exemplar.measure()), heads[0].x());
+                if (recovered != null) {
+                    int previousRest = nearbyShortRest(rests, m, left);
+                    if (previousRest >= -1)
+                        continued.add(new Group(m, beat, previousRest, moving,
+                                new RestRecovery(recovered, restBulbAlias(notes, ordered, bar,
+                                        recovered, gray, width, height, gap)),
+                                sharedQuarter(notes, ordered, moving.get(0),
+                                        gray, width, height, heads[0], gap)));
+                }
             }
         }
         if (numerals.isEmpty()) return original;
@@ -90,7 +114,7 @@ final class CrossStaffSextuplets {
                 if (region.left() <= prior.left() || region.top() >= prior.bottom()
                         || region.bottom() <= prior.top()) break;
                 final int candidate = m;
-                var closed = accepted.stream().filter(g -> g.measure() == candidate).toList();
+                var closed = continued.stream().filter(g -> g.measure() == candidate).toList();
                 if (closed.size() != 2 || closed.get(0).beat() != 0 || closed.get(1).beat() != 1
                         || notes.get(closed.get(0).moving().get(4)).positionInMeasure() >= .5f
                         || notes.get(closed.get(1).moving().get(0)).positionInMeasure() <= .5f) break;
@@ -198,10 +222,20 @@ final class CrossStaffSextuplets {
             List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, List<Group> qualified) {
         var marked = new ArrayList<>(notes);
         var scaled = new ArrayList<>(rests);
+        var restAliases = new java.util.BitSet();
         for (var group : qualified) {
-            var rest = rests.get(group.rest());
-            scaled.set(group.rest(), new ScoreRestEvent(rest.measureIndex(), rest.positionInMeasure(),
-                    rest.pageY(), rest.pageHeight(), rest.staffIndex(), rest.staffCount(), SLOT));
+            var recovery = group.recoveredRest();
+            var rest = recovery == null ? rests.get(group.rest()) : recovery.rest();
+            if (recovery != null && recovery.noteAlias() >= 0) restAliases.set(recovery.noteAlias());
+            var sextupletRest = new ScoreRestEvent(rest.measureIndex(), rest.positionInMeasure(),
+                    rest.pageY(), rest.pageHeight(), rest.staffIndex(), rest.staffCount(), SLOT);
+            if (group.rest() >= 0) scaled.set(group.rest(), sextupletRest);
+            else scaled.add(sextupletRest);
+            if (group.sustain() >= 0) {
+                var sustain = notes.get(group.sustain());
+                marked.set(group.sustain(), sustain.withStemDirection(1).withTupletRatio(6, 4)
+                        .withLeadingRest((float) SLOT));
+            }
             for (int j = 0; j < 5; j++) {
                 int index = group.moving().get(j);
                 var note = notes.get(index).withTupletRatio(6, 4).withCrossStaffBeam()
@@ -210,10 +244,27 @@ final class CrossStaffSextuplets {
                 marked.set(index, note);
             }
         }
+        for (int i = restAliases.length() - 1; i >= 0; i = restAliases.previousSetBit(i - 1))
+            marked.remove(i);
+        if (scaled.size() != rests.size())
+            scaled.sort(Comparator.comparingInt(ScoreRestEvent::measureIndex)
+                    .thenComparingDouble(ScoreRestEvent::positionInMeasure)
+                    .thenComparingInt(ScoreRestEvent::staffIndex));
         return new TripletRhythmDetector.Rhythm(List.copyOf(marked), List.copyOf(scaled));
     }
 
-    private record Group(int measure, int beat, int rest, List<Integer> moving) {}
+    private record Group(
+            int measure, int beat, int rest, List<Integer> moving,
+            RestRecovery recoveredRest, int sustain) {
+        Group(int measure, int beat, int rest, List<Integer> moving) {
+            this(measure, beat, rest, moving, null, -1);
+        }
+
+        Group withSustain(int index) {
+            return new Group(measure, beat, rest, moving, recoveredRest, index);
+        }
+    }
+    private record RestRecovery(ScoreRestEvent rest, int noteAlias) {}
     private record Head(float x, float y) {}
     private record Shaft(int x, int cap) {}
 
@@ -241,6 +292,142 @@ final class CrossStaffSextuplets {
         return owner;
     }
 
+    private static int nearbyShortRest(List<ScoreRestEvent> rests, int bar, float position) {
+        int owner = -1;
+        for (int i = 0; i < rests.size(); i++) {
+            var r = rests.get(i);
+            if (r.measureIndex() == bar && r.staffCount() == 2 && r.staffIndex() == 0
+                    && r.kind() == ScoreRestEvent.Kind.LITERAL
+                    && (r.durationBeats() == .25 || r.durationBeats() == .5)
+                    && Math.abs(r.positionInMeasure() - position) <= .03f) {
+                if (owner >= 0) return -2;
+                owner = i;
+            }
+        }
+        return owner;
+    }
+
+    /** Match both bulbs and the tail against the already proved same-system numbered rest. */
+    static ScoreRestEvent repeatedRest(byte[] gray, int width, int height, float gap,
+            MeasureRegion bar, int measure, float pulse, ScoreRestEvent reference,
+            MeasureRegion source, float firstHeadX) {
+        int radius = Math.round(gap);
+        if (radius < 6 || radius > 48) return null;
+        int sourceX = Math.round((source.left()
+                + reference.positionInMeasure() * (source.right() - source.left())) * width);
+        int sourceY = Math.round(reference.pageY() * height);
+        int pulseX = Math.round((bar.left() + pulse * (bar.right() - bar.left())) * width);
+        int minX = pulseX - Math.round(.65f * gap);
+        int maxX = Math.min(pulseX + Math.round(.50f * gap), Math.round(firstHeadX) - radius);
+        int reachY = Math.round(.85f * gap);
+        if (sourceX - 2 * radius < 0 || sourceX + 2 * radius >= width
+                || minX - 2 * radius < 0 || maxX + 2 * radius >= width
+                || sourceY - reachY - 2 * radius < 0 || sourceY + reachY + 2 * radius >= height)
+            return null;
+        var sourceMask = new boolean[4 * radius + 1];
+        for (int dy = -2 * radius; dy <= 2 * radius; dy++)
+            sourceMask[dy + 2 * radius] = ruleRow(gray, width, height, sourceX, sourceY + dy, radius);
+        double best = .84;
+        int bestX = -1, bestY = -1;
+        for (int y = sourceY - reachY; y <= sourceY + reachY; y++)
+            for (int x = minX; x <= maxX; x++) {
+                int upperTotal = 0, upperBoth = 0, lowerTotal = 0, lowerBoth = 0;
+                for (int dy = -2 * radius; dy <= 2 * radius; dy++) {
+                    if (sourceMask[dy + 2 * radius]
+                            || ruleRow(gray, width, height, x, y + dy, radius)) continue;
+                    for (int dx = -radius; dx <= radius; dx++) {
+                        boolean a = dark(gray, width, height, sourceX + dx, sourceY + dy);
+                        boolean b = dark(gray, width, height, x + dx, y + dy);
+                        int both = a && b ? 2 : 0;
+                        int total = (a ? 1 : 0) + (b ? 1 : 0);
+                        if (dy < 0) {
+                            upperTotal += total;
+                            upperBoth += both;
+                        } else {
+                            lowerTotal += total;
+                            lowerBoth += both;
+                        }
+                    }
+                }
+                if (upperTotal == 0 || lowerTotal == 0
+                        || upperBoth < upperTotal * .76 || lowerBoth < lowerTotal * .76) continue;
+                double agreement = (upperBoth + lowerBoth) / (double) (upperTotal + lowerTotal);
+                if (agreement > best) {
+                    best = agreement;
+                    bestX = x;
+                    bestY = y;
+                }
+            }
+        if (bestX < 0) return null;
+        float position = (bestX / (float) width - bar.left()) / (bar.right() - bar.left());
+        return new ScoreRestEvent(measure, position, bestY / (float) height, reference.pageHeight(),
+                0, 2, SLOT);
+    }
+
+    private static boolean ruleRow(byte[] gray, int width, int height, int x, int y, int radius) {
+        int left = 0, right = 0;
+        for (int dx = radius + 1; dx <= 2 * radius; dx++) {
+            if (dark(gray, width, height, x - dx, y)) left++;
+            if (dark(gray, width, height, x + dx, y)) right++;
+        }
+        return left >= radius * .84f && right >= radius * .84f;
+    }
+
+    /** The upper bulb of a proved rest can be segmented as an unstemmed eighth-note head. */
+    static int restBulbAlias(List<ScoreNoteEvent> notes, List<Integer> ordered, MeasureRegion bar,
+            ScoreRestEvent rest, byte[] gray, int width, int height, float gap) {
+        float span = (bar.right() - bar.left()) * width;
+        float left = bar.left() * width;
+        float rx = left + rest.positionInMeasure() * span;
+        float ry = rest.pageY() * height;
+        int owner = -1;
+        for (int index : ordered) {
+            var note = notes.get(index);
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.staffIndex() != rest.staffIndex()
+                    || note.staffCount() != rest.staffCount() || note.beamCount() != 1
+                    || note.stemDirection() != 0 || note.unbeamedDurationBeats() != 0
+                    || note.augmentationDots() != 0 || note.tupletDivisor() != 1
+                    || note.crossStaffBeam() || note.tiedFromPrevious() || note.boundaryTies() != 0
+                    || note.articulations() != 0) continue;
+            float x = left + note.positionInMeasure() * span, y = note.pageY() * height;
+            float dx = (x - rx) / gap, dy = (y - ry) / gap;
+            if (dx < -.65f || dx > .25f || dy < -1.65f || dy > -.65f
+                    || !dark(gray, width, height, Math.round(x), Math.round(y))) continue;
+            var head = new Head(x, y);
+            if (shaft(gray, width, height, head, gap, -1) != null
+                    || shaft(gray, width, height, head, gap, 1) != null) continue;
+            if (owner >= 0) return -1;
+            owner = index;
+        }
+        return owner;
+    }
+
+    private static int sharedQuarter(List<ScoreNoteEvent> notes, List<Integer> ordered, int first,
+            byte[] gray, int width, int height, Head head, float gap) {
+        var moving = notes.get(first);
+        int owner = -1;
+        for (int index : ordered) {
+            var n = notes.get(index);
+            if (!sameHeadQuarter(n, moving) || n.tupletDivisor() != 1) continue;
+            if (owner >= 0) return -1;
+            owner = index;
+        }
+        if (owner < 0) return -1;
+        var up = shaft(gray, width, height, head, gap, 1);
+        return up != null && (head.y() - up.cap()) / gap >= 1.9f
+                && (head.y() - up.cap()) / gap <= 5f ? owner : -1;
+    }
+
+    private static boolean sameHeadQuarter(ScoreNoteEvent quarter, ScoreNoteEvent moving) {
+        return quarter.kind() == ScoreNoteEvent.Kind.PITCHED && quarter.staffIndex() == 0
+                && quarter.staffCount() == 2 && quarter.beamCount() == 0
+                && quarter.unbeamedDurationBeats() == 1 && quarter.augmentationDots() == 0
+                && !quarter.crossStaffBeam() && (quarter.articulations() & NoteOrnament.GRACE) == 0
+                && quarter.positionInMeasure() == moving.positionInMeasure()
+                && quarter.pageY() == moving.pageY()
+                && quarter.diatonicPitchIdentity() == moving.diatonicPitchIdentity();
+    }
+
     private static boolean bassQuarter(ScoreNoteEvent n) {
         return n.staffIndex() == 1 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.stemDirection() == 1 && n.beamCount() == 0 && n.unbeamedDurationBeats() == 1
@@ -255,6 +442,11 @@ final class CrossStaffSextuplets {
     }
 
     private static boolean printedRails(byte[] gray, int width, int height, Head[] heads, float gap, float maximumSpacing) {
+        return printedRails(gray, width, height, heads, gap, maximumSpacing, false);
+    }
+
+    private static boolean printedRails(byte[] gray, int width, int height, Head[] heads,
+            float gap, float maximumSpacing, boolean continuation) {
         if (gap < 6 || gap > 48 || heads[3].y() - heads[2].y() < gap * 4) return false;
         var shafts = new Shaft[5];
         for (int i = 0; i < shafts.length; i++) {
@@ -270,7 +462,7 @@ final class CrossStaffSextuplets {
             float separation = cap(shafts[0], shafts[i].x(), slope) - shafts[i].cap();
             if (separation < gap * .93 || separation > gap * 1.57) return false;
         }
-        return connectedTwoRails(gray, width, height, shafts, slope, gap);
+        return connectedTwoRails(gray, width, height, shafts, slope, gap, continuation);
     }
 
     /** The paired rails under six same-direction stems must reach both outer stems. */
@@ -287,20 +479,26 @@ final class CrossStaffSextuplets {
         if (Math.abs(slope) > .35f) return false;
         for (var shaft : shafts)
             if (Math.abs(shaft.cap() - cap(shafts[0], shaft.x(), slope)) > gap * .30f) return false;
-        return connectedTwoRails(gray, width, height, shafts, slope, gap);
+        return connectedTwoRails(gray, width, height, shafts, slope, gap, false);
     }
 
     private static boolean connectedTwoRails(byte[] gray, int width, int height, Shaft[] shafts,
-            float slope, float gap) {
+            float slope, float gap, boolean continuation) {
+        boolean weakSpan = false;
         for (int i = 1; i < shafts.length; i++) {
             int hits = 0;
             for (int sample = 2; sample <= 8; sample++) {
                 int x = Math.round(shafts[i - 1].x()
                         + (shafts[i].x() - shafts[i - 1].x()) * sample / 10f);
-                if (twoRails(gray, width, height, x, cap(shafts[0], x, slope) - gap * .26f, gap))
+                if (twoRails(gray, width, height, x, cap(shafts[0], x, slope) - gap * .26f,
+                        gap, continuation ? 1 : gap * .09f))
                     hits++;
             }
-            if (hits < 5) return false;
+            if (hits >= 5) continue;
+            // One span may have a partially filled white channel. The two complete
+            // centerlines are still required through all spans.
+            if (!continuation || weakSpan || hits < 3) return false;
+            weakSpan = true;
         }
         // Both selected bands must have a continuous dark path between the outer shafts.
         int first = shafts[0].x(), last = shafts[4].x();
@@ -340,7 +538,8 @@ final class CrossStaffSextuplets {
         return bestDistance < gap * 1.4f ? null : new Shaft(bestX, end);
     }
 
-    private static boolean twoRails(byte[] gray, int width, int height, int x, float lower, float gap) {
+    private static boolean twoRails(byte[] gray, int width, int height, int x,
+            float lower, float gap, float minimumWhite) {
         int top = Math.round(lower - gap * 1.30f), bottom = Math.round(lower + gap * .70f);
         int prior = 0, priorEnd = top - 1;
         for (int start = top; start <= bottom;) {
@@ -352,7 +551,7 @@ final class CrossStaffSextuplets {
             while (end <= bottom && dark(gray, width, height, x, end)) end++;
             if (prior >= gap * .12f && prior <= gap * .83f
                     && end - start >= gap * .16f && end - start <= gap * .88f
-                    && start - priorEnd >= gap * .09f && start - priorEnd <= gap * .43f
+                    && start - priorEnd >= minimumWhite && start - priorEnd <= gap * .43f
                     && Math.abs((start + end - 1) * .5f - lower) <= gap * .4f) return true;
             prior = end - start;
             priorEnd = end;
@@ -529,10 +728,15 @@ final class CrossStaffSextuplets {
                         new ParallelTripletClock.Attack(anchor, 1),
                         new ParallelTripletClock.Attack(lastChordNote, 1)));
             }
-            if (moving.size() != 5 || Math.abs(moving.get(0).leadingRestBeats() - SLOT) > .0001
-                    || !target.equals(anchor) && !moving.contains(target)) continue;
+            if (moving.size() != 5 || Math.abs(moving.get(0).leadingRestBeats() - SLOT) > .0001) continue;
+            boolean sustainedFirst = target.tupletDivisor() == 6 && target.tupletNormalNotes() == 4
+                    && target.stemDirection() == 1
+                    && Math.abs(target.leadingRestBeats() - SLOT) < .0001
+                    && sameHeadQuarter(target, moving.get(0));
+            if (!sustainedFirst && !target.equals(anchor) && !moving.contains(target)) continue;
             var attacks = new ArrayList<ParallelTripletClock.Attack>();
             attacks.add(new ParallelTripletClock.Attack(anchor, beat));
+            if (sustainedFirst) attacks.add(new ParallelTripletClock.Attack(target, beat + SLOT));
             for (int i = 0; i < moving.size(); i++)
                 attacks.add(new ParallelTripletClock.Attack(moving.get(i), beat + (i + 1) * SLOT));
             return new ParallelTripletClock.Clock(List.of(), List.of(), SLOT, beats, attacks);

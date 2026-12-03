@@ -6,6 +6,109 @@ import java.util.*;
 
 /** A terminal stacked meter owns no played ink beyond its preceding full staff barline. */
 final class MeterOnlyCourtesyTail {
+    /** Both C signs after a double bar and key signature belong to the closing preview. */
+    static boolean matchesPairedCommonTimeAfterKey(byte[] labels, byte[] gray, int width, int height,
+            int divider, int left, int right, int[] tops, int[] bottoms, float[] gaps) {
+        int gap = Math.round((gaps[0] + gaps[1]) * .5f);
+        if (!doubleBar(gray, width, divider, tops[0], bottoms[1], gap)) return false;
+        int first = commonTimeAfterKey(labels, gray, width, height, left, right, tops[0], gaps[0]);
+        int second = commonTimeAfterKey(labels, gray, width, height, left, right, tops[1], gaps[1]);
+        return first >= 0 && second >= 0 && Math.abs(first - second) <= gap * .40f;
+    }
+
+    private static boolean doubleBar(byte[] gray, int width, int divider, int top, int bottom, int gap) {
+        int bands = 0, first = -1, last = -1;
+        boolean prior = false;
+        int reach = Math.round(gap * .78f);
+        for (int x = Math.max(0, divider - reach); x <= Math.min(width - 1, divider + reach); x++) {
+            int dark = 0;
+            for (int y = top; y <= bottom; y++)
+                if ((gray[y * width + x] & 255) < 170) dark++;
+            boolean bar = dark >= (bottom - top + 1) * .86f;
+            if (bar && !prior) {
+                if (bands == 0) first = x;
+                last = x;
+                bands++;
+            }
+            prior = bar;
+        }
+        return bands == 2 && last - first >= gap * .22f && last - first <= gap * .9f;
+    }
+
+    private static int commonTimeAfterKey(byte[] labels, byte[] gray, int width, int height,
+            int left, int right, int top, float gap) {
+        int scanTop = Math.max(0, top - Math.round(gap * 1.45f));
+        int scanBottom = Math.min(height - 1, top + Math.round(gap * 5.45f));
+        int keyRight = left - 1, keyInk = 0;
+        for (int y = scanTop; y <= scanBottom; y++)
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if (labels[at] == OmrMeasurePostProcessor.CLEF_OR_KEY && (gray[at] & 255) < 170) {
+                    keyRight = Math.max(keyRight, x);
+                    keyInk++;
+                }
+            }
+        if (keyInk < gap * gap) return -1;
+        int headLeft = right + 1, headRight = left - 1, keyFragments = 0;
+        int padding = Math.round(gap * .28f);
+        for (int y = scanTop; y <= scanBottom; y++) {
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if (labels[at] != OmrMeasurePostProcessor.NOTEHEAD || (gray[at] & 255) >= 170)
+                    continue;
+                if (x <= keyRight + padding && nearKeyInk(labels, width, scanTop, scanBottom,
+                        left, right, x, y, padding)) {
+                    if (++keyFragments > gap * gap * .13f) return -1;
+                    continue;
+                }
+                if (y < top + gap * .45f || y > top + gap * 3.65f) return -1;
+                headLeft = Math.min(headLeft, x);
+                headRight = Math.max(headRight, x);
+            }
+        }
+        if (headRight < headLeft || headRight - headLeft > gap * 1.95f
+                || headLeft - keyRight < gap * .50f) return -1;
+        int near = Math.round(gap * .24f);
+        for (int x = headLeft - near; x <= headLeft + near; x++) {
+            int first = Math.max(headRight - near, x + Math.round(gap * .90f));
+            int last = Math.min(right, x + Math.round(gap * 1.70f));
+            for (int end = first; end <= last; end++) {
+                for (int y = top - near; y <= top + near; y++) {
+                    if (CommonTimeMeter.read(gray, width, height, x, end, y, gap, 0) == 4
+                            && noUnownedTailStem(labels, gray, width, scanTop, scanBottom,
+                                    left, right, x - near, end + near, y, gap))
+                        return (x + end) / 2;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static boolean noUnownedTailStem(byte[] labels, byte[] gray, int width,
+            int top, int bottom, int left, int right, int glyphLeft, int glyphRight, int staffTop, float gap) {
+        int padding = Math.round(gap * .28f);
+        for (int y = top; y <= bottom; y++) {
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if (labels[at] != OmrMeasurePostProcessor.STEM_OR_REST || (gray[at] & 255) >= 165)
+                    continue;
+                if (x >= glyphLeft && x <= glyphRight && y >= staffTop + gap * .40f
+                        && y <= staffTop + gap * 3.65f) continue;
+                if (!nearKeyInk(labels, width, top, bottom, left, right, x, y, padding))
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean nearKeyInk(byte[] labels, int width, int top, int bottom,
+            int left, int right, int x, int y, int padding) {
+        for (int yy = Math.max(top, y - padding); yy <= Math.min(bottom, y + padding); yy++)
+            for (int xx = Math.max(left, x - padding); xx <= Math.min(right, x + padding); xx++)
+                if (labels[yy * width + xx] == OmrMeasurePostProcessor.CLEF_OR_KEY) return true;
+        return false;
+    }
+
     /** Require two aligned printed numeral bands and a barline on the owning staff. */
     static boolean matchesStackedSymbols(
             byte[] labels, byte[] gray, int width, int height,
