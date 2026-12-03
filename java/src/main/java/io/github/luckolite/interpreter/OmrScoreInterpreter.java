@@ -8896,6 +8896,9 @@ final class OmrScoreInterpreter {
                     clefs.add(new ClefGlyph(header.maxX, clef));
                 }
             }
+            addFragmentedUpperTrebleReturns(clefs, glyphs, result, noteStaffs, staff,
+                    inherited.getOrDefault(staff.count * 16 + staff.index, ScoreNoteEvent.CLEF_UNKNOWN),
+                    labels, gray, source, width, height);
             addDarkCoreBassReturns(clefs, glyphs, result, noteStaffs, staff, gray, source, width, height);
             var cue = splitClefPair(staff, glyphs, result, noteStaffs, clefs, labels, gray, width, height);
             if (cue != null) {
@@ -9021,6 +9024,57 @@ final class OmrScoreInterpreter {
     private static boolean bassClefDarkCores(Component glyph, byte[] gray, int width, int height, Staff printed) {
         return rawBassClef(glyph, gray, width, height, printed, true, 110)
                 || rawBassClef(glyph, gray, width, height, printed, true, 125);
+    }
+
+    /** Recover a treble return whose crown shares a label with the next upright glyph. */
+    private static void addFragmentedUpperTrebleReturns(
+            List<ClefGlyph> clefs, List<Component> glyphs, List<DetectedNote> notes, Staff[] noteStaffs,
+            Staff staff, int inherited, byte[] labels, byte[] gray, byte[] source, int width, int height) {
+        if (staff.count != 2 || staff.index != 0 || gray == null || source == null
+                || source.length != gray.length
+                || inherited != ScoreNoteEvent.CLEF_BASS
+                        && clefs.stream().noneMatch(clef -> clef.clef == ScoreNoteEvent.CLEF_BASS)) return;
+        for (var body : glyphs) {
+            float gap = staff.pitchGap;
+            int bodyWidth = body.maxX - body.minX + 1, bodyHeight = body.maxY - body.minY + 1;
+            if (bodyWidth < gap * 1.65f || bodyWidth > gap * 2.4f
+                    || bodyHeight < gap * 2.75f || bodyHeight > gap * 3.55f
+                    || body.area < gap * 1.85f * gap
+                    || clefs.stream().anyMatch(clef -> clef.x >= body.minX && clef.x <= body.maxX))
+                continue;
+            var prior = clefs.stream().filter(clef -> clef.x < body.minX)
+                    .max(Comparator.comparingDouble(ClefGlyph::x)).orElse(null);
+            int previous = prior == null ? inherited : prior.clef;
+            if (previous != ScoreNoteEvent.CLEF_BASS) continue;
+            float previousX = prior == null ? -1 : prior.x;
+            var printed = headerPrintedFrame(staff, body.centerX);
+            if (Math.abs(body.minY - (printed.pitchBottom - 2 * printed.pitchGap))
+                    > printed.pitchGap * .45f) continue;
+            boolean before = false, after = false;
+            for (int i = 0; i < notes.size(); i++) {
+                if (noteStaffs[i] != staff || notes.get(i).event.kind() != ScoreNoteEvent.Kind.PITCHED)
+                    continue;
+                var head = notes.get(i).head;
+                before |= head.minX > previousX && head.maxX < body.minX;
+                after |= head.centerX > body.maxX && head.centerX - body.maxX <= gap * 3;
+            }
+            if (!before || !after) continue;
+            var caps = glyphs.stream().filter(cap -> cap != body
+                    && cap.minX > body.minX + gap * .60f && cap.minX < body.minX + gap * 1.20f
+                    && cap.maxX >= body.maxX - gap * .18f && cap.maxX <= body.maxX + gap * .45f
+                    && Math.abs(cap.maxY - body.minY) < gap * .40f
+                    && cap.minY < printed.pitchBottom - printed.pitchGap * 4.6f)
+                    .toList();
+            if (caps.size() != 1) continue;
+            var cap = caps.get(0);
+            if (CompactTrebleClef.matchesFragmentedReturn(labels, gray, width, height,
+                        body.minX, body.minY, body.maxX, body.maxY, cap.minY, cap.maxX,
+                        printed.pitchBottom, printed.pitchGap)
+                    && (gray == source || CompactTrebleClef.matchesFragmentedReturn(
+                        labels, source, width, height, body.minX, body.minY, body.maxX, body.maxY,
+                        cap.minY, cap.maxX, printed.pitchBottom, printed.pitchGap)))
+                clefs.add(new ClefGlyph(body.maxX, ScoreNoteEvent.CLEF_TREBLE));
+        }
     }
 
     private record ClefGlyph(float x, int clef) {}

@@ -113,8 +113,66 @@ final class CompactTrebleClef {
         return clefCounterEyes(seen, w, h, top, staffBottom, gap, true) == 7;
     }
 
+    static boolean matchesFragmentedReturn(byte[] labels, byte[] gray, int width, int height,
+            int left, int bodyTop, int right, int bottom, int capTop, int capRight,
+            float staffBottom, float gap) {
+        if (labels == null || gray == null || gray.length != (long) width * height
+                || labels.length != gray.length || gap < 12 || gap > 28
+                || left <= 0 || capTop < 0 || capRight >= width || bottom >= height) return false;
+        var a = PrintedDirectionStaff.printedRules(gray, width, height, left - .8f * gap, staffBottom, gap);
+        var b = PrintedDirectionStaff.printedRules(gray, width, height, right + .35f * gap, staffBottom, gap);
+        if (a == null || b == null || Math.abs(a[0] - b[0]) > gap * .18f
+                || Math.abs(a[1] - b[1]) > gap * .08f || Math.abs(a[0] - staffBottom) > gap * .38f)
+            return false;
+        float localBottom = (a[0] + b[0]) * .5f;
+        float localGap = (a[1] + b[1]) * .5f;
+        int top = Math.round(localBottom - localGap * 4.32f);
+        int seam = Math.round((left + right) * .5f + localGap * .40f);
+        int w = right - left + 1, h = bottom - top + 1;
+        if (top <= capTop || bodyTop < top || bottom - localBottom < .75f * localGap
+                || bottom - localBottom > 1.45f * localGap
+                || w < localGap * 1.65f || w > localGap * 2.4f
+                || h < localGap * 4.75f || h > localGap * 5.75f) return false;
+
+        // Verify the upright outside the crown on rows above the clef, before leaving it out of the mask.
+        boolean shaft = false;
+        for (int x = seam + 1; x <= capRight && !shaft; x++) {
+            int dark = 0;
+            for (int y = capTop; y < top; y++) {
+                int at = y * width + x;
+                if (labels[at] == OmrMeasurePostProcessor.CLEF_OR_KEY && (gray[at] & 255) < 175) dark++;
+            }
+            shaft = dark >= localGap * .8f && dark >= (top - capTop) * .78f;
+        }
+        if (!shaft) return false;
+        boolean[] seen = new boolean[w * h];
+        int body = 0, tail = 0;
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++) {
+                if (y < bodyTop && x > seam) continue;
+                int at = y * width + x;
+                if ((gray[at] & 255) >= 175) continue;
+                byte label = labels[at];
+                if (label == OmrMeasurePostProcessor.NOTEHEAD || label == OmrMeasurePostProcessor.STEM_OR_REST)
+                    return false;
+                if (label == OmrMeasurePostProcessor.CLEF_OR_KEY) {
+                    body++;
+                    if (y > localBottom + localGap * .42f && x < (left + right) * .5f) tail++;
+                }
+                seen[(y - top) * w + x - left] = label == OmrMeasurePostProcessor.CLEF_OR_KEY
+                        || label == OmrMeasurePostProcessor.SYMBOL;
+            }
+        return body >= localGap * localGap * 2.35f && tail >= localGap * localGap * .10f
+                && clefCounterEyes(seen, w, h, top, localBottom, localGap, true, true) == 3;
+    }
+
     private static int clefCounterEyes(boolean[] seen, int w, int h, int top, float staffBottom,
             float gap, boolean reduced) {
+        return clefCounterEyes(seen, w, h, top, staffBottom, gap, reduced, false);
+    }
+
+    private static int clefCounterEyes(boolean[] seen, int w, int h, int top, float staffBottom,
+            float gap, boolean reduced, boolean fragmented) {
         int[] queue = new int[seen.length];
         int eyes = 0;
         float mid = (w - 1) * .5f;
@@ -123,11 +181,14 @@ final class CompactTrebleClef {
             seen[origin] = true;
             queue[0] = origin;
             int count = 1, sumX = 0, sumY = 0, minY = h, maxY = -1;
+            int minX = w, maxX = -1;
             boolean open = false;
             for (int i = 0; i < count; i++) {
                 int at = queue[i], x = at % w, y = at / w;
                 sumX += x;
                 sumY += y;
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
                 open |= x == 0 || x == w - 1 || y == 0 || y == h - 1;
@@ -139,7 +200,14 @@ final class CompactTrebleClef {
             if (open || count < gap * gap * (reduced ? .12f : .16f)
                     || maxY - minY < gap * (reduced ? .44f : .55f)) continue;
             float cx = sumX / (float) count, cy = top + sumY / (float) count;
-            if (reduced) {
+            if (fragmented) {
+                float aboveBottom = staffBottom - cy;
+                if (cx > mid && aboveBottom >= gap * 2.8f && aboveBottom <= gap * 3.55f
+                        && maxY - minY >= gap * .65f && count >= gap * gap * .17f) eyes |= 1;
+                if (Math.abs(cx - mid) <= gap * .37f && aboveBottom >= gap * .55f
+                        && aboveBottom <= gap * 1.28f && maxY - minY >= gap * 1.45f
+                        && maxX - minX >= gap * .85f && count >= gap * gap * .85f) eyes |= 2;
+            } else if (reduced) {
                 if (cx > mid && cy - top >= gap * .45f && cy - top <= gap * 1.22f) eyes |= 1;
                 float aboveBottom = staffBottom - cy;
                 if (aboveBottom < gap * .34f || aboveBottom > gap * 1.22f) continue;
