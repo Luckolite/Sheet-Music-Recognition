@@ -3695,13 +3695,15 @@ final class OmrMeasurePostProcessor {
             if (system.members.size() != 2) continue;
             StaffRun upper = system.members.get(0), lower = system.members.get(1);
             float gap = upper.gap;
+            float slope = Math.max(Math.abs(upper.slope), Math.abs(lower.slope));
+            boolean projected = slope > .002f;
             if (gap < 8
                     || gap > 32
                     || Math.abs(lower.gap - gap) > gap * .2f
                     || lower.bottom - upper.top < gap * 6
                     || lower.bottom - upper.top > gap * 22
-                    || Math.abs(upper.slope) > .002f
-                    || Math.abs(lower.slope) > .002f) continue;
+                    || slope > .025f
+                    || projected && Math.abs(upper.slope - lower.slope) > .007f) continue;
             int left = Math.max(upper.left, lower.left), right = Math.min(upper.right, lower.right);
             for (int x = left + Math.round(gap * 2); x < right - gap * 2; x++) {
                 if (!work.pay(
@@ -3712,11 +3714,16 @@ final class OmrMeasurePostProcessor {
                         boundaryIndex < system.boundaries.size();
                         boundaryIndex++)
                     existing |= Math.abs(system.boundaries.get(boundaryIndex) - x) < gap * .7f;
-                if (existing
-                        || !grandSemanticRule(labels, width, x, upper)
-                        || !grandSemanticRule(labels, width, x, lower)) continue;
+                if (existing) continue;
+                float upperShift = projected ? upper.slope * (x - width * .5f) : 0f;
+                float lowerShift = projected ? lower.slope * (x - width * .5f) : 0f;
+                if (!grandSemanticRule(labels, width, x, upper, upperShift, height)
+                        || !grandSemanticRule(labels, width, x, lower, lowerShift, height)) continue;
+                int inset = projected ? Math.max(1, Math.round(gap * .25f)) : 0;
+                int first = Math.max(0, Math.round(upper.top + upperShift) + inset);
+                int last = Math.min(height - 1, Math.round(lower.bottom + lowerShift) - inset);
                 int dark = 0, white = 0, longest = 0;
-                for (int y = upper.top; y <= lower.bottom; y++) {
+                for (int y = first; y <= last; y++) {
                     if ((gray[y * width + x] & 255) < 165) {
                         dark++;
                         white = 0;
@@ -3724,7 +3731,7 @@ final class OmrMeasurePostProcessor {
                         longest = Math.max(longest, ++white);
                     }
                 }
-                if (longest > 1 || dark < (lower.bottom - upper.top + 1) * .94f) continue;
+                if (longest > (projected ? 2 : 1) || dark < (last - first + 1) * .94f) continue;
                 // Reserve the complete bounded rule/head proof before calling its existing readers.
                 float ruleGap = Math.max(gap, lower.gap);
                 long ruleWork =
@@ -3742,10 +3749,13 @@ final class OmrMeasurePostProcessor {
                     u[i] = Math.round(upper.top + i * gap);
                     l[i] = Math.round(lower.top + i * lower.gap);
                 }
-                float[] upperRows = connectionStaffRows(gray, width, height, x, u, gap, 0),
-                        lowerRows = connectionStaffRows(gray, width, height, x, l, lower.gap, 0);
+                float[] upperRows = connectionStaffRows(gray, width, height, x, u, gap, upperShift),
+                        lowerRows = connectionStaffRows(gray, width, height, x, l, lower.gap, lowerShift);
                 if (upperRows == null || lowerRows == null) continue;
-                if (grandThinAxis(
+                if (projected) {
+                    if (!finiteProjectedGrandBar(gray, width, height, x, gap, upperRows, lowerRows))
+                        continue;
+                } else if (grandThinAxis(
                         gray, width, x, upper.top, lower.bottom, gap, upperRows, lowerRows)) {
                     if (!grandOffAxisHeads(
                             labels,
@@ -3779,6 +3789,54 @@ final class OmrMeasurePostProcessor {
                 system.boundaries = added;
             }
         }
+    }
+
+    /** A mild staff projection still needs one real, narrow common bar through both staffs. */
+    private static boolean finiteProjectedGrandBar(
+            byte[] gray, int width, int height, int x, float gap, float[] upper, float[] lower) {
+        int top = Math.round(upper[0]), bottom = Math.round(lower[4]);
+        if (bottom <= top || !clearBeyondGrandBar(gray, width, height, x, top, gap, -1)
+                || !clearBeyondGrandBar(gray, width, height, x, bottom, gap, 1)) return false;
+        int blank = 0, dark = 0, branchRows = 0, branchRun = 0;
+        int limit = Math.max(3, (int) Math.ceil(gap * .4f));
+        for (int y = top; y <= bottom; y++) {
+            int row = y * width;
+            if ((gray[row + x] & 255) < 165) {
+                dark++;
+                blank = 0;
+            } else if (++blank > 2) return false;
+
+            if (staffRailAt(upper, y, gap) || staffRailAt(lower, y, gap)) continue;
+            int left = x, right = x;
+            while (x - left < limit && (gray[row + left - 1] & 255) < 165) left--;
+            while (right - x < limit && (gray[row + right + 1] & 255) < 165) right++;
+            if (right - left + 1 <= limit) {
+                branchRun = 0;
+                continue;
+            }
+            // A hairpin can cross an otherwise finite bar between the staves.
+            if (y <= upper[4] || y >= lower[0] || ++branchRun > gap * .32f
+                    || ++branchRows > gap * .60f) return false;
+        }
+        return dark >= (bottom - top + 1) * .99f;
+    }
+
+    private static boolean clearBeyondGrandBar(
+            byte[] gray, int width, int height, int x, int edge, float gap, int direction) {
+        int paper = 0, required = Math.max(2, Math.round(gap * .23f));
+        for (int distance = Math.round(gap * .15f); distance <= gap * .85f; distance++) {
+            int y = edge + direction * distance;
+            if (y < 0 || y >= height) return false;
+            if ((gray[y * width + x] & 255) >= 165) {
+                if (++paper >= required) return true;
+            } else paper = 0;
+        }
+        return false;
+    }
+
+    private static boolean staffRailAt(float[] rows, int y, float gap) {
+        for (float row : rows) if (Math.abs(y - row) <= gap * .24f) return true;
+        return false;
     }
 
     /** A thick repeat can escape semantic column detection while joining both staves in raw ink. */
@@ -3918,16 +3976,19 @@ final class OmrMeasurePostProcessor {
         return usedHead;
     }
 
-    private static boolean grandSemanticRule(byte[] labels, int width, int x, StaffRun staff) {
+    private static boolean grandSemanticRule(byte[] labels, int width, int x, StaffRun staff,
+            float shift, int height) {
+        int top = Math.max(0, Math.round(staff.top + shift));
+        int bottom = Math.min(height - 1, Math.round(staff.bottom + shift));
         int covered = 0;
         boolean end = false;
-        for (int y = staff.top; y <= staff.bottom; y++) {
+        for (int y = top; y <= bottom; y++) {
             if (isVerticalInk(labels[y * width + x])) {
                 covered++;
-                end |= y <= staff.top + staff.gap || y >= staff.bottom - staff.gap;
+                end |= y <= top + staff.gap || y >= bottom - staff.gap;
             }
         }
-        return end && covered >= Math.max(staff.gap * 1.65f, (staff.bottom - staff.top + 1) * .36f);
+        return end && covered >= Math.max(staff.gap * 1.65f, (bottom - top + 1) * .36f);
     }
 
     /** No head may own the common axis. Nearby complete heads need their own separated shaft. */
