@@ -823,6 +823,8 @@ final class OmrScoreInterpreter {
                 recoveredFadedHeads.add(candidate);
             }
         }
+        recoverFirstLedgerHalfCompanions(labels, gray, annotationGray, width, height, staffs,
+                rawHeadComponents, recoveredFadedHeads, unlabelledHalfShafts);
         var splitAccidentalProofs = new ArrayList<SourceLocalAccidental.SplitAccidental>();
         var originalAccidentalGlyphs = new ArrayList<Object>();
         originalAccidentalGlyphs.addAll(symbolComponents);
@@ -25173,6 +25175,69 @@ final class OmrScoreInterpreter {
                 && independentHollowContours(gray, width, height, head, gap)
                 && !WholeHeadPocketEvidence.proved(
                         gray, width, height, head.minX, head.minY, head.maxX, head.maxY, gap);
+    }
+
+    /** Labelled bottom-line half heads can own a second oval through the first ledger. */
+    private static void recoverFirstLedgerHalfCompanions(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height, List<Staff> staffs,
+            List<Component> heads, List<Component> recovered, Map<Component, Integer> halfShafts) {
+        if (gray == null || raw == null) return;
+        int originalCount = heads.size();
+        for (int i = 0; i < originalCount; i++) {
+            Component seed = heads.get(i);
+            Staff staff = nearestHeadStaff(staffs, seed.centerY);
+            if (staff == null || staff.index != 0 || staff.count != 2) continue;
+            float[] track = staff.pitchTrack == null ? null : staff.pitchTrack.at(seed.centerX);
+            float gap = track == null ? staff.gap : track[1];
+            float staffBottom = track == null ? staff.bottom : track[0];
+            if (gap < 12 || gap > 40 || Math.abs(seed.centerY - staffBottom) > gap * .24f
+                    || seed.maxX - seed.minX + 1 < gap || seed.maxX - seed.minX + 1 > gap * 1.5f
+                    || seed.maxY - seed.minY + 1 < gap * .7f
+                    || seed.maxY - seed.minY + 1 > gap * 1.3f) continue;
+
+            int seedPixel = Math.round(seed.centerY) * width + Math.round(seed.centerX);
+            if (labels[seedPixel] != OmrMeasurePostProcessor.NOTEHEAD) continue;
+            float x = seed.centerX, y = seed.centerY + gap;
+            int left = Math.round(x - gap * .68f), right = Math.round(x + gap * .68f);
+            int top = Math.round(y - gap * .55f), bottom = Math.round(y + gap * .55f);
+            if (left < 0 || right >= width || top < 0 || bottom >= height) continue;
+            int symbol = 0, ink = 0, modelHead = 0;
+            for (int yy = top; yy <= bottom; yy++) {
+                for (int xx = left; xx <= right; xx++) {
+                    int at = yy * width + xx;
+                    if ((gray[at] & 255) >= 170) continue;
+                    ink++;
+                    if (labels[at] == OmrMeasurePostProcessor.SYMBOL) symbol++;
+                    if (labels[at] == OmrMeasurePostProcessor.NOTEHEAD
+                            && Math.abs(yy - y) < gap * .35f) modelHead++;
+                }
+            }
+            if (modelHead != 0 || ink < gap * gap * .32f || symbol * 5 < ink * 4
+                    || !WholeHeadPocketEvidence.shortLedgerPocket(
+                            gray, width, height, left, top, right, bottom, x, y, gap)
+                    || (raw != gray && !WholeHeadPocketEvidence.shortLedgerPocket(
+                            raw, width, height, left, top, right, bottom, x, y, gap))) continue;
+            var lower = new Component(ink, left, right, top, bottom, x, y);
+            if (!ownsFirstLedgerHalfShaft(gray, width, height, seed, lower, gap)
+                    || (raw != gray && !ownsFirstLedgerHalfShaft(raw, width, height, seed, lower, gap))
+                    || heads.stream().anyMatch(h -> Math.abs(h.centerX - x) < gap * .55f
+                            && Math.abs(h.centerY - y) < gap * .4f)) continue;
+            heads.add(lower);
+            recovered.add(lower);
+            halfShafts.put(lower, 1);
+        }
+    }
+
+    private static boolean ownsFirstLedgerHalfShaft(
+            byte[] gray, int width, int height, Component seed, Component lower, float gap) {
+        int[] upper = attachedRawStem(gray, width, height, seed, gap);
+        int[] shaft = attachedRawStem(gray, width, height, lower, gap);
+        return upper != null && shaft != null && upper[2] == -1 && shaft[2] == -1
+                && Math.abs(upper[0] - shaft[0]) <= gap * .10f
+                && Math.abs(upper[1] - shaft[1]) <= gap * .13f
+                && lower.centerY - shaft[1] <= gap * 5
+                && enclosedHollowInk(gray, width, seed, true)
+                && independentHollowContours(gray, width, height, lower, gap);
     }
 
     private static boolean independentHollowContours(
