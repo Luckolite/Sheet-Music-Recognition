@@ -86,7 +86,13 @@ final class CameraPaperBoundary {
 
     /** Prove a bright paper interior and four edges before widening the search for strong roll. */
     private static CameraPerspective rolledPaper(int[][] grid, int width, int height) {
-        int interior = grid[64][64];
+        // Printed ink can occupy the center cell even on clearly bright paper.
+        int[] interiorTones = new int[9];
+        int sample = 0;
+        for (int y = 63; y <= 65; y++)
+            for (int x = 63; x <= 65; x++) interiorTones[sample++] = grid[y][x];
+        Arrays.sort(interiorTones);
+        int interior = interiorTones[4];
         if (interior < 145
                 || interior - grid[8][8] < 28 || interior - grid[8][119] < 28
                 || interior - grid[119][8] < 28 || interior - grid[119][119] < 28) return null;

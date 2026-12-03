@@ -177,6 +177,17 @@ public final class CameraPerspectiveTest {
         assertNull(CameraPaperBoundary.perspective(polygon(flat), WIDTH, HEIGHT));
     }
 
+    @Test
+    public void acceptsStrongRollWhenPrintedInkOccupiesTheCenterSample() {
+        double[][] corners = {{.513, .139}, {.900, .368}, {.581, .860}, {.100, .777}};
+        byte[] gray = polygon(corners);
+        assertNotNull(CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT));
+        int left = WIDTH / 2, right = WIDTH * 65 / 128;
+        int top = HEIGHT / 2, bottom = HEIGHT * 65 / 128;
+        for (int y = top; y < bottom; y++) Arrays.fill(gray, y * WIDTH + left, y * WIDTH + right, (byte) 52);
+        assertNotNull(CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT));
+    }
+
     private static byte[] polygon(double[][] quad) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);
