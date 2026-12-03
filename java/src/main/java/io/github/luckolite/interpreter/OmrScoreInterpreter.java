@@ -9216,6 +9216,119 @@ final class OmrScoreInterpreter {
                 new Staff(firstLine, firstLine + 4 * gap, gap));
     }
 
+    /** Packed four-flat headers can merge the two inner flat bowls in the semantic mask. */
+    private static boolean pairedDenseOpeningFlats(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, MeasureRegion measure, List<Staff> staffs,
+            List<AccidentalCandidate> candidates) {
+        if (gray == null || source == null || gray.length != source.length) return false;
+        float boundary = measure.left() * width;
+        int[] upper = null;
+        for (Staff staff : staffs) {
+            float center = (staff.top + staff.bottom) * .5f / height;
+            if (center < measure.top() || center > measure.bottom() || staff.count != 2) continue;
+            Component clef = null;
+            for (var candidate : candidates) {
+                Component c = candidate.component;
+                if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY
+                        || c.maxX < boundary - staff.gap * 6
+                        || c.maxX > boundary - staff.gap * 1.5f
+                        || c.centerY < staff.top - staff.gap || c.centerY > staff.bottom + staff.gap) continue;
+                var frame = headerPrintedFrame(staff, c.centerX);
+                boolean verified = staff.index == 0 ? completeHeaderTreble(c, staff)
+                        : rawBassClef(c, gray, width, height, frame, true)
+                                && rawBassClef(c, source, width, height, frame, true);
+                if (!verified) continue;
+                if (clef != null) return false;
+                clef = c;
+            }
+            if (clef == null) return false;
+            int[] shafts = denseFlatSequence(gray, source, width, height, staff, clef, boundary);
+            if (shafts == null) return false;
+            if (staff.index == 0) {
+                var frame = headerPrintedFrame(staff, (shafts[0] + shafts[3]) * .5f);
+                float left = shafts[0] - frame.gap * .12f, right = boundary - frame.gap * .45f;
+                if (countHeaderFlatSpines(labels, gray, width, height, left, right, frame, false, true) != 4
+                        || countHeaderFlatSpines(labels, source, width, height, left, right, frame, false, true) != 4)
+                    return false;
+                upper = shafts;
+            } else {
+                if (upper == null) return false;
+                for (int i = 0; i < shafts.length; i++)
+                    if (Math.abs(upper[i] - shafts[i]) > staff.gap * .52f) return false;
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int[] denseFlatSequence(byte[] gray, byte[] source, int width, int height,
+            Staff staff, Component clef, float boundary) {
+        int[] steps = staff.index == 0 ? new int[] {4, 7, 3, 6} : new int[] {2, 5, 1, 4};
+        int[] shafts = new int[steps.length];
+        float gap = staff.gap;
+        int lower = Math.max(clef.maxX + Math.round(gap * .35f), Math.round(boundary - gap * 2.65f));
+        int upper = Math.min(width - 1, Math.round(boundary - gap * 1.26f));
+        int[] matched = null;
+        for (int x = lower; x <= upper; x++) {
+            Staff frame = headerPrintedFrame(staff, x);
+            float pitch = frame.bottom - steps[3] * frame.gap * .5f;
+            int end = x + Math.round(gap * .93f);
+            if (end >= boundary - gap * .32f
+                    || !denseFlatShaft(gray, source, width, height, x, pitch, gap)
+                    || !orderedTerminalFlat(gray, source, width, height, x, end, pitch, gap)) continue;
+            shafts[3] = x;
+            boolean complete = true;
+            for (int i = 2; i >= 0; i--) {
+                int from = shafts[i + 1] - Math.round(gap * .78f);
+                int to = shafts[i + 1] - Math.round(gap * .49f);
+                int shaft = -1;
+                for (int prior = from; prior <= to; prior++) {
+                    Staff local = headerPrintedFrame(staff, prior);
+                    float y = local.bottom - steps[i] * local.gap * .5f;
+                    if (denseFlatShaft(gray, source, width, height, prior, y, gap)) {
+                        if (shaft < 0) shaft = prior;
+                        else if (prior - shaft > gap * .20f) {
+                            shaft = -1;
+                            break;
+                        }
+                    }
+                }
+                if (shaft < 0) {
+                    complete = false;
+                    break;
+                }
+                shafts[i] = shaft;
+            }
+            if (!complete || shafts[0] <= clef.maxX + gap * .2f) continue;
+            if (matched == null) matched = shafts.clone();
+            else for (int i = 0; i < shafts.length; i++)
+                if (Math.abs(matched[i] - shafts[i]) > gap * .22f) return null;
+        }
+        return matched;
+    }
+
+    private static boolean orderedTerminalFlat(byte[] gray, byte[] source, int width, int height,
+            int left, int right, float pitch, float gap) {
+        for (int phase = -2; phase <= 2; phase++) {
+            int top = Math.round(pitch + phase - gap * 1.68f);
+            int bottom = Math.round(pitch + phase + gap * .86f);
+            if (PrintedFlatGlyph.matches(gray, width, height, left, top, right, bottom, gap)
+                    && PrintedFlatGlyph.matches(source, width, height, left, top, right, bottom, gap))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean denseFlatShaft(byte[] gray, byte[] source, int width, int height,
+            int x, float pitch, float gap) {
+        int top = Math.round(pitch - gap * 1.35f), bottom = Math.round(pitch + gap * .22f);
+        if (x < 0 || x >= width || top < 0 || bottom >= height) return false;
+        int ink = 0;
+        for (int y = top; y <= bottom; y++)
+            if ((gray[y * width + x] & 255) < 140 && (source[y * width + x] & 255) < 140) ink++;
+        return ink >= (bottom - top + 1) * .90f;
+    }
+
     /** A clipped playable rectangle can leave both printed bass signatures on its left. */
     private static boolean pairedOpeningBassSharps(
             byte[] gray, byte[] source, int width, int height, MeasureRegion measure,
@@ -10493,6 +10606,10 @@ final class OmrScoreInterpreter {
                 }
                 votes.put(fifths, votes.getOrDefault(fifths, 0) + 1);
             }
+            if (measureIndex == 0 && votes.isEmpty()
+                    && pairedDenseOpeningFlats(labels, gray, repeatedSharpSource, width, height,
+                            measure, staffs, headerCandidates))
+                votes.put(-4, 2);
             if (emptyWideMeterCopies >= 2 && votes.isEmpty())
                 votes.put(0, emptyWideMeterCopies);
             if (measureIndex == 0 && votes.isEmpty()
