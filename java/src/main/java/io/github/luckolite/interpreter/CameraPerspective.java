@@ -159,7 +159,13 @@ final class CameraPerspective {
     }
 
     private static byte interpolate(byte[] raster, int width, int height, double x, double y) {
-        if (x < 0 || x > width - 1 || y < 0 || y > height - 1) return (byte) 255;
+        if (x < 0 || x > width - 1 || y < 0 || y > height - 1) {
+            // Source pixels cover half a pixel beyond their centers. Agree with nearest-label
+            // sampling at the crop instead of erasing ink within the physical source bounds.
+            if (x < -.5 || x >= width - .5 || y < -.5 || y >= height - .5) return (byte) 255;
+            x = Math.max(0, Math.min(width - 1, x));
+            y = Math.max(0, Math.min(height - 1, y));
+        }
         int left = (int) x, top = (int) y;
         int right = Math.min(width - 1, left + 1), bottom = Math.min(height - 1, top + 1);
         double fraction = x - left;
