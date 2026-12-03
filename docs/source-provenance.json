@@ -3753,13 +3753,16 @@
     },
     "DynamicGlyphEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicGlyphEvidence.java",
-      "source_sha256": "22bf6651999a05f4647e00d73397fc329410b638964ed5d87016b66e5ea48cd3",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "22bf6651999a05f4647e00d73397fc329410b638964ed5d87016b66e5ea48cd3",
+      "source_sha256": "475c0344ea33307fe99d9d4e35bf5a684cf773608e52addcd6ca20b7c5a475f5",
+      "reviewed_app_commit": "e338c0fb88023fc0607bcfb81ec7ed727111356f",
+      "source_normalized_sha256": "475c0344ea33307fe99d9d4e35bf5a684cf773608e52addcd6ca20b7c5a475f5",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
       "review_note": "Private held global DynamicGlyphEvidence fixed pattern reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DynamicGlyphEvidence.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DynamicGlyphEvidence.java",
+      "standalone_sha256": "c4c07be170fb73fc768e6a2301e41109fe915d1c163d8c4687b8fc5dc125ad99",
+      "standalone_normalized_sha256": "c4c07be170fb73fc768e6a2301e41109fe915d1c163d8c4687b8fc5dc125ad99",
+      "shared_dynamic_match_review": "Complete namespace-equivalent sources share the dynamic template levels, the mask dimensions, the aspect constants, and the match acceptance record. Pixel scoring, tie handling, and runtime-specific template loading follow their earlier paths."
     },
     "DynamicNotationRawContext.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicNotationRawContext.java",
@@ -5912,15 +5915,15 @@
     },
     "NativeDynamicGlyphs.java": {
       "source_path": "tools/native-worker/NativeDynamicGlyphs.java",
-      "source_sha256": "f6e249f787e345b3def364c4c7b1e0717757fef042a95ab028533c36765787ec",
-      "reviewed_app_commit": "edf80e3956b279cdfb0292db5a9d8abf5467d31b",
-      "source_normalized_sha256": "f6e249f787e345b3def364c4c7b1e0717757fef042a95ab028533c36765787ec",
+      "source_sha256": "6144dd1c8d59c0c5ba99ce1904f27e9f7ac63db00919ae5582c0d3a5611866bb",
+      "reviewed_app_commit": "e338c0fb88023fc0607bcfb81ec7ed727111356f",
+      "source_normalized_sha256": "6144dd1c8d59c0c5ba99ce1904f27e9f7ac63db00919ae5582c0d3a5611866bb",
       "review_note": "Retain complete visually supported compound literals and reconcile qualified fp contributors. Existing standalone GlyphResources access, verified-literal handling and ordinary match thresholds are preserved.",
-      "standalone_sha256": "83adde2bdd1611da5b1909bbdca42a14f887aef5eeb9d4989cc79ccb06a37c11",
+      "standalone_sha256": "973b7ab43cdab9246a7266eb0d4bdb74bf4759e841f1f25806ab7867ddeb068f",
       "reviewed_source_state": "committed",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NativeDynamicGlyphs.java",
-      "standalone_normalized_sha256": "83adde2bdd1611da5b1909bbdca42a14f887aef5eeb9d4989cc79ccb06a37c11",
+      "standalone_normalized_sha256": "973b7ab43cdab9246a7266eb0d4bdb74bf4759e841f1f25806ab7867ddeb068f",
       "current_source_review": "Shared dynamic classification and all 13 PNG masks match. Desktop loads its templates from packaged asset files, standalone from classpath glyph resources.",
       "optimization_port_review": "Reuses the exact candidate mask across level and fp proofs. Worker retains its file-backed template settings and error behavior.",
       "dynamic_glyph_recovery_review": {
@@ -5931,7 +5934,8 @@
         },
         "scope": "Shared glyph crop order, acceptance thresholds, overlap replacement and candidate bounds. Only calculate the stem crop after barline rejection. The callers keep their own matching backends and subsequent recognition behavior."
       },
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "shared_dynamic_match_review": "Complete namespace-equivalent sources share the dynamic template levels, the mask dimensions, the aspect constants, and the match acceptance record. Pixel scoring, tie handling, and runtime-specific template loading follow their earlier paths."
     },
     "NativeEnglishDirectionEvidence.java": {
       "source_path": "tools/native-worker/NativeEnglishDirectionEvidence.java",

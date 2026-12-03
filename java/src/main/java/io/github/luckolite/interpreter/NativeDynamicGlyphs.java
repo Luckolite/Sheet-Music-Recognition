@@ -9,20 +9,14 @@ import javax.imageio.ImageIO;
 import java.util.*;
 import java.util.function.Supplier;
 
+import io.github.luckolite.interpreter.DynamicGlyphEvidence.Match;
+
 /** Desktop equivalent of the app's asset-backed dynamic glyph comparison. */
 final class NativeDynamicGlyphs {
-    private static final int W = 32, H = 48;
-    private static final String[] MARKS = {"p", "pp", "ppp", "m", "mp", "mf", "f", "ff", "fff"};
+    private static final int W = DynamicGlyphEvidence.MASK_WIDTH;
+    private static final int H = DynamicGlyphEvidence.MASK_HEIGHT;
 
     record Template(String text, float aspect, float[] mask) {}
-
-    private record Match(String text, float score, float margin) {
-        boolean accepted() {
-            return score >= .50f && margin >= .07f
-                    || (text.equals("mf") || text.equals("mp"))
-                            && (score >= .40f && margin >= .14f || score >= .55f && margin >= .06f);
-        }
-    }
 
     private static final boolean TRACE = "1".equals(System.getenv("NATIVE_MUSICAL_OCR_TRACE"));
 
@@ -53,8 +47,8 @@ final class NativeDynamicGlyphs {
     }
 
     static List<Template> loadLevels(TemplateImages images) throws IOException {
-        var templates = new ArrayList<Template>(MARKS.length);
-        for (String mark : MARKS) templates.add(load(images, mark, mark));
+        var templates = new ArrayList<Template>(DynamicGlyphEvidence.LEVELS.size());
+        for (String mark : DynamicGlyphEvidence.LEVELS) templates.add(load(images, mark, mark));
         return List.copyOf(templates);
     }
 
@@ -222,7 +216,7 @@ final class NativeDynamicGlyphs {
         float best = 0, second = 0;
         for (var template : choices) {
             double ratio = Math.abs(Math.log(aspect / template.aspect()));
-            if (ratio > .4) continue;
+            if (ratio > DynamicGlyphEvidence.MAX_LOG_ASPECT_DISTANCE) continue;
             if (candidate == null) candidate = crop.get();
             float[] exemplar = template.mask();
             float intersection = 0, total = 0;
@@ -230,7 +224,7 @@ final class NativeDynamicGlyphs {
                 intersection += Math.min(candidate[i], exemplar[i]);
                 total += Math.max(candidate[i], exemplar[i]);
             }
-            float score = intersection / Math.max(.001f, total) - (float) ratio * .25f;
+            float score = intersection / Math.max(.001f, total) - (float) ratio * DynamicGlyphEvidence.LOG_ASPECT_PENALTY;
             if (score > best) {
                 second = best;
                 best = score;
