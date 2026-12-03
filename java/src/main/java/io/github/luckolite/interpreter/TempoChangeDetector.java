@@ -324,7 +324,7 @@ final class TempoChangeDetector {
             var sameMeasure = result.subList(first, end);
             for (int index = first; index < end; index++) {
                 var mark = result.get(index);
-                if (sameMeasure.size() > 1 && isPartialTempoAlias(mark, sameMeasure, width, height))
+                if (sameMeasure.size() > 1 && TempoEquationInk.isPartialTempoAlias(mark, sameMeasure, width, height))
                     continue;
                 if (mark.glyph() != null) beatGlyphs.add(mark.glyph());
                 var change = mark.change();
@@ -347,27 +347,6 @@ final class TempoChangeDetector {
     record ProvedTempo(
             ScoreTempoChange change, MeasureNumberReconciler.NumberToken digits,
             int equalsLeft, BeatGlyph glyph) {}
-
-    private static boolean isPartialTempoAlias(
-            ProvedTempo mark, List<ProvedTempo> alternatives, int width, int height) {
-        var partial = mark.digits();
-        for (var alternative : alternatives) {
-            var complete = alternative.digits();
-            if (partial.value() == complete.value()) continue;
-            float digitHeight = (complete.bottom() - complete.top()) * height;
-            float extraWidth = (complete.right() - complete.left()
-                    - partial.right() + partial.left()) * width;
-            // A contained digit read with the same equals sign belongs to the wider OCR numeral.
-            if (digitHeight >= 3 && extraWidth >= digitHeight * .2f
-                    && Math.abs(mark.equalsLeft() - alternative.equalsLeft()) <= digitHeight * .6f
-                    && (complete.left() - partial.left()) * width <= 2
-                    && (partial.right() - complete.right()) * width <= 2
-                    && Math.min(complete.bottom(), partial.bottom())
-                            - Math.max(complete.top(), partial.top())
-                            >= (partial.bottom() - partial.top()) * .8f) return true;
-        }
-        return false;
-    }
 
     /** A proved equation may sit high above the rails to clear an elevated notehead. */
     static ScorePageInterpretation recoverAboveLedgerTempos(

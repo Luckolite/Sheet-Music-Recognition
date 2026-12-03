@@ -5,6 +5,7 @@ package io.github.luckolite.interpreter;
 import static io.github.luckolite.interpreter.TempoChangeDetector.RANGE_EQUATION;
 import io.github.luckolite.interpreter.TempoChangeDetector.TempoRange;
 import io.github.luckolite.interpreter.TempoChangeDetector.BeatGlyph;
+import io.github.luckolite.interpreter.TempoChangeDetector.ProvedTempo;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -642,5 +643,26 @@ final class TempoEquationInk {
                 return new int[] {note[0] + (minX + maxX) / 2, note[2] + (minY + maxY) / 2};
         }
         return null;
+    }
+
+    static boolean isPartialTempoAlias(
+            ProvedTempo mark, List<ProvedTempo> alternatives, int width, int height) {
+        var partial = mark.digits();
+        for (var alternative : alternatives) {
+            var complete = alternative.digits();
+            if (partial.value() == complete.value()) continue;
+            float digitHeight = (complete.bottom() - complete.top()) * height;
+            float extraWidth = (complete.right() - complete.left()
+                    - partial.right() + partial.left()) * width;
+            // A contained digit read with the same equals sign belongs to the wider OCR numeral.
+            if (digitHeight >= 3 && extraWidth >= digitHeight * .2f
+                    && Math.abs(mark.equalsLeft() - alternative.equalsLeft()) <= digitHeight * .6f
+                    && (complete.left() - partial.left()) * width <= 2
+                    && (partial.right() - complete.right()) * width <= 2
+                    && Math.min(complete.bottom(), partial.bottom())
+                            - Math.max(complete.top(), partial.top())
+                            >= (partial.bottom() - partial.top()) * .8f) return true;
+        }
+        return false;
     }
 }

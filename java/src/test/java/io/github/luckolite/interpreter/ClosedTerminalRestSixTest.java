@@ -67,7 +67,7 @@ public class ClosedTerminalRestSixTest {
                 a[y * w + x] =
                         q[2 + (rotate ? h - 1 - y : y) * w + ((mirror || rotate) ? w - 1 - x : x)];
         var m =
-                MultiMeasureRestDetector.class.getDeclaredMethod(
+                MultiRestCountGlyphs.class.getDeclaredMethod(
                         "looksLikeSix",
                         byte[].class,
                         int.class,

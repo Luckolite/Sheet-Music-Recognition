@@ -13,7 +13,7 @@ class RecognitionEpochContractTest(unittest.TestCase):
     def test_writer_matches_reviewed_java_cache_identity(self):
         root = Path(__file__).resolve().parents[1]
         source = (root / "java/src/main/java/io/github/luckolite/interpreter/"
-                  "GuideCacheIdentity.java").read_text(encoding="utf-8")
+                  "GuideRecognitionEpoch.java").read_text(encoding="utf-8")
         revision = int(re.search(r"RECOGNITION_REVISION\s*=\s*(\d+)", source)[1])
         # Historical encodes leave the current recognition identity intact.
         self.assertEqual(197, revision)

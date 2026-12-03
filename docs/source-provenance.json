@@ -4711,13 +4711,25 @@
       "review_note": "Full package-only executable parity. Brace-proved keyboard dynamics below the owned lower staff use the part, with physical row/lane identity guarding other parts and later systems. Original generated ownership and detector controls; no private score, model or dependency changes.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GrandStaffDynamics.java"
     },
+    "GuideRecognitionEpoch.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/GuideRecognitionEpoch.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GuideRecognitionEpoch.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
+      "reviewed_source_state": "committed-app-source",
+      "shared_rest_and_cache_review": "Build-specific recognition cache revision. Existing compiled constants and record formats are preserved.",
+      "source_sha256": "b7fd4b8147969e83cfbf8753ef937fc3e8fcd93f0389c1631e0cec0864c6fbd7",
+      "source_normalized_sha256": "b7fd4b8147969e83cfbf8753ef937fc3e8fcd93f0389c1631e0cec0864c6fbd7",
+      "standalone_sha256": "905d96c8bacdd74e1bd0416547ca560eacdd4e3c51fabfe64d6646918b137546",
+      "standalone_normalized_sha256": "905d96c8bacdd74e1bd0416547ca560eacdd4e3c51fabfe64d6646918b137546"
+    },
     "GuideCacheIdentity.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GuideCacheIdentity.java",
-      "source_sha256": "191aee43b68a6d63a89360aacf675df5e766c2eb6cdb8af6594e2c2b1c6b5aef",
-      "source_normalized_sha256": "191aee43b68a6d63a89360aacf675df5e766c2eb6cdb8af6594e2c2b1c6b5aef",
+      "source_sha256": "dd275448dbd3fc83e78e15556482806ad85cc53cb3988a3e7b080c3c1e598e58",
+      "source_normalized_sha256": "dd275448dbd3fc83e78e15556482806ad85cc53cb3988a3e7b080c3c1e598e58",
       "review_note": "App and desktop keep recognition 173. Standalone keeps recognition 197. Source is identical after the package declaration and local cache-epoch assertions are substituted.",
-      "standalone_sha256": "a342f403f099528212e5cd68e0b91f066852eab3aec251af1424b7da859dbe5f",
-      "reviewed_app_commit": "2f6aa294fbf3bfeaf1dbdb356b3cbb97e4d23530",
+      "standalone_sha256": "af6704afdcddf3a188e37ae260e31e8e8bc3dbce5d97ce285cb3dc49fb124662",
+      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
       "scoped_reviewed_app_commit": "5a83c7704ff14579edcf52af5c1ab8e8e719a4d7",
       "license": "Apache-2.0",
       "reviewed_app_base_commit": "e2831dddac0e6063be1b5b29316e48f9f0bb61bd",
@@ -4742,7 +4754,7 @@
       "recognition101_review_note": "Complete independently owned rehearsal frames retain bounded cap fringes and full capital-F topology without changing unboxed dynamic recognition. Missing printed system-number crops retain complete clipped components and require full numeric OCR text, one element and overlapping source boxes at two scales before supplementing existing tokens. Conflicting original tokens remain unchanged. General procedural regressions; no song-specific rule, private score image, model or record-layout change.",
       "recognition102_review_note": "Absolute dynamics snapped to exact source note columns use existing proved written/exported onsets. Compact lowercase dynamic reanchoring requires exactly one complete raw body covering one eligible note column; rival components abstain and existing exact anchors take precedence. Already-owned simultaneous same-pitch attacks merge only when both have positive finite equal written durations, preserving unequal original holds and source markings. Original constructed scalar/pixel regressions only; no song-specific rules, private score assets, models or record-layout changes.",
       "recognition103_review_note": "Recognition103 preserves accepted multi-rest origin identity when logical bars are inserted or removed. Reindexing runs after rhythm reconciliation and only relocates previously accepted identity; it adds no admission, rest count, timing, record, wire, Guide292, model, OCR, or dependency change. The 12 procedural originals are mirrored once in app and once in standalone, yielding 12 unique regressions and 24 invocations; 17 existing controls per namespace remain controls. No private score material.",
-      "standalone_normalized_sha256": "a342f403f099528212e5cd68e0b91f066852eab3aec251af1424b7da859dbe5f",
+      "standalone_normalized_sha256": "af6704afdcddf3a188e37ae260e31e8e8bc3dbce5d97ce285cb3dc49fb124662",
       "current_source_review": "Recognition revisions are independent (Android/worker 159; standalone 157); existing guide encoding is retained.",
       "recognition116_reviewed_app_commit": "3b927b3504faa5b3d2f3c6a033124c2fca16190f",
       "recognition116_review_note": "Recognition116 invalidates derived recognition115 caches without changing Guide299 framing. Java adaptation remains namespace-only; original epoch regressions reject all earlier revisions.",
@@ -4801,7 +4813,8 @@
         "standalone_base": "221a37c7972eb21ea61992b4557f481f2ada44d6",
         "scope": "Exact package and cache-epoch-only comparison; each runtime retains its own cache epoch and existing compatibility contract."
       },
-      "rhythmic_feel_review": "App, Windows Hub, and worker validate recognition 174. Standalone retains its independent reviewed epoch 197. Source is identical after the namespace and local epoch substitution."
+      "rhythmic_feel_review": "App, Windows Hub, and worker validate recognition 174. Standalone retains its independent reviewed epoch 197. Source is identical after the namespace and local epoch substitution.",
+      "shared_rest_and_cache_review": "Namespace-identical cache keys with existing independent recognition epochs provided as compile-time constants."
     },
     "GuideCacheIdentityTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/GuideCacheIdentityTest.java",
@@ -5814,13 +5827,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterSignatureGeometry.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterSignatureGeometry.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "333f58d2af6c6c87798a5d48b08235739495b923",
+      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
       "reviewed_source_state": "committed-app-source",
       "shared_geometry_review": "Shared local staff and stacked glyph geometry for meter signature candidates.",
-      "source_sha256": "3fa99121f967783884f050dc6d4aabbaf757a92cea47d8a73b467a4b6db7ca35",
-      "source_normalized_sha256": "3fa99121f967783884f050dc6d4aabbaf757a92cea47d8a73b467a4b6db7ca35",
-      "standalone_sha256": "0ae281f7156b473f44e3eb3a9433320b9affdbbb39f044374b239760d0ccaf6b",
-      "standalone_normalized_sha256": "0ae281f7156b473f44e3eb3a9433320b9affdbbb39f044374b239760d0ccaf6b"
+      "source_sha256": "3a6f7f6904b070cf53c44d06a1fcb8bd5c2a284afa68e5736c8845f28f559d74",
+      "source_normalized_sha256": "3a6f7f6904b070cf53c44d06a1fcb8bd5c2a284afa68e5736c8845f28f559d74",
+      "standalone_sha256": "ab7683c4448f8db86a7ad417695e9afcd416498cd997a91e5ce251a9e8d9228f",
+      "standalone_normalized_sha256": "ab7683c4448f8db86a7ad417695e9afcd416498cd997a91e5ce251a9e8d9228f",
+      "shared_rest_and_cache_review": "Shared opening-prefix and recognized-note exclusion geometry."
     },
     "MetricModulationText.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MetricModulationText.java",
@@ -5838,6 +5852,30 @@
       "review_note": "Original bounded raster geometry helper: one connected ink run per column, two phase-correct oscillations, aspect and total variation bounds, and central slash rejection. Read-only input and small per-column storage bounded by the validated crop. Complete app/standalone code-and-literal parity reviewed with original procedural negative controls.",
       "source_normalized_sha256": "85fd06aa4087242ccdff5c00b1415429b811bc41eb8d0e516d670ebfed9b9c58",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MordentContour.java"
+    },
+    "MultiRestBarGeometry.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestBarGeometry.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiRestBarGeometry.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
+      "reviewed_source_state": "committed-app-source",
+      "shared_rest_and_cache_review": "Shared raster geometry for capped multi-measure rest bars.",
+      "source_sha256": "705130e084a230dc789312237fe677b7323c5c549c2826af8699952342ac247e",
+      "source_normalized_sha256": "705130e084a230dc789312237fe677b7323c5c549c2826af8699952342ac247e",
+      "standalone_sha256": "7003be8ffbe447fa1b4581c5290ca53648bf0dea405b53358e7e832817a9336a",
+      "standalone_normalized_sha256": "7003be8ffbe447fa1b4581c5290ca53648bf0dea405b53358e7e832817a9336a"
+    },
+    "MultiRestCountGlyphs.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestCountGlyphs.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiRestCountGlyphs.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
+      "reviewed_source_state": "committed-app-source",
+      "shared_rest_and_cache_review": "Shared printed rest count glyph recognition and crop ownership.",
+      "source_sha256": "9e0cddd393b44c07a181d085c476ead01eeb336b1a6a31486a2ce6da54b0e4df",
+      "source_normalized_sha256": "9e0cddd393b44c07a181d085c476ead01eeb336b1a6a31486a2ce6da54b0e4df",
+      "standalone_sha256": "50815426d4523dfdf87d62ca986e4027f88fa5b2dd7ceaabe4ac783fb99a6d98",
+      "standalone_normalized_sha256": "50815426d4523dfdf87d62ca986e4027f88fa5b2dd7ceaabe4ac783fb99a6d98"
     },
     "MultiMeasureRestDetector.java": {
       "compound_engraved_rest_review": {
@@ -12025,13 +12063,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoEquationInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoEquationInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "b67289f4f0f90b3a58b8cf2f0ad69810128a9db8",
+      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
       "reviewed_source_state": "committed-app-source",
       "shared_detector_review": "Shared tempo equation, digit range, and beat-glyph evidence.",
-      "source_sha256": "b6b898c906540ae97bfdf8d530e84b86c61a0025f907f4e7a8b5c6dfac9abe10",
-      "source_normalized_sha256": "b6b898c906540ae97bfdf8d530e84b86c61a0025f907f4e7a8b5c6dfac9abe10",
-      "standalone_sha256": "fae15db940107854162b114a4a6c3b5666af05e15f2365e64c3adbe79c1db189",
-      "standalone_normalized_sha256": "fae15db940107854162b114a4a6c3b5666af05e15f2365e64c3adbe79c1db189"
+      "source_sha256": "3514e79d6715d362d5a06de6fe1c11ba6af0496fc2905d9b46c7427b60ac3528",
+      "source_normalized_sha256": "3514e79d6715d362d5a06de6fe1c11ba6af0496fc2905d9b46c7427b60ac3528",
+      "standalone_sha256": "79f496460ddda9ade71c491659b63e044e932e58428c6c1a3369e7084531c9f5",
+      "standalone_normalized_sha256": "79f496460ddda9ade71c491659b63e044e932e58428c6c1a3369e7084531c9f5",
+      "shared_rest_and_cache_review": "Shared partial-read label rejection for printed tempo numerals."
     },
     "TempoHeadingOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoHeadingOwnership.java",

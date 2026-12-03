@@ -764,7 +764,7 @@ public final class MeterChangeDetector {
         return measure >= 0
                 && measure < measures.size()
                 && precedesNotes(crop, width, height, measure, measures, notes)
-                && !overlapsRecognizedNote(crop, width, height, measure, measures, notes)
+                && !MeterSignatureGeometry.overlapsRecognizedNote(crop, width, height, measure, measures, notes)
                 && !belongsToNoteAccidental(crop, gray, width, height, measure, measures, notes);
     }
 
@@ -784,28 +784,7 @@ public final class MeterChangeDetector {
                 && (measure != 0
                         || measures.get(0).left() * width - (crop.left() + crop.right()) * .5f
                                 <= crop.gap() * 7
-                        || printedOpeningPrefix(crop, labels, gray, width, height, measures.get(0)));
-    }
-
-    /** An opening cue can precede the first playable bar after a printed repeat. */
-    private static boolean printedOpeningPrefix(
-            Crop crop, byte[] labels, byte[] gray, int width, int height, MeasureRegion opening) {
-        if (labels == null || gray == null || labels.length != gray.length
-                || gray.length != (long) width * height) return false;
-        int from = Math.max(0, Math.round(crop.left() - crop.gap() * 7));
-        int top = Math.max(0, Math.round(crop.firstLine() - crop.gap()));
-        int bottom = Math.min(height - 1, Math.round(crop.firstLine() + 5 * crop.gap()));
-        int header = 0;
-        for (int y = top; y <= bottom; y++)
-            for (int x = from; x < crop.left(); x++)
-                if (labels[y * width + x] == OmrMeasurePostProcessor.CLEF_OR_KEY
-                        && (gray[y * width + x] & 255) < 180) header++;
-        if (header < crop.gap() * crop.gap()) return false;
-        var repeat = PrintedRepeatGlyphs.provedColumns(
-                gray, width, height, crop.firstLine(), Math.round(crop.firstLine() + 4 * crop.gap()),
-                crop.gap());
-        int column = repeat.nextSetBit(crop.right());
-        return column >= 0 && column < opening.left() * width;
+                        || MeterSignatureGeometry.printedOpeningPrefix(crop, labels, gray, width, height, measures.get(0)));
     }
 
     enum HeaderPlacement {
@@ -865,25 +844,4 @@ public final class MeterChangeDetector {
         return false;
     }
 
-    /** A pair of chord heads and their shared stem can resemble an open C. */
-    static boolean overlapsRecognizedNote(
-            Crop crop,
-            int width,
-            int height,
-            int measure,
-            List<MeasureRegion> measures,
-            List<ScoreNoteEvent> notes) {
-        MeasureRegion region = measures.get(measure);
-        for (var note : notes) {
-            if (note.measureIndex() != measure) continue;
-            float y = note.pageY() * height;
-            if (y < crop.top() - crop.gap() * .2f || y > crop.bottom() + crop.gap() * .2f) continue;
-            float x =
-                    (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            if (x >= crop.left() - crop.gap() * .2f && x <= crop.right() + crop.gap() * .2f)
-                return true;
-        }
-        return false;
-    }
 }
