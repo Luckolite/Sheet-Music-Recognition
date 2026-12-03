@@ -64,7 +64,7 @@ public final class ProceduralNormalGateOriginal {
         constructor.setAccessible(true);
         Object staff = constructor.newInstance(80f, 160f, 20f);
         var value =
-                method("detectPrintedValue", 8).invoke(null, a, g, 240, 240, target, 20f, 0, heads);
+                method("detectPrintedValue", 9).invoke(null, a, g, 240, 240, target, 20f, 0, heads, g);
         var typed = (OmrScoreInterpreter.PrintedValueDecision) value;
         ExistingHeadSubsetPreserver.Admission noInjectedHead = (r, p) -> false;
         for (String veto : List.of("RECOVERED_FILLED_FRAGMENT_OVERRIDE", "FUTURE_HEAD_SHAPE_PROOF"))

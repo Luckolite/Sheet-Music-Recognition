@@ -105,11 +105,12 @@ public final class OpeningOwnedLayoutOriginalTest {
                             components.get(i).getClass(),
                             float.class,
                             int.class,
-                            List.class);
+                            List.class,
+                            byte[].class);
             m.setAccessible(true);
             var decision =
                     (OmrScoreInterpreter.PrintedValueDecision)
-                            m.invoke(null, l, g, W, H, components.get(i), 16f, 2, components);
+                            m.invoke(null, l, g, W, H, components.get(i), 16f, 2, components, g);
             decisions.put(components.get(i), decision);
         }
         assertTrue("seal original members", collector.seal(budget()));

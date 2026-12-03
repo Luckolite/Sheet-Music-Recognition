@@ -29,10 +29,11 @@ public final class PrintedValueRouteOriginalTest {
                         head.getClass(),
                         float.class,
                         int.class,
-                        List.class);
+                        List.class,
+                        byte[].class);
         m.setAccessible(true);
         return (OmrScoreInterpreter.PrintedValueDecision)
-                m.invoke(null, l, g, W, H, head, 10f, beams, List.of(head));
+                m.invoke(null, l, g, W, H, head, 10f, beams, List.of(head), g);
     }
 
     @Test

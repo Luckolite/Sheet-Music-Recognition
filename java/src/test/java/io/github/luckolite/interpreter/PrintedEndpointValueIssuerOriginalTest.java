@@ -25,7 +25,8 @@ public final class PrintedEndpointValueIssuerOriginalTest {
                         head.getClass(),
                         float.class,
                         int.class,
-                        List.class);
+                        List.class,
+                        byte[].class);
         m.setAccessible(true);
         var d =
                 (OmrScoreInterpreter.PrintedValueDecision)
@@ -38,7 +39,8 @@ public final class PrintedEndpointValueIssuerOriginalTest {
                                 head,
                                 14f,
                                 0,
-                                new ArrayList<>(p.components().values()));
+                                new ArrayList<>(p.components().values()),
+                                p.gray());
         var caller =
                 d.getClass()
                         .getDeclaredMethod("withCallerState", float.class, int.class, List.class);
