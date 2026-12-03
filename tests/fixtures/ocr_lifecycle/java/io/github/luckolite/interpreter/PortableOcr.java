@@ -6,6 +6,11 @@ import java.nio.FloatBuffer;
 import java.util.List;
 
 public final class PortableOcr {
+    /** Opt-in for a fixed, deterministic pair of number OCR sessions while it remains open. */
+    interface RepeatableNumberInference extends Inference {
+        boolean canReuseSystemNumberText();
+    }
+
     public interface Inference {
         float[][] detect(float[] input, int width, int height) throws Exception;
 

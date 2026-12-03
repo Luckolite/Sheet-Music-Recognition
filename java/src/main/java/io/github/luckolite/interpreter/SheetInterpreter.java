@@ -315,12 +315,13 @@ public final class SheetInterpreter {
         labels = geometry.labels();
         RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
         measures = TablatureDecoder.reconcileMeasures(measures, tabs, width, height);
+        var numberReads = ocr == null ? null : ocr.systemNumberReads(labels, annotationGray, width, height);
         var numbers = new java.util.ArrayList<>(MeasureNumberReconciler.withoutClefOverlaps(
                 sourceNumbers, labels, width, height));
-        if (MeasureNumberReconciler.firstMeasureNumber(measures, numbers) == 0 && ocr != null)
+        if (MeasureNumberReconciler.firstMeasureNumber(measures, numbers) == 0 && numberReads != null)
             numbers.addAll(MeasureNumberReconciler.withoutClefOverlaps(
-                    ocr.supplementSystemMeasureNumbers(labels, annotationGray, width, height,
-                            measures, annotations.measureNumbers).stream().map(NumberToken::internal).toList(),
+                    numberReads.supplement(measures, annotations.measureNumbers)
+                            .stream().map(NumberToken::internal).toList(),
                     labels, width, height));
         var recognizedRests = new RecognizedMultiRestOrigins(selectedOrigins);
         var rests =
@@ -406,9 +407,9 @@ public final class SheetInterpreter {
                                 .toList();
         int firstMeasureNumber =
                 MeasureNumberReconciler.firstMeasureNumber(measures, numberingAnchors);
-        if (firstMeasureNumber == 0 && ocr != null)
+        if (firstMeasureNumber == 0 && numberReads != null)
             firstMeasureNumber =
-                    ocr.firstSystemMeasureNumber(labels, annotationGray, width, height, measures);
+                    numberReads.firstMeasureNumber(measures);
         var clockPartSource =
                 ScorePartProducerSource.capture(
                         sourceAnnotations, tabSourceGray, width, height, measures);

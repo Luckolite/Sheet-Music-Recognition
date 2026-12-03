@@ -7,10 +7,12 @@ import java.nio.FloatBuffer;
 import java.util.*;
 
 /** Optional runtime binding shared by the desktop and Android validation builds. */
-public final class OnnxOcrInference implements PortableOcr.DirectDetectorInference, AutoCloseable {
+public final class OnnxOcrInference implements PortableOcr.DirectDetectorInference, PortableOcr.RepeatableNumberInference, AutoCloseable {
     private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
     private final OrtSession detector, recognizer;
     private final List<String> dictionary;
+    private final boolean repeatableNumbers;
+    private volatile boolean closed;
     private final OrtSession.SessionOptions recognizerOptions, detectorOptions;
     private static String pinnedLibrary;
     private static final String PACKED_LIBRARY_SHA =
@@ -28,6 +30,10 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
 
     public OnnxOcrInference(String detectorPath, String recognizerPath) throws Exception {
         this(detectorPath, recognizerPath, false, null, null);
+    }
+
+    @Override public boolean canReuseSystemNumberText() {
+        return repeatableNumbers && !closed && !Thread.currentThread().isInterrupted();
     }
 
     /** Own only the recognizer when text crops have already been located. */
@@ -66,14 +72,16 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
         if ((packedLibrary != null || detectorLibrary != null)
                 && !"1.25.1".equals(environment.getVersion()))
             throw new UnsupportedOperationException("Custom OCR requires ONNX Runtime 1.25.1");
-        boolean fusedDetector = !recognizerOnly && verify(
+        String detectorDigest = recognizerOnly ? null : verify(
                 detectorPath,
                 detectorLibrary == null
                         ? Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA)
                         : packedLibrary == null
                                 ? Set.of(FUSED_DETECTOR_SHA)
-                                : Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA, FUSED_DETECTOR_SHA))
-                .equals(FUSED_DETECTOR_SHA);
+                                : Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA, FUSED_DETECTOR_SHA));
+        boolean fusedDetector = FUSED_DETECTOR_SHA.equals(detectorDigest);
+        repeatableNumbers = packedLibrary == null && detectorLibrary == null
+                && DETECTOR_V5_SHA.equals(detectorDigest);
         verify(
                 recognizerPath,
                 Set.of(packedLibrary == null
@@ -210,6 +218,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
     }
 
     public void close() throws OrtException {
+        closed = true;
         try {
             if (detector != null) detector.close();
         } catch (OrtException | RuntimeException | Error failure) {

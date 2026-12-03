@@ -32,6 +32,53 @@ final class PrintedSystemNumberOcr {
 
     private static final int[] OCR_SCALES = {3, 5, 7};
 
+    private record CropKey(int left, int top, int right, int bottom, int scale) {
+        CropKey(Crop crop, int scale) {
+            this(crop.left, crop.top, crop.right, crop.bottom, scale);
+        }
+    }
+
+    /** The two number passes use this fixed reader and original annotation plane for one page. */
+    static final class PageReads {
+        private final byte[] labels, gray;
+        private final int width, height;
+        private final TextReader reader;
+        private final PortableOcr.RepeatableNumberInference provider;
+        private Map<CropKey, String> evidence = Map.of();
+
+        PageReads(byte[] labels, byte[] gray, int width, int height, TextReader reader,
+                PortableOcr.Inference inference) {
+            this.labels = labels;
+            this.gray = gray;
+            this.width = width;
+            this.height = height;
+            this.reader = reader;
+            this.provider = inference instanceof PortableOcr.RepeatableNumberInference repeatable
+                    ? repeatable : null;
+        }
+
+        List<SheetInterpreter.NumberToken> supplement(List<MeasureRegion> measures,
+                List<SheetInterpreter.NumberToken> existing) throws Exception {
+            evidence = Map.of();
+            Map<CropKey, String> pending = provider != null && provider.canReuseSystemNumberText()
+                    ? new HashMap<>() : null;
+            var tokens = PrintedSystemNumberOcr.supplement(
+                    labels, gray, width, height, measures, existing, reader, pending);
+            if (pending != null) evidence = pending;
+            return tokens;
+        }
+
+        int firstMeasureNumber(List<MeasureRegion> measures) throws Exception {
+            return PrintedSystemNumberOcr.firstMeasureNumber(read(labels, gray, width, height,
+                    measures, (pixels, w, h) -> reader.read(pixels, w, h).text(), this));
+        }
+
+        private String previous(Crop crop, int scale) {
+            return evidence.isEmpty() || !provider.canReuseSystemNumberText()
+                    ? null : evidence.get(new CropKey(crop, scale));
+        }
+    }
+
     private PrintedSystemNumberOcr() {}
 
     static List<Crop> candidates(
@@ -224,13 +271,23 @@ final class PrintedSystemNumberOcr {
             List<MeasureRegion> measures,
             Reader reader)
             throws Exception {
+        return read(labels, gray, width, height, measures, reader, null);
+    }
+
+    private static List<Reading> read(byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, Reader reader, PageReads page) throws Exception {
         if (reader == null) return List.of();
         List<Reading> result = new ArrayList<>();
         for (Crop crop : candidates(labels, gray, width, height, measures)) {
             List<String> readings = new ArrayList<>();
             for (int scale : OCR_SCALES) {
-                Raster raster = raster(gray, width, height, crop, scale);
-                readings.add(reader.read(raster.pixels, raster.width, raster.height));
+                String previous = page == null ? null : page.previous(crop, scale);
+                if (previous != null) {
+                    readings.add(previous);
+                } else {
+                    Raster raster = raster(gray, width, height, crop, scale);
+                    readings.add(reader.read(raster.pixels, raster.width, raster.height));
+                }
             }
             int value = agreedNumber(readings);
             if (value != 0) result.add(new Reading(value, crop.systemMeasure));
@@ -248,6 +305,13 @@ final class PrintedSystemNumberOcr {
             List<SheetInterpreter.NumberToken> existing,
             TextReader reader)
             throws Exception {
+        return supplement(labels, gray, width, height, measures, existing, reader, null);
+    }
+
+    private static List<SheetInterpreter.NumberToken> supplement(byte[] labels, byte[] gray,
+            int width, int height, List<MeasureRegion> measures,
+            List<SheetInterpreter.NumberToken> existing, TextReader reader,
+            Map<CropKey, String> pending) throws Exception {
         long pageArea = (long) width * height;
         if (reader == null
                 || labels == null
@@ -286,7 +350,9 @@ final class PrintedSystemNumberOcr {
             var reads = new ArrayList<OcrText>();
             for (int scale : OCR_SCALES) {
                 Raster raster = raster(gray, width, height, crop, scale);
-                reads.add(reader.read(raster.pixels, raster.width, raster.height));
+                OcrText text = reader.read(raster.pixels, raster.width, raster.height);
+                reads.add(text);
+                if (pending != null && text != null) pending.put(new CropKey(crop, scale), text.text());
             }
             var reading = resolve(crop, width, height, reads);
             if (reading == null) continue;

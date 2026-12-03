@@ -35,34 +35,9 @@ public final class MusicalOcr {
         return StaffHeaderTempoOcr.words(gray, width, height, reader::readGray);
     }
 
-    int firstSystemMeasureNumber(
-            byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures)
-            throws Exception {
-        return PrintedSystemNumberOcr.firstMeasureNumber(
-                labels,
-                gray,
-                width,
-                height,
-                measures,
-                (pixels, w, h) -> reader.readGray(pixels, w, h).text());
-    }
-
-    List<SheetInterpreter.NumberToken> supplementSystemMeasureNumbers(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<SheetInterpreter.NumberToken> existing)
-            throws Exception {
-        return PrintedSystemNumberOcr.supplement(
-                labels,
-                gray,
-                width,
-                height,
-                measures,
-                existing,
-                (pixels, w, h) -> reader.readGray(pixels, w, h));
+    PrintedSystemNumberOcr.PageReads systemNumberReads(
+            byte[] labels, byte[] gray, int width, int height) {
+        return new PrintedSystemNumberOcr.PageReads(labels, gray, width, height, reader::readGray, inference);
     }
 
     record MeterEvidence(

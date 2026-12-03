@@ -33,6 +33,11 @@ def main():
     sources += sorted((ROOT / "optional/segmentation/test").rglob("*.java"))
     subprocess.run([jdk_tool("javac"), "--release", "17", "-encoding", "UTF-8", "-cp", classpath,
                     "-d", str(classes), *map(str, sources)], check=True)
+    recipe = ROOT / "optional/segmentation/resources/io/github/luckolite/interpreter/core-192.recipe"
+    recipe_bytes = recipe.read_bytes()
+    if hashlib.sha256(recipe_bytes).hexdigest() != "4d85461b07f70aefd0dcfa68c6f5928b7417c7fd917468e247c2bcd7fdae22e2":
+        parser.error("CPU core recipe checksum mismatch")
+    (classes / "io/github/luckolite/interpreter/core-192.recipe").write_bytes(recipe_bytes)
     classpath = str(classes) + os.pathsep + classpath
     print("Segmentation classpath: " + classpath, flush=True)
     subprocess.run([str(args.java.resolve()) if args.java else jdk_tool("java"),
@@ -42,6 +47,9 @@ def main():
         subprocess.run([str(args.java.resolve()) if args.java else jdk_tool("java"),
                         "-cp", classpath, "io.github.luckolite.interpreter.NativeSegmentationThreadParity",
                         str(args.model.resolve())], check=True, timeout=300)
+        subprocess.run([str(args.java.resolve()) if args.java else jdk_tool("java"),
+                        "-cp", classpath, "io.github.luckolite.interpreter.NativeCpuCoreParity",
+                        str(args.model.resolve())], check=True, timeout=180)
 
 
 if __name__ == "__main__":

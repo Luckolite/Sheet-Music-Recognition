@@ -86,6 +86,12 @@ The cropped decoder uses one GPU graph on eligible large pages and splits
 wide tile windows when needed. Small pages and runtime crop failures switch
 the worker to the full-tile graph.
 
+To build the phase-fused variant, pass `--phase-fused` with `--crop-output`.
+The generated crop uses the comparison guard and switches to the matching
+full graph for tiles that need multiple crop windows. The decoder evaluates
+the nearest-neighbor convolution in four output phases and uses the existing
+CPU retry rule for small class-score margins.
+
 Hosts can also start `directml_worker.py --segmentation-service MODEL ROOT
 --adapter INDEX` to reuse the session for up to two pages. Create one private
 subdirectory per request under `ROOT`, save its input as `page.npy`, and

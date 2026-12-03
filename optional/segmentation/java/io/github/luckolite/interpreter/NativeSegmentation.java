@@ -136,8 +136,7 @@ public final class NativeSegmentation implements AutoCloseable {
                     "Usage: NativeSegmentation model.onnx gray.raw width height labels.raw");
         byte[] gray = Files.readAllBytes(Path.of(args[1]));
         int width = Integer.parseInt(args[2]), height = Integer.parseInt(args[3]);
-        try (var segmenter = new NativeSegmentation(Path.of(args[0]))) {
-            Files.write(Path.of(args[4]), segmenter.predict(gray, width, height));
-        }
+        Files.write(Path.of(args[4]),
+                NativeCroppedSegmentation.predict(Path.of(args[0]), gray, width, height));
     }
 }

@@ -13,6 +13,11 @@ import java.util.function.IntPredicate;
 public final class PortableOcr {
     public static final String REVISION = "portable-ocr-1";
 
+    /** Opt-in for a fixed, deterministic pair of number OCR sessions while it remains open. */
+    interface RepeatableNumberInference extends Inference {
+        boolean canReuseSystemNumberText();
+    }
+
     public interface Inference {
         float[][] detect(float[] chw, int width, int height) throws Exception;
 

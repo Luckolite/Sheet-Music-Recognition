@@ -1,7 +1,7 @@
 # Copyright 2026 Luckolite
 # SPDX-License-Identifier: Apache-2.0
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import numpy as np
 
@@ -10,6 +10,32 @@ from sheet_music_recognition.reader import _tile_edges, _tile_windows, tile_star
 
 
 class CroppedDirectMlTest(unittest.TestCase):
+    def test_deferred_retry_keeps_the_owned_pixels_and_original_input(self):
+        for error in ("", "provider error"):
+            with self.subTest(error=error):
+                session = Mock()
+                tensor = np.full((1, 3, 320, 320), 233, dtype=np.float32)
+                owned = np.zeros((320, 320), dtype=bool)
+                owned[4, 8] = True
+                labels = np.zeros((320, 320), dtype=np.uint8)
+                raw = np.full((1, 320, 320), 3, dtype=np.int64)
+
+                retry = crop._CpuRetry(session, "input", tensor, labels, owned)
+                _, inputs, complete, user_data = session.run_async.call_args.args
+                tensor.fill(255)
+                owned.fill(True)
+                self.assertTrue(np.all(inputs["input"] == 233))
+                self.assertFalse(labels.any())
+                complete([] if error else [raw], user_data, error)
+                predict = Mock(return_value=raw[0])
+                retry.paint(predict)
+                self.assertEqual(labels[4, 8], 3)
+                self.assertEqual(np.count_nonzero(labels), 1)
+                if error:
+                    predict.assert_called_once_with(inputs["input"])
+                else:
+                    predict.assert_not_called()
+
     def test_final_owner_matches_stock_for_tail_tiles_and_ties(self):
         shape = (707, 629)
         gray = np.zeros(shape, dtype=np.uint8)
@@ -66,6 +92,12 @@ class CroppedDirectMlTest(unittest.TestCase):
                 coordinates.extend(range(window.start, window.stop))
             self.assertEqual(coordinates, list(range(first, end)))
 
+    def test_fixed_window_requires_containment_on_both_edges(self):
+        self.assertEqual(crop._fixed_window(crop._windows(64, 256)), ((64, slice(64, 256)),))
+        self.assertEqual(crop._fixed_window(crop._windows(72, 240)), ((64, slice(72, 240)),))
+        for first, stop in ((63, 100), (230, 257), (20, 300)):
+            self.assertEqual(crop._fixed_window(crop._windows(first, stop)), ())
+
     def test_short_page_retires_crop_before_stock_opens(self):
         reader = crop.CroppedDirectMlSegmentation.__new__(crop.CroppedDirectMlSegmentation)
         reader._crop = object()
@@ -98,3 +130,44 @@ class CroppedDirectMlTest(unittest.TestCase):
         expected[affected] = 2
         np.testing.assert_array_equal(result, expected)
         cpu.assert_called_once()
+
+    def test_mixed_windows_retire_crop_before_full_tile_and_keep_final_ownership(self):
+        reader = crop.CroppedDirectMlSegmentation.__new__(crop.CroppedDirectMlSegmentation)
+        gray = np.zeros((320, 640), dtype=np.uint8)
+        owners = np.full(gray.shape, -1, dtype=np.int16)
+        owners[0, 0] = 0
+        owners[0, 320] = owners[0, 639] = 1
+        row, left, right = slice(0, 320), slice(0, 320), slice(320, 640)
+        narrow = (slice(0, 1), slice(0, 1))
+        wide = (slice(0, 1), slice(0, 320))
+        jobs = [
+            (0, (row, left), narrow, crop._windows(0, 1), crop._windows(0, 1)),
+            (1, (row, right), wide, crop._windows(0, 1), crop._windows(0, 320)),
+        ]
+        crop_labels = np.ones((192, 192), dtype=np.int64)
+        crop_flags = np.zeros_like(crop_labels, dtype=bool)
+        full_labels = np.full((1, 320, 320), 3, dtype=np.int64)
+        cpu_labels = np.full((320, 320), 4, dtype=np.int64)
+        for flag_in_owned in (False, True):
+            with self.subTest(flag_in_owned=flag_in_owned):
+                reader._crop = object()
+                flags = np.zeros((1, 1, 320, 320), dtype=bool)
+                flags[0, 0, 0, 0 if flag_in_owned else 10] = True
+
+                def load():
+                    self.assertIsNone(reader._crop)
+                    reader._gpu = Mock(run=Mock(return_value=(full_labels, flags))), "input"
+
+                with (
+                    patch.object(reader, "_load_gpu", side_effect=load) as open_full,
+                    patch.object(reader, "_run_crop", return_value=(crop_labels, crop_flags)) as run_crop,
+                    patch.object(reader, "_cpu_prediction", return_value=cpu_labels) as cpu,
+                ):
+                    result = reader._predict_crop(gray, owners, jobs, mixed=True)
+                expected = np.zeros_like(gray)
+                expected[0, 0] = 1
+                expected[0, 320] = expected[0, 639] = 4 if flag_in_owned else 3
+                np.testing.assert_array_equal(result, expected)
+                run_crop.assert_called_once()
+                open_full.assert_called_once()
+                self.assertEqual(cpu.call_count, int(flag_in_owned))

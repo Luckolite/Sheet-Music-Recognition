@@ -248,6 +248,9 @@ final class SeparatedRestInk {
                 previous = row;
             }
         }
+        // With no ignored rows, the packed crossing map has the same adjacent
+        // rows and neighbor order as the scalar eight-connected walk.
+        boolean usePackedWalk = masked || (rowWords <= 2 && Float.isFinite(gap));
         for (int seedRow = 0; seedRow < rows; seedRow++) {
             if (rows - 1 - seedRow < minimumHeight) break;
             if (line[lineOffset + seedRow]) continue;
@@ -296,11 +299,10 @@ final class SeparatedRestInk {
                 if (visited != null && visited[seed] != 0) continue;
                 if (queue == null) {
                     queue = scratch.queue(size);
-                    if (!masked) {
+                    if (!usePackedWalk) {
                         scratch.reset(size);
                         visited = scratch.visited;
-                    }
-                    if (masked) {
+                    } else {
                         if (scratch.crossingRows == null || scratch.crossingRows.length < rows * 2)
                             scratch.crossingRows = new int[rows * 2];
                         crossingRows = scratch.crossingRows;

@@ -13,15 +13,17 @@ from .reader import _tile_edges, _tile_windows, tile_starts
 
 MODEL_SHA256 = "e436efe12ddc598add9540378d6772622a2ad9d7bdb1f9d4c0ab87e3144402a7"
 GUARDED_MODEL_SHA256 = "fbd4c8a767538ff53eca8c10507d68ab81e60bd584a54cb2321f60101b3ba282"
+COMPARISON_GUARDED_MODEL_SHA256 = "09fda9265c5216c6870900c02c69c871bc18c339668aaad0c4637f8fb105e0b6"
+PHASE_GUARDED_MODEL_SHA256 = "9f5208dcf096a04cf3f66c53339b09b459c60b0ed59e35cda5d5eb7e244138e2"
 WINDOW = 320
 MAX_PAGE_PIXELS = 20_000_000
 _CPU_PROVIDER = "CPUExecutionProvider"
 _DML_PROVIDER = "DmlExecutionProvider"
 
 
-def _read_model(path, digest):
+def _read_model(path, digest, *compatible_digests):
     model = Path(path).read_bytes()
-    if hashlib.sha256(model).hexdigest() != digest:
+    if hashlib.sha256(model).hexdigest() not in (digest, *compatible_digests):
         raise ValueError("ONNX segmentation model checksum mismatch")
     return model
 
@@ -101,7 +103,10 @@ class OnnxTileSegmentation:
 
     def _load_gpu(self):
         if self._gpu is None:
-            model = _read_model(self._guarded_model, GUARDED_MODEL_SHA256)
+            model = _read_model(
+                self._guarded_model, GUARDED_MODEL_SHA256, COMPARISON_GUARDED_MODEL_SHA256,
+                PHASE_GUARDED_MODEL_SHA256,
+            )
             self._gpu = _open_session(self._ort, model, self._threads, self._adapter)
 
     def _load_cpu(self):
