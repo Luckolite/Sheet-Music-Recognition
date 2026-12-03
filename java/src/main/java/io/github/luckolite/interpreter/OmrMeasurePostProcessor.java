@@ -4165,6 +4165,9 @@ final class OmrMeasurePostProcessor {
                                         previous.lastStaff.gap);
                     }
                     StaffRun upper = previous.lastStaff;
+                    if (gray != null && previous.members.size() == 1)
+                        lowerBoundaries = withoutInterruptedLedgerStems(lowerBoundaries, upperBoundaries,
+                                staff, labels, gray, width, height);
                     previous.bottom = staff.bottom;
                     previous.lastStaff = staff;
                     previous.members.add(staff);
@@ -4570,6 +4573,79 @@ final class OmrMeasurePostProcessor {
         for (int i = start; i < end; i++) {
             if ((gray[i] & 0xff) >= minimum) return true;
         }
+        return false;
+    }
+
+    /** An unmatched, interrupted downstem can extend from a ledger note through a full staff. */
+    private static List<Integer> withoutInterruptedLedgerStems(List<Integer> lower,
+            List<Integer> upper, StaffRun staff, byte[] labels, byte[] gray, int width, int height) {
+        List<Integer> retained = null;
+        for (int i = 1; i + 1 < lower.size(); i++) {
+            int x = lower.get(i);
+            float tolerance = staff.gap * .75f;
+            if (nearStaffCut(upper, x, tolerance)
+                    || !nearStaffCut(upper, lower.get(i - 1), tolerance)
+                    || !nearStaffCut(upper, lower.get(i + 1), tolerance)) continue;
+            float[] track = staff.track == null ? null : staff.track.at(x);
+            float gap = track == null ? staff.gap : track[1];
+            float top = track == null ? staff.top + staff.slope * (x - width * .5f)
+                    : track[0] - 4 * gap;
+            if (!interruptedLedgerDownstem(labels, gray, width, height, x, top, gap)) continue;
+            if (retained == null) retained = new ArrayList<>(lower);
+            retained.remove(Integer.valueOf(x));
+        }
+        return retained == null ? lower : List.copyOf(retained);
+    }
+
+    private static boolean nearStaffCut(List<Integer> boundaries, int x, float tolerance) {
+        for (int candidate : boundaries)
+            if (Math.abs(candidate - x) <= tolerance) return true;
+        return false;
+    }
+
+    static boolean interruptedLedgerDownstem(byte[] labels, byte[] gray, int width, int height,
+            int column, float top, float gap) {
+        int first = Math.round(top - gap * 2.9f), last = Math.round(top - gap * 1.45f);
+        int through = Math.round(top + gap * .34f), reach = Math.round(gap * 1.45f);
+        int halo = Math.max(2, Math.round(gap * .18f));
+        int halfHead = Math.round(gap * .28f), minHead = Math.round(gap * gap * .30f);
+        int minInk = Math.round(gap * .42f), minShaft = Math.round(gap * .75f);
+        if (labels == null || gray == null || labels.length != (long) width * height
+                || gray.length != labels.length || !Float.isFinite(gap + top) || gap < 8 || gap > 38
+                || first < halfHead || through >= height || column <= halo + 1
+                || column + halo + reach >= width) return false;
+        for (int x = column - halo; x <= column + halo; x++)
+            for (int y = first; y <= last; y++) {
+                int at = y * width + x;
+                if ((gray[at] & 255) >= 165
+                        || labels[at] != NOTEHEAD && labels[at + 1] != NOTEHEAD
+                                && labels[at + 2] != NOTEHEAD) continue;
+                int headInk = 0;
+                for (int row = y - halfHead; row <= y + halfHead; row++)
+                    for (int xx = x; xx <= x + reach; xx++) {
+                        int pixel = row * width + xx;
+                        if (labels[pixel] == NOTEHEAD && (gray[pixel] & 255) < 165) headInk++;
+                    }
+                if (headInk < minHead) continue;
+                int paper = 0, ink = 0, interruptions = 0;
+                for (int row = y; row <= through; row++) {
+                    if ((gray[row * width + x] & 255) >= 165) {
+                        paper++;
+                        continue;
+                    }
+                    if (paper > 2) {
+                        if (paper > gap * .53f || ink < minInk || interruptions != 0) {
+                            interruptions = -1;
+                            break;
+                        }
+                        interruptions++;
+                        ink = 0;
+                    }
+                    paper = 0;
+                    ink++;
+                }
+                if (interruptions == 1 && paper <= 1 && ink >= minShaft) return true;
+            }
         return false;
     }
 
