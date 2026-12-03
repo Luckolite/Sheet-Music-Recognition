@@ -69,8 +69,18 @@ final class CameraPaperBoundary {
         if (known < 2 || known == 4 && !steep) return null;
         // A strongly rolled view can push a real border past the ordinary
         // depth or slope window. Retry only after finding other paper edges.
-        return perspective(findEdge(grid, 0, 47, .70), findEdge(grid, 1, 47, .70),
-                findEdge(grid, 2, 47, .70), findEdge(grid, 3, 47, .70), width, height);
+        top = findEdge(grid, 0, 47, .70);
+        bottom = findEdge(grid, 1, 47, .70);
+        left = findEdge(grid, 2, 47, .70);
+        right = findEdge(grid, 3, 47, .70);
+        // In a compound view, a short diagonal border may occupy mostly one
+        // side of the photo. Only widen sampling when its other three edges
+        // already anchor the sheet.
+        if (left != null && right != null) {
+            if (top == null && bottom != null) top = findEdge(grid, 0, 52, .84, 19, 45);
+            else if (bottom == null && top != null) bottom = findEdge(grid, 1, 52, .84, 19, 45);
+        }
+        return perspective(top, bottom, left, right, width, height);
     }
 
     private static CameraPerspective perspective(Edge top, Edge bottom, Edge left, Edge right,
@@ -465,12 +475,17 @@ final class CameraPaperBoundary {
     }
 
     private static Edge findEdge(int[][] grid, int side, int maxDepth, double maxSlope) {
-        int[][] depths = new int[SAMPLE_COUNT][PEAKS];
-        int[][] strengths = new int[SAMPLE_COUNT][PEAKS];
+        return findEdge(grid, side, maxDepth, maxSlope, FIRST_SAMPLE, SAMPLE_COUNT);
+    }
+
+    private static Edge findEdge(int[][] grid, int side, int maxDepth, double maxSlope,
+            int firstSample, int sampleCount) {
+        int[][] depths = new int[sampleCount][PEAKS];
+        int[][] strengths = new int[sampleCount][PEAKS];
         int[] contrast = new int[maxDepth + 1];
         int[] window = new int[5];
-        for (int i = 0; i < SAMPLE_COUNT; i++) {
-            int along = FIRST_SAMPLE + 2 * i;
+        for (int i = 0; i < sampleCount; i++) {
+            int along = firstSample + 2 * i;
             for (int depth = 2; depth <= maxDepth; depth++) {
                 int dark = median(grid, side, along, Math.max(0, depth - 5), depth - 1, window);
                 int light = median(grid, side, along, depth + 1, depth + 6, window);
@@ -491,7 +506,7 @@ final class CameraPaperBoundary {
                 Arrays.fill(contrast, Math.max(2, best - 3), Math.min(maxDepth + 1, best + 4), 0);
             }
         }
-        return fitEdge(depths, strengths, maxSlope);
+        return fitEdge(depths, strengths, maxSlope, firstSample);
     }
 
     private static int median(int[][] grid, int side, int along, int first, int last, int[] window) {
@@ -512,12 +527,12 @@ final class CameraPaperBoundary {
         };
     }
 
-    private static Edge fitEdge(int[][] depths, int[][] strengths, double maxSlope) {
+    private static Edge fitEdge(int[][] depths, int[][] strengths, double maxSlope, int firstSample) {
         int bestSupport = 0;
         int bestStrength = 0;
         Edge result = null;
-        for (int first = 0; first < SAMPLE_COUNT; first++) {
-            for (int last = first + 11; last < SAMPLE_COUNT; last++) {
+        for (int first = 0; first < depths.length; first++) {
+            for (int last = first + 11; last < depths.length; last++) {
                 for (int a : depths[first]) {
                     if (a == 0) continue;
                     for (int b : depths[last]) {
@@ -525,11 +540,11 @@ final class CameraPaperBoundary {
                         // Fit without preferring frontal lines. A strongly angled winner is rejected.
                         double slope = (b - a) / (2.0 * (last - first));
                         if (Math.abs(slope) > maxSlope) continue;
-                        double intercept = a - slope * (FIRST_SAMPLE + 2 * first);
+                        double intercept = a - slope * (firstSample + 2 * first);
                         int support = 0, strength = 0, start = -1, end = -1;
                         double x = 0, y = 0, xx = 0, xy = 0;
-                        for (int i = 0; i < SAMPLE_COUNT; i++) {
-                            int along = FIRST_SAMPLE + 2 * i;
+                        for (int i = 0; i < depths.length; i++) {
+                            int along = firstSample + 2 * i;
                             double predicted = slope * along + intercept;
                             int p = 0;
                             while (p < PEAKS && depths[i][p] > 0 && Math.abs(depths[i][p] - predicted) > 2)
