@@ -18,7 +18,7 @@ final class WrittenThreeBeatSpans {
         if (!score.meterChanges().isEmpty() || gray == null || source == null
                 || gray.length != (long) width * height
                 || source.length != gray.length || spans.length != score.measures().size()) return;
-        if (spans.length >= 4) applyCompleteRows(score, gray, source, width, height, spans);
+        if (spans.length >= 3) applyCompleteRows(score, gray, source, width, height, spans);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
     }
 
@@ -44,10 +44,86 @@ final class WrittenThreeBeatSpans {
             if (end - start >= 4 && (qualifies(regions, bars, rests, spans, start, end,
                     gray, source, width, height)
                     || mixedWrittenRow(regions, bars, score.rests(), spans, start, end,
-                            gray, source, width, height)))
+                            gray, source, width, height))
+                    || end - start >= 3 && dottedPulseRow(regions, bars, score.rests(), spans,
+                            start, end, gray, source, width, height))
                 Arrays.fill(spans, start, end, 3);
             start = end;
         }
+    }
+
+    /** Two printed dotted-quarter bass beats corroborate complete compound subdivisions above. */
+    private static boolean dottedPulseRow(List<MeasureRegion> regions, List<List<ScoreNoteEvent>> bars,
+            List<ScoreRestEvent> rests, float[] spans, int start, int end, byte[] gray, byte[] source,
+            int width, int height) {
+        int matchingUpper = 0;
+        for (int i = start; i < end; i++) {
+            final int measure = i;
+            if (spans[i] != 4 || bars.get(i).stream().anyMatch(note -> note.staffCount() != 2
+                    || note.staffIndex() < 0 || note.staffIndex() > 1 || note.crossStaffBeam()
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.tupletDivisor() != 1
+                    || (note.articulations() & NoteOrnament.GRACE) != 0)) return false;
+            var region = regions.get(i);
+            var lower = lane(bars.get(i), 1);
+            if (lower.size() < 2) return false;
+            var barRests = rests.stream().filter(rest -> rest.measureIndex() == measure).toList();
+            if (barRests.stream().anyMatch(rest -> rest.staffIndex() != 0
+                    || rest.kind() != ScoreRestEvent.Kind.LITERAL)) return false;
+            float first = lower.get(0).positionInMeasure();
+            int split = 1;
+            while (split < lower.size() && lower.get(split).positionInMeasure() - first <= .035f) split++;
+            if (first > .20f || split == lower.size()) return false;
+            float second = lower.get(split).positionInMeasure(), beatDistance = second - first;
+            if (beatDistance < .36f || beatDistance > .58f
+                    || lower.get(lower.size() - 1).positionInMeasure() - second > .036f) return false;
+            if (!opticalDottedPulse(lower.subList(0, split), region, gray, source, width, height)
+                    || !opticalDottedPulse(lower.subList(split, lower.size()), region, gray, source, width, height))
+                return false;
+
+            var up = lane(bars.get(i), 0);
+            double[] pulses = upperCompoundPulses(up, barRests, second - .045f);
+            if (pulses != null && pulses[0] == 1.5 && pulses[1] == 1.5) matchingUpper++;
+            if (pulses != null && pulses[0] + pulses[1] > 3) return false;
+            float cut = i + 1 < end ? (region.right() + regions.get(i + 1).left()) * .5f : region.right();
+            if (!separator(region, cut, gray, source, width, height)
+                    && (i + 1 < end || !separator(region, cut + .012f, gray, source, width, height)))
+                return false;
+        }
+        return matchingUpper >= Math.max(2, (end - start + 1) / 2);
+    }
+
+    private static boolean opticalDottedPulse(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height) {
+        boolean printed = false;
+        for (var note : notes) {
+            if (mixedWrittenDuration(note) != 1.5) return false;
+            if (!printed) printed = physicalDuration(note, bar, gray, source, width, height, true);
+        }
+        return printed;
+    }
+
+    private static double[] upperCompoundPulses(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests,
+            float split) {
+        if (notes.size() < 4) return null;
+        double[] totals = new double[2];
+        for (int i = 0; i < notes.size(); ) {
+            float onset = notes.get(i).positionInMeasure();
+            double rhythm = Double.POSITIVE_INFINITY;
+            do {
+                var note = notes.get(i++);
+                double duration = mixedWrittenDuration(note);
+                if ((duration == .25 || duration == .5) && note.stemDirection() != 0)
+                    rhythm = Math.min(rhythm, duration);
+            } while (i < notes.size() && notes.get(i).positionInMeasure() - onset <= .035f);
+            if (!Double.isFinite(rhythm)) return null;
+            totals[onset < split ? 0 : 1] += rhythm;
+        }
+        for (var rest : rests) {
+            if (rest.durationBeats() != .25 && rest.durationBeats() != .5) return null;
+            totals[rest.positionInMeasure() < split ? 0 : 1] += rest.durationBeats();
+        }
+        return totals;
     }
 
     private enum MixedClosure { NONE, HALF_AND_QUARTER, SHORT_DOTTED }
