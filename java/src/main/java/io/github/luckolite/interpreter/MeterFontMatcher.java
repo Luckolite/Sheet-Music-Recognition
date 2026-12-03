@@ -184,6 +184,15 @@ public final class MeterFontMatcher {
         }
         // The fallback only supplies an unclaimed owner. Standard music-font readings take precedence.
         serifChoices.forEach(choices::putIfAbsent);
+        var pairedCompounds = new TreeMap<Integer, Set<ScoreMeterChange>>();
+        for (var crop : page.crops()) {
+            int measure = MeterChangeDetector.followingMeasure(crop, width, height, measures);
+            if (measure < 0 || choices.containsKey(measure)) continue;
+            var paired = PairedCompoundMeter.read(crop, labels, gray, width, height, measure, measures, notes);
+            if (paired != null)
+                pairedCompounds.computeIfAbsent(measure, ignored -> new HashSet<>()).add(paired);
+        }
+        pairedCompounds.forEach(choices::putIfAbsent);
         return choices.values().stream().filter(readings -> readings.size() == 1)
                 .flatMap(Set::stream).toList();
     }
@@ -232,6 +241,17 @@ public final class MeterFontMatcher {
     private static String supportedMeter(Reading font) {
         return MusicalOcrEvidence.fontMeter(
                 font.text(), font.topScore(), font.bottomScore(), Set.of(), Set.of());
+    }
+
+    static boolean provesPairedDuple(byte[] gray, int width, int height, MeterChangeDetector.Crop crop) {
+        var bundled = Bundled.MATCHER;
+        if (bundled == null) return false;
+        int cw = crop.right() - crop.left(), ch = crop.bottom() - crop.top();
+        int[] pixels = MeterCropRaster.copyGray(gray, width, crop.left(), crop.top(), cw, ch);
+        MeterCropRaster.prepare(pixels, cw, ch, crop.top(), crop.firstLine(), crop.gap(), false);
+        return "2/4".equals(bundled.matcher.readPairedDuple(pixels, cw, ch,
+                Math.round(crop.firstLine() + 2 * crop.gap()) - crop.top(),
+                crop.firstLine() - crop.top(), crop.gap()).text());
     }
 
     static Reading readCrop(byte[] gray, int width, int height, MeterChangeDetector.Crop crop) {

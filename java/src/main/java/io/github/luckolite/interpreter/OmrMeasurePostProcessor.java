@@ -78,6 +78,7 @@ final class OmrMeasurePostProcessor {
         List<SystemRun> systems = mergeAlignedStaffs(staffs, labels, gray, width, height);
         if (gray != null) recoverLeadingInsetStack(systems, gray, width, height);
         recoverIndependentGrandStaffBars(systems, labels, gray, width, height);
+        recoverWideGrandStaffRepeats(systems, gray, width, height);
         if (gray != null)
             for (int i = systems.size() - 2; i >= 0; i--)
                 if (isUpperOssia(systems.get(i), systems.get(i + 1), labels, width, height))
@@ -201,6 +202,9 @@ final class OmrMeasurePostProcessor {
                 if (i > 0) headTop = Math.max(headTop, (systems.get(i - 1).bottom + system.top) / 2f);
                 if (i + 1 < systems.size())
                     headBottom = Math.min(headBottom, (system.bottom + systems.get(i + 1).top) / 2f);
+                if (i > 0 && i == systems.size() - 1
+                        && system.members.size() == 1 && systems.get(i - 1).members.size() > 1
+                        && bottomRailCrossesPage(gray, width, height, system.firstStaff)) continue;
                 if (i > 0
                         && i == systems.size() - 1
                         && system.members.size() == 1
@@ -232,6 +236,97 @@ final class OmrMeasurePostProcessor {
             // Sorting tilted measure boxes by their top edge reverses an uphill row.
             return List.copyOf(result);
         }
+    }
+
+    /** A cropped row still anchors the vertical extent of the complete system above. */
+    private static boolean bottomRailCrossesPage(byte[] gray, int width, int height, StaffRun staff) {
+        float gap = staff.gap;
+        if (gray == null || gap < 6 || height - staff.bottom > gap * .80f
+                || staff.right - staff.left < width * .55f) return false;
+        int radius = Math.round(gap * 1.55f);
+        int left = Math.max(radius, staff.left + radius);
+        int right = Math.min(width - radius - 1, staff.right - radius);
+        if (right <= left) return false;
+        int complete = 0, cropped = 0, longestCrop = 0, edgeContacts = 0;
+        int[] rails = new int[4];
+        for (int i = 0; i < 24; i++) {
+            int x = Math.round(left + (right - left) * (i + .5f) / 24);
+            float[] phase = staff.track == null ? null : staff.track.at(x);
+            float localGap = phase == null ? gap : phase[1];
+            float bottom = phase == null ? staff.bottom + staff.slope * (x - width * .5f) : phase[0];
+            boolean found = true;
+            for (int line = 0; line < 4; line++) {
+                rails[line] = edgeStaffRail(gray, width, height, x, radius,
+                        bottom - (4 - line) * localGap, localGap, staff.slope);
+                if (rails[line] < 0) {
+                    found = false;
+                    break;
+                }
+            }
+            if (found) {
+                float spacing = (rails[3] - rails[0]) / 3f;
+                for (int line = 1; line < 4; line++)
+                    if (Math.abs(rails[line] - rails[line - 1] - spacing) > localGap * .20f)
+                        found = false;
+                if (Math.abs(spacing - localGap) > localGap * .17f) found = false;
+                if (found) {
+                    float fifth = rails[3] + spacing;
+                    int finalRail = edgeStaffRail(gray, width, height, x, radius, fifth, spacing, staff.slope);
+                    if (finalRail >= 0) {
+                        complete++;
+                        if (finalRail == height - 1) edgeContacts++;
+                    } else if (fifth >= height - .5f) {
+                        longestCrop = Math.max(longestCrop, ++cropped);
+                        continue;
+                    }
+                }
+            }
+            cropped = 0;
+        }
+        if (complete < 6) return false;
+        if (height - staff.bottom <= gap * .6f && longestCrop >= 5) return true;
+        // A descending row can still show its fifth rail against the crop at the right.
+        // Its left system rule must independently continue below all five lines.
+        return edgeContacts >= 2 && staff.boundaries.size() >= 3
+                && clippedLeftSystemRule(gray, width, height, staff);
+    }
+
+    private static boolean clippedLeftSystemRule(byte[] gray, int width, int height, StaffRun staff) {
+        float gap = staff.gap;
+        int left = Math.max(0, Math.round(staff.left - gap * 1.5f));
+        int right = Math.min(width - 1, Math.round(staff.left + gap * .25f));
+        for (int x = left; x <= right; x++) {
+            float bottom = staff.bottom + staff.slope * (x - width * .5f);
+            if (height - 1 - bottom < .70f * gap) continue;
+            int top = Math.max(0, Math.round(bottom - 3.5f * gap));
+            if ((gray[(height - 1) * width + x] & 255) >= RAW_BARLINE_DARK) continue;
+            int blank = 0;
+            for (int y = top; y < height && blank <= 2; y++)
+                if ((gray[y * width + x] & 255) >= RAW_BARLINE_DARK) blank++;
+            if (blank <= 2) return true;
+        }
+        return false;
+    }
+
+    private static int edgeStaffRail(byte[] gray, int width, int height, int x, int radius,
+            float expected, float gap, float slope) {
+        int first = Math.max(0, Math.round(expected - gap * .30f));
+        int last = Math.min(height - 1, Math.round(expected + gap * .30f));
+        int best = -1, support = (int) Math.ceil((2 * radius + 1) * .65f);
+        for (int y = first; y <= last; y++) {
+            int hits = 0;
+            for (int dx = -radius; dx <= radius; dx++) {
+                int row = y + Math.round(dx * slope);
+                if (row >= 0 && row < height && (gray[row * width + x + dx] & 255) < RAW_BARLINE_DARK)
+                    hits++;
+            }
+            if (hits > support || hits == support
+                    && (best < 0 || Math.abs(y - expected) < Math.abs(best - expected))) {
+                support = hits;
+                best = y;
+            }
+        }
+        return best;
     }
 
     /** A set of spare manuscript rules has no playable measure. Require the raster to
@@ -511,10 +606,12 @@ final class OmrMeasurePostProcessor {
             int printedLeft =
                     PrintedStaffExtent.left(
                             gray,
+                            labels,
                             width,
                             height,
                             staff.left,
                             staff.right,
+                            staff.boundaries.get(1),
                             staff.gap,
                             (line, x) ->
                                     staff.track == null
@@ -1380,6 +1477,15 @@ final class OmrMeasurePostProcessor {
     }
 
     static float estimateStaffSlope(byte[] labels, int offset, int width, int height) {
+        return estimateStaffSlope(labels, offset, width, height, false);
+    }
+
+    static float estimateCroppedRoll(byte[] labels, int width, int height) {
+        return estimateStaffSlope(labels, 0, width, height, true);
+    }
+
+    private static float estimateStaffSlope(byte[] labels, int offset, int width, int height,
+            boolean croppedRoll) {
         // Sampling alternate rows biases thin rules toward horizontal. Keep every
         // row, and reuse only staff pixels while testing candidate angles.
         int count = 0, activeColumns = 0;
@@ -1462,6 +1568,38 @@ final class OmrMeasurePostProcessor {
                 bestSlope = slope;
             }
         }
+        // Cropped photos can lose the paper edges while retaining the staff rules.
+        // Extend the search only when the normal sweep runs into its angular limit.
+        if (croppedRoll && bounded && Math.abs(coarseSlope) >= 24 * .006f) {
+            float sign = Math.signum(coarseSlope);
+            float steepSlope = bestSlope;
+            long steepScore = bestScore;
+            for (int step = 25; step <= 45; step++) {
+                float slope = sign * step * .006f;
+                long score = staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
+                if (score > steepScore) {
+                    steepScore = score;
+                    steepSlope = slope;
+                }
+            }
+            float steepCoarse = steepSlope;
+            for (int step = -5; step <= 5; step++) {
+                if (step == 0) continue;
+                float slope = steepCoarse + step * .0006f;
+                long score = staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
+                if (score > steepScore) {
+                    steepScore = score;
+                    steepSlope = slope;
+                }
+            }
+            if (steepScore > bestScore * 1.25) {
+                staffProjectionScore(xs, ys, height, centerX, steepSlope, projection, columnEnds);
+                int minimumRuleStrength = Math.max(8, activeColumns / 4);
+                if (!RawStaffLineDetector.detectFromStrength(projection, minimumRuleStrength, height).isEmpty())
+                    return steepSlope;
+            }
+        }
+        if (croppedRoll) return 0f;
         return bestScore > horizontalScore * 1.05 ? bestSlope : 0f;
     }
 
@@ -3642,6 +3780,36 @@ final class OmrMeasurePostProcessor {
         }
     }
 
+    /** A thick repeat can escape semantic column detection while joining both staves in raw ink. */
+    private static void recoverWideGrandStaffRepeats(
+            List<SystemRun> systems, byte[] gray, int width, int height) {
+        if (gray == null) return;
+        for (var system : systems) {
+            if (system.members.size() != 2 || system.boundaries.size() < 3) continue;
+            var upper = system.firstStaff;
+            var lower = system.lastStaff;
+            var boundaries = new ArrayList<>(system.boundaries);
+            int shortest = width, longest = 0;
+            for (int i = 1; i < boundaries.size(); i++) {
+                int span = boundaries.get(i) - boundaries.get(i - 1);
+                shortest = Math.min(shortest, span);
+                longest = Math.max(longest, span);
+            }
+            if (longest < shortest * 1.8f) continue;
+            for (float repeat : PrintedRepeatGlyphs.connectedWideRepeatCenters(gray, width, height,
+                    upper.top, upper.bottom, upper.gap, lower.top, lower.bottom, lower.gap)) {
+                int cut = Math.round(repeat);
+                int at = java.util.Collections.binarySearch(boundaries, cut);
+                int position = -at - 1;
+                if (position <= 0 || position >= boundaries.size()
+                        || cut - boundaries.get(position - 1) < system.gap * 2.5f
+                        || boundaries.get(position) - cut < system.gap * 2.5f) continue;
+                boundaries.add(position, cut);
+            }
+            system.boundaries = List.copyOf(boundaries);
+        }
+    }
+
     /** Off-rule branches cannot belong to a thin independent bar, even if the model omitted a head. */
     private static boolean grandThinAxis(
             byte[] gray,
@@ -4038,6 +4206,9 @@ final class OmrMeasurePostProcessor {
                                         previous.lastStaff.gap);
                     }
                     StaffRun upper = previous.lastStaff;
+                    if (gray != null && previous.members.size() == 1)
+                        lowerBoundaries = withoutInterruptedLedgerStems(lowerBoundaries, upperBoundaries,
+                                staff, labels, gray, width, height);
                     previous.bottom = staff.bottom;
                     previous.lastStaff = staff;
                     previous.members.add(staff);
@@ -4446,6 +4617,79 @@ final class OmrMeasurePostProcessor {
         return false;
     }
 
+    /** An unmatched, interrupted downstem can extend from a ledger note through a full staff. */
+    private static List<Integer> withoutInterruptedLedgerStems(List<Integer> lower,
+            List<Integer> upper, StaffRun staff, byte[] labels, byte[] gray, int width, int height) {
+        List<Integer> retained = null;
+        for (int i = 1; i + 1 < lower.size(); i++) {
+            int x = lower.get(i);
+            float tolerance = staff.gap * .75f;
+            if (nearStaffCut(upper, x, tolerance)
+                    || !nearStaffCut(upper, lower.get(i - 1), tolerance)
+                    || !nearStaffCut(upper, lower.get(i + 1), tolerance)) continue;
+            float[] track = staff.track == null ? null : staff.track.at(x);
+            float gap = track == null ? staff.gap : track[1];
+            float top = track == null ? staff.top + staff.slope * (x - width * .5f)
+                    : track[0] - 4 * gap;
+            if (!interruptedLedgerDownstem(labels, gray, width, height, x, top, gap)) continue;
+            if (retained == null) retained = new ArrayList<>(lower);
+            retained.remove(Integer.valueOf(x));
+        }
+        return retained == null ? lower : List.copyOf(retained);
+    }
+
+    private static boolean nearStaffCut(List<Integer> boundaries, int x, float tolerance) {
+        for (int candidate : boundaries)
+            if (Math.abs(candidate - x) <= tolerance) return true;
+        return false;
+    }
+
+    static boolean interruptedLedgerDownstem(byte[] labels, byte[] gray, int width, int height,
+            int column, float top, float gap) {
+        int first = Math.round(top - gap * 2.9f), last = Math.round(top - gap * 1.45f);
+        int through = Math.round(top + gap * .34f), reach = Math.round(gap * 1.45f);
+        int halo = Math.max(2, Math.round(gap * .18f));
+        int halfHead = Math.round(gap * .28f), minHead = Math.round(gap * gap * .30f);
+        int minInk = Math.round(gap * .42f), minShaft = Math.round(gap * .75f);
+        if (labels == null || gray == null || labels.length != (long) width * height
+                || gray.length != labels.length || !Float.isFinite(gap + top) || gap < 8 || gap > 38
+                || first < halfHead || through >= height || column <= halo + 1
+                || column + halo + reach >= width) return false;
+        for (int x = column - halo; x <= column + halo; x++)
+            for (int y = first; y <= last; y++) {
+                int at = y * width + x;
+                if ((gray[at] & 255) >= 165
+                        || labels[at] != NOTEHEAD && labels[at + 1] != NOTEHEAD
+                                && labels[at + 2] != NOTEHEAD) continue;
+                int headInk = 0;
+                for (int row = y - halfHead; row <= y + halfHead; row++)
+                    for (int xx = x; xx <= x + reach; xx++) {
+                        int pixel = row * width + xx;
+                        if (labels[pixel] == NOTEHEAD && (gray[pixel] & 255) < 165) headInk++;
+                    }
+                if (headInk < minHead) continue;
+                int paper = 0, ink = 0, interruptions = 0;
+                for (int row = y; row <= through; row++) {
+                    if ((gray[row * width + x] & 255) >= 165) {
+                        paper++;
+                        continue;
+                    }
+                    if (paper > 2) {
+                        if (paper > gap * .53f || ink < minInk || interruptions != 0) {
+                            interruptions = -1;
+                            break;
+                        }
+                        interruptions++;
+                        ink = 0;
+                    }
+                    paper = 0;
+                    ink++;
+                }
+                if (interruptions == 1 && paper <= 1 && ink >= minShaft) return true;
+            }
+        return false;
+    }
+
     /** A barline can be faint on only one stave of a grand staff. Once the staves are known to
      * align, retain the union of their independently detected boundaries instead of selecting
      * whichever stave happened to produce the larger list. */
@@ -4661,17 +4905,16 @@ final class OmrMeasurePostProcessor {
                                     playableRight,
                                     Math.round(headTop),
                                     Math.round(headBottom))
-                            <= Math.max(1, Math.round(system.gap * .1f))
-                    && countLabel(
-                                    labels,
-                                    width,
-                                    height,
-                                    STEM_OR_REST,
-                                    playableLeft,
-                                    playableRight,
-                                    Math.round(system.top),
-                                    Math.round(system.bottom))
-                            == 0) continue;
+                            <= Math.max(1, Math.round(system.gap * .1f))) {
+                int stemInk = countLabel(labels, width, height, STEM_OR_REST,
+                        playableLeft, playableRight, system.top, system.bottom);
+                if (stemInk == 0 || stemInk <= Math.round(system.gap * .3f)
+                        && pairedHeaderMeterAtCut(gray, width, height, system, rawRight))
+                    continue;
+            }
+            if (index == 0 && boundaries.size() > 2
+                    && openingRepeatMeterPocket(labels, gray, width, height, system, playableLeft,
+                            playableRight, rawRight, boundaries.get(2) - inset, top, bottom)) continue;
             if (index == 0 && boundaries.size() > 2
                     && outsideOpeningConnector(
                             labels, gray, width, height, system, rawLeft, rawRight,
@@ -4701,6 +4944,77 @@ final class OmrMeasurePostProcessor {
             }
         }
     }
+
+    /** A few stray stem pixels can belong to a printed meter that was split into a false bar. */
+    private static boolean pairedHeaderMeterAtCut(
+            byte[] gray, int width, int height, SystemRun system, int cut) {
+        if (gray == null || system.members.size() != 2) return false;
+        float gap = system.gap;
+        int radius = Math.round(gap * .35f);
+        for (int x = cut - radius; x <= cut + radius; x++)
+            if (verticalRuleAt(gray, width, x, system.top, system.bottom, gap)) return false;
+        for (int x = cut - Math.round(gap * .65f); x < cut; x++)
+            if (staffHasThreeOverFour(gray, width, height, system.firstStaff, x)
+                    && staffHasThreeOverFour(gray, width, height, system.lastStaff, x))
+                return true;
+        return false;
+    }
+
+    private static boolean staffHasThreeOverFour(
+            byte[] gray, int width, int height, StaffRun staff, int x) {
+        float[] local = staff.track == null ? null : staff.track.at(x);
+        float gap = local == null ? staff.gap : local[1];
+        float bottom = local == null ? staff.bottom + staff.slope * (x - width * .5f) : local[0];
+        return threeOverFourCounters(gray, width, height, x,
+                Math.round(bottom - 4 * gap), Math.round(bottom), gap);
+    }
+
+    /** A meter-only prefix outside an incoming repeat cannot create a silent bar. */
+    private static boolean openingRepeatMeterPocket(byte[] labels, byte[] gray, int width, int height,
+            SystemRun system, int left, int right, int cut, int nextRight, float top, float bottom) {
+        float gap = system.gap;
+        if (gray == null || system.members.size() != 2 || gap < 10 || gap > 28
+                || left < 0 || right >= width || nextRight <= cut + gap * 4
+                || right - left < gap * 2 || right - left > gap * 4.1f) return false;
+        int headInk = 0;
+        int from = Math.max(0, Math.round(top * height)), to = Math.min(height - 1, Math.round(bottom * height));
+        for (int y = from; y <= to; y++)
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if ((gray[at] & 255) >= 165) continue;
+                if (labels[at] == STEM_OR_REST || labels[at] == NOTEHEAD && ++headInk > 2) return false;
+            }
+        var upper = system.firstStaff;
+        var lower = system.lastStaff;
+        var staffs = List.of(new PlayingTechniqueDetector.Staff(upper.top, upper.bottom, upper.gap, 0, 2),
+                new PlayingTechniqueDetector.Staff(lower.top, lower.bottom, lower.gap, 1, 2));
+        var slot = new MeasureRegion(left / (float) width, right / (float) width, top, bottom);
+        var music = new MeasureRegion((2 * cut - right) / (float) width, nextRight / (float) width, top, bottom);
+        boolean incoming = PrintedRepeatGlyphs.detect(gray, width, height, staffs, List.of(slot, music))
+                .stream().anyMatch(mark -> mark.boundary() == 1 && !mark.outgoing()
+                        && Math.abs(mark.x() * width - cut) <= gap
+                        && verticalRuleAt(gray, width, Math.round(mark.x() * width), upper.bottom, lower.top, gap));
+        if (!incoming) return false;
+        var meter = new MeterChangeDetector.Crop[2];
+        String text = null;
+        for (var crop : MeterChangeDetector.candidates(labels, gray, width, height)) {
+            float center = (crop.left() + crop.right()) * .5f;
+            if (center < left || center > right || crop.right() > cut
+                    || Math.abs(crop.gap() - gap) > gap * .15f) continue;
+            int staff = Math.abs(crop.firstLine() - upper.top) <= gap * .5f ? 0
+                    : Math.abs(crop.firstLine() - lower.top) <= gap * .5f ? 1 : -1;
+            if (staff < 0) continue;
+            var reading = MeterFontMatcher.readCrop(gray, width, height, crop);
+            if (reading.text().isBlank() || Math.min(reading.topScore(), reading.bottomScore()) < .84f) continue;
+            if (text != null && !text.equals(reading.text())) return false;
+            text = reading.text();
+            if (meter[staff] == null || crop.right() - crop.left() < meter[staff].right() - meter[staff].left())
+                meter[staff] = crop;
+        }
+        return meter[0] != null && meter[1] != null
+                && Math.abs(meter[0].left() + meter[0].right() - meter[1].left() - meter[1].right()) <= gap;
+    }
+
 
     private static boolean outsideOpeningConnector(
             byte[] labels, byte[] gray, int width, int height, SystemRun system,

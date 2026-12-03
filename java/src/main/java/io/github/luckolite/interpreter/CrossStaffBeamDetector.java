@@ -44,6 +44,160 @@ final class CrossStaffBeamDetector {
         return markOpposed(result, heads, gray, width, height);
     }
 
+    static ScorePageInterpretation restoreLongCrossedEighths(ScorePageInterpretation score,
+            byte[] labels, byte[] gray, int width, int height) {
+        var notes = score.notes();
+        if (notes.size() < 14 || labels == null || gray == null
+                || gray.length != (long) width * height || labels.length != gray.length) return score;
+        var candidates = longCrossedCandidates(notes);
+        if (candidates.isEmpty()) return score;
+        var staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, score.measures());
+        var heads = new java.util.ArrayList<Head>(notes.size());
+        for (var note : notes) {
+            var measure = score.measures().get(note.measureIndex());
+            float x = (measure.left() + note.positionInMeasure() * (measure.right() - measure.left())) * width;
+            float y = note.pageY() * height;
+            float gap = Float.NaN, distance = Float.POSITIVE_INFINITY;
+            for (var staff : staffs) {
+                if (staff.index() != note.staffIndex() || staff.count() != note.staffCount()) continue;
+                float delta = Math.abs((staff.top() + staff.bottom()) * .5f - y);
+                if (delta < distance) {
+                    distance = delta;
+                    gap = staff.gap();
+                }
+            }
+            heads.add(new Head(x, y, gap));
+        }
+        var revised = new java.util.ArrayList<>(notes);
+        for (var candidate : candidates)
+            restoreLongCrossedBar(revised, heads, candidate.moving(), candidate.sustains(), gray, width, height);
+        if (revised.equals(notes)) return score;
+        return score.withNotes(revised, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource());
+    }
+
+    private record CrossedBar(java.util.List<Integer> moving, java.util.List<Integer> sustains) {}
+
+    /**
+     * A common beam can travel above both staves. Extremely long lower shafts can
+     * survive note detection while losing their attached eighth-beam value.
+     */
+    private static java.util.List<CrossedBar> longCrossedCandidates(java.util.List<ScoreNoteEvent> notes) {
+        var bars = new java.util.ArrayList<CrossedBar>();
+        for (int first = 0; first < notes.size(); ) {
+            int after = first + 1;
+            while (after < notes.size() && notes.get(after).measureIndex() == notes.get(first).measureIndex())
+                after++;
+            if (after - first == 14) {
+                var moving = new java.util.ArrayList<Integer>(12);
+                var sustains = new java.util.ArrayList<Integer>(2);
+                int missedBeams = 0;
+                for (int i = first; i < after; i++) {
+                    var note = notes.get(i);
+                    if (note.staffCount() == 2 && note.staffIndex() == 1 && note.beamCount() == 0
+                            && note.unbeamedDurationBeats() == ScoreNoteEvent.DURATION_WHOLE) {
+                        sustains.add(i);
+                    } else {
+                        moving.add(i);
+                        if (note.staffIndex() == 1 && note.beamCount() == 0
+                                && note.unbeamedDurationBeats() == 1 && note.stemDirection() == 1)
+                            missedBeams++;
+                    }
+                }
+                if (moving.size() == 12 && sustains.size() == 2 && missedBeams == 2)
+                    bars.add(new CrossedBar(moving, sustains));
+            }
+            first = after;
+        }
+        return bars;
+    }
+
+    private static void restoreLongCrossedBar(java.util.List<ScoreNoteEvent> notes,
+            java.util.List<Head> heads, java.util.List<Integer> moving, java.util.List<Integer> sustains,
+            byte[] gray, int width, int height) {
+        moving.sort(java.util.Comparator.comparingDouble(i -> heads.get(i).x()));
+        var first = heads.get(moving.get(0));
+        float gap = first.gap();
+        if (!Float.isFinite(gap) || gap < 10 || gap > 30
+                || notes.get(moving.get(0)).positionInMeasure() > .16f
+                || notes.get(moving.get(11)).positionInMeasure() < .82f) return;
+        for (int owner : sustains)
+            if (Math.abs(heads.get(owner).x() - first.x()) > gap * .6f) return;
+        int aliases = 0;
+        for (int i = 0; i < 12; i++) {
+            var note = notes.get(moving.get(i));
+            var head = heads.get(moving.get(i));
+            boolean alias = note.beamCount() == 0 && note.unbeamedDurationBeats() == 1
+                    && note.staffIndex() == 1 && i % 3 != 0;
+            if (note.staffCount() != 2 || note.stemDirection() != 1
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.tupletDivisor() != 1
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || note.augmentationDots() != 0 || note.leadingRestBeats() != 0
+                    || note.followingRestBeats() != 0 || note.tiedFromPrevious()
+                    || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || !alias && note.beamCount() != 1
+                    || Math.abs(head.gap() - gap) > gap * .15f
+                    || !Float.isFinite(head.x() + head.y() + head.gap())) return;
+            if (i > 0) {
+                float distance = head.x() - heads.get(moving.get(i - 1)).x();
+                if (distance < gap * 1.45f || distance > gap * 3.15f) return;
+            }
+            if (alias) aliases |= 1 << i;
+        }
+        if (Integer.bitCount(aliases) != 2) return;
+        int crossed = Integer.numberOfTrailingZeros(aliases) - 1;
+        if (crossed < 0 || crossed % 3 != 0 || aliases != 6 << crossed
+                || notes.get(moving.get(crossed)).staffIndex() != 0) return;
+
+        var budget = new PrintedBeamShafts.Budget(800_000);
+        for (int group = 0; group < 12; group += 3) {
+            if (group == crossed) continue;
+            PrintedBeamShafts.Shaft last = null;
+            for (int i = group; i < group + 3; i++) {
+                var head = heads.get(moving.get(i));
+                var shafts = PrintedBeamShafts.at(gray, width, height, head.x(), head.y(), gap, budget);
+                if (shafts.size() != 1 || shafts.get(0).direction() != -1
+                        || last != null && !WrappedEighthTriplets.matchesBeamRails(
+                                gray, width, height, last, shafts.get(0), gap, 1)) return;
+                last = shafts.get(0);
+            }
+        }
+
+        Head anchor = heads.get(moving.get(crossed));
+        float anchorX = registeredUpStemHead(gray, width, height, anchor, gap);
+        if (!Float.isFinite(anchorX)) return;
+        for (int i = crossed + 1; i <= crossed + 2; i++) {
+            Head head = heads.get(moving.get(i));
+            float x = registeredUpStemHead(gray, width, height, head, gap);
+            if (head.y() - anchor.y() < gap * 4 || !Float.isFinite(x)
+                    || !sameDirection(gray, width, height, anchorX, anchor.y(), x, head.y(), gap, true))
+                return;
+        }
+        for (int i = crossed; i <= crossed + 2; i++) {
+            int owner = moving.get(i);
+            notes.set(owner, notes.get(owner).withBeamAndStem(1, 1).withCrossStaffBeam());
+        }
+    }
+
+    private static float registeredUpStemHead(byte[] gray, int width, int height, Head head, float gap) {
+        int top = Math.max(0, Math.round(head.y() - gap * 1.55f));
+        int bottom = Math.min(height - 1, Math.round(head.y() - gap * .65f));
+        int start = Math.max(1, Math.round(head.x() + gap * .32f));
+        int end = Math.min(width - 2, Math.round(head.x() + gap * .75f));
+        if (bottom - top < gap * .7f) return Float.NaN;
+        int best = -1, support = -1;
+        for (int x = start; x <= end; x++) {
+            int ink = 0;
+            for (int y = top; y <= bottom; y++)
+                if ((gray[y * width + x] & 255) < 150) ink++;
+            if (ink > support) {
+                support = ink;
+                best = x;
+            }
+        }
+        return support < (bottom - top + 1) * .80f ? Float.NaN : best - .6f * gap;
+    }
+
     /** Additive opposed-pair proof requires the original heads' printed stem metadata. */
     static java.util.List<ScoreNoteEvent> markOpposed(
             java.util.List<ScoreNoteEvent> notes,

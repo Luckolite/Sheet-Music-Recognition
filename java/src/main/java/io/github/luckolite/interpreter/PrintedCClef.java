@@ -65,6 +65,49 @@ final class PrintedCClef {
         return ScoreNoteEvent.CLEF_UNKNOWN;
     }
 
+    record Courtesy(float x, float y, float gap) {
+        boolean ownsBowl(float px, float py) {
+            float dx = (px - x) / gap, dy = Math.abs(py - y) / gap;
+            return dx >= .53f && dx <= 2.02f && dy >= .34f && dy <= 1.68f;
+        }
+    }
+
+    /** A compact terminal C clef can have two narrow, tall, reflected bowls. */
+    static Courtesy findCourtesy(
+            byte[] gray, int w, int h, int left, int right, float bottom, float gap) {
+        for (int line = 2; line <= 3; line++) {
+            float center = bottom - line * gap;
+            for (float x = left; x <= right; x += .5f)
+                for (float phase : Probes.COMPRESSED_PHASES) {
+                    float y = center + phase * gap;
+                    if (matchesCourtesy(gray, w, h, x, y, gap))
+                        return new Courtesy(x, y, gap);
+                }
+        }
+        return null;
+    }
+
+    private static boolean matchesCourtesy(byte[] gray, int w, int h, float x, float y, float gap) {
+        if (x - gap * .15f < 0 || x + gap * 2.1f >= w
+                || y - gap * 1.55f < 0 || y + gap * 1.55f >= h) return false;
+        for (int sign : Probes.SIGNS) {
+            for (float d : Probes.COURTESY_ROWS) {
+                float yy = y + sign * d * gap;
+                if (!ink(gray, w, h, x, yy, 0)
+                        || !ink(gray, w, h, x + gap * .48f, yy, 0)
+                        || ink(gray, w, h, x + gap * .31f, yy, 0)
+                        || ink(gray, w, h, x + gap * 1.27f, yy, 0)
+                        || !ink(gray, w, h, x + gap * 1.72f, yy, 0)) return false;
+            }
+            float bulb = y + sign * gap * 1.16f;
+            float waist = y + sign * gap * .18f;
+            if (!ink(gray, w, h, x + gap * .77f, bulb, 0)
+                    || !ink(gray, w, h, x + gap * .95f, waist, 0)
+                    || ink(gray, w, h, x + gap * 1.87f, waist, 0)) return false;
+        }
+        return true;
+    }
+
     private static boolean matches(
             byte[] gray, int w, int h, float x, float y, float sx, float sy) {
         if (x - sx * .2f < 0 || x + sx * 2.6f >= w || y - sy * 2.1f < 0 || y + sy * 2.1f >= h)
@@ -90,6 +133,7 @@ final class PrintedCClef {
 
     private static final class Probes {
         private static final int[] SIGNS = {-1, 1};
+        private static final float[] COURTESY_ROWS = {.4f, .8f, 1.18f};
         private static final float[][] BOWLS = {
             {.95f, .25f},
             {1.5f, .25f},

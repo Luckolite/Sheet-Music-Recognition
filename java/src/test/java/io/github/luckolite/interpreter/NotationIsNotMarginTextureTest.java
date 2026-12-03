@@ -30,7 +30,7 @@ public class NotationIsNotMarginTextureTest {
                         ? PrintedStaffExtent.right(
                                 g, 600, 200, 19, 579, 10, (line, x) -> 60 + line * 10)
                         : PrintedStaffExtent.left(
-                                g, 600, 200, 20, 580, 10, (line, x) -> 60 + line * 10);
+                                g, null, 600, 200, 20, 580, 580, 10, (line, x) -> 60 + line * 10);
         assertEquals(mirror ? 579 : 20, edge);
         assertArrayEquals(copy, g);
     }

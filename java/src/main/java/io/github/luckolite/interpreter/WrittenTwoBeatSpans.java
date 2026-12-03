@@ -17,7 +17,7 @@ final class WrittenTwoBeatSpans {
     static void apply(ScorePageInterpretation score, ScoreMeterChange initialMeter,
             byte[] gray, byte[] source, int width, int height, float[] spans) {
         if (initialMeter.numerator() != 4 || initialMeter.denominator() != 4
-                || !score.meterChanges().isEmpty() || spans.length < 4
+                || !score.meterChanges().isEmpty() || spans.length < 3
                 || gray == null || source == null || gray.length != (long) width * height
                 || source.length != gray.length) return;
         var regions = score.measures();
@@ -38,12 +38,130 @@ final class WrittenTwoBeatSpans {
             if (end - start > 4 && bars.get(end - 1).isEmpty()
                     && widthOf(regions.get(end - 1)) < widthOf(regions.get(end - 2)) * .45f)
                 musicEnd--;
-            if (musicEnd - start >= 4 && qualifies(score, bars, restBars, spans, start, musicEnd, end,
-                    gray, source, width, height))
+            int musicBars = musicEnd - start;
+            if (musicBars >= 3 && mixedEighthQuarterRow(score, bars, restBars, spans,
+                    start, musicEnd, end, gray, source, width, height)
+                    || musicBars >= 4 && (qualifies(score, bars, restBars, spans, start, musicEnd,
+                            end, gray, source, width, height)
+                            || parallelEighthRow(score, bars, restBars, spans, start, musicEnd, end,
+                                    gray, source, width, height)
+                            || opposedSixteenthRow(score, bars, restBars, spans, start, musicEnd, end,
+                                    gray, source, width, height)
+                            || unnumberedTripletRow(score, bars, restBars, spans, start, musicEnd, end,
+                                    gray, source, width, height)))
                 Arrays.fill(spans, start, musicEnd, 2);
+            else {
+                int span = WrittenAlternatingRestSpans.prove(score, bars, spans, start, musicEnd, end,
+                        gray, source, width, height);
+                if (span > 0) Arrays.fill(spans, start, musicEnd, span);
+                else applyRepeatedRestRuns(score, bars, spans, start, musicEnd, end, gray, source, width, height);
+            }
             start = end;
         }
     }
+
+    private static void applyRepeatedRestRuns(ScorePageInterpretation score, List<List<ScoreNoteEvent>> bars,
+            float[] spans, int start, int end, int rowEnd, byte[] gray, byte[] source, int width, int height) {
+        var run = new ArrayList<WrittenAlternatingRestSpans.RestPair>();
+        for (int bar = start; bar <= end; bar++) {
+            var pair = bar < end && spans[bar] == 4
+                    ? alternatingUpperRestBar(score, bars.get(bar), bar, gray, source, width, height) : null;
+            if (pair != null && restRunDivider(score.measures(), bar, rowEnd, gray, source, width, height)) {
+                run.add(pair);
+                continue;
+            }
+            if (run.size() >= 3 && run.stream().filter(WrittenAlternatingRestSpans.RestPair::bothAttacks).count() >= 3
+                    && run.stream().filter(p -> !p.bothAttacks()).count() <= 1
+                    && (run.get(0).bar() == start
+                            || restRunDivider(score.measures(), run.get(0).bar() - 1, rowEnd, gray, source, width, height))
+                    && WrittenAlternatingRestSpans.repeatedUpperRests(score, run, gray, source, width, height))
+                Arrays.fill(spans, run.get(0).bar(), bar, 2);
+            run.clear();
+        }
+    }
+
+    private static boolean restRunDivider(List<MeasureRegion> regions, int bar, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        var region = regions.get(bar);
+        float cut = bar + 1 == rowEnd ? region.right() : (region.right() + regions.get(bar + 1).left()) * .5f;
+        return WrittenThreeBeatSpans.separator(region, cut, gray, source, width, height);
+    }
+
+    private static WrittenAlternatingRestSpans.RestPair alternatingUpperRestBar(ScorePageInterpretation score,
+            List<ScoreNoteEvent> notes, int measure, byte[] gray, byte[] source, int width, int height) {
+        var upper = lane(notes, 0);
+        var lower = lane(notes, 1);
+        // A detached upper attack may lose its flag in segmentation. Only the repeated
+        // printed rests and complete bass eighths decide the span.
+        if (upper.size() < 2 || lower.size() != 4 || !score.tremoloSource().pairs().isEmpty()
+                || notes.stream().anyMatch(n -> !ordinary(n, n.staffIndex() == 0)
+                        || n.augmentationDots() != 0 || n.beamCount() > 2
+                        || n.beamCount() == 0 && (n.staffIndex() != 0 || n.stemDirection() == 0 || n.unbeamedDurationBeats() != 1))
+                || lower.stream().anyMatch(n -> n.beamCount() != 1)) return null;
+
+        float a = lower.get(0).positionInMeasure(), b = lower.get(1).positionInMeasure();
+        float c = lower.get(2).positionInMeasure(), d = lower.get(3).positionInMeasure();
+        float step = (d - a) / 3;
+        if (a > .22f || step < .17f || step > .28f || Math.abs(b - a - step) > .21f * step
+                || Math.abs(d - c - step) > .21f * step || (1 - d) / step < .55f || (1 - d) / step > 1.2f)
+            return null;
+
+        boolean atSecond = false, atFourth = false;
+        for (var note : upper) {
+            if (Math.abs(note.positionInMeasure() - b) <= .04f) atSecond = true;
+            else if (Math.abs(note.positionInMeasure() - d) <= .04f) atFourth = true;
+            else return null;
+        }
+        for (var rest : score.rests()) {
+            if (rest.measureIndex() == measure && (rest.staffIndex() != 0 || rest.staffCount() != 2
+                    || rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .5
+                    || Math.abs(rest.positionInMeasure() - a) > .04f && Math.abs(rest.positionInMeasure() - c) > .04f))
+                return null;
+        }
+        var region = score.measures().get(measure);
+        float gap = (region.bottom() - region.top()) * height / 21;
+        if (gap < 9 || gap > 27 || !attachedEighthPair(lower.get(0), lower.get(1), region, gray, source, width, height, gap)
+                || !attachedEighthPair(lower.get(2), lower.get(3), region, gray, source, width, height, gap)) return null;
+        return new WrittenAlternatingRestSpans.RestPair(measure, a, c, atSecond && atFourth);
+    }
+
+    static boolean attachedEighthPair(ScoreNoteEvent first, ScoreNoteEvent second, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        int direction = first.stemDirection();
+        if (direction == 0 || direction != second.stemDirection()) return false;
+        var a = new EighthColumn(first.positionInMeasure(), List.of(first));
+        var b = new EighthColumn(second.positionInMeasure(), List.of(second));
+        return printedMixedPair(a, b, bar, gray, width, height, gap, direction)
+                && (gray == source || printedMixedPair(a, b, bar, source, width, height, gap, direction));
+    }
+
+
+    private static boolean opposedSixteenthRow(ScorePageInterpretation score, List<List<ScoreNoteEvent>> bars,
+            BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int upperClosed = 0;
+        int opposed = 0;
+        int paired = 0;
+        for (int i = start; i < end; i++) {
+            if (spans[i] != 4 || restBars.get(i)) return false;
+            var notes = bars.get(i);
+            var clock = OpposedSixteenthVoice.find(lane(notes, 1));
+            if (clock == null) return false;
+            var upper = lane(notes, 0);
+            if (upper.isEmpty() || upper.stream().anyMatch(n -> !ordinary(n))) return false;
+            if (clock.upperCloses(upper)) upperClosed++;
+            var bar = score.measures().get(i);
+            int rails = clock.printedRails(bar, gray, width, height);
+            if (gray != source) rails &= clock.printedRails(bar, source, width, height);
+            if (rails == 0) return false;
+            if ((rails & (rails >> 2)) != 0) opposed++;
+            if ((rails & 3) == 3 || (rails & 12) == 12) paired++;
+        }
+        int repeated = end - start - 1;
+        return upperClosed >= repeated && opposed >= repeated && paired >= repeated
+                && printedSeparators(score.measures(), start, end, rowEnd, gray, source, width, height);
+    }
+
 
     private static float widthOf(MeasureRegion bar) {
         return bar.right() - bar.left();
@@ -76,6 +194,11 @@ final class WrittenTwoBeatSpans {
         }
         if (verifiedSustains < 2 || !hasRepeatedTwoRailGroups(score, start + 1, musicEnd))
             return false;
+        return printedSeparators(regions, start, musicEnd, end, gray, source, width, height);
+    }
+
+    private static boolean printedSeparators(List<MeasureRegion> regions, int start, int musicEnd, int end,
+            byte[] gray, byte[] source, int width, int height) {
         for (int i = start; i < musicEnd - 1; i++) {
             var bar = regions.get(i);
             var next = regions.get(i + 1);
@@ -89,13 +212,438 @@ final class WrittenTwoBeatSpans {
         return WrittenThreeBeatSpans.separator(last, edge, gray, source, width, height);
     }
 
+    /** Repeated beamed triplets can be unnumbered once two regular bass beats establish the pulse. */
+    private static boolean unnumberedTripletRow(ScorePageInterpretation score,
+            List<List<ScoreNoteEvent>> bars, BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int quarterBars = 0, halfBars = 0, visibleGroups = 0, ambiguousBassBars = 0;
+        var regions = score.measures();
+        for (int i = start; i < end; i++) {
+            var notes = bars.get(i);
+            if (spans[i] != 4 || restBars.get(i) || notes.stream().anyMatch(n -> !ordinary(n)
+                    || n.staffIndex() < 0 || n.staffIndex() > 1 || n.augmentationDots() != 0
+                    || n.tiedFromPrevious())) return false;
+            var upper = unnumberedTripletColumns(lane(notes, 0));
+            if (upper.isEmpty()) return false;
+            var lower = lane(notes, 1);
+            if (lower.isEmpty()) return false;
+            var bar = regions.get(i);
+            float gap = chordGap(upper.get(0), height);
+            if (gap < 10 || gap > 26) gap = (bar.bottom() - bar.top()) * height / 19;
+            if (gap < 10 || gap > 26) return false;
+            if (lower.stream().anyMatch(n -> n.beamCount() != 0)) return false;
+            float first = upper.get(0).position(), second = upper.get(3).position();
+            if (lower.stream().allMatch(n -> n.unbeamedDurationBeats() == 2
+                    && Math.abs(n.positionInMeasure() - first) <= .055f)) {
+                boolean half = false;
+                for (var note : lower)
+                    if (note.stemDirection() != 0 && (pairedOpenHalf(note, bar, gray, source, width, height, gap)
+                            || closedHalfPocket(note, bar, gray, source, width, height, gap))) half = true;
+                if (!half) return false;
+                halfBars++;
+            } else {
+                boolean opening = false, middle = false, possibleDot = false;
+                float lastX = bar.right() * width;
+                for (var note : lower) {
+                    if (note.unbeamedDurationBeats() != 1) return false;
+                    boolean atOpening = Math.abs(note.positionInMeasure() - first) <= .045f;
+                    boolean atMiddle = Math.abs(note.positionInMeasure() - second) <= .045f;
+                    if (!atOpening && !atMiddle) return false;
+                    possibleDot |= hasContraryDot(note, bar, gray, source, width, height, gap,
+                            atOpening ? (bar.left() + second * widthOf(bar)) * width : lastX);
+                    opening |= atOpening;
+                    middle |= atMiddle;
+                }
+                if (!opening || !middle) return false;
+                // Near ledger or slur ink can leave one bass bar optically ambiguous.
+                if (possibleDot) {
+                    if (++ambiguousBassBars > 1) return false;
+                } else quarterBars++;
+            }
+            if (tripletRails(upper, bar, gray, width, height, gap)
+                    && (gray == source || tripletRails(upper, bar, source, width, height, gap))) visibleGroups++;
+        }
+        return quarterBars >= 2 && halfBars >= 1 && visibleGroups >= Math.max(2, (end - start) / 2)
+                && printedSeparators(regions, start, end, rowEnd, gray, source, width, height);
+    }
+
+    private static List<EighthColumn> unnumberedTripletColumns(List<ScoreNoteEvent> upper) {
+        var columns = new ArrayList<EighthColumn>(6);
+        for (var note : upper) {
+            if (note.stemDirection() < 0 || note.beamCount() > 1) return List.of();
+            float pos = note.positionInMeasure();
+            if (columns.isEmpty() || pos - columns.get(columns.size() - 1).position() > .036f) {
+                if (columns.size() == 6) return List.of();
+                columns.add(new EighthColumn(pos, new ArrayList<>()));
+            }
+            columns.get(columns.size() - 1).notes().add(note);
+        }
+        if (columns.size() != 6 || columns.get(0).position() > .20f || columns.get(5).position() < .78f)
+            return List.of();
+        for (int i = 0; i < 6; i++) {
+            var column = columns.get(i);
+            if (column.notes().stream().noneMatch(n -> n.beamCount() == 1)
+                    || column.notes().stream().noneMatch(n -> n.stemDirection() == 1))
+                return List.of();
+            if (i > 0) {
+                float distance = column.position() - columns.get(i - 1).position();
+                if (distance < .10f || distance > .23f) return List.of();
+            }
+        }
+        return columns;
+    }
+
+    private static boolean tripletRails(List<EighthColumn> columns, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap) {
+        for (int i = 1; i < columns.size(); i++) {
+            boolean linked = printedMixedPair(columns.get(i - 1), columns.get(i), bar, gray, width, height, gap, 1);
+            if (linked == (i == 3)) return false;
+        }
+        return true;
+    }
+
+    private static boolean closedHalfPocket(ScoreNoteEvent note, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        float x = headX(note, bar, width), y = note.pageY() * height;
+        return PrintedCadenceDurations.hollowPocket(gray, width, height, x, y, gap)
+                && (gray == source || PrintedCadenceDurations.hollowPocket(source, width, height, x, y, gap));
+    }
+
+    private static boolean hasContraryDot(ScoreNoteEvent note, MeasureRegion bar, byte[] gray,
+            byte[] source, int width, int height, float gap, float nextX) {
+        float x = headX(note, bar, width), y = note.pageY() * height;
+        return WrappedTripletDotInk.singleAugmentationCore(gray, width, height, x, y, nextX, gap) != null
+                || (gray != source && WrappedTripletDotInk.singleAugmentationCore(
+                        source, width, height, x, y, nextX, gap) != null);
+    }
+
+    /** Two independently beamed eighth voices can close a row over longer simultaneous notes. */
+    private static boolean parallelEighthRow(ScorePageInterpretation score,
+            List<List<ScoreNoteEvent>> bars, BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int opposedUpper = 0, visibleHalves = 0;
+        for (int i = start; i < end; i++) {
+            var notes = bars.get(i);
+            if (spans[i] != 4 || restBars.get(i) || notes.stream().anyMatch(n -> !ordinary(n))) return false;
+            var bar = score.measures().get(i);
+            var upper = lane(notes, 0);
+            var lower = lane(notes, 1);
+            var columns = fourEighthColumns(upper);
+            if (columns.isEmpty()) return false;
+            float estimate = (bar.bottom() - bar.top()) * height / 22;
+            if (estimate < 9 || estimate > 28) return false;
+            var anchor = columns.get(0).notes().stream().filter(n -> n.stemDirection() == 1)
+                    .min(Comparator.comparingDouble(ScoreNoteEvent::pageY)).orElse(null);
+            if (anchor == null) return false;
+            float x = headX(anchor, bar, width);
+            var sourceRules = PrintedDirectionStaff.printedRules(source, width, height, x,
+                    anchor.pageY() * height + anchor.staffStep() * estimate * .5f, estimate);
+            if (sourceRules == null) return false;
+            float gap = sourceRules[1];
+            var lowerColumns = lowerEighthColumns(lower, columns);
+            if (lowerColumns.isEmpty()
+                    || !pairedRail(columns, bar, gray, source, width, height, gap, 1, false)
+                    || !pairedRail(lowerColumns, bar, gray, source, width, height, gap, 1, true))
+                return false;
+            if (pairedRail(columns, bar, gray, source, width, height, gap, -1, false)) opposedUpper++;
+            if (lower.stream().anyMatch(n -> half(n) && n.stemDirection() == -1
+                    && Math.abs(n.positionInMeasure() - columns.get(0).position()) <= .085f
+                    && pairedOpenHalf(n, bar, gray, source, width, height, gap))) visibleHalves++;
+        }
+        return opposedUpper >= 2 && visibleHalves >= 2
+                && printedSeparators(score.measures(), start, end, rowEnd, gray, source, width, height);
+    }
+
+    /** Each staff independently fills the same four eighth slots, including through sustained chords. */
+    private static boolean mixedEighthQuarterRow(ScorePageInterpretation score, List<List<ScoreNoteEvent>> bars,
+            BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int mixedBars = 0;
+        int beamedStaves = 0;
+        for (int i = start; i < end; i++) {
+            var notes = bars.get(i);
+            if (spans[i] != 4 || restBars.get(i) || notes.stream().anyMatch(n -> !ordinary(n)
+                    || n.augmentationDots() != 0 || mixedDuration(n) == 0)) return false;
+            var columns = new ArrayList<EighthColumn>();
+            for (var note : notes.stream().sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure))
+                    .toList()) {
+                if (columns.isEmpty() || note.positionInMeasure() - columns.get(columns.size() - 1).position() > CHORD)
+                    columns.add(new EighthColumn(note.positionInMeasure(), new ArrayList<>()));
+                columns.get(columns.size() - 1).notes().add(note);
+            }
+            if (columns.size() < 2 || columns.size() > 4 || columns.get(0).position() > .23f) return false;
+            var slots = mixedSlots(columns);
+            if (slots == null) return false;
+            var upper = mixedSchedule(columns, slots, 0);
+            var lower = mixedSchedule(columns, slots, 1);
+            if (upper == null || lower == null) return false;
+            var bar = score.measures().get(i);
+            int staffMask = 0;
+            if (printedMixedPair(columns, slots, upper, 0, bar, gray, source, width, height)) staffMask |= 1;
+            if (printedMixedPair(columns, slots, lower, 1, bar, gray, source, width, height)) staffMask |= 2;
+            if (staffMask != 0) mixedBars++;
+            beamedStaves |= staffMask;
+        }
+        return mixedBars >= 2 && beamedStaves == 3
+                && printedSeparators(score.measures(), start, end, rowEnd, gray, source, width, height);
+    }
+
+    private static int mixedDuration(ScoreNoteEvent note) {
+        if (note.beamCount() == 1 && note.unbeamedDurationBeats() == 0) return 1;
+        if (note.beamCount() == 0 && note.unbeamedDurationBeats() == 1) return 2;
+        return 0;
+    }
+
+    private static int[] mixedSlots(List<EighthColumn> columns) {
+        float first = columns.get(0).position();
+        float last = columns.get(columns.size() - 1).position();
+        int finalSpan = columns.get(columns.size() - 1).notes().stream().mapToInt(WrittenTwoBeatSpans::mixedDuration)
+                .max().orElseThrow();
+        int lastSlot = 4 - finalSpan;
+        float slotWidth = (last - first) / lastSlot;
+        float closeRatio = (1 - last) / (slotWidth * finalSpan);
+        if (closeRatio < .42f || closeRatio > .98f) return null;
+        int[] slots = new int[columns.size()];
+        for (int i = 1; i < slots.length; i++) {
+            float relative = (columns.get(i).position() - first) / slotWidth;
+            slots[i] = Math.round(relative);
+            if (slots[i] >= 4 || slots[i] <= slots[i - 1] || Math.abs(relative - slots[i]) > .20f) return null;
+        }
+        return slots;
+    }
+
+    private static int[] mixedSchedule(List<EighthColumn> columns, int[] slots, int staff) {
+        int[] durations = new int[4];
+        for (int i = 0; i < slots.length; i++) {
+            int slot = slots[i];
+            for (var note : columns.get(i).notes()) {
+                if (note.staffIndex() != staff) continue;
+                int length = mixedDuration(note);
+                if (slot + length > durations.length) return null;
+                durations[slot] |= length;
+            }
+        }
+        int[] advances = new int[4];
+        for (int slot = advances.length - 1; slot >= 0; slot--) {
+            if ((durations[slot] & 1) != 0 && (slot == 3 || advances[slot + 1] != 0)) advances[slot] = 1;
+            else if ((durations[slot] & 2) != 0 && (slot == 2 || advances[slot + 2] != 0)) advances[slot] = 2;
+        }
+        return advances[0] == 0 ? null : advances;
+    }
+
+    private static boolean printedMixedPair(List<EighthColumn> columns, int[] slots, int[] advances,
+            int staff, MeasureRegion bar, byte[] gray, byte[] source, int width, int height) {
+        // Find an eighth pair alongside a quarter in the same complete voice.
+        int start;
+        if (advances[0] == 1 && advances[1] == 1 && advances[2] == 2) start = 0;
+        else if (advances[0] == 2 && advances[2] == 1 && advances[3] == 1) start = 2;
+        else return false;
+        int column = Arrays.binarySearch(slots, start);
+        var first = mixedEighths(columns.get(column), staff);
+        var second = mixedEighths(columns.get(column + 1), staff);
+        float gap = chordGap(first, height);
+        if (gap == 0) gap = chordGap(second, height);
+        if (gap < 9 || gap > 28) return false;
+        for (var anchor : first.notes()) {
+            int direction = anchor.stemDirection();
+            if (direction == 0) continue;
+            if (printedMixedPair(first, second, bar, gray, width, height, gap, direction)
+                    && (gray == source || printedMixedPair(first, second, bar, source,
+                            width, height, gap, direction))) return true;
+        }
+        return false;
+    }
+
+    private static float chordGap(EighthColumn column, int height) {
+        var low = column.notes().stream().min(Comparator.comparingInt(ScoreNoteEvent::staffStep)).orElse(null);
+        var high = column.notes().stream().max(Comparator.comparingInt(ScoreNoteEvent::staffStep)).orElse(null);
+        if (low == null || high.staffStep() - low.staffStep() < 2) return 0;
+        return 2 * height * (low.pageY() - high.pageY()) / (high.staffStep() - low.staffStep());
+    }
+
+    private static EighthColumn mixedEighths(EighthColumn column, int staff) {
+        return new EighthColumn(column.position(), column.notes().stream()
+                .filter(n -> n.staffIndex() == staff && mixedDuration(n) == 1).toList());
+    }
+
+    private static boolean printedMixedPair(EighthColumn first, EighthColumn second, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction) {
+        var left = railEndpoint(first, bar, gray, width, height, gap, direction, false);
+        var right = railEndpoint(second, bar, gray, width, height, gap, direction, false);
+        int inset = Math.max(1, Math.round(gap * .28f)) * direction;
+        return left != null && right != null && left.x() < right.x()
+                && BeamInkConnectivity.connected(gray, width, height,
+                        left.x(), left.endY() + inset, right.x(), right.endY() + inset, gap);
+    }
+
+    private record EighthColumn(float position, List<ScoreNoteEvent> notes) {}
+
+    private static List<EighthColumn> fourEighthColumns(List<ScoreNoteEvent> upper) {
+        var columns = new ArrayList<EighthColumn>(4);
+        int held = 0;
+        for (var note : upper) {
+            if (half(note)) {
+                if (!columns.isEmpty() || ++held > 2) return List.of();
+                continue;
+            }
+            if (note.beamCount() != 1 || note.augmentationDots() != 0) return List.of();
+            float position = note.positionInMeasure();
+            if (columns.isEmpty() || position - columns.get(columns.size() - 1).position() > .036f)
+                columns.add(new EighthColumn(position, new ArrayList<>()));
+            columns.get(columns.size() - 1).notes().add(note);
+        }
+        if (columns.size() != 4 || columns.get(0).position() > .23f || columns.get(3).position() < .72f)
+            return List.of();
+        for (int i = 0; i < columns.size(); i++) {
+            var column = columns.get(i);
+            if (column.notes().size() < 2 || column.notes().size() > 3) return List.of();
+            if (i > 0) {
+                float distance = column.position() - columns.get(i - 1).position();
+                if (distance < .17f || distance > .33f) return List.of();
+            }
+        }
+        return columns;
+    }
+
+    /** The held voice may push the filled opening head slightly to the right. */
+    private static List<EighthColumn> lowerEighthColumns(List<ScoreNoteEvent> lower, List<EighthColumn> upper) {
+        var result = new ArrayList<EighthColumn>(4);
+        for (var column : upper) result.add(new EighthColumn(column.position(), new ArrayList<>()));
+        int openingHalves = 0;
+        for (var note : lower) {
+            if (note.augmentationDots() > 0 || note.stemDirection() == 0) return List.of();
+            int slot = -1;
+            for (int i = 0; i < upper.size(); i++)
+                if (Math.abs(note.positionInMeasure() - upper.get(i).position()) <= (i == 0 ? .085f : .04f))
+                    slot = i;
+            if (slot < 0) return List.of();
+            if (note.stemDirection() == 1) {
+                if (note.beamCount() != 1 && !(slot == 0 && half(note))) return List.of();
+                result.get(slot).notes().add(note);
+            } else if (half(note)) {
+                if (slot != 0 || ++openingHalves > 2) return List.of();
+            } else if (note.beamCount() > 1 || ScoreNoteTiming.writtenDurationBeats(note) > 1) {
+                return List.of();
+            }
+        }
+        return result.stream().allMatch(c -> c.notes().size() == 1) ? result : List.of();
+    }
+
+    private static boolean pairedRail(List<EighthColumn> columns, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap, int direction, boolean displaced) {
+        return completeRail(columns, bar, gray, width, height, gap, direction, displaced)
+                && (gray == source || completeRail(columns, bar, source, width, height, gap, direction, displaced));
+    }
+
+    private record RailJoint(int x, int y) {}
+
+    private static boolean completeRail(List<EighthColumn> columns, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction, boolean displaced) {
+        int inset = Math.max(1, Math.round(gap * .28f)) * direction;
+        var first = railEndpoint(columns.get(0), bar, gray, width, height, gap, direction, displaced);
+        var last = railEndpoint(columns.get(3), bar, gray, width, height, gap, direction, false);
+        if (first == null || last == null || first.x() >= last.x()) return false;
+        var start = new RailJoint(first.x(), first.endY() + inset);
+        var end = new RailJoint(last.x(), last.endY() + inset);
+        RailJoint previous = start;
+        for (int i = 1; i < 4; i++) {
+            var exact = i == 3 ? last : railEndpoint(columns.get(i), bar, gray, width, height, gap, direction, false);
+            var next = exact == null
+                    ? softMiddleJoint(columns.get(i), bar, gray, width, height, gap, direction, start, end)
+                    : new RailJoint(exact.x(), exact.endY() + inset);
+            if (next == null || !BeamInkConnectivity.connected(gray, width, height,
+                    previous.x(), previous.y(), next.x(), next.y(), gap)) return false;
+            previous = next;
+        }
+        return true;
+    }
+
+    /** A faint section inside a shaft can survive as one attached vertical stroke. */
+    private static RailJoint softMiddleJoint(EighthColumn column, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction, RailJoint start, RailJoint end) {
+        for (var n : column.notes()) {
+            if (n.stemDirection() != direction) continue;
+            int center = Math.round(headX(n, bar, width));
+            int head = Math.round(n.pageY() * height);
+            if (head < 0 || head >= height) continue;
+            for (int d = Math.round(.27f * gap); d <= Math.round(.93f * gap); d++) {
+                int x = center + direction * d;
+                if (x <= start.x() || x >= end.x() || x < 0 || x >= width
+                        || (gray[head * width + x] & 255) >= 175) continue;
+                int rail = Math.round(start.y() + (end.y() - start.y()) * (x - start.x())
+                        / (float) (end.x() - start.x()));
+                int length = (head - rail) * direction;
+                if (rail < 0 || rail >= height || length < gap * 2.1f || length > gap * 6
+                        || (gray[rail * width + x] & 255) >= 175) continue;
+                int ink = 0;
+                for (int y = Math.min(rail, head); y <= Math.max(rail, head); y++)
+                    if ((gray[y * width + x] & 255) < 175) ink++;
+                if (ink >= (length + 1) * .81f) return new RailJoint(x, rail);
+            }
+        }
+        return null;
+    }
+    private static PairedTremoloInk.Stem railEndpoint(EighthColumn column, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap, int direction, boolean displaced) {
+        for (var n : column.notes()) {
+            if (n.stemDirection() != direction) continue;
+            float x = headX(n, bar, width), y = n.pageY() * height;
+            var endpoint = PairedTremoloInk.stem(gray, width, height, x, y, gap, direction);
+            if (endpoint == null && displaced)
+                endpoint = PairedTremoloInk.stem(gray, width, height, x + gap * .36f, y, gap, direction);
+            if (endpoint != null) return endpoint;
+        }
+        return null;
+    }
+
+    private static float headX(ScoreNoteEvent note, MeasureRegion bar, int width) {
+        return (bar.left() + note.positionInMeasure() * widthOf(bar)) * width;
+    }
+
+    /** A diagonal hollow note can have two thin rim gaps after scanning. */
+    static boolean pairedOpenHalf(ScoreNoteEvent n, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        float x = headX(n, bar, width), y = n.pageY() * height;
+        if (x < gap || x >= width - gap || y < gap || y >= height - gap) return false;
+        for (int dx = -4; dx <= 4; dx++)
+            for (int dy = -4; dy <= 4; dy++)
+                if (openHalfRims(gray, width, x + dx * gap * .05f, y + dy * gap * .05f, gap)
+                        && (gray == source || openHalfRims(source, width,
+                                x + dx * gap * .05f, y + dy * gap * .05f, gap)))
+                    return true;
+        return false;
+    }
+
+    private static boolean openHalfRims(byte[] gray, int width, float x, float y, float gap) {
+        int middle = 0, upper = 0, lower = 0;
+        for (int along = -7; along <= 7; along += 2) {
+            float u = along * .05f;
+            for (int across = -1; across <= 1; across++) {
+                float v = across * .045f;
+                if (diagonalSample(gray, width, x, y, gap, u, v) > 200) middle++;
+                if (diagonalSample(gray, width, x, y, gap, u, -.23f + across * .04f) < 170) upper++;
+                if (diagonalSample(gray, width, x, y, gap, u, .23f + across * .04f) < 170) lower++;
+            }
+        }
+        return middle >= 21 && Math.min(upper, lower) >= 6;
+    }
+
+    private static int diagonalSample(byte[] gray, int width, float x, float y, float gap, float u, float v) {
+        int xx = Math.round(x + (u + .52f * v) * gap), yy = Math.round(y + (v - .70f * u) * gap);
+        return gray[yy * width + xx] & 255;
+    }
+
     private static boolean ordinary(ScoreNoteEvent n) {
+        return ordinary(n, false);
+    }
+
+    private static boolean ordinary(ScoreNoteEvent n, boolean allowSingleNoteTremolo) {
         return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
                 && !n.crossStaffBeam() && n.tupletDivisor() == 1
                 && n.leadingRestBeats() == 0 && n.followingRestBeats() == 0
                 && (n.articulations() & NoteOrnament.GRACE) == 0
-                && NoteOrnament.tremoloBeams(n.articulations()) == 0;
+                && (allowSingleNoteTremolo || NoteOrnament.tremoloBeams(n.articulations()) == 0);
     }
 
     private static List<ScoreNoteEvent> lane(List<ScoreNoteEvent> notes, int staff) {

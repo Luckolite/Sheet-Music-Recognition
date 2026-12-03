@@ -27,6 +27,18 @@ public class CommonTimeMeterTest {
     }
 
     @Test
+    public void keyOwnershipRequiresTheInkOfTheCutCandidate() {
+        var p = page(true);
+        var crop = CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0).get(0).crop();
+        assertFalse(CommonTimeMeter.keyOwnsCut(p.labels, p.gray, p.w, p.h, crop));
+        for (int y = crop.top(); y < crop.bottom(); y++)
+            for (int x = crop.left(); x < crop.right(); x++)
+                if ((p.gray[y * p.w + x] & 255) < 155)
+                    p.labels[y * p.w + x] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+        assertTrue(CommonTimeMeter.keyOwnsCut(p.labels, p.gray, p.w, p.h, crop));
+    }
+
+    @Test
     public void candidateRequiresPrintedClef() {
         var p = new HeaderSymbolNormalizationTest.Page(true, false);
         assertTrue(CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0).isEmpty());

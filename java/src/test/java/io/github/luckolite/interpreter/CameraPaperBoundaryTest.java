@@ -91,6 +91,35 @@ public class CameraPaperBoundaryTest {
     }
 
     @Test
+    public void abandonsAnApronBandOnlyWhenTheOriginalPhotoPutsEveryLostHeadOffPaper() {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 95);
+        drawPaper(gray, y -> 60, y -> 580);
+        var boundary = CameraPaperBoundary.detect(gray, WIDTH, HEIGHT);
+        assertNotNull(boundary);
+        var measures = List.of(new MeasureRegion(0, 1, 0, 1));
+        var printed = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 40; i++)
+            printed.add(new ScoreNoteEvent(0, .2f + i * .015f, 1, 0, 1, .33f, false, 0));
+        var withTable = new ArrayList<>(printed);
+        for (int i = 0; i < 10; i++)
+            withTable.add(new ScoreNoteEvent(0, .96f, 1, 0, 1, .38f + i * .015f, false, 0));
+        for (int i = 0; i < 9; i++)
+            withTable.add(new ScoreNoteEvent(0, .919f, 1, 0, 1, .65f + i * .0015f, false, 0));
+        var noisy = new ScorePageInterpretation(measures, withTable);
+        var clean = new ScorePageInterpretation(measures, printed);
+        assertFalse(boundary.preservesInterior(noisy, clean));
+        assertTrue(boundary.preservesInterior(noisy, clean, null, gray, WIDTH, HEIGHT));
+
+        byte[] irregularEdge = gray.clone();
+        for (int y = 512; y <= 547; y++)
+            Arrays.fill(irregularEdge, y * WIDTH + 580, y * WIDTH + 595, (byte) 218);
+        assertFalse(boundary.preservesInterior(noisy, clean, null, irregularEdge, WIDTH, HEIGHT));
+        assertFalse(boundary.preservesInterior(noisy,
+                new ScorePageInterpretation(measures, printed.subList(1, 40)), null, gray, WIDTH, HEIGHT));
+    }
+
+    @Test
     public void sparseExteriorRecoveryRequiresTheWholeMeasureAndEveryInteriorHead() {
         byte[] gray = new byte[WIDTH * HEIGHT];
         byte[] labels = new byte[gray.length];

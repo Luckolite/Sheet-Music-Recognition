@@ -26,7 +26,9 @@ final class SlashedGraceFlagInk {
                 || top + (right - left) * .75f > bottom) return 0;
         int threshold = BeamInkThreshold.at(gray, width, height, stemX, top, bottom, gap);
         int original = scan(gray, width, height, left, right, top, bottom, threshold, gap, null);
-        if (original <= 1) return original;
+        if (original == 0 || !hasOffRuleInk(gray, width, height, stemX, top, bottom, right, gap, threshold))
+            return 0;
+        if (original == 1) return 1;
         // A lower staff rule can complete a second apparent diagonal between the
         // stem and the returning tail of one flag. Only ignore rows independently
         // witnessed well outside BOTH sides of this miniature glyph.
@@ -47,6 +49,23 @@ final class SlashedGraceFlagInk {
         if (!hasRule) return original;
         int clean = scan(gray, width, height, left, right, top, bottom, threshold, gap, rules);
         return clean == 1 ? 1 : original;
+    }
+
+    private static boolean hasOffRuleInk(byte[] gray, int width, int height, int stemX,
+            int top, int bottom, int right, float gap, int threshold) {
+        // A rectified staff rule can have a thick antialiased edge. If every
+        // pixel beyond the shaft also belongs to rules proved on both flanks,
+        // the two apparent diagonals carry no independent flag or slash ink.
+        int left = stemX + Math.max(3, Math.round(gap * .40f));
+        for (int y = Math.max(0, top - 1); y <= Math.min(height - 1, bottom + 1); y++) {
+            for (int x = left; x <= right; x++) {
+                if ((gray[y * width + x] & 255) >= threshold) continue;
+                if (!FlagRootStaffRule.matches(gray, width, height, y, stemX, gap, threshold))
+                    return true;
+                break;
+            }
+        }
+        return false;
     }
 
     private static int scan(

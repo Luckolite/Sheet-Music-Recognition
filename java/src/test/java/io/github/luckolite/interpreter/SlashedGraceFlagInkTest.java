@@ -92,6 +92,20 @@ public class SlashedGraceFlagInkTest {
         assertEquals(0, SlashedGraceFlagInk.count(new byte[1], W, H, 96, 120, 100, 16));
     }
 
+    @Test
+    public void broadRectifiedStaffFringeDoesNotSupplyTwoDiagonals() {
+        line(22, 97, 178, 97, 2, 40);
+        assertEquals(0, count());
+    }
+
+    @Test
+    public void independentlyPrintedStrokesSurviveBroadStaffFringe() {
+        line(22, 97, 178, 97, 2, 40);
+        flag();
+        slash();
+        assertEquals(1, count());
+    }
+
     private int decoded(boolean companion) throws Exception {
         flag();
         slash();

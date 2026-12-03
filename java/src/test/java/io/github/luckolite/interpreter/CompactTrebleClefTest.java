@@ -47,6 +47,26 @@ public final class CompactTrebleClefTest {
         assertFalse(page.returnCue());
     }
 
+    @Test
+    public void reducedTrebleLoopUsesThePrintedSymbolWallAndCurl() {
+        var page = new Scene();
+        page.ink(121, 55, 122, 71, OmrMeasurePostProcessor.SYMBOL);
+        page.ink(112, 122, 123, 127, OmrMeasurePostProcessor.CLEF_OR_KEY);
+        assertTrue(page.reduced());
+        page.paper(132, 59, 133, 64);
+        assertFalse(page.reduced());
+    }
+
+    @Test
+    public void rejectsANoteheadInsideTheReducedClefBody() {
+        var page = new Scene();
+        page.ink(112, 122, 123, 127, OmrMeasurePostProcessor.CLEF_OR_KEY);
+        page.ink(134, 120, 136, 127, OmrMeasurePostProcessor.NOTEHEAD);
+        assertTrue(page.reduced());
+        page.ink(121, 97, 122, 98, OmrMeasurePostProcessor.NOTEHEAD);
+        assertFalse(page.reduced());
+    }
+
     private static final class Scene {
         final byte[] gray = new byte[W * H], labels = new byte[W * H];
 
@@ -65,6 +85,11 @@ public final class CompactTrebleClefTest {
 
         boolean matches() {
             return CompactTrebleClef.matches(
+                    labels, gray, W, H, LEFT, TOP_OF_GLYPH, RIGHT, FOOT, BOTTOM, GAP);
+        }
+
+        boolean reduced() {
+            return CompactTrebleClef.matchesReduced(
                     labels, gray, W, H, LEFT, TOP_OF_GLYPH, RIGHT, FOOT, BOTTOM, GAP);
         }
 

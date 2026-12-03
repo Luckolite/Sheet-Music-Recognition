@@ -100,6 +100,25 @@ final class RoundedMeterCounters {
      * Both levels must retain the lower six bowl and the two vertically aligned eight bowls.
      */
     static boolean sixEightTopology(int[] pixels, int width, int height, float firstLine, float gap) {
+        return sixEightTopology(pixels, width, height, firstLine, gap, false);
+    }
+
+    /** A closed engraved six crown requires a visible shoulder offset as well as its bowls. */
+    static boolean engravedSixEightTopology(int[] pixels, int width, int height, float firstLine, float gap) {
+        if (!sixEightTopology(pixels, width, height, firstLine, gap, true)) return false;
+        float upper = crownOffset(pixels, width, height, firstLine, gap);
+        float lower = crownOffset(pixels, width, height, firstLine + 2 * gap, gap);
+        return upper >= gap * .10f && upper - Math.abs(lower) >= gap * .08f;
+    }
+
+    private static float crownOffset(int[] pixels, int width, int height, float top, float gap) {
+        float crown = sixEightInkCenter(pixels, width, height, top, top + gap * .34f);
+        float shoulder = sixEightInkCenter(pixels, width, height, top + gap * .41f, top + gap * .69f);
+        return crown - shoulder;
+    }
+
+    private static boolean sixEightTopology(
+            int[] pixels, int width, int height, float firstLine, float gap, boolean engraved) {
         if (gap < 8 || gap > 32 || width < gap || width > gap * 3.2f
                 || height < gap * 3.8f || height > gap * 5.5f || pixels.length != width * height)
             return false;
@@ -107,20 +126,20 @@ final class RoundedMeterCounters {
         for (int threshold : new int[] {175, 185}) {
             for (int i = 0; i < pixels.length; i++)
                 mask[i] = (byte) ((pixels[i] & 255) >= threshold ? 255 : 0);
-            if (!sixEightCounters(mask, width, height, firstLine, gap)) return false;
+            if (!sixEightCounters(mask, width, height, firstLine, gap, engraved)) return false;
         }
         return true;
     }
 
     private static boolean sixEightCounters(
-            byte[] mask, int width, int height, float firstLine, float gap) {
+            byte[] mask, int width, int height, float firstLine, float gap, boolean engraved) {
         int stride = width + 2;
         int seed = MeterCounterFlood.nextRoof(mask, width, 0, 0, width, height, 0);
         if (seed < 0) return false;
         var paper = MeterCounterFlood.paperMask(mask, width, 0, 0, width, height);
         var flood = new MeterCounterFlood(width, height);
-        int[] area = new int[3];
-        float[] centerX = new float[3];
+        int[] area = new int[engraved ? 4 : 3];
+        float[] centerX = new float[area.length];
         for (; seed >= 0; seed = MeterCounterFlood.nextRoof(mask, width, 0, 0, width, height, seed + 1)) {
             if (paper[seed] == 0) continue;
             flood.drain(paper, stride, seed);
@@ -139,16 +158,40 @@ final class RoundedMeterCounters {
             float y = ((top + bottom) * .5f - firstLine) / gap;
             int bowl = y >= .94f && y <= 1.65f ? 0
                     : y >= 1.98f && y <= 2.68f ? 1
-                    : y >= 2.94f && y <= 3.73f ? 2 : -1;
+                    : y >= 2.94f && y <= 3.73f ? 2
+                    : engraved && y >= .26f && y <= .72f ? 3 : -1;
             if (bowl < 0 || area[bowl] != 0) return false;
             area[bowl] = flood.area;
             centerX[bowl] = (left + right) * .5f;
         }
-        if (area[0] == 0 || area[1] == 0 || area[2] < area[1] * 1.4f
-                || area[2] < area[0] * 1.10f) return false;
-        float left = Math.min(centerX[0], Math.min(centerX[1], centerX[2]));
-        float right = Math.max(centerX[0], Math.max(centerX[1], centerX[2]));
+        if (area[0] == 0 || area[1] == 0 || area[2] == 0) return false;
+        if (engraved) {
+            if (area[3] == 0 || area[0] < area[3] * 1.20f
+                    || area[2] < area[1] * .8f || area[2] > area[1] * 2f) return false;
+        } else if (area[2] < area[1] * 1.4f || area[2] < area[0] * 1.10f) return false;
+        float left = centerX[0], right = left;
+        for (float center : centerX) {
+            left = Math.min(left, center);
+            right = Math.max(right, center);
+        }
         return right - left <= gap * .35f
                 && Math.abs((left + right) * .5f - width * .5f) <= gap * .55f;
+    }
+
+    static float sixEightInkCenter(int[] pixels, int width, int height, float top, float bottom) {
+        int rows = 0;
+        float centers = 0;
+        for (int y = Math.max(0, (int) Math.ceil(top)); y < Math.min(height, bottom); y++) {
+            int count = 0, sum = 0;
+            for (int x = 0; x < width; x++) {
+                if ((pixels[y * width + x] & 255) >= 140) continue;
+                count++;
+                sum += x;
+            }
+            if (count < width * .12f || count > width * .80f) continue;
+            centers += sum / (float) count;
+            rows++;
+        }
+        return rows < 2 ? Float.NaN : centers / rows;
     }
 }

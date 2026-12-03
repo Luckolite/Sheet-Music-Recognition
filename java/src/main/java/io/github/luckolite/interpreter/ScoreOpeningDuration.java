@@ -15,6 +15,8 @@ public final class ScoreOpeningDuration {
     public static double provedQuarterBeats(ScorePageInterpretation source, float nominal) {
         if (source == null) return Double.NaN;
         try (var session = ScoreNoteTiming.beginTimingSession(source)) {
+            if (nominal == 2 && Double.isFinite(session.provedOpeningDuplePickup()))
+                return session.provedOpeningDuplePickup();
             double silent =
                     provedNumberedSilentPickup(
                             source.notes(), source.rests(), nominal, source.openingPickup());

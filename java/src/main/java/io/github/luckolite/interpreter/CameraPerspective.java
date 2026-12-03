@@ -9,6 +9,7 @@ final class CameraPerspective {
     private static final double PORTRAIT_HEIGHT = 11.0 / 8.5;
     private static final long MAX_PIXELS = 20_000_000;
     private final double a, b, c, d, e, f, g, h;
+    private final int rollHeight;
 
     record Point(double x, double y) {}
 
@@ -16,7 +17,8 @@ final class CameraPerspective {
 
     private record Box(float left, float top, float right, float bottom) {}
 
-    private CameraPerspective(Point tl, Point tr, Point br, Point bl) {
+    private CameraPerspective(Point tl, Point tr, Point br, Point bl, int rollHeight) {
+        this.rollHeight = rollHeight;
         double dx1 = tr.x - br.x, dx2 = bl.x - br.x, dx3 = tl.x - tr.x + br.x - bl.x;
         double dy1 = tr.y - br.y, dy2 = bl.y - br.y, dy3 = tl.y - tr.y + br.y - bl.y;
         double divisor = dx1 * dy2 - dx2 * dy1;
@@ -30,16 +32,54 @@ final class CameraPerspective {
         f = tl.y;
     }
 
-    static CameraPerspective fromCorners(Point tl, Point tr, Point br, Point bl) {
+    static CameraPerspective fromCorners(Point tl, Point tr, Point br, Point bl, boolean sideTilt) {
         double top = tr.x - tl.x, bottom = br.x - bl.x;
         double left = bl.y - tl.y, right = br.y - tr.y;
-        if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48
-                || Math.max(left, right) > 1.45 * Math.min(left, right)
-                || Math.min(top, bottom) > .82 * Math.max(top, bottom)) return null;
-        for (Point point : new Point[]{tl, tr, br, bl}) {
-            if (!(point.x >= -.02 && point.x <= 1.02 && point.y >= 0 && point.y <= 1)) return null;
+        if (Math.min(top, bottom) < .40 || Math.min(left, right) < .48) return null;
+        double near = sideTilt ? Math.max(left, right) : Math.max(top, bottom);
+        double far = sideTilt ? Math.min(left, right) : Math.min(top, bottom);
+        double longOther = sideTilt ? Math.max(top, bottom) : Math.max(left, right);
+        double shortOther = sideTilt ? Math.min(top, bottom) : Math.min(left, right);
+        if (far > .82 * near || longOther > 1.45 * shortOther) return null;
+        return checkedCorners(tl, tr, br, bl);
+    }
+
+    static CameraPerspective fromObliqueCorners(Point tl, Point tr, Point br, Point bl,
+            double frameAspect) {
+        double top = tr.x - tl.x, bottom = br.x - bl.x;
+        double left = bl.y - tl.y, right = br.y - tr.y;
+        if (!(Math.min(top, bottom) > 0 && Math.min(left, right) > 0)) return null;
+        // An oblique edge can have a small projection even when its visible span
+        // is long. Convert the perpendicular components to the same pixel units.
+        double topLength = Math.hypot(top, (tr.y - tl.y) * frameAspect);
+        double bottomLength = Math.hypot(bottom, (br.y - bl.y) * frameAspect);
+        double leftLength = Math.hypot(left, (bl.x - tl.x) / frameAspect);
+        double rightLength = Math.hypot(right, (br.x - tr.x) / frameAspect);
+        if (Math.min(topLength, bottomLength) < .40 || Math.min(leftLength, rightLength) < .48) return null;
+        double widthRatio = Math.min(top, bottom) / Math.max(top, bottom);
+        double heightRatio = Math.min(left, right) / Math.max(left, right);
+        if (widthRatio < .62 || heightRatio < .62 || Math.min(widthRatio, heightRatio) > .87)
+            return null;
+        return checkedCorners(tl, tr, br, bl);
+    }
+
+    static CameraPerspective fromRollCorners(Point tl, Point tr, Point br, Point bl, int outputHeight) {
+        if (outputHeight < 1) return null;
+        return checkedCorners(tl, tr, br, bl, outputHeight);
+    }
+
+    private static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl) {
+        return checkedCorners(tl, tr, br, bl, 0);
+    }
+
+    private static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl, int rollHeight) {
+        Point[] corners = {tl, tr, br, bl};
+        for (int i = 0; i < corners.length; i++) {
+            Point a = corners[i], b = corners[(i + 1) % 4], c = corners[(i + 2) % 4];
+            if (!(a.x >= -.02 && a.x <= 1.02 && a.y >= 0 && a.y <= 1)
+                    || !((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 0)) return null;
         }
-        return new CameraPerspective(tl, tr, br, bl);
+        return new CameraPerspective(tl, tr, br, bl, rollHeight);
     }
 
     Point source(double x, double y) {
@@ -95,7 +135,7 @@ final class CameraPerspective {
     }
 
     Rasters rectify(byte[] labels, byte[] gray, byte[] corrected, int width, int height) {
-        int outputHeight = (int) Math.round(width * PORTRAIT_HEIGHT);
+        int outputHeight = rollHeight > 0 ? rollHeight : (int) Math.round(width * PORTRAIT_HEIGHT);
         if (width <= 0 || height <= 0 || (long) width * outputHeight > MAX_PIXELS
                 || gray.length != (long) width * height || labels.length != gray.length
                 || corrected.length != gray.length) return null;
@@ -119,7 +159,13 @@ final class CameraPerspective {
     }
 
     private static byte interpolate(byte[] raster, int width, int height, double x, double y) {
-        if (x < 0 || x > width - 1 || y < 0 || y > height - 1) return (byte) 255;
+        if (x < 0 || x > width - 1 || y < 0 || y > height - 1) {
+            // Source pixels cover half a pixel beyond their centers. Agree with nearest-label
+            // sampling at the crop instead of erasing ink within the physical source bounds.
+            if (x < -.5 || x >= width - .5 || y < -.5 || y >= height - .5) return (byte) 255;
+            x = Math.max(0, Math.min(width - 1, x));
+            y = Math.max(0, Math.min(height - 1, y));
+        }
         int left = (int) x, top = (int) y;
         int right = Math.min(width - 1, left + 1), bottom = Math.min(height - 1, top + 1);
         double fraction = x - left;

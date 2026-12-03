@@ -73,6 +73,74 @@ final class PrintedRepeatGlyphs {
         return result;
     }
 
+    private record WideRepeat(Bar inner, Bar outer, boolean outgoing) {}
+
+    /** The heavier engraving is admissible only when both staves share the two rails. */
+    static List<Float> connectedWideRepeatCenters(byte[] gray, int width, int height,
+            float upperTop, float upperBottom, float upperGap,
+            float lowerTop, float lowerBottom, float lowerGap) {
+        if (gray == null || gray.length != (long) width * height
+                || upperGap < 8 || upperGap > 32 || Math.abs(lowerGap - upperGap) > upperGap * .15f
+                || lowerTop - upperBottom < upperGap * 1.4f
+                || lowerTop - upperBottom > upperGap * 13) return List.of();
+        var upper = wideRepeatCopies(gray, width, height, upperTop, upperBottom, upperGap);
+        if (upper.isEmpty()) return List.of();
+        var lower = wideRepeatCopies(gray, width, height, lowerTop, lowerBottom, lowerGap);
+        var result = new ArrayList<Float>();
+        int from = Math.round(upperBottom), to = Math.round(lowerTop);
+        for (var a : upper) {
+            for (var b : lower) {
+                if (a.outgoing() != b.outgoing()
+                        || Math.abs(a.inner().center() - b.inner().center()) > upperGap * .24f
+                        || Math.abs(a.outer().center() - b.outer().center()) > upperGap * .24f)
+                    continue;
+                int inner = Math.round((a.inner().center() + b.inner().center()) * .5f);
+                int outer = Math.round((a.outer().center() + b.outer().center()) * .5f);
+                if (OmrMeasurePostProcessor.verticalRuleAt(gray, width, inner, from, to, upperGap)
+                        && OmrMeasurePostProcessor.verticalRuleAt(gray, width, outer, from, to, upperGap)) {
+                    float center = inner;
+                    if (!result.contains(center)) result.add(center);
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static List<WideRepeat> wideRepeatCopies(byte[] gray, int width, int height,
+            float staffTop, float staffBottom, float gap) {
+        int top = Math.max(0, Math.round(staffTop - gap)), bottom = Math.min(height - 1, Math.round(staffBottom + gap));
+        if (bottom <= top) return List.of();
+        byte[] band = Arrays.copyOfRange(gray, top * width, (bottom + 1) * width);
+        int radius = Math.max(1, Math.round(gap * .12f));
+        for (int line = 0; line < 5; line++) {
+            int row = Math.round(staffTop + line * gap) - top;
+            int first = Math.max(0, row - radius), last = Math.min(bottom - top, row + radius);
+            Arrays.fill(band, first * width, (last + 1) * width, (byte) 255);
+        }
+        var dots = dots(band, width, 0, bottom - top, gap, new DotScratch(), 140).stream()
+                .map(dot -> new Dot(dot.x(), dot.y() + top)).toList();
+        var neighbors = new DotNeighbors(dots, gap);
+        var result = new ArrayList<WideRepeat>();
+        for (var a : dots) {
+            for (int index = neighbors.first(a); index >= 0; index = neighbors.next()) {
+                var b = dots.get(index);
+                if (Math.abs(a.x - b.x) > gap * .2f || b.y - a.y < gap * .7f || b.y - a.y > gap * 1.3f)
+                    continue;
+                float x = (a.x + b.x) * .5f, y = (a.y + b.y) * .5f, spacing = b.y - a.y;
+                if (Math.abs(y - (staffTop + staffBottom) * .5f) > gap * .48f) continue;
+                for (int side : new int[]{-1, 1}) {
+                    var pair = bars(gray, width, height, x, y, spacing, gap, side);
+                    var inner = repeatInner(pair, x, gap, 1.02f);
+                    if (inner == null || repeatInner(pair, x, gap) != null
+                            || !staffRails(gray, width, height, x, y, spacing, side)) continue;
+                    var outer = pair.get(0).equals(inner) ? pair.get(1) : pair.get(0);
+                    result.add(new WideRepeat(inner, outer, side > 0));
+                }
+            }
+        }
+        return result;
+    }
+
     private record DotPair(float x, float y, float spacing) {}
 
     /** Four independently printed dots distinguish a shared heavy/heavy repeat from a double bar. */
@@ -273,6 +341,10 @@ final class PrintedRepeatGlyphs {
     }
 
     private static Bar repeatInner(List<Bar> pair, float center, float gap) {
+        return repeatInner(pair, center, gap, .85f);
+    }
+
+    private static Bar repeatInner(List<Bar> pair, float center, float gap, float maxOuterWidth) {
         if (pair.size() != 2) return null;
         Bar first = pair.get(0), second = pair.get(1);
         boolean firstIsInner = Math.abs(first.center() - center) <= Math.abs(second.center() - center);
@@ -280,7 +352,7 @@ final class PrintedRepeatGlyphs {
         Bar outer = firstIsInner ? second : first;
         if (inner.width() > gap * .35f
                 || outer.width() < Math.max(2, inner.width() * 1.5f)
-                || outer.width() > gap * .85f) return null;
+                || outer.width() > gap * maxOuterWidth) return null;
         return inner;
     }
 

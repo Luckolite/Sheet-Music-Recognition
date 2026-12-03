@@ -105,6 +105,90 @@ public final class CameraPerspectiveTest {
         assertEquals(point.y(), (double) sourceNote.get("pageY"), 1e-6);
     }
 
+    @Test
+    public void sideTiltRectifiesConvergingStaffLinesInBothDirections() {
+        for (boolean reverse : new boolean[] {false, true}) {
+            byte[] gray = lateralSheet(.12, .88, .23, .72, reverse);
+            byte[] untouched = gray.clone();
+            var camera = CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT);
+            assertNotNull(camera);
+            var corrected = camera.rectify(new byte[gray.length], gray, gray, WIDTH, HEIGHT);
+            assertNotNull(corrected);
+            assertArrayEquals(untouched, gray);
+            var staffs = RawStaffLineDetector.detect(corrected.gray(), corrected.width(), corrected.height());
+            assertEquals(1, staffs.size());
+            assertEquals(corrected.height() * .39, staffs.get(0).top(), 3);
+            assertEquals(corrected.height() * .07 / 4, staffs.get(0).gap(), 2);
+        }
+    }
+
+    @Test
+    public void parallelStaffRollDoesNotAuthorizePerspectiveCorrection() {
+        byte[] roll = lateralSheet(.09, .81, .18, .90, false);
+        assertNull(CameraPaperBoundary.perspective(roll, WIDTH, HEIGHT));
+    }
+
+    @Test
+    public void recognizesSideTiltWithRollAndObliqueCameraAngles() {
+        double[][][] pages = {
+            {{.11, .085}, {.765, .098}, {.89, .767}, {.265, .915}},
+            {{.169, .085}, {.87, .228}, {.669, .915}, {.13, .695}},
+            {{.181, .187}, {.90, .322}, {.643, .813}, {.10, .711}},
+            {{.397, .085}, {.893, .325}, {.741, .915}, {.107, .764}},
+            {{.456, .085}, {.831, .382}, {.715, .915}, {.169, .659}},
+        };
+        for (var quad : pages) {
+            byte[] gray = polygon(quad);
+            var map = CameraPaperBoundary.perspective(gray, WIDTH, HEIGHT);
+            assertNotNull(map);
+            var actual = new CameraPerspective.Point[]{
+                map.source(0, 0), map.source(1, 0), map.source(1, 1), map.source(0, 1)};
+            for (int i = 0; i < 4; i++) {
+                assertEquals(quad[i][0], actual[i].x(), .013);
+                assertEquals(quad[i][1], actual[i].y(), .013);
+            }
+        }
+    }
+
+    private static byte[] polygon(double[][] quad) {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 81);
+        for (int y = 0; y < HEIGHT; y++) {
+            for (int x = 0; x < WIDTH; x++) {
+                boolean inside = true;
+                for (int i = 0; i < quad.length && inside; i++) {
+                    var a = quad[i];
+                    var b = quad[(i + 1) % quad.length];
+                    inside = (b[0] - a[0]) * (y / (double) HEIGHT - a[1])
+                            >= (b[1] - a[1]) * (x / (double) WIDTH - a[0]);
+                }
+                if (inside) gray[y * WIDTH + x] = (byte) 235;
+            }
+        }
+        return gray;
+    }
+
+    private static byte[] lateralSheet(double leftTop, double leftBottom, double rightTop,
+            double rightBottom, boolean reverse) {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 81);
+        int first = (int) Math.round(WIDTH * .13), last = (int) Math.round(WIDTH * .88);
+        for (int x = first; x < last; x++) {
+            double fraction = (x - first) / (double) (last - first);
+            if (reverse) fraction = 1 - fraction;
+            double top = (leftTop + fraction * (rightTop - leftTop)) * HEIGHT;
+            double bottom = (leftBottom + fraction * (rightBottom - leftBottom)) * HEIGHT;
+            for (int y = (int) Math.round(top); y < Math.round(bottom); y++)
+                gray[y * WIDTH + x] = (byte) 235;
+            if (x < first + 55 || x >= last - 55) continue;
+            for (int line = 0; line < 5; line++) {
+                int y = (int) Math.round(top + (bottom - top) * (.39 + line * .0175));
+                for (int row = y - 1; row <= y + 1; row++) gray[row * WIDTH + x] = 12;
+            }
+        }
+        return gray;
+    }
+
     private static byte[] sheet(double topLeft, double topRight, double bottomLeft, double bottomRight) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 81);

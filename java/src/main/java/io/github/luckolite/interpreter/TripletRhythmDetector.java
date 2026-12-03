@@ -1748,8 +1748,11 @@ final class TripletRhythmDetector {
             result.set(ic, third.withTupletRatio(3, 2));
             changed = true;
         }
-        return changed ? score.withNotes(result, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
-                .withClockContextSource(score.clockContextSource()) : score;
+        var recovered = changed
+                ? score.withNotes(result, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                        .withClockContextSource(score.clockContextSource())
+                : score;
+        return NearHeadBeamedTriplets.recover(recovered, gray, decoderGray, width, height);
     }
 
     /**
@@ -6085,7 +6088,7 @@ final class TripletRhythmDetector {
         return looksLikeThree(pixels, w, 0, 0, w, h);
     }
 
-    private static boolean looksLikeThree(byte[] gray, int width, int left, int top, int w, int h) {
+    static boolean looksLikeThree(byte[] gray, int width, int left, int top, int w, int h) {
         int[] min = new int[h], max = new int[h];
         int area = 0;
         for (int y = 0; y < h; y++) {

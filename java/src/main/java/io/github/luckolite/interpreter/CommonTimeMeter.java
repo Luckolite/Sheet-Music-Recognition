@@ -98,6 +98,25 @@ final class CommonTimeMeter {
         return List.copyOf(found);
     }
 
+    /** Distinguish model-owned key ink from a separate printed meter sign. */
+    static boolean keyOwnsCut(byte[] labels, byte[] gray, int width, int height,
+            MeterChangeDetector.Crop crop) {
+        float gap = crop.gap();
+        int base = crop.firstLine(), radius = Math.max(1, Math.round(gap * .14f));
+        int dark = 0, key = 0;
+        for (int y = Math.max(0, Math.round(base + .35f * gap));
+                y < Math.min(height, Math.round(base + 3.65f * gap)); y++) {
+            if (rule(y, base, gap, radius)) continue;
+            int row = y * width;
+            for (int x = crop.left(); x < crop.right(); x++) {
+                if ((gray[row + x] & 255) >= 155) continue;
+                dark++;
+                if (labels[row + x] == OmrMeasurePostProcessor.CLEF_OR_KEY) key++;
+            }
+        }
+        return key >= gap * gap * .5f && key >= dark * .90f;
+    }
+
     /** An independently proved repeat can supply the apparent cut and both shoulders. */
     private static boolean cutSharesRepeatInk(BitSet columns, int left, int right, float gap) {
         int needed = Math.max(2, Math.round(gap * .22f));
