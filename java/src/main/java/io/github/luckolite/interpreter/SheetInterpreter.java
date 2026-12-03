@@ -571,6 +571,13 @@ public final class SheetInterpreter {
                 notes = titled.withoutMeterHeads(notes, measures.get(0));
             }
         }
+        if (firstMeasureNumber == 0 && meters.stream().noneMatch(m -> m.measureIndex() == 0)) {
+            var detached = MeterChangeDetector.pairedOpeningDetachedDuple(
+                    labels, gray, annotationGray, width, height, measures, notes);
+            if (detached != null) {
+                meters.add(detached);
+            }
+        }
         meters.sort(java.util.Comparator.comparingInt(ScoreMeterChange::measureIndex));
         notes =
                 SixteenthBeamRailAlias.removeClosedOctaveAliases(

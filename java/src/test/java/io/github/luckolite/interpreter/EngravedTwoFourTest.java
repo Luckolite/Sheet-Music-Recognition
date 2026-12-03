@@ -69,4 +69,38 @@ public class EngravedTwoFourTest {
         for (int y = 23; y <= 27; y++) span(y, 69, 83);
         assertFalse(proves());
     }
+    private void drawDetachedEngraving() {
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 11; y <= 17; y++) {
+            span(y, 71, 78);
+            span(y, 84, 92);
+        }
+        for (int y = 24; y <= 28; y++) span(y, 77, 82);
+        for (int y = 32; y <= 37; y++) span(y, 71, 91);
+        for (int y = 47; y <= 51; y++) span(y, 75, 80);
+        for (int y = 63; y <= 65; y++) span(y, 81, 89);
+        for (int y = 67; y <= 70; y++) span(y, 69, 91);
+        for (int y = 72; y <= 76; y++) span(y, 81, 90);
+    }
+
+    @Test public void readsTheDetachedFootAndLeftCappedFour() {
+        drawDetachedEngraving();
+        assertTrue(MeterChangeDetector.detachedEngravedTwoFour(labels, gray, W, H, CROP));
+    }
+
+    @Test public void twoBulbsAndFootWithoutALeftwardWaistDoNotMakeTheTwo() {
+        drawDetachedEngraving();
+        for (int y = 24; y <= 28; y++) {
+            Arrays.fill(gray, (TOP + y) * W + 77, (TOP + y) * W + 82, (byte) 255);
+            span(y, 84, 89);
+        }
+        assertFalse(MeterChangeDetector.detachedEngravedTwoFour(labels, gray, W, H, CROP));
+    }
+
+    @Test public void aRightShaftWithoutIndependentSymbolOwnershipDoesNotMakeTheFour() {
+        drawDetachedEngraving();
+        Arrays.fill(labels, (TOP + 43) * W, (TOP + 80) * W, OmrMeasurePostProcessor.NOTEHEAD);
+        assertFalse(MeterChangeDetector.detachedEngravedTwoFour(labels, gray, W, H, CROP));
+    }
+
 }

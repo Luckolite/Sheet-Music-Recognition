@@ -330,8 +330,99 @@ public final class MeterChangeDetector {
         int space() { return second - firstEnd - 1; }
     }
 
+    static ScoreMeterChange pairedOpeningDetachedDuple(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (source == null || source.length != (long) width * height || measures.isEmpty()) return null;
+        var openingNotes = notes.stream().filter(note -> note.measureIndex() == 0 && note.staffCount() == 2
+                && note.kind() == ScoreNoteEvent.Kind.PITCHED).toList();
+        if (openingNotes.stream().noneMatch(note -> note.staffIndex() == 0)
+                || openingNotes.stream().noneMatch(note -> note.staffIndex() == 1)) return null;
+        var opening = List.of(measures.getFirst());
+        float edge = opening.getFirst().left() * width;
+        var copies = new ArrayList<Crop>();
+        for (var crop : candidates(labels, gray, width, height, opening, openingNotes)) {
+            float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
+            float span = crop.right() - crop.left();
+            if (gap < 9 || gap > 28 || span < gap * 1.25f || span > gap * 2.1f
+                    || center < edge - gap * .4f || center > edge + gap * 1.4f
+                    || followingMeasure(crop, width, height, opening) != 0
+                    || !precedesNotes(crop, labels, gray, width, height, 0, opening, openingNotes)
+                    || !detachedEngravedTwoFour(labels, source, width, height, crop)) continue;
+            for (var prior : copies) {
+                float separation = Math.abs(crop.firstLine() - prior.firstLine());
+                if (separation >= gap * 6 && separation <= gap * 15
+                        && Math.abs(gap - prior.gap()) <= gap * .11f
+                        && Math.abs(center - (prior.left() + prior.right()) * .5f) <= gap * .35f)
+                    return new ScoreMeterChange(0, 2, 4);
+            }
+            copies.add(crop);
+        }
+        return null;
+    }
+
+    /** A detached numeral 2 and a left-capped 4 found in older printed scores. */
+    static boolean detachedEngravedTwoFour(byte[] labels, byte[] source, int width, int height, Crop crop) {
+        float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
+        int left = Math.round(center - gap * .96f), right = Math.round(center + gap * .96f);
+        if (left < 0 || right >= width || crop.firstLine() < 0
+                || crop.firstLine() + 4 * gap >= height) return false;
+        var bowl = new StrokeRows();
+        var waist = new StrokeRows();
+        var foot = new StrokeRows();
+        var cap = new StrokeRows();
+        var crossbar = new StrokeRows();
+        var tail = new StrokeRows();
+        var tailLeft = new StrokeRows();
+        int[] numeratorInk = new int[2], denominatorInk = new int[2];
+        for (int y = crop.firstLine(); y < crop.firstLine() + 4 * gap; y++) {
+            float phase = (y - crop.firstLine()) / gap;
+            if (Math.abs(phase - Math.round(phase)) < .14f) continue;
+            var r = engravedMeterRow(labels, source, width, y, left, right,
+                    phase < 2 ? numeratorInk : denominatorInk);
+            if (r == null) continue;
+            float middle = (r.first() + r.last()) * .5f;
+            if (phase > .50f && phase < .89f && r.inkRuns() == 2
+                    && Math.min(r.leftWidth(), r.rightWidth()) >= gap * .16f && r.space() >= gap * .10f)
+                bowl.add((r.second() + r.last()) * .5f);
+            if (r.inkRuns() != 1) continue;
+            float span = r.width() / gap;
+            if (phase > 1.15f && phase < 1.43f && span >= .09f && span <= .44f) waist.add(middle);
+            if (phase > 1.55f && phase < 1.89f && span >= .65f) foot.add(r.first());
+            if (phase > 2.30f && phase < 2.63f && span >= .13f && span <= .34f) cap.add(middle);
+            if (phase > 3.30f && phase < 3.53f && span >= .82f) crossbar.add(r.first());
+            if (phase > 3.55f && phase < 3.85f && span >= .24f && span <= .63f) {
+                tail.add(middle);
+                tailLeft.add(r.first());
+            }
+        }
+        return ownDigitInk(numeratorInk, gap) && ownDigitInk(denominatorInk, gap)
+                && bowl.count >= gap * .18f && waist.count >= gap * .09f && foot.count >= gap * .13f
+                && cap.count >= gap * .13f && crossbar.count >= gap * .08f && tail.count >= gap * .18f
+                && bowl.center() - waist.center() >= gap * .15f && waist.center() - foot.center() >= gap * .15f
+                && tail.center() - cap.center() >= gap * .18f && tailLeft.center() - crossbar.center() >= gap * .22f;
+    }
+
+    private static boolean ownDigitInk(int[] ink, float gap) {
+        return ink[0] >= gap * 3 && ink[1] >= ink[0] * .70f;
+    }
+
+    private static final class StrokeRows {
+        int count;
+        float sum;
+        void add(float position) {
+            count++;
+            sum += position;
+        }
+        float center() { return sum / count; }
+    }
+
     private static EngravedMeterRow engravedMeterRow(
             byte[] labels, byte[] gray, int width, int y, int left, int right) {
+        return engravedMeterRow(labels, gray, width, y, left, right, null);
+    }
+
+    private static EngravedMeterRow engravedMeterRow(
+            byte[] labels, byte[] gray, int width, int y, int left, int right, int[] digitInk) {
         int first = -1, last = -1, firstEnd = -1, second = -1, runs = 0, ink = 0, symbols = 0;
         for (int x = left; x <= right; x++) {
             int at = y * width + x;
@@ -349,7 +440,11 @@ public final class MeterChangeDetector {
             ink++;
             if (labels[at] == OmrMeasurePostProcessor.SYMBOL) symbols++;
         }
-        return ink == 0 || symbols < ink * .65f ? null
+        if (digitInk != null) {
+            digitInk[0] += ink;
+            digitInk[1] += symbols;
+        }
+        return ink == 0 || digitInk == null && symbols < ink * .65f ? null
                 : new EngravedMeterRow(first, last, firstEnd, second, runs);
     }
 
