@@ -337,8 +337,8 @@ public final class MeterChangeDetector {
                 && note.kind() == ScoreNoteEvent.Kind.PITCHED).toList();
         if (openingNotes.stream().noneMatch(note -> note.staffIndex() == 0)
                 || openingNotes.stream().noneMatch(note -> note.staffIndex() == 1)) return null;
-        var opening = List.of(measures.getFirst());
-        float edge = opening.getFirst().left() * width;
+        var opening = List.of(measures.get(0));
+        float edge = opening.get(0).left() * width;
         var copies = new ArrayList<Crop>();
         for (var crop : candidates(labels, gray, width, height, opening, openingNotes)) {
             float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
