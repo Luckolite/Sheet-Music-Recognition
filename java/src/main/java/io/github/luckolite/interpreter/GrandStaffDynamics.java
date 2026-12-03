@@ -132,7 +132,9 @@ final class GrandStaffDynamics {
         float span = bottom - top;
         if (!Float.isFinite(gap + top + bottom) || gap < 6 || gap > 36
                 || span < gap * 8 || span > gap * 27) return false;
-        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap);
+        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 0);
+        // A thin scanned rule can drift into the neighboring column.
+        if (rule < 0) rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 1);
         if (rule < 0) return false;
         int left = Math.max(0, Math.round(rule - gap * 4));
         int right = Math.min(width, Math.round(rule - gap * .22f));
@@ -200,19 +202,24 @@ final class GrandStaffDynamics {
     }
 
     private static int openingRule(byte[] gray, int width, int height, int beforeX,
-            float top, float bottom, float gap) {
+            float top, float bottom, float gap, int tolerance) {
         int a = Math.max(0, Math.round(top + gap * .4f));
         int b = Math.min(height - 1, Math.round(bottom - gap * .4f));
-        int start = Math.max(0, Math.round(beforeX - gap * 13));
-        int end = Math.min(width - 1, Math.round(beforeX - gap));
+        int start = Math.max(tolerance, Math.round(beforeX - gap * 13));
+        int end = Math.min(width - 1 - tolerance, Math.round(beforeX - gap));
         int best = -1, support = 0;
         for (int x = start; x <= end; x++) {
             int ink = 0, run = 0, longest = 0;
-            for (int y = a; y <= b; y++)
-                if ((gray[y * width + x] & 255) < 145) {
+            for (int y = a; y <= b; y++) {
+                int pixel = y * width + x;
+                boolean dark = (gray[pixel] & 255) < 145;
+                if (tolerance != 0) dark |= (gray[pixel - 1] & 255) < 145
+                        || (gray[pixel + 1] & 255) < 145;
+                if (dark) {
                     ink++;
                     longest = Math.max(longest, ++run);
                 } else run = 0;
+            }
             if (ink >= support && ink >= (b - a + 1) * .94f
                     && longest >= (b - a + 1) * .68f) {
                 best = x;

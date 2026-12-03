@@ -15,6 +15,23 @@ public final class OpeningBraceFallbackTest {
     @Test
     public void splitCuspBesideOpeningRuleCountsAsOneBrace() {
         byte[] gray = page();
+        drawSplitBrace(gray);
+        assertTrue(GrandStaffDynamics.hasBrace(gray, W, H, BEFORE_FIRST_ATTACK, TOP, BOTTOM, GAP));
+    }
+
+    @Test
+    public void aThinOpeningRuleCanMoveToAnAdjacentRasterColumn() {
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = TOP; y <= BOTTOM; y++) {
+            int drift = y >= (TOP + BOTTOM) / 2 ? 1 : 0;
+            gray[y * W + RULE + drift] = 0;
+        }
+        drawSplitBrace(gray);
+        assertTrue(GrandStaffDynamics.hasBrace(gray, W, H, BEFORE_FIRST_ATTACK, TOP, BOTTOM, GAP));
+    }
+
+    private static void drawSplitBrace(byte[] gray) {
         float[] positions = {0, .2f, .36f, .5f, .63f, .80f, 1};
         int[] columns = {109, 94, 102, 86, 102, 94, 109};
         for (int y = TOP; y <= BOTTOM; y++) {
@@ -26,7 +43,6 @@ public final class OpeningBraceFallbackTest {
             int x = Math.round(columns[segment] + ratio * (columns[segment + 1] - columns[segment]));
             Arrays.fill(gray, y * W + x, y * W + x + 4, (byte) 0);
         }
-        assertTrue(GrandStaffDynamics.hasBrace(gray, W, H, BEFORE_FIRST_ATTACK, TOP, BOTTOM, GAP));
     }
 
     @Test
