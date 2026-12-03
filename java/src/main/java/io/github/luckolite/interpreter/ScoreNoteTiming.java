@@ -160,6 +160,9 @@ public final class ScoreNoteTiming {
         private final java.util.IdentityHashMap<List<ScoreNoteEvent>,
                         java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement>> opposedSixteenths =
                 new java.util.IdentityHashMap<>();
+        private final java.util.IdentityHashMap<List<ScoreNoteEvent>,
+                java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement>> restLedSixteenths =
+                new java.util.IdentityHashMap<>();
         private int leadingInsetCalculations;
         private int metricalListCalculations;
         private int scoreIndexCalculations;
@@ -709,6 +712,8 @@ public final class ScoreNoteTiming {
         double safeBeats = Math.max(.125, Math.min(128, beatsPerMeasure));
         var sixteenths = opposedSixteenthPlacement(target, notes, safeBeats);
         if (sixteenths != null) return sixteenths.onset();
+        var opposedGrid = restLedSixteenthPlacement(target, notes, safeBeats);
+        if (opposedGrid != null) return opposedGrid.onset();
         var repeated = repeatedRhythm(target, notes, safeBeats);
         if (repeated != null) return repeated.onset();
         if (hasIndependentSustain(target)
@@ -754,6 +759,76 @@ public final class ScoreNoteTiming {
         }
         double voiceOnset = voiceBeatInMeasure(target, notes, safeBeats);
         return alignedCrossStaffOnset(target, notes, safeBeats, voiceOnset);
+    }
+
+
+    /** A printed sixteenth rest and opposed stems can prove the complete four-beat attack grid. */
+    private static OpposedSixteenthVoice.Placement restLedSixteenthPlacement(
+            ScoreNoteEvent target, List<ScoreNoteEvent> notes, double beats) {
+        if (target == null || notes == null || beats != 4) return null;
+        var voice = measureVoice(target, notes);
+        var session = SESSION.get();
+        var placements = session == null ? restLedSixteenthClock(voice)
+                : session.restLedSixteenths.computeIfAbsent(voice, ScoreNoteTiming::restLedSixteenthClock);
+        return placements.get(target);
+    }
+
+    private static java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement> restLedSixteenthClock(
+            List<ScoreNoteEvent> voice) {
+        if (voice.size() < 16 || voice.size() > 30) return java.util.Map.of();
+        var groups = rhythmGroups(voice);
+        int count = groups.size();
+        if (count != 15 || leadingRest(groups) != .25) return java.util.Map.of();
+        float first = groups.get(0).position, last = groups.get(count - 1).position;
+        float step = (last - first) / (count - 1);
+        if (step < .045f || last < .90f || 1 - last > 1.4f * step) return java.util.Map.of();
+
+        int held = -1;
+        ScoreNoteEvent dotted = null;
+        for (int i = 0; i < count; i++) {
+            var group = groups.get(i);
+            if (Math.abs(group.position - (first + i * step)) > .55f * step
+                    || i > 0 && group.position - groups.get(i - 1).position < .60f * step)
+                return java.util.Map.of();
+            for (var note : group.notes) {
+                if (note.kind() != ScoreNoteEvent.Kind.PITCHED || grace(note)
+                        || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                        || note.beamCount() != 2 || note.tupletDivisor() != 1
+                        || note.crossStaffBeam() || note.tiedFromPrevious()
+                        || note.followingRestBeats() != 0 || i > 0 && note.leadingRestBeats() != 0)
+                    return java.util.Map.of();
+                if (note.augmentationDots() > 0) {
+                    if (dotted != null || note.augmentationDots() != 1) return java.util.Map.of();
+                    held = i;
+                    dotted = note;
+                }
+            }
+        }
+        if (held < 2 || held + 4 >= count || groups.get(held).notes.size() != 1
+                || !hasSharedOpposedStem(groups.get(held + 3))) return java.util.Map.of();
+        var next = groups.get(held + 1).notes;
+        var following = groups.get(held + 2).notes;
+        if (next.stream().anyMatch(note -> note.stemDirection() > 0)
+                || following.stream().noneMatch(note -> note.stemDirection() < 0)
+                || following.stream().anyMatch(note -> note.stemDirection() > 0)) return java.util.Map.of();
+
+        var placements = new java.util.IdentityHashMap<ScoreNoteEvent, OpposedSixteenthVoice.Placement>();
+        for (int i = 0; i < count; i++)
+            for (var note : groups.get(i).notes)
+                placements.put(note, new OpposedSixteenthVoice.Placement(
+                        (i + 1) * .25, note == dotted ? .75 : .25));
+        return placements;
+    }
+
+    private static boolean hasSharedOpposedStem(RhythmGroup group) {
+        for (var up : group.notes) {
+            if (up.stemDirection() <= 0) continue;
+            for (var down : group.notes)
+                if (down.stemDirection() < 0 && down.staffStep() == up.staffStep()
+                        && down.positionInMeasure() == up.positionInMeasure()
+                        && down.pageY() == up.pageY()) return true;
+        }
+        return false;
     }
 
     private static OpposedSixteenthVoice.Placement opposedSixteenthPlacement(
@@ -1212,6 +1287,8 @@ public final class ScoreNoteTiming {
         }
         var sixteenths = opposedSixteenthPlacement(target, notes, beatsPerMeasure);
         if (sixteenths != null) return sixteenths.duration();
+        var opposedGrid = restLedSixteenthPlacement(target, notes, beatsPerMeasure);
+        if (opposedGrid != null) return opposedGrid.duration();
         var repeated = repeatedRhythm(target, notes, beatsPerMeasure);
         if (repeated != null) return repeated.duration();
         if (target != null && notes != null && Float.isFinite(beatsPerMeasure)) {

@@ -11,6 +11,27 @@ import static org.junit.Assert.assertEquals;
 
 public final class ScoreNoteTimingTest {
     @Test
+    public void opposedSixteenthsKeepTheDottedVoiceAcrossTheMovingAttacks() {
+        var notes = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 15; i++) {
+            int stem = i < 7 ? 1 : i == 7 ? 0 : -1;
+            var note = new ScoreNoteEvent(0, .15f + i * .056f, i, 0, 2, .3f,
+                    false, i == 7 ? 1 : 0, 2).withStemDirection(stem);
+            notes.add(i == 0 ? note.withLeadingRest(.25f) : note);
+        }
+        var upper = notes.get(10).withStemDirection(1);
+        var dotted = notes.get(7);
+        assertEquals(.375, ScoreNoteTiming.resolvedWrittenDurationBeats(dotted, notes, 4), .0001);
+        notes.add(upper);
+
+        assertEquals(.75, ScoreNoteTiming.resolvedWrittenDurationBeats(dotted, notes, 4), .0001);
+        assertEquals(2.25, ScoreNoteTiming.beatInMeasure(notes.get(8), notes, 4), .0001);
+        assertEquals(2.75, ScoreNoteTiming.beatInMeasure(upper, notes, 4), .0001);
+        assertEquals(2.75, ScoreNoteTiming.beatInMeasure(notes.get(10), notes, 4), .0001);
+        assertEquals(3.75, ScoreNoteTiming.beatInMeasure(notes.get(14), notes, 4), .0001);
+    }
+
+    @Test
     public void repeatedParallelChordsDoNotAcquireAnOpeningRest() {
         var notes = new ArrayList<ScoreNoteEvent>();
         addParallelChordPair(notes, 0, .12f, .74f, 0);
