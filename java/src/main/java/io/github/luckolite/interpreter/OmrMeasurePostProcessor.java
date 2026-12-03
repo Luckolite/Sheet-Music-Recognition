@@ -1477,6 +1477,15 @@ final class OmrMeasurePostProcessor {
     }
 
     static float estimateStaffSlope(byte[] labels, int offset, int width, int height) {
+        return estimateStaffSlope(labels, offset, width, height, false);
+    }
+
+    static float estimateCroppedRoll(byte[] labels, int width, int height) {
+        return estimateStaffSlope(labels, 0, width, height, true);
+    }
+
+    private static float estimateStaffSlope(byte[] labels, int offset, int width, int height,
+            boolean croppedRoll) {
         // Sampling alternate rows biases thin rules toward horizontal. Keep every
         // row, and reuse only staff pixels while testing candidate angles.
         int count = 0, activeColumns = 0;
@@ -1559,6 +1568,38 @@ final class OmrMeasurePostProcessor {
                 bestSlope = slope;
             }
         }
+        // Cropped photos can lose the paper edges while retaining the staff rules.
+        // Extend the search only when the normal sweep runs into its angular limit.
+        if (croppedRoll && bounded && Math.abs(coarseSlope) >= 24 * .006f) {
+            float sign = Math.signum(coarseSlope);
+            float steepSlope = bestSlope;
+            long steepScore = bestScore;
+            for (int step = 25; step <= 45; step++) {
+                float slope = sign * step * .006f;
+                long score = staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
+                if (score > steepScore) {
+                    steepScore = score;
+                    steepSlope = slope;
+                }
+            }
+            float steepCoarse = steepSlope;
+            for (int step = -5; step <= 5; step++) {
+                if (step == 0) continue;
+                float slope = steepCoarse + step * .0006f;
+                long score = staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
+                if (score > steepScore) {
+                    steepScore = score;
+                    steepSlope = slope;
+                }
+            }
+            if (steepScore > bestScore * 1.25) {
+                staffProjectionScore(xs, ys, height, centerX, steepSlope, projection, columnEnds);
+                int minimumRuleStrength = Math.max(8, activeColumns / 4);
+                if (!RawStaffLineDetector.detectFromStrength(projection, minimumRuleStrength, height).isEmpty())
+                    return steepSlope;
+            }
+        }
+        if (croppedRoll) return 0f;
         return bestScore > horizontalScore * 1.05 ? bestSlope : 0f;
     }
 

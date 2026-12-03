@@ -108,6 +108,11 @@ public final class Main {
                     physicalPage, initialMeter, initialKey, standardViolin);
         }
         if (result == null) {
+            var roll = CameraStaffRoll.detect(labels, gray, width, height);
+            result = tryCameraPage(roll, labels, gray, decoderGray, width, height, annotations,
+                    physicalPage, initialMeter, initialKey, standardViolin);
+        }
+        if (result == null) {
             result = decodePage(labels, gray, decoderGray, width, height,
                     annotations, physicalPage, initialMeter, initialKey, standardViolin);
         }
@@ -117,7 +122,14 @@ public final class Main {
     private static Map<String, Object> tryCameraPage(byte[] labels, byte[] gray, byte[] decoderGray,
             int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
             ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
-        var camera = CameraPaperBoundary.perspective(gray, width, height);
+        return tryCameraPage(CameraPaperBoundary.perspective(gray, width, height),
+                labels, gray, decoderGray, width, height, annotations,
+                physicalPage, initialMeter, initialKey, standardViolin);
+    }
+
+    private static Map<String, Object> tryCameraPage(CameraPerspective camera, byte[] labels, byte[] gray,
+            byte[] decoderGray, int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
+            ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
         if (camera == null || !annotations.tabWords().isEmpty()) return null;
         if (!TablatureDecoder.prepare(gray, width, height, annotations.words(), annotations.tabWords())
                 .recognized().isEmpty()) return null;

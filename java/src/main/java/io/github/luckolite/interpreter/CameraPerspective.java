@@ -9,6 +9,7 @@ final class CameraPerspective {
     private static final double PORTRAIT_HEIGHT = 11.0 / 8.5;
     private static final long MAX_PIXELS = 20_000_000;
     private final double a, b, c, d, e, f, g, h;
+    private final int rollHeight;
 
     record Point(double x, double y) {}
 
@@ -16,7 +17,8 @@ final class CameraPerspective {
 
     private record Box(float left, float top, float right, float bottom) {}
 
-    private CameraPerspective(Point tl, Point tr, Point br, Point bl) {
+    private CameraPerspective(Point tl, Point tr, Point br, Point bl, int rollHeight) {
+        this.rollHeight = rollHeight;
         double dx1 = tr.x - br.x, dx2 = bl.x - br.x, dx3 = tl.x - tr.x + br.x - bl.x;
         double dy1 = tr.y - br.y, dy2 = bl.y - br.y, dy3 = tl.y - tr.y + br.y - bl.y;
         double divisor = dx1 * dy2 - dx2 * dy1;
@@ -53,14 +55,23 @@ final class CameraPerspective {
         return checkedCorners(tl, tr, br, bl);
     }
 
+    static CameraPerspective fromRollCorners(Point tl, Point tr, Point br, Point bl, int outputHeight) {
+        if (outputHeight < 1) return null;
+        return checkedCorners(tl, tr, br, bl, outputHeight);
+    }
+
     private static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl) {
+        return checkedCorners(tl, tr, br, bl, 0);
+    }
+
+    private static CameraPerspective checkedCorners(Point tl, Point tr, Point br, Point bl, int rollHeight) {
         Point[] corners = {tl, tr, br, bl};
         for (int i = 0; i < corners.length; i++) {
             Point a = corners[i], b = corners[(i + 1) % 4], c = corners[(i + 2) % 4];
             if (!(a.x >= -.02 && a.x <= 1.02 && a.y >= 0 && a.y <= 1)
                     || !((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) > 0)) return null;
         }
-        return new CameraPerspective(tl, tr, br, bl);
+        return new CameraPerspective(tl, tr, br, bl, rollHeight);
     }
 
     Point source(double x, double y) {
@@ -116,7 +127,7 @@ final class CameraPerspective {
     }
 
     Rasters rectify(byte[] labels, byte[] gray, byte[] corrected, int width, int height) {
-        int outputHeight = (int) Math.round(width * PORTRAIT_HEIGHT);
+        int outputHeight = rollHeight > 0 ? rollHeight : (int) Math.round(width * PORTRAIT_HEIGHT);
         if (width <= 0 || height <= 0 || (long) width * outputHeight > MAX_PIXELS
                 || gray.length != (long) width * height || labels.length != gray.length
                 || corrected.length != gray.length) return null;
