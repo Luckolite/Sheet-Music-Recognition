@@ -58,7 +58,7 @@ final class OpeningPartTempo {
             List<PlayingTechniqueDetector.Word> words, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<PlayingTechniqueDetector.Staff> staffs,
             List<ScoreNoteEvent> notes) {
-        if (!ScorePageTimeline.hasTitledOpening(words, gray, width, height, measures)) return null;
+        if (!TitledOpeningRecognition.hasTitledOpening(words, gray, width, height, measures)) return null;
         var first = measures.get(0);
         var staff = staffs.stream().filter(s -> s.count() == 1 && s.index() == 0 && s.gap() >= 8
                         && s.top() >= first.top() * height

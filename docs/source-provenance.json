@@ -6749,9 +6749,9 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningPartTempo.java",
       "license": "Apache-2.0",
       "origin": "Original project helper, first port in this reviewed working tree.",
-      "source_sha256": "eb7f51549e65fcff48ec54aaf6990513a468ead52db181106a743407cd04a9e3",
-      "source_normalized_sha256": "eb7f51549e65fcff48ec54aaf6990513a468ead52db181106a743407cd04a9e3",
-      "standalone_sha256": "f637718f56142e67e6038f0ef97630c1e32ded2aa7ab26b58b316af1e82e1d06",
+      "source_sha256": "5d921b46f66acb5ba77bf2228c9fdb229cfbd0499db2264dd4da97de0dab0f16",
+      "source_normalized_sha256": "5d921b46f66acb5ba77bf2228c9fdb229cfbd0499db2264dd4da97de0dab0f16",
+      "standalone_sha256": "02dd76251982d972893c8e945f905e5e981fd2367b7d14821a3613d6cdcfc2be",
       "reviewed_source_state": "working-tree",
       "review_note": "Own an elevated complete opening metronome equation through an independently printed part caption, paired header rows, unique staff and clear corridor. Recover clipped meter crop staff geometry only with agreeing bilateral printed-rule witnesses and owned stacked ink. Add blank context around isolated OCR digits without changing source pixels, scale consensus or font thresholds. Sixty-six original procedural and licensed-font regressions; no private score assets, song predicates, model or wire-layout changes.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningPartTempo.java",
@@ -6760,9 +6760,10 @@
         "normalized_shared_sha256": "acc236f5888d597e41810dd6aec7a74001342e45140f34267d3cdba403565939",
         "scope": "Complete common opening owner and instrument label matcher outside the title ink scan. The app preserves its earlier ink scan after the per-pixel early exit slowed Windows."
       },
-      "reviewed_app_commit": "e72dc01775e3b9e44f851c8b77507dbd59ae992c",
-      "standalone_normalized_sha256": "f637718f56142e67e6038f0ef97630c1e32ded2aa7ab26b58b316af1e82e1d06",
-      "shared_opening_ink_review": "Complete namespace-equivalent source. Equivalent scalar and packed rows preserve the dark-pixel threshold, density limits, and exact occupied bounds."
+      "reviewed_app_commit": "b22d8c8c61e173e4e0cfa578a76d5ef6c88c28dc",
+      "standalone_normalized_sha256": "02dd76251982d972893c8e945f905e5e981fd2367b7d14821a3613d6cdcfc2be",
+      "shared_opening_ink_review": "Complete namespace-equivalent source. Equivalent scalar and packed rows preserve the dark-pixel threshold, density limits, and exact occupied bounds.",
+      "shared_detector_review": "Namespace-equivalent calls use the extracted title recognition with the original JVM control flow."
     },
     "OpeningPickupContent.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningPickupContent.java",
@@ -10016,14 +10017,16 @@
     "ScorePageTimeline.java": {
       "physical_page_review": "Page-edge continuations require consecutive physical pages when source identity is known. The Android conversion caller passes its selection roster, and standalone tempo export reads decoded sourcePage identities.",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScorePageTimeline.java",
-      "source_sha256": "a554ede08fe583fbc8e4540f798c5f96ef620022ef011a520ce55f704936d73d",
-      "reviewed_app_commit": "c70b72893e7ef2b116b963a055c41b5f87e8dc5d",
-      "source_normalized_sha256": "a554ede08fe583fbc8e4540f798c5f96ef620022ef011a520ce55f704936d73d",
+      "source_sha256": "2743ed1ad89d742b189e1c65a58d448353f8e91b7059c9292dbafd851a562643",
+      "reviewed_app_commit": "b22d8c8c61e173e4e0cfa578a76d5ef6c88c28dc",
+      "source_normalized_sha256": "2743ed1ad89d742b189e1c65a58d448353f8e91b7059c9292dbafd851a562643",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScorePageTimeline.java",
-      "standalone_sha256": "151ed2d771d98665edd0dff8de913839c4f63217bac511e7be89deeaae6874b9",
+      "standalone_sha256": "453b7fcf05865ec4e7e4915d177630d05a2661aabc080cd101d16ccace8726b6",
       "reviewed_source_state": "committed-app-source",
-      "review_note": "Reviewed global text/source-owner repair and original regressions; see docs/audited-ownership-repairs.md. Package-only Java port, except public timeline visibility and the pure written-tie helper API name/visibility. Existing models and record layouts are unchanged."
+      "review_note": "Reviewed global text/source-owner repair and original regressions; see docs/audited-ownership-repairs.md. Package-only Java port, except public timeline visibility and the pure written-tie helper API name/visibility. Existing models and record layouts are unchanged.",
+      "shared_detector_review": "Namespace-equivalent arrangement and playback arithmetic. TitledOpeningRecognition keeps each platform\u2019s printed header policy.",
+      "standalone_normalized_sha256": "453b7fcf05865ec4e7e4915d177630d05a2661aabc080cd101d16ccace8726b6"
     },
     "ScoreParenthesizedNoteGroup.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreParenthesizedNoteGroup.java",
