@@ -54,10 +54,85 @@ final class WrittenTwoBeatSpans {
                 int span = WrittenAlternatingRestSpans.prove(score, bars, spans, start, musicEnd, end,
                         gray, source, width, height);
                 if (span > 0) Arrays.fill(spans, start, musicEnd, span);
+                else applyRepeatedRestRuns(score, bars, spans, start, musicEnd, end, gray, source, width, height);
             }
             start = end;
         }
     }
+
+    private static void applyRepeatedRestRuns(ScorePageInterpretation score, List<List<ScoreNoteEvent>> bars,
+            float[] spans, int start, int end, int rowEnd, byte[] gray, byte[] source, int width, int height) {
+        var run = new ArrayList<WrittenAlternatingRestSpans.RestPair>();
+        for (int bar = start; bar <= end; bar++) {
+            var pair = bar < end && spans[bar] == 4
+                    ? alternatingUpperRestBar(score, bars.get(bar), bar, gray, source, width, height) : null;
+            if (pair != null && restRunDivider(score.measures(), bar, rowEnd, gray, source, width, height)) {
+                run.add(pair);
+                continue;
+            }
+            if (run.size() >= 3 && run.stream().filter(WrittenAlternatingRestSpans.RestPair::bothAttacks).count() >= 3
+                    && run.stream().filter(p -> !p.bothAttacks()).count() <= 1
+                    && (run.get(0).bar() == start
+                            || restRunDivider(score.measures(), run.get(0).bar() - 1, rowEnd, gray, source, width, height))
+                    && WrittenAlternatingRestSpans.repeatedUpperRests(score, run, gray, source, width, height))
+                Arrays.fill(spans, run.get(0).bar(), bar, 2);
+            run.clear();
+        }
+    }
+
+    private static boolean restRunDivider(List<MeasureRegion> regions, int bar, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        var region = regions.get(bar);
+        float cut = bar + 1 == rowEnd ? region.right() : (region.right() + regions.get(bar + 1).left()) * .5f;
+        return WrittenThreeBeatSpans.separator(region, cut, gray, source, width, height);
+    }
+
+    private static WrittenAlternatingRestSpans.RestPair alternatingUpperRestBar(ScorePageInterpretation score,
+            List<ScoreNoteEvent> notes, int measure, byte[] gray, byte[] source, int width, int height) {
+        var upper = lane(notes, 0);
+        var lower = lane(notes, 1);
+        // Standalone tremolo marks do not alter this detached accent voice's written advance.
+        if (upper.size() < 2 || lower.size() != 4 || !score.tremoloSource().pairs().isEmpty()
+                || notes.stream().anyMatch(n -> !ordinary(n, n.staffIndex() == 0)
+                        || n.augmentationDots() != 0 || n.beamCount() < 1 || n.beamCount() > 2)
+                || lower.stream().anyMatch(n -> n.beamCount() != 1)) return null;
+
+        float a = lower.get(0).positionInMeasure(), b = lower.get(1).positionInMeasure();
+        float c = lower.get(2).positionInMeasure(), d = lower.get(3).positionInMeasure();
+        float step = (d - a) / 3;
+        if (a > .22f || step < .17f || step > .28f || Math.abs(b - a - step) > .21f * step
+                || Math.abs(d - c - step) > .21f * step || (1 - d) / step < .55f || (1 - d) / step > 1.2f)
+            return null;
+
+        boolean atSecond = false, atFourth = false;
+        for (var note : upper) {
+            if (Math.abs(note.positionInMeasure() - b) <= .04f) atSecond = true;
+            else if (Math.abs(note.positionInMeasure() - d) <= .04f) atFourth = true;
+            else return null;
+        }
+        for (var rest : score.rests()) {
+            if (rest.measureIndex() == measure && (rest.staffIndex() != 0 || rest.staffCount() != 2
+                    || rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .5
+                    || Math.abs(rest.positionInMeasure() - a) > .04f && Math.abs(rest.positionInMeasure() - c) > .04f))
+                return null;
+        }
+        var region = score.measures().get(measure);
+        float gap = (region.bottom() - region.top()) * height / 21;
+        if (gap < 9 || gap > 27 || !bassEighthPair(lower.get(0), lower.get(1), region, gray, source, width, height, gap)
+                || !bassEighthPair(lower.get(2), lower.get(3), region, gray, source, width, height, gap)) return null;
+        return new WrittenAlternatingRestSpans.RestPair(measure, a, c, atSecond && atFourth);
+    }
+
+    private static boolean bassEighthPair(ScoreNoteEvent first, ScoreNoteEvent second, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        int direction = first.stemDirection();
+        if (direction == 0 || direction != second.stemDirection()) return false;
+        var a = new EighthColumn(first.positionInMeasure(), List.of(first));
+        var b = new EighthColumn(second.positionInMeasure(), List.of(second));
+        return printedMixedPair(a, b, bar, gray, width, height, gap, direction)
+                && (gray == source || printedMixedPair(a, b, bar, source, width, height, gap, direction));
+    }
+
 
     private static boolean opposedSixteenthRow(ScorePageInterpretation score, List<List<ScoreNoteEvent>> bars,
             BitSet restBars, float[] spans, int start, int end, int rowEnd,
@@ -557,12 +632,16 @@ final class WrittenTwoBeatSpans {
     }
 
     private static boolean ordinary(ScoreNoteEvent n) {
+        return ordinary(n, false);
+    }
+
+    private static boolean ordinary(ScoreNoteEvent n, boolean allowSingleNoteTremolo) {
         return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
                 && !n.crossStaffBeam() && n.tupletDivisor() == 1
                 && n.leadingRestBeats() == 0 && n.followingRestBeats() == 0
                 && (n.articulations() & NoteOrnament.GRACE) == 0
-                && NoteOrnament.tremoloBeams(n.articulations()) == 0;
+                && (allowSingleNoteTremolo || NoteOrnament.tremoloBeams(n.articulations()) == 0);
     }
 
     private static List<ScoreNoteEvent> lane(List<ScoreNoteEvent> notes, int staff) {

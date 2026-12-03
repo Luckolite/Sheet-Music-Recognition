@@ -122,6 +122,145 @@ final class WrittenAlternatingRestSpans {
         return rests;
     }
 
+    record RestPair(int bar, float first, float second, boolean bothAttacks) {}
+
+    /** Use a recognized eighth rest as a shape reference for the same repeated printed figure. */
+    static boolean repeatedUpperRests(ScorePageInterpretation score, List<RestPair> run,
+            byte[] gray, byte[] source, int width, int height) {
+        var original = restReference(score, run, source, width, height);
+        if (original == null) return false;
+        var decoder = gray == source ? original : restReference(score, run, gray, width, height);
+        if (decoder == null) return false;
+        for (var seed : original.rests()) {
+            var paired = decoder.rests().stream().filter(r -> r.measureIndex() == seed.measureIndex()
+                    && Math.abs(r.positionInMeasure() - seed.positionInMeasure()) <= .025f).findFirst().orElse(null);
+            if (paired == null) continue;
+            var region = score.measures().get(seed.measureIndex());
+            var rawShape = restShape(source, width, height, original.frame(), xAt(region, seed.positionInMeasure(), width));
+            var decoderShape = gray == source ? rawShape : restShape(gray, width, height, decoder.frame(),
+                    xAt(region, paired.positionInMeasure(), width));
+            if (rawShape == null || decoderShape == null) continue;
+            boolean complete = true;
+            for (var bar : run) {
+                var measure = score.measures().get(bar.bar());
+                for (float rest : new float[] {bar.first(), bar.second()}) {
+                    int x = xAt(measure, rest, width);
+                    int[] a = matchingRest(source, width, height, x, original.frame(), rawShape);
+                    int[] b = gray == source ? a : matchingRest(gray, width, height, x, decoder.frame(), decoderShape);
+                    if (a == null || b == null || Math.abs(a[0] - b[0]) > original.frame().gap() * .24f
+                            || Math.abs(a[1] - b[1]) > original.frame().gap() * .24f) {
+                        complete = false;
+                        break;
+                    }
+                }
+                if (!complete) break;
+            }
+            if (complete) return true;
+        }
+        return false;
+    }
+
+    private record RestReference(SixteenthRestDetector.Staff frame, List<ScoreRestEvent> rests) {}
+
+    private static RestReference restReference(ScorePageInterpretation score, List<RestPair> run,
+            byte[] plane, int width, int height) {
+        int firstBar = run.get(0).bar(), lastBar = run.get(run.size() - 1).bar();
+        var heads = score.notes().stream().filter(n -> n.staffIndex() == 0
+                && n.measureIndex() >= firstBar && n.measureIndex() <= lastBar).toList();
+        SixteenthRestDetector.Staff staff = null;
+        for (var physical : RawStaffLineDetector.detect(plane, width, height)) {
+            float gap = physical.gap();
+            if (gap < 9 || gap > 27 || heads.stream().anyMatch(n -> Math.abs(n.pageY() * height
+                    + n.staffStep() * gap * .5f - physical.bottom()) > gap * .80f)) continue;
+            if (staff != null) return null;
+            staff = new SixteenthRestDetector.Staff(physical.top(), physical.bottom(), gap, 0, 2);
+        }
+        if (staff == null) return null;
+        var found = SixteenthRestDetector.detect(plane, width, height, score.measures(), List.of(staff), score.notes())
+                .stream().filter(r -> run.stream().anyMatch(bar -> eighth(r, bar.bar())
+                        && (Math.abs(r.positionInMeasure() - bar.first()) < .035f
+                        || Math.abs(r.positionInMeasure() - bar.second()) < .035f))).toList();
+        return found.isEmpty() ? null : new RestReference(staff, found);
+    }
+
+    private record RestShape(long[] ink, boolean[] rules, int inset) {}
+
+    private static RestShape restShape(byte[] plane, int width, int height, SixteenthRestDetector.Staff staff, int x) {
+        float gap = staff.gap();
+        int radius = Math.round(gap * 1.12f), first = Math.round(gap * .76f), last = Math.round(gap * 3.25f);
+        int top = Math.round(staff.top());
+        if (x - radius - gap < 0 || x + radius + gap >= width || top + first < 0 || top + last >= height) return null;
+        long[] ink = new long[last - first + 1];
+        boolean[] rules = new boolean[ink.length];
+        int pixels = 0;
+        for (int i = 0; i < ink.length; i++) {
+            int y = top + first + i;
+            rules[i] = staffRule(plane, width, x, y, staff, radius);
+            ink[i] = darkRestRow(plane, width, x, y, radius);
+            if (!rules[i]) pixels += Long.bitCount(ink[i]);
+        }
+        return pixels >= gap * gap * .54f ? new RestShape(ink, rules, first) : null;
+    }
+
+    private static int[] matchingRest(byte[] plane, int width, int height, int x,
+            SixteenthRestDetector.Staff staff, RestShape shape) {
+        float gap = staff.gap();
+        int radius = Math.round(gap * 1.12f), top = Math.round(staff.top());
+        int horizontal = Math.round(gap * .42f), vertical = Math.round(gap * .23f);
+        if (x - radius - horizontal - gap < 0 || x + radius + horizontal + gap >= width
+                || top + shape.inset() - vertical < 0
+                || top + shape.inset() + shape.ink().length + vertical >= height) return null;
+        double best = .84;
+        int bestX = 0, bestY = 0;
+        boolean found = false;
+        for (int dx = -horizontal; dx <= horizontal; dx++) {
+            for (int dy = -vertical; dy <= vertical; dy++) {
+                int overlap = 0, ink = 0, observed = 0;
+                for (int i = 0; i < shape.ink().length; i++) {
+                    int y = top + shape.inset() + i + dy;
+                    if (shape.rules()[i] || staffRule(plane, width, x + dx, y, staff, radius)) continue;
+                    long row = darkRestRow(plane, width, x + dx, y, radius);
+                    observed += Long.bitCount(shape.ink()[i]);
+                    overlap += Long.bitCount(row & shape.ink()[i]);
+                    ink += Long.bitCount(row) + Long.bitCount(shape.ink()[i]);
+                }
+                if (observed < gap * gap * .42f || 2 * overlap <= ink * best) continue;
+                best = 2 * overlap / (double) ink;
+                bestX = dx;
+                bestY = dy;
+                found = true;
+            }
+        }
+        return found ? new int[] {bestX, bestY} : null;
+    }
+
+    private static boolean staffRule(byte[] plane, int width, int x, int y,
+            SixteenthRestDetector.Staff staff, int radius) {
+        float gap = staff.gap();
+        float line = (y - Math.round(staff.top())) / gap;
+        if (Math.abs(line - Math.round(line)) > .23f) return false;
+        int reach = Math.round(gap * .54f), edge = Math.max(1, radius - 2);
+        int dark = 0, row = y * width;
+        for (int dx = edge + 1; dx <= edge + reach; dx++) {
+            if ((plane[row + x - dx] & 255) < 165) dark++;
+            if ((plane[row + x + dx] & 255) < 165) dark++;
+        }
+        return dark >= reach * .62f;
+    }
+
+    private static long darkRestRow(byte[] plane, int width, int x, int y, int radius) {
+        int at = y * width + x - radius;
+        long bits = 0;
+        for (int offset = 0; offset <= radius * 2; offset++)
+            if ((plane[at + offset] & 255) < 170) bits |= 1L << offset;
+        return bits;
+    }
+
+    private static int xAt(MeasureRegion bar, float position, int width) {
+        return Math.round((bar.left() + position * (bar.right() - bar.left())) * width);
+    }
+
+
     private static boolean eighth(ScoreRestEvent rest, int measure) {
         return rest.measureIndex() == measure && rest.kind() == ScoreRestEvent.Kind.LITERAL
                 && rest.durationBeats() == .5;
