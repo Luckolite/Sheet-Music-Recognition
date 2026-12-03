@@ -34,6 +34,48 @@ public class ProjectedGrandStaffBarlineTest {
         assertFalse(proves(missingContinuity));
     }
 
+    @Test public void acceptsTwoFiniteRulesJoinedByLighterInk() throws Exception {
+        byte[] gray = pairedRules((byte) 112);
+        draw(gray, 144, 147, 65, 103); // A slur crosses through both rules.
+        assertFalse(proves(gray));
+        assertTrue(provesDouble(gray));
+    }
+
+    @Test public void rejectsASolidShaftOrExtendingPair() throws Exception {
+        assertFalse(provesDouble(pairedRules((byte) 40)));
+
+        byte[] extending = pairedRules((byte) 112);
+        draw(extending, 10, 31, BAR - 1, BAR + 1);
+        assertFalse(provesDouble(extending));
+
+        byte[] attached = pairedRules((byte) 112);
+        draw(attached, 150, 157, BAR + 3, BAR + 14);
+        assertFalse(provesDouble(attached));
+    }
+
+    private static boolean provesDouble(byte[] gray) throws Exception {
+        Class<?> budget = Class.forName(OmrMeasurePostProcessor.class.getName() + "$GrandBarWork");
+        var constructor = budget.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        var proof = OmrMeasurePostProcessor.class.getDeclaredMethod(
+                "finiteProjectedDoubleBar", byte[].class, int.class, int.class, int.class,
+                float.class, float.class, float[].class, float[].class, budget);
+        proof.setAccessible(true);
+        return (boolean) proof.invoke(null, gray, WIDTH, HEIGHT, BAR, 18f, 0f, UPPER, LOWER,
+                constructor.newInstance());
+    }
+
+    private static byte[] pairedRules(byte seam) {
+        byte[] gray = page();
+        for (int y = 32; y <= 282; y++) {
+            int row = y * WIDTH;
+            if (gray[row + 20] == 0) continue; // Keep horizontal staff crossings.
+            Arrays.fill(gray, row + BAR - 4, row + BAR + 5, (byte) 40);
+            Arrays.fill(gray, row + BAR - 1, row + BAR + 2, seam);
+        }
+        return gray;
+    }
+
     private static boolean proves(byte[] gray) throws Exception {
         var proof = OmrMeasurePostProcessor.class.getDeclaredMethod(
                 "finiteProjectedGrandBar", byte[].class, int.class, int.class, int.class,

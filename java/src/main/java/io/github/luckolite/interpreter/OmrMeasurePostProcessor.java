@@ -3760,8 +3760,12 @@ final class OmrMeasurePostProcessor {
                         lowerRows = connectionStaffRows(gray, width, height, x, l, lower.gap, lowerShift);
                 if (upperRows == null || lowerRows == null) continue;
                 if (projected) {
-                    if (!finiteProjectedGrandBar(gray, width, height, x, gap, upperRows, lowerRows))
-                        continue;
+                    if (!finiteProjectedGrandBar(gray, width, height, x, gap, upperRows, lowerRows)
+                            && !(finiteProjectedDoubleBar(gray, width, height, x, gap, upper.slope,
+                                            upperRows, lowerRows, work)
+                                    && grandOffAxisHeads(labels, gray, width, height, x,
+                                            Math.round(upperRows[0]), Math.round(lowerRows[4]),
+                                            gap, work, upperRows, lowerRows))) continue;
                 } else if (grandThinAxis(
                         gray, width, x, upper.top, lower.bottom, gap, upperRows, lowerRows)) {
                     if (!grandOffAxisHeads(
@@ -3826,6 +3830,54 @@ final class OmrMeasurePostProcessor {
                     || ++branchRows > gap * .60f) return false;
         }
         return dark >= (bottom - top + 1) * .99f;
+    }
+
+    /** Two thin rules can share a gray seam and look like one wide projected stroke. */
+    private static boolean finiteProjectedDoubleBar(
+            byte[] gray, int width, int height, int x, float gap, float slope,
+            float[] upper, float[] lower, GrandBarWork work) {
+        int top = Math.round(upper[0]), bottom = Math.round(lower[4]);
+        if (bottom <= top || !clearBeyondGrandBar(gray, width, height, x, top, gap, -1)
+                || !clearBeyondGrandBar(gray, width, height, x, bottom, gap, 1)) return false;
+        int first = Math.round(upper[4] + gap * .38f);
+        int last = Math.round(lower[0] - gap * .38f);
+        int bridge = last - first + 1, span = bottom - top + 1;
+        if (bridge < gap * 3 || !work.pay(span + bridge * 32L + 16, 32)) return false;
+
+        int dark = 0, blank = 0;
+        for (int y = top; y <= bottom; y++) {
+            if ((gray[y * width + x] & 255) < 165) {
+                dark++;
+                blank = 0;
+            } else if (++blank > 2) return false;
+        }
+        if (dark < span * .99f) return false;
+
+        float midpoint = (top + bottom) * .5f;
+        int flank = Math.max(6, Math.round(gap * .52f));
+        int reach = Math.max(4, Math.round(gap * .29f));
+        int[] paired = new int[3];
+        int branchRows = 0, branchRun = 0;
+        for (int y = first; y <= last; y++) {
+            int center = Math.round(x - slope * (y - midpoint)), row = y * width;
+            if (center - flank < 0 || center + flank >= width) return false;
+            if ((gray[row + center - flank] & 255) < 165 || (gray[row + center + flank] & 255) < 165) {
+                if (++branchRows > gap * .60f || ++branchRun > gap * .32f) return false;
+                continue;
+            }
+            branchRun = 0;
+            int left = 255, right = 255, seam = 0;
+            for (int d = 2; d <= reach; d++) {
+                left = Math.min(left, gray[row + center - d] & 255);
+                right = Math.min(right, gray[row + center + d] & 255);
+            }
+            for (int d = -1; d <= 1; d++) seam = Math.max(seam, gray[row + center + d] & 255);
+            int brighterRail = Math.max(left, right);
+            if (brighterRail <= 145 && seam - brighterRail >= 12) paired[(y - first) * 3 / bridge]++;
+        }
+        int minimumBand = Math.max(3, Math.round(gap * .45f));
+        return paired[0] >= minimumBand && paired[1] >= minimumBand && paired[2] >= minimumBand
+                && paired[0] + paired[1] + paired[2] >= bridge * .5f;
     }
 
     private static boolean clearBeyondGrandBar(
