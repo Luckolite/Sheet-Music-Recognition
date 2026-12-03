@@ -3,7 +3,7 @@
 Two original piano pieces, each engraved as a 12-measure, three-system grand
 staff at 2,100 × 2,970 pixels. The chord study contains stacked chord tones, accidentals and ledger
 lines. The counterpoint page places two independently moving voices on the
-upper staff over a moving bass, with beamed eighth notes and longer notes
+upper staff over a moving bass, with eighth notes and longer notes
 sounding at the same time.
 
 ## Latest verified results
