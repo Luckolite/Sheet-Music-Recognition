@@ -78,6 +78,7 @@ final class OmrMeasurePostProcessor {
         List<SystemRun> systems = mergeAlignedStaffs(staffs, labels, gray, width, height);
         if (gray != null) recoverLeadingInsetStack(systems, gray, width, height);
         recoverIndependentGrandStaffBars(systems, labels, gray, width, height);
+        recoverWideGrandStaffRepeats(systems, gray, width, height);
         if (gray != null)
             for (int i = systems.size() - 2; i >= 0; i--)
                 if (isUpperOssia(systems.get(i), systems.get(i + 1), labels, width, height))
@@ -3711,6 +3712,36 @@ final class OmrMeasurePostProcessor {
                 added.sort(Integer::compare);
                 system.boundaries = added;
             }
+        }
+    }
+
+    /** A thick repeat can escape semantic column detection while joining both staves in raw ink. */
+    private static void recoverWideGrandStaffRepeats(
+            List<SystemRun> systems, byte[] gray, int width, int height) {
+        if (gray == null) return;
+        for (var system : systems) {
+            if (system.members.size() != 2 || system.boundaries.size() < 3) continue;
+            var upper = system.firstStaff;
+            var lower = system.lastStaff;
+            var boundaries = new ArrayList<>(system.boundaries);
+            int shortest = width, longest = 0;
+            for (int i = 1; i < boundaries.size(); i++) {
+                int span = boundaries.get(i) - boundaries.get(i - 1);
+                shortest = Math.min(shortest, span);
+                longest = Math.max(longest, span);
+            }
+            if (longest < shortest * 1.8f) continue;
+            for (float repeat : PrintedRepeatGlyphs.connectedWideRepeatCenters(gray, width, height,
+                    upper.top, upper.bottom, upper.gap, lower.top, lower.bottom, lower.gap)) {
+                int cut = Math.round(repeat);
+                int at = java.util.Collections.binarySearch(boundaries, cut);
+                int position = -at - 1;
+                if (position <= 0 || position >= boundaries.size()
+                        || cut - boundaries.get(position - 1) < system.gap * 2.5f
+                        || boundaries.get(position) - cut < system.gap * 2.5f) continue;
+                boundaries.add(position, cut);
+            }
+            system.boundaries = List.copyOf(boundaries);
         }
     }
 
