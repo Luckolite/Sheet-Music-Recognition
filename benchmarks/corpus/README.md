@@ -4,7 +4,7 @@ The [original four synthetic exercises](../heldout/README.md) serve as a smoke
 test. This corpus measures recognition on independently published scores and
 real captures. The sample was frozen before running any engine.
 
-[See the latest results by input type and the three-engine comparison](BASELINE.md).
+[See the latest results by input type](BASELINE.md).
 
 | Input | Count | Coverage |
 | --- | ---: | --- |
