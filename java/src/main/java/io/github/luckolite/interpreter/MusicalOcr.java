@@ -508,7 +508,7 @@ public final class MusicalOcr {
         int[] arranged = image.getRGB(0, 0, outWidth, outHeight, null, 0, outWidth);
         var readings = new ArrayList<String>();
         for (int scale : new int[] {2, 3, 4}) {
-            var text = readPixels(arranged, outWidth, outHeight, 0, 0, outWidth, outHeight, scale);
+            var text = readPixels(arranged, outWidth, outHeight, scale);
             var tokens = new ArrayList<MeterOcrEvidence.Token>();
             for (var block : text.blocks())
                 for (var line : block.lines())
@@ -534,15 +534,7 @@ public final class MusicalOcr {
             throws Exception {
         var padded = MeterDigitPadding.pad(pixels, width, height, top, bottom);
         OcrText text =
-                readPixels(
-                        padded.pixels(),
-                        padded.width(),
-                        padded.height(),
-                        0,
-                        0,
-                        padded.width(),
-                        padded.height(),
-                        scale);
+                readPixels(padded.pixels(), padded.width(), padded.height(), scale);
         var values = new HashSet<String>();
         for (var block : text.blocks())
             for (var line : block.lines()) {
@@ -949,27 +941,12 @@ public final class MusicalOcr {
         return reader.readGrayCrop(gray, width, top * width + left, outWidth, outHeight, scale);
     }
 
-    private OcrText readPixels(
-            int[] source,
-            int width,
-            int height,
-            int left,
-            int top,
-            int right,
-            int bottom,
-            int scale)
-            throws Exception {
-        left = Math.max(0, left);
-        top = Math.max(0, top);
-        right = Math.min(width, right);
-        bottom = Math.min(height, bottom);
-        if (right <= left || bottom <= top) return new OcrText("", List.of());
-        int outWidth = (right - left) * scale, outHeight = (bottom - top) * scale;
-        if ((long) outWidth * outHeight > 20_000_000) return new OcrText("", List.of());
-        int[] pixels = new int[outWidth * outHeight];
-        for (int y = 0; y < outHeight; y++)
-            for (int x = 0; x < outWidth; x++)
-                pixels[y * outWidth + x] = source[(top + y / scale) * width + left + x / scale];
-        return reader.read(pixels, outWidth, outHeight);
+    private OcrText readPixels(int[] source, int width, int height, int scale) throws Exception {
+        long outWidth = (long) width * scale, outHeight = (long) height * scale;
+        if (width <= 0 || height <= 0 || outWidth > 20_000_000 || outHeight > 20_000_000
+                || outWidth * outHeight > 20_000_000)
+            return new OcrText("", List.of());
+        return reader.read(PortableOcr.scaleArgb(source, width, height, scale),
+                (int) outWidth, (int) outHeight);
     }
 }

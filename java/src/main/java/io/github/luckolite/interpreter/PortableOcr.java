@@ -125,6 +125,40 @@ public final class PortableOcr {
     }
 
     /** Materialize an in-bounds grayscale OCR crop with optional white padding. */
+    static int[] scaleArgb(int[] argb, int width, int height, int scale) {
+        return scaleOpaquePixels(argb, null, width, height, scale);
+    }
+
+    static int[] scaleOpaqueGray(byte[] gray, int width, int height, int scale) {
+        return scale == 1 ? opaqueGrayPixels(gray) : scaleOpaquePixels(null, gray, width, height, scale);
+    }
+
+    /** Integer nearest-neighbor expansion of already bounded OCR pixels. */
+    private static int[] scaleOpaquePixels(int[] argb, byte[] gray, int width, int height, int scale) {
+        int stride = width * scale;
+        int[] expanded = new int[stride * height * scale];
+        for (int y = 0, first = 0; y < height; y++, first += stride * scale) {
+            int source = y * width;
+            // Stage the compact row at the right, where forward expansion cannot overwrite unread samples.
+            int packed = first + stride - width;
+            if (gray == null) {
+                System.arraycopy(argb, source, expanded, packed, width);
+            } else {
+                for (int x = 0; x < width; x++)
+                    expanded[packed + x] = 0xff000000 | (gray[source + x] & 255) * 0x00010101;
+            }
+            if (scale == 1) continue;
+            int target = first;
+            for (int x = 0; x < width; x++) {
+                int pixel = expanded[packed + x];
+                for (int copy = 0; copy < scale; copy++) expanded[target++] = pixel;
+            }
+            for (int copy = 1; copy < scale; copy++)
+                System.arraycopy(expanded, first, expanded, first + copy * stride, stride);
+        }
+        return expanded;
+    }
+
     static byte[] copyGrayCrop(byte[] gray, int stride, int left, int top,
             int cropWidth, int cropHeight, int scale, int border) {
         int scaledWidth = cropWidth * scale;

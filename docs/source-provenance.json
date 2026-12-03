@@ -5846,6 +5846,12 @@
       "standalone_tab_fret_recovery_review": {
         "reviewed_app_commit": "dcf4b12de8c68354dadbe919a2cc6e3615a83bb1",
         "scope": "Mirrors the native worker hook for an optional caller-owned recognizer."
+      },
+      "shared_scaled_ocr_raster_review": {
+        "app_commit": "0b10fbec885a01889c7b3ef04cb28926ad616c53",
+        "reviewed_app_source": "tools/guide-sources/templates/NativeMusicalOcr.java.in",
+        "normalized_scope_sha256": "2f97a6748f577c59ab5f84c99f7a2535e83a7182d3184eb89f3598413d9da58d",
+        "scope": "The generated native caller and standalone use the same bounded whole-crop ARGB reader. Each earlier caller already passed the full padded image."
       }
     },
     "MusicalOcrEvidence.java": {
@@ -7200,6 +7206,12 @@
         "standalone_base_commit": "aa5676034e7af901b6d7b1c34f16a139a52c2998",
         "normalized_scope_sha256": "6543285b09a935fd26036d3ddbd61cbad3a2c9d625b592f9a9fa16ff961a22ed",
         "scope": "The exact standalone materialized grayscale crop uses integer nearest-neighbor samples and repeats each prepared row. Existing encoded OCR inputs still use their prior routes."
+      },
+      "shared_scaled_ocr_raster_review": {
+        "app_commit": "0b10fbec885a01889c7b3ef04cb28926ad616c53",
+        "reviewed_app_source": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
+        "normalized_scope_sha256": "17a4ab26df602b817de5ae5656c7e7788222c7e1719d1fda6d2e3a01c55ef9da",
+        "scope": "The same in-place nearest-neighbor row expansion prepares the output for opaque-gray transport and native ARGB crops."
       }
     },
     "PortableOcrProbe.java": {
@@ -8520,6 +8532,17 @@
       "recognition101_review_note": "Complete independently owned rehearsal frames retain bounded cap fringes and full capital-F topology without changing unboxed dynamic recognition. Missing printed system-number crops retain complete clipped components and require full numeric OCR text, one element and overlapping source boxes at two scales before supplementing existing tokens. Conflicting original tokens remain unchanged. General procedural regressions; no song-specific rule, private score image, model or record-layout change.",
       "reviewed_app_commit": "d993f7efd0ace0b3f4cbcb80dd89a3c6e1fbd861",
       "reviewed_app_state": "Reviewed recognition101 source committed; cumulative matched rollout deferred during active goal."
+    },
+    "ScaledOcrRasterTest.java": {
+      "source_path": "app/src/test/java/com/musicsheets/app/pdf/ScaledOcrRasterTest.java",
+      "source_sha256": "4154ea565f48632a1058cbda20533d6e4afbef13b3665a1d0b3af3afda42912a",
+      "source_normalized_sha256": "4154ea565f48632a1058cbda20533d6e4afbef13b3665a1d0b3af3afda42912a",
+      "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/ScaledOcrRasterTest.java",
+      "standalone_sha256": "c1e8c8bb6d4201cee15ec822ca17ecdfdebfb6c85e3327a4f58067ccd8fd7116",
+      "standalone_normalized_sha256": "c1e8c8bb6d4201cee15ec822ca17ecdfdebfb6c85e3327a4f58067ccd8fd7116",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "0b10fbec885a01889c7b3ef04cb28926ad616c53",
+      "review_note": "Original integer-scale regression covers arbitrary ARGB alpha, unsigned gray, alias-free inputs, and packed-row expansion."
     },
     "PrintedSystemNumberOcrCropRepairTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedSystemNumberOcrCropRepairTest.java",
