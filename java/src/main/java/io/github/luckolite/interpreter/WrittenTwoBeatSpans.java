@@ -46,6 +46,8 @@ final class WrittenTwoBeatSpans {
                             || parallelEighthRow(score, bars, restBars, spans, start, musicEnd, end,
                                     gray, source, width, height)
                             || opposedSixteenthRow(score, bars, restBars, spans, start, musicEnd, end,
+                                    gray, source, width, height)
+                            || unnumberedTripletRow(score, bars, restBars, spans, start, musicEnd, end,
                                     gray, source, width, height)))
                 Arrays.fill(spans, start, musicEnd, 2);
             else {
@@ -131,6 +133,111 @@ final class WrittenTwoBeatSpans {
                 ? (last.right() + regions.get(musicEnd).left()) * .5f
                 : last.right();
         return WrittenThreeBeatSpans.separator(last, edge, gray, source, width, height);
+    }
+
+    /** Repeated beamed triplets can be unnumbered once two regular bass beats establish the pulse. */
+    private static boolean unnumberedTripletRow(ScorePageInterpretation score,
+            List<List<ScoreNoteEvent>> bars, BitSet restBars, float[] spans, int start, int end, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        int quarterBars = 0, halfBars = 0, visibleGroups = 0, ambiguousBassBars = 0;
+        var regions = score.measures();
+        for (int i = start; i < end; i++) {
+            var notes = bars.get(i);
+            if (spans[i] != 4 || restBars.get(i) || notes.stream().anyMatch(n -> !ordinary(n)
+                    || n.staffIndex() < 0 || n.staffIndex() > 1 || n.augmentationDots() != 0
+                    || n.tiedFromPrevious())) return false;
+            var upper = unnumberedTripletColumns(lane(notes, 0));
+            if (upper.isEmpty()) return false;
+            var lower = lane(notes, 1);
+            if (lower.isEmpty()) return false;
+            var bar = regions.get(i);
+            float gap = chordGap(upper.get(0), height);
+            if (gap < 10 || gap > 26) gap = (bar.bottom() - bar.top()) * height / 19;
+            if (gap < 10 || gap > 26) return false;
+            if (lower.stream().anyMatch(n -> n.beamCount() != 0)) return false;
+            float first = upper.get(0).position(), second = upper.get(3).position();
+            if (lower.stream().allMatch(n -> n.unbeamedDurationBeats() == 2
+                    && Math.abs(n.positionInMeasure() - first) <= .055f)) {
+                boolean half = false;
+                for (var note : lower)
+                    if (note.stemDirection() != 0 && (pairedOpenHalf(note, bar, gray, source, width, height, gap)
+                            || closedHalfPocket(note, bar, gray, source, width, height, gap))) half = true;
+                if (!half) return false;
+                halfBars++;
+            } else {
+                boolean opening = false, middle = false, possibleDot = false;
+                float lastX = bar.right() * width;
+                for (var note : lower) {
+                    if (note.unbeamedDurationBeats() != 1) return false;
+                    boolean atOpening = Math.abs(note.positionInMeasure() - first) <= .045f;
+                    boolean atMiddle = Math.abs(note.positionInMeasure() - second) <= .045f;
+                    if (!atOpening && !atMiddle) return false;
+                    possibleDot |= hasContraryDot(note, bar, gray, source, width, height, gap,
+                            atOpening ? (bar.left() + second * widthOf(bar)) * width : lastX);
+                    opening |= atOpening;
+                    middle |= atMiddle;
+                }
+                if (!opening || !middle) return false;
+                // Near ledger or slur ink can leave one bass bar optically ambiguous.
+                if (possibleDot) {
+                    if (++ambiguousBassBars > 1) return false;
+                } else quarterBars++;
+            }
+            if (tripletRails(upper, bar, gray, width, height, gap)
+                    && (gray == source || tripletRails(upper, bar, source, width, height, gap))) visibleGroups++;
+        }
+        return quarterBars >= 2 && halfBars >= 1 && visibleGroups >= Math.max(2, (end - start) / 2)
+                && printedSeparators(regions, start, end, rowEnd, gray, source, width, height);
+    }
+
+    private static List<EighthColumn> unnumberedTripletColumns(List<ScoreNoteEvent> upper) {
+        var columns = new ArrayList<EighthColumn>(6);
+        for (var note : upper) {
+            if (note.stemDirection() < 0 || note.beamCount() > 1) return List.of();
+            float pos = note.positionInMeasure();
+            if (columns.isEmpty() || pos - columns.get(columns.size() - 1).position() > .036f) {
+                if (columns.size() == 6) return List.of();
+                columns.add(new EighthColumn(pos, new ArrayList<>()));
+            }
+            columns.get(columns.size() - 1).notes().add(note);
+        }
+        if (columns.size() != 6 || columns.get(0).position() > .20f || columns.get(5).position() < .78f)
+            return List.of();
+        for (int i = 0; i < 6; i++) {
+            var column = columns.get(i);
+            if (column.notes().stream().noneMatch(n -> n.beamCount() == 1)
+                    || column.notes().stream().noneMatch(n -> n.stemDirection() == 1))
+                return List.of();
+            if (i > 0) {
+                float distance = column.position() - columns.get(i - 1).position();
+                if (distance < .10f || distance > .23f) return List.of();
+            }
+        }
+        return columns;
+    }
+
+    private static boolean tripletRails(List<EighthColumn> columns, MeasureRegion bar,
+            byte[] gray, int width, int height, float gap) {
+        for (int i = 1; i < columns.size(); i++) {
+            boolean linked = printedMixedPair(columns.get(i - 1), columns.get(i), bar, gray, width, height, gap, 1);
+            if (linked == (i == 3)) return false;
+        }
+        return true;
+    }
+
+    private static boolean closedHalfPocket(ScoreNoteEvent note, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        float x = headX(note, bar, width), y = note.pageY() * height;
+        return PrintedCadenceDurations.hollowPocket(gray, width, height, x, y, gap)
+                && (gray == source || PrintedCadenceDurations.hollowPocket(source, width, height, x, y, gap));
+    }
+
+    private static boolean hasContraryDot(ScoreNoteEvent note, MeasureRegion bar, byte[] gray,
+            byte[] source, int width, int height, float gap, float nextX) {
+        float x = headX(note, bar, width), y = note.pageY() * height;
+        return WrappedTripletDotInk.singleAugmentationCore(gray, width, height, x, y, nextX, gap) != null
+                || (gray != source && WrappedTripletDotInk.singleAugmentationCore(
+                        source, width, height, x, y, nextX, gap) != null);
     }
 
     /** Two independently beamed eighth voices can close a row over longer simultaneous notes. */
