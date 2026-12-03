@@ -120,6 +120,140 @@ final class GrandStaffDynamics {
             if (a - mid > gap * .22 && b - mid > gap * .22 && Math.abs(a - b) < gap * .35)
                 return true;
         }
+        return braceBesideOpeningRule(gray, width, height, beforeX, top, bottom, gap);
+    }
+
+    /**
+     * A shared opening rule can touch one brace end, and the cusp can lose a few scan rows.
+     * Crop away that separate rule and verify the entire brace contour again.
+     */
+    static boolean braceBesideOpeningRule(byte[] gray, int width, int height,
+            int beforeX, float top, float bottom, float gap) {
+        float span = bottom - top;
+        if (!Float.isFinite(gap + top + bottom) || gap < 6 || gap > 36
+                || span < gap * 8 || span > gap * 27) return false;
+        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap);
+        if (rule < 0) return false;
+        int left = Math.max(0, Math.round(rule - gap * 4));
+        int right = Math.min(width, Math.round(rule - gap * .22f));
+        int y0 = Math.max(0, Math.round(top - gap * 1.65f));
+        int y1 = Math.min(height, Math.round(bottom + gap * 1.65f) + 1);
+        int w = right - left, h = y1 - y0;
+        if (w <= 0 || h <= 0) return false;
+        boolean[] seen = new boolean[w * h];
+        int[] queue = new int[seen.length];
+        var fragments = new ArrayList<BraceTrace>();
+        for (int p = 0; p < seen.length; p++) {
+            if (seen[p] || (gray[(p / w + y0) * width + p % w + left] & 255) >= 145) continue;
+            int size = 1;
+            queue[0] = p;
+            seen[p] = true;
+            int minX = p % w, maxX = minX, minY = p / w, maxY = minY;
+            for (int at = 0; at < size; at++) {
+                int x = queue[at] % w, y = queue[at] / w;
+                minX = Math.min(minX, x);
+                maxX = Math.max(maxX, x);
+                minY = Math.min(minY, y);
+                maxY = Math.max(maxY, y);
+                for (int ny = Math.max(0, y - 1); ny <= Math.min(h - 1, y + 1); ny++)
+                    for (int nx = Math.max(0, x - 1); nx <= Math.min(w - 1, x + 1); nx++) {
+                        int p2 = ny * w + nx;
+                        if (!seen[p2] && (gray[(ny + y0) * width + nx + left] & 255) < 145) {
+                            seen[p2] = true;
+                            queue[size++] = p2;
+                        }
+                    }
+            }
+            if (maxY - minY < span * .23 || maxX - minX > gap * 2.75f) continue;
+            float[] centers = new float[maxY - minY + 1];
+            int[] counts = new int[centers.length];
+            for (int i = 0; i < size; i++) {
+                int row = queue[i] / w - minY;
+                centers[row] += queue[i] % w;
+                counts[row]++;
+            }
+            for (int i = 0; i < centers.length; i++) centers[i] /= counts[i];
+            var trace = new BraceTrace(minX, maxX, minY + y0, maxY + y0, centers);
+            if (braceContour(trace, top, bottom, gap)) return true;
+            fragments.add(trace);
+        }
+        fragments.sort(Comparator.comparingInt(BraceTrace::top));
+        for (int i = 0; i + 1 < fragments.size(); i++) {
+            var upper = fragments.get(i);
+            for (int j = i + 1; j < fragments.size(); j++) {
+                var lower = fragments.get(j);
+                int breakSize = lower.top() - upper.bottom();
+                if (breakSize > gap * .6f) break;
+                if (breakSize < 1 || Math.min(upper.right(), lower.right())
+                        - Math.max(upper.left(), lower.left()) < gap * .35f) continue;
+                float[] centers = new float[lower.bottom() - upper.top() + 1];
+                Arrays.fill(centers, Float.NaN);
+                System.arraycopy(upper.centers(), 0, centers, 0, upper.centers().length);
+                System.arraycopy(lower.centers(), 0, centers, lower.top() - upper.top(),
+                        lower.centers().length);
+                var joined = new BraceTrace(Math.min(upper.left(), lower.left()),
+                        Math.max(upper.right(), lower.right()), upper.top(), lower.bottom(), centers);
+                if (braceContour(joined, top, bottom, gap)) return true;
+            }
+        }
         return false;
+    }
+
+    private static int openingRule(byte[] gray, int width, int height, int beforeX,
+            float top, float bottom, float gap) {
+        int a = Math.max(0, Math.round(top + gap * .4f));
+        int b = Math.min(height - 1, Math.round(bottom - gap * .4f));
+        int start = Math.max(0, Math.round(beforeX - gap * 13));
+        int end = Math.min(width - 1, Math.round(beforeX - gap));
+        int best = -1, support = 0;
+        for (int x = start; x <= end; x++) {
+            int ink = 0, run = 0, longest = 0;
+            for (int y = a; y <= b; y++)
+                if ((gray[y * width + x] & 255) < 145) {
+                    ink++;
+                    longest = Math.max(longest, ++run);
+                } else run = 0;
+            if (ink >= support && ink >= (b - a + 1) * .94f
+                    && longest >= (b - a + 1) * .68f) {
+                best = x;
+                support = ink;
+            }
+        }
+        return best;
+    }
+
+    private record BraceTrace(int left, int right, int top, int bottom, float[] centers) {}
+
+    private static boolean braceContour(BraceTrace trace, float top, float bottom, float gap) {
+        if (Math.abs(trace.top() - top) > gap * 1.6f
+                || Math.abs(trace.bottom() - bottom) > gap * 1.6f
+                || trace.bottom() - trace.top() < (bottom - top) * .72f
+                || trace.right() - trace.left() < gap * .52f
+                || trace.right() - trace.left() > gap * 2.75f) return false;
+        float uphill = traceBand(trace.centers(), .16f, .31f, false);
+        float innerTop = traceBand(trace.centers(), .32f, .445f, true);
+        float cusp = traceBand(trace.centers(), .445f, .56f, false);
+        float innerBottom = traceBand(trace.centers(), .56f, .69f, true);
+        float downhill = traceBand(trace.centers(), .70f, .85f, false);
+        return Math.abs(innerTop - innerBottom) <= gap * .48f
+                && Math.min(innerTop, innerBottom) - cusp >= gap * .34f
+                && innerTop - uphill >= gap * .18f && innerBottom - downhill >= gap * .18f;
+    }
+
+    private static float traceBand(float[] trace, float from, float through, boolean high) {
+        int first = Math.round(from * (trace.length - 1));
+        int last = Math.round(through * (trace.length - 1));
+        float edge = high ? Float.NEGATIVE_INFINITY : Float.POSITIVE_INFINITY;
+        for (int i = first; i <= last; i++) {
+            float sum = 0;
+            int count = 0;
+            for (int j = Math.max(0, i - 2); j <= Math.min(trace.length - 1, i + 2); j++)
+                if (Float.isFinite(trace[j])) {
+                    sum += trace[j];
+                    count++;
+                }
+            if (count >= 3) edge = high ? Math.max(edge, sum / count) : Math.min(edge, sum / count);
+        }
+        return edge;
     }
 }

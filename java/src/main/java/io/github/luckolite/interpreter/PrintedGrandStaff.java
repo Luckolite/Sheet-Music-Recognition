@@ -65,6 +65,7 @@ final class PrintedGrandStaff {
             if (missed <= Math.max(2, Math.round(gap * .45f))
                     && betweenMissed <= Math.max(1, Math.round(gap * .2f))) return true;
         }
-        return false;
+        return GrandStaffDynamics.braceBesideOpeningRule(gray, width, height, before,
+                upper.top(), lower.bottom(), gap);
     }
 }
