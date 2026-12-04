@@ -71,6 +71,36 @@ public class AccidentalFontRegressionTest {
     }
 
     @Test
+    public void compactSharpRemainsAttachedToTheGraceWithItsOwnInk() {
+        int w = 160, h = 180;
+        byte[] gray = new byte[w * h];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 74; y <= 100; y++) {
+            gray[y * w + 86] = 0;
+            gray[y * w + 92] = 0;
+        }
+        for (int center : new int[] {83, 95})
+            for (int x = 84; x <= 94; x++) {
+                int y = Math.round(center - .42f * (x - 89));
+                for (int dy = -1; dy <= 1; dy++) gray[(y + dy) * w + x] = 0;
+            }
+        var grace = new ScoreNoteEvent(0, 100f / w, 8, 0, 1, 88f / h,
+                false, 0, 1, ScoreNoteEvent.ACCIDENTAL_SHARP, 0)
+                .withArticulations(NoteOrnament.GRACE | NoteOrnament.GRACE_SLASH);
+        var principal = new ScoreNoteEvent(0, 138f / w, 8, 0, 1, 88f / h,
+                false, 0, 0, ScoreNoteEvent.ACCIDENTAL_SHARP, 1);
+        var score = new ScorePageInterpretation(
+                java.util.List.of(new MeasureRegion(0, 1, .05f, .87f)), java.util.List.of(grace, principal), 1);
+        var proved = PrintedLocalAccidentalInk.find(score, i -> false, gray.clone(), gray, w, h);
+        assertEquals(1, proved.size());
+        assertEquals(grace, proved.get(0).note());
+        assertTrue(PrintedLocalAccidentalInk.find(score, i -> i == 0, gray.clone(), gray, w, h).isEmpty());
+        byte[] erased = new byte[w * h];
+        Arrays.fill(erased, (byte) 255);
+        assertTrue(PrintedLocalAccidentalInk.find(score, i -> false, erased, gray, w, h).isEmpty());
+    }
+
+    @Test
     public void narrowSharpWithLongSpinesRetainsBothCrossbars() throws Exception {
         Drawing d = new Drawing();
         d.rect(33, 20, 2, 49, (byte) 3);

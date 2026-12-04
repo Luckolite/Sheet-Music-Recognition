@@ -26856,6 +26856,30 @@ final class OmrScoreInterpreter {
                 left, right, top, bottom, false);
     }
 
+    /** Complete, detached flat in a bounded window beside an already retained pitch. */
+    static boolean provesBoundedFlatInk(byte[] gray, int width, int height, float y, float gap,
+            int left, int right) {
+        int top = Math.round(y - 2.65f * gap), bottom = Math.round(y + 1.1f * gap);
+        if (left < 0 || left >= right || right >= width || top < 0 || bottom >= height) return false;
+        int w = right - left + 1, h = bottom - top + 1;
+        for (int threshold : new int[] {170, 190, 215}) {
+            byte[] ink = flatInkAtThreshold(gray, width, height, left, right, top, bottom, gap, threshold);
+            for (var part : findComponents(ink, w, h, OmrMeasurePostProcessor.SYMBOL)) {
+                if (part.area < gap * gap * .31f || part.minX == 0 || part.maxX == w - 1
+                        || part.minY == 0 || part.maxY == h - 1) continue;
+                byte[] isolated = retainExactComponent(ink, w, h, part, OmrMeasurePostProcessor.SYMBOL);
+                var glyph = new AccidentalCandidate(part, OmrMeasurePostProcessor.SYMBOL);
+                if (isFlatGlyph(isolated, w, h, glyph, gap)
+                        && !isSharpGlyph(isolated, w, h, glyph, gap)
+                        && !isNaturalGlyph(isolated, w, h, glyph, gap)
+                        && Math.abs(top + flatPitchCenter(isolated, w, glyph, gap) - y) <= gap * .40f
+                        && !rawStrokeLeavesCropAtThreshold(gray, width, height, isolated, w, h,
+                                left, top, gap, threshold)) return true;
+            }
+        }
+        return false;
+    }
+
     static boolean provesBoundedNaturalInk(
             byte[] gray, int width, int height, float x, float y, float gap, int left, int right) {
         if (left < 0 || right >= width || right <= left) return false;

@@ -701,6 +701,13 @@ public final class Main {
         if (tabs.isEmpty())
             accidentals = ClosedOctavePrintedMarks.naturals(
                     accidentals, score, gray, decoderGray == null ? gray : decoderGray, width, height);
+        if (tabs.isEmpty()) {
+            var existingMarks = new java.util.HashSet<Integer>();
+            for (var mark : accidentals) existingMarks.add(mark.noteIndex());
+            var proved = PrintedLocalAccidentalInk.find(score, existingMarks::contains,
+                    gray, decoderGray == null ? gray : decoderGray, width, height);
+            accidentals = SourceLocalAccidental.includeProvedLocalMarks(accidentals, proved, score.notes());
+        }
         if (!accidentals.isEmpty()) {
             result.put("printedAccidentals", accidentals.stream().map(mark -> {
                 var value = new java.util.LinkedHashMap<String, Object>();
