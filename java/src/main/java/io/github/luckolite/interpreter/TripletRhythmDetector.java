@@ -1777,6 +1777,11 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                             false,
                             Float.NaN,
                             Float.NaN);
+            if (numeral == null && Math.min(first.staffStep(), last.staffStep()) >= 8) {
+                float bottom = (first.pageY() + last.pageY()) * height * .5f
+                        + (first.staffStep() + last.staffStep()) * gap * .25f;
+                numeral = belowStaffMixedBracket(gray, width, height, x1, x2, bottom, gap);
+            }
             if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, region, measures, width, height))
                 continue;
             for (int index : new int[] {a.indices().get(0), b.indices().get(0)}) {
@@ -1786,6 +1791,33 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             i++;
         }
         return result;
+    }
+
+    /** Locate both hooks of a mixed triplet when ledger heads lie far above its numeral. */
+    private static Glyph belowStaffMixedBracket(
+            byte[] gray, int width, int height, float x1, float x2, float bottom, float gap) {
+        int left = Math.max(0, Math.round(x1 - gap * .1f));
+        int right = Math.min(width - 1, Math.round(x2 + gap * .1f));
+        int top = Math.max(0, Math.round(bottom + gap * .2f));
+        int end = Math.min(height - 1, Math.round(bottom + gap * 2.5f));
+        if (top >= end || left >= right || (long) (right - left + 1) * (end - top + 1) > 16_384) return null;
+        for (int level : new int[] {135, 155, 165}) {
+            var crop = RawNumeralComponents.capture(gray, width, height, left, top, right, end,
+                    level, () -> {}, () -> {});
+            for (var glyph : crop.components()) {
+                int tw = glyph.right - glyph.left + 1, th = glyph.bottom - glyph.top + 1;
+                if (glyph.left == left || glyph.right == right
+                        || tw < gap * .5f || tw > gap * 1.35f || th < gap * .85f || th > gap * 1.7f
+                        || !isIsolatedThree(glyph, width)) continue;
+                boolean a= TupletBracketEvidence.connectedBracketHook(gray, width, height, x1 - gap * .5f, glyph.left - 2,
+                        glyph.top, glyph.bottom, gap);
+                boolean b= TupletBracketEvidence.connectedBracketHook(gray, width, height, x2 + gap * .25f, glyph.right + 2,
+                        glyph.top, glyph.bottom, gap);
+                if (a && b)
+                    return new Glyph(glyph.left, glyph.top, glyph.right, glyph.bottom);
+            }
+        }
+        return null;
     }
 
     private static Optional<ScoreMeterChange> meterAt(
