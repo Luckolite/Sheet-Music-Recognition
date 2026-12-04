@@ -92,7 +92,7 @@ final class MeterNumeralWholeNoteAlias {
                         || Math.abs(y - (crop.firstLine() + 1.5f * gap)) > gap * .62f
                         || nextHead - crop.right() < gap * 1.65f
                         || MeterChangeDetector.followingMeasure(crop, width, height, measures) != bar
-                        || !connectedToNoteheadLabels(labels, geometryGray, width, crop, x, y)
+                        || !MeterSignatureGeometry.noteheadInk(labels, geometryGray, width, crop, x, y)
                         || !MeterChangeDetector.precedesNotes(
                                 crop, labels, geometryGray, width, height, bar, measures, barHeads)) continue;
                 var read = MeterFontMatcher.readCrop(geometryGray, width, height, crop);
@@ -162,7 +162,7 @@ final class MeterNumeralWholeNoteAlias {
             if (left < 0 || right > width || top < 0 || bottom > height) return null;
             var crop = new MeterChangeDetector.Crop(left, top, right, bottom, staff.top(), gap);
             if (i == 1 && crop.top() < crops[0].bottom()) return null;
-            if (!connectedToNoteheadLabels(labels, gray, width, crop, x, y)) return null;
+            if (!MeterSignatureGeometry.noteheadInk(labels, gray, width, crop, x, y)) return null;
             var detected = MeterFontMatcher.readCrop(gray, width, height, crop);
             var original = MeterFontMatcher.readCrop(source, width, height, crop);
             if (!clearPairedReading(detected) || !clearPairedReading(original)
@@ -186,7 +186,7 @@ final class MeterNumeralWholeNoteAlias {
                 continue;
             }
             if (y < crop.top() || y >= crop.bottom() || !headerNumeralHead(note)
-                    || !connectedToNoteheadLabels(labels, gray, width, crop, x, y)) return null;
+                    || !MeterSignatureGeometry.noteheadInk(labels, gray, width, crop, x, y)) return null;
             removed.add(note);
             openingRests[i] = Math.max(openingRests[i], note.leadingRestBeats() + note.followingRestBeats());
         }
@@ -254,7 +254,7 @@ final class MeterNumeralWholeNoteAlias {
                         width, height, measures, retained, Float.NaN, Float.NaN))) a = null;
             }
             if (a == null && y >= owner.firstLine() + 2.1f * gap && y <= owner.firstLine() + 3.3f * gap
-                    && connectedToNoteheadLabels(labels, gray, width, owner, x, y)
+                    && MeterSignatureGeometry.noteheadInk(labels, gray, width, owner, x, y)
                     && repeatedEngravedSixEight(gray, width, height, owner, other)
                     && (source == gray || repeatedEngravedSixEight(source, width, height, owner, other)))
                 a = "6/8";
@@ -310,7 +310,7 @@ final class MeterNumeralWholeNoteAlias {
                     || !MeterChangeDetector.precedesNotes(crop, labels, source, width, height, 0, measures, notes))
                 continue;
             if (Float.isFinite(aliasX) && (aliasX < left || aliasX >= right || aliasY < top || aliasY >= bottom
-                    || !connectedToNoteheadLabels(labels, gray, width, crop, aliasX, aliasY))) continue;
+                    || !MeterSignatureGeometry.noteheadInk(labels, gray, width, crop, aliasX, aliasY))) continue;
             var a = MeterFontMatcher.readCrop(gray, width, height, crop);
             if (!clearPairedReading(a)) continue;
             var b = MeterFontMatcher.readCrop(source, width, height, crop);
@@ -356,7 +356,7 @@ final class MeterNumeralWholeNoteAlias {
                 || nextHead - right < gap * 1.65f) return false;
         var crop = new MeterChangeDetector.Crop(left, top, right, bottom, firstLine, gap);
         if (MeterChangeDetector.followingMeasure(crop, width, height, measures) != bar
-                || !connectedToNoteheadLabels(labels, gray, width, crop, x, y)
+                || !MeterSignatureGeometry.noteheadInk(labels, gray, width, crop, x, y)
                 || !MeterChangeDetector.precedesNotes(crop, labels, gray, width, height,
                         bar, measures, barHeads)) return false;
         var reading = MeterFontMatcher.readCrop(gray, width, height, crop);
@@ -397,7 +397,7 @@ final class MeterNumeralWholeNoteAlias {
             var crop = new MeterChangeDetector.Crop(
                     left, rule.top(), right, rule.bottom(), rule.firstLine(), gap);
             if (MeterChangeDetector.followingMeasure(crop, width, height, measures) != bar
-                    || !connectedToNoteheadLabels(labels, geometryGray, width, crop, x, y)
+                    || !MeterSignatureGeometry.noteheadInk(labels, geometryGray, width, crop, x, y)
                     || !MeterChangeDetector.precedesNotes(
                             crop, labels, geometryGray, width, height, bar, measures, barHeads))
                 continue;
@@ -451,8 +451,8 @@ final class MeterNumeralWholeNoteAlias {
                 Math.round(rail[0] + gap * .34f), top, gap);
         if (crop.left() < 0 || crop.right() > width || crop.top() < 0 || crop.bottom() > height
                 || crop.right() - crop.left() < gap * 1.7f
-                || !connectedToNoteheadLabels(labels, gray, width, crop, cx, cy)
-                || !connectedToNoteheadLabels(labels, source, width, crop, cx, cy)
+                || !MeterSignatureGeometry.noteheadInk(labels, gray, width, crop, cx, cy)
+                || !MeterSignatureGeometry.noteheadInk(labels, source, width, crop, cx, cy)
                 || MeterChangeDetector.followingMeasure(crop, width, height, measures) != bar
                 || !MeterChangeDetector.precedesNotes(crop, labels, gray, width, height, bar, measures, owners))
             return false;
@@ -504,25 +504,5 @@ final class MeterNumeralWholeNoteAlias {
     private static boolean proved(MeterFontMatcher.Reading reading) {
         return !MusicalOcrEvidence.fontMeter(reading.text(), reading.topScore(),
                 reading.bottomScore(), Set.of(), Set.of()).isBlank();
-    }
-
-    static boolean connectedToNoteheadLabels(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            MeterChangeDetector.Crop crop,
-            float x,
-            float y) {
-        int radiusX = Math.round(crop.gap() * .5f), radiusY = Math.round(crop.gap() * .4f);
-        int ink = 0;
-        for (int yy = Math.max(crop.top(), Math.round(y) - radiusY);
-                yy < Math.min(crop.bottom(), Math.round(y) + radiusY + 1); yy++) {
-            for (int xx = Math.max(crop.left(), Math.round(x) - radiusX);
-                    xx < Math.min(crop.right(), Math.round(x) + radiusX + 1); xx++) {
-                int at = yy * width + xx;
-                if (labels[at] == OmrMeasurePostProcessor.NOTEHEAD && (gray[at] & 255) < 160) ink++;
-            }
-        }
-        return ink >= Math.max(3, Math.round(crop.gap() * .35f));
     }
 }

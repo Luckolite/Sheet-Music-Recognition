@@ -47,6 +47,24 @@ public final class MeterChangeDetector {
         return rasterCandidates(labels, gray, width, height, measures, notes, true, null, null);
     }
 
+    /** Retry the opening on the prepared plane after all existing meter choices have run. */
+    static ScoreMeterChange preparedOpeningSixEight(byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        if (measures.isEmpty() || !hasOpeningPair(notes)) return null;
+        var bar = measures.get(0);
+        float lead = (bar.bottom() - bar.top()) * height * .09f;
+        if (notes.stream().anyMatch(note -> note.measureIndex() == 0
+                && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                && note.positionInMeasure() * (bar.right() - bar.left()) * width < lead)) return null;
+        var crops = candidates(labels, gray, width, height, measures, notes);
+        return pairedOpeningSixEight(crops, labels, gray, width, height, measures, notes)
+                ? new ScoreMeterChange(0, 6, 8) : null;
+    }
+
+    private static boolean hasOpeningPair(List<ScoreNoteEvent> notes) {
+        return notes.stream().anyMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 0)
+                && notes.stream().anyMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 1);
+    }
     /** Independent printed copies can corroborate a weak or unusually engraved meter. */
     private static int pairedOpeningEngravedMeter(
             List<Crop> candidates, byte[] labels, byte[] gray, int width, int height,
@@ -183,7 +201,7 @@ public final class MeterChangeDetector {
                             || followingMeasure(owner, width, height, measures) != 0
                             || !precedesNotes(clean, labels, gray, width, height, 0, measures, music)
                             || !precedesNotes(owner, labels, gray, width, height, 0, measures, music)
-                            || !MeterNumeralWholeNoteAlias.connectedToNoteheadLabels(labels, gray, width, owner, headX, headY)
+                            || !MeterSignatureGeometry.noteheadInk(labels, gray, width, owner, headX, headY)
                             || !provesOpenCrownSixEight(labels, gray, width, height, owner, clean, headX, headY)
                             || source != gray && !provesOpenCrownSixEight(labels, source, width, height, owner, clean, headX, headY))
                         continue;
@@ -609,10 +627,15 @@ public final class MeterChangeDetector {
     static boolean pairedOpeningSixEight(
             List<Crop> crops, byte[] labels, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
-        if (measures.isEmpty() || crops.size() < 2
-                || notes.stream().noneMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 0)
-                || notes.stream().noneMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 1))
-            return false;
+        if (MeterCandidateSourcePolicy.PREPARED_OPENING_SIX_EIGHT_RETRY) {
+            if (measures.isEmpty() || crops.size() < 2 || !hasOpeningPair(notes))
+                return false;
+        } else {
+            if (measures.isEmpty() || crops.size() < 2
+                    || notes.stream().noneMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 0)
+                    || notes.stream().noneMatch(n -> n.measureIndex() == 0 && n.staffCount() == 2 && n.staffIndex() == 1))
+                return false;
+        }
         var copies = new ArrayList<Crop>(2);
         for (var crop : crops) {
             if (followingMeasure(crop, width, height, measures) != 0
@@ -774,6 +797,17 @@ public final class MeterChangeDetector {
                     readings.computeIfAbsent(0, ignored -> new java.util.HashSet<>())
                             .add(new ScoreMeterChange(0, numerator, 4));
                 }
+            }
+            if (MeterCandidateSourcePolicy.READS_PAIRED_COMPOUND_CROPS) {
+                var pairedCompounds = new java.util.TreeMap<Integer, java.util.Set<ScoreMeterChange>>();
+                for (var crop : crops) {
+                    int measure = followingMeasure(crop, width, height, measures);
+                    if (measure < 0 || readings.containsKey(measure)) continue;
+                    var paired = PairedCompoundMeter.read(crop, labels, gray, width, height, measure, measures, notes);
+                    if (paired != null)
+                        pairedCompounds.computeIfAbsent(measure, ignored -> new java.util.HashSet<>()).add(paired);
+                }
+                pairedCompounds.forEach(readings::putIfAbsent);
             }
         }
         if (MeterCandidateSourcePolicy.OPENING_CUT_RAIL_PHASE

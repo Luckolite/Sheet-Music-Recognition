@@ -20,6 +20,9 @@ final class MeterCandidateSourcePolicy {
     static final boolean HOIST_NUMERIC_LAST_LINE = true;
     static final boolean MUTABLE_OCR_LISTS = false;
 
+    static final boolean PREPARED_OPENING_SIX_EIGHT_RETRY = false;
+    static final boolean READS_PAIRED_COMPOUND_CROPS = false;
+
     record PageCandidates(List<ScoreMeterChange> readings, List<Crop> crops, Set<Crop> boundarySeeds) {}
 
     static PageCandidates pageCandidates(

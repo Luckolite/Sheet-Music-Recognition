@@ -66,7 +66,7 @@ final class InlineTripleMeterNoteAlias {
                                 != bar
                         || !MeterChangeDetector.precedesNotes(
                                 crop, labels, gray, width, height, bar, measures, heads)
-                        || !MeterNumeralWholeNoteAlias.connectedToNoteheadLabels(
+                        || !MeterSignatureGeometry.noteheadInk(
                                 labels, gray, width, crop, x, y)
                         || !octaves(heads, span, gap)) continue;
                 var staff =

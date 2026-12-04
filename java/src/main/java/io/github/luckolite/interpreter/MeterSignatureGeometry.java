@@ -502,4 +502,25 @@ final class MeterSignatureGeometry {
         }
         return clear >= (last - first + 1) * .90f;
     }
+
+    /** Confirm the candidate crop overlaps an independently labeled notehead. */
+    static boolean noteheadInk(
+            byte[] labels,
+            byte[] gray,
+            int width,
+            MeterChangeDetector.Crop crop,
+            float x,
+            float y) {
+        int radiusX = Math.round(crop.gap() * .5f), radiusY = Math.round(crop.gap() * .4f);
+        int ink = 0;
+        for (int yy = Math.max(crop.top(), Math.round(y) - radiusY);
+                yy < Math.min(crop.bottom(), Math.round(y) + radiusY + 1); yy++) {
+            for (int xx = Math.max(crop.left(), Math.round(x) - radiusX);
+                    xx < Math.min(crop.right(), Math.round(x) + radiusX + 1); xx++) {
+                int at = yy * width + xx;
+                if (labels[at] == OmrMeasurePostProcessor.NOTEHEAD && (gray[at] & 255) < 160) ink++;
+            }
+        }
+        return ink >= Math.max(3, Math.round(crop.gap() * .35f));
+    }
 }
