@@ -49,4 +49,37 @@ final class WrittenMeterLaneEvidence {
     static boolean closeDuration(double left, double right) {
         return Math.abs(left - right) < .04;
     }
+
+    /** Resolve a text/font disagreement using the first written bars after an opening multi-rest. */
+    static String corroborateOpeningRestMeter(int measure, String ocr,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            java.util.function.Supplier<String> readFont) {
+        if (measure != 0 || measures.size() < 4 || !ocr.matches("[1-9][0-9]?/(?:2|4|8|16|32)"))
+            return ocr;
+        int firstWritten = 1;
+        while (firstWritten < measures.size() && measures.get(0).equals(measures.get(firstWritten)))
+            firstWritten++;
+        if (firstWritten == 1 || firstWritten + 1 >= measures.size()) return ocr;
+        int limit = Math.min(measures.size(), firstWritten + 3);
+        var textMeter = meterAt(firstWritten, ocr);
+        if (!MeterChangeDetector.contradictedByWrittenBars(textMeter, notes, limit)) return ocr;
+
+        String font = readFont.get();
+        if (font.equals(ocr) || !font.matches("[1-9][0-9]?/(?:2|4|8|16|32)")) return ocr;
+        var printedMeter = meterAt(firstWritten, font);
+        return printedMeter.denominator() == textMeter.denominator()
+                        && MeterChangeDetector.resolveConflict(java.util.Set.of(printedMeter), notes, limit) != null
+                ? font : ocr;
+    }
+
+    private static ScoreMeterChange meterAt(int measure, String meter) {
+        int slash = meter.indexOf('/');
+        return new ScoreMeterChange(measure, Integer.parseInt(meter.substring(0, slash)),
+                Integer.parseInt(meter.substring(slash + 1)));
+    }
+
+    static boolean supportsWrittenBar(ScoreMeterChange meter, List<ScoreNoteEvent> notes) {
+        return reliableLaneTotals(notes, meter.measureIndex()).stream()
+                .anyMatch(total -> closeDuration(total, meter.quarterBeats()));
+    }
 }

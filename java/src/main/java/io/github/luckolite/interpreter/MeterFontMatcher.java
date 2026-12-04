@@ -149,7 +149,7 @@ public final class MeterFontMatcher {
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
         var choices = new TreeMap<Integer, Set<ScoreMeterChange>>();
         var serifChoices = new TreeMap<Integer, Set<ScoreMeterChange>>();
-        var page = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, notes);
+        var page = MeterCandidateSourcePolicy.pageCandidates(labels, gray, width, height, measures, notes);
         for (var reading : page.readings())
             choices.computeIfAbsent(reading.measureIndex(), ignored -> new HashSet<>()).add(reading);
         for (var crop : page.crops()) {
@@ -231,7 +231,7 @@ public final class MeterFontMatcher {
         // or shorter header still needs matching duration evidence.
         boolean clearDigits = meter.quarterBeats() > 1
                 && Math.min(reading.topScore(), reading.bottomScore()) >= .88f;
-        return clearDigits || MeterChangeDetector.supportsWrittenBar(meter, notes) ? meter : null;
+        return clearDigits || WrittenMeterLaneEvidence.supportsWrittenBar(meter, notes) ? meter : null;
     }
 
     private static String supportedMeter(Reading font) {

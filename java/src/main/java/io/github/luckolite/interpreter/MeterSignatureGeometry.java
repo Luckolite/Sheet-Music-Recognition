@@ -368,4 +368,138 @@ final class MeterSignatureGeometry {
         }
         return false;
     }
+
+    /** A sampled rule can round to either row of its stroke on a shaded opening header. */
+    static boolean openingCutAtAdjacentRailPhase(
+            byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, List<SignatureStaff> staffs) {
+        var opening = measures.get(0);
+        for (var geometry : staffs) {
+            var staff = geometry.lines();
+            float center = staff.center() / height;
+            if (center < opening.top() || center > opening.bottom()) continue;
+            for (var crop : shiftedOpeningCutCrops(labels, gray, width, height, geometry, opening.left()))
+                if (MeterChangeDetector.followingMeasure(crop, width, height, measures) == 0
+                        && MeterChangeDetector.precedesNotes(crop, labels, gray, width, height, 0, measures, notes))
+                    return true;
+        }
+        return false;
+    }
+
+    private static List<Crop> shiftedOpeningCutCrops(
+            byte[] labels, byte[] gray, int width, int height, SignatureStaff geometry, float openingLeft) {
+        var staff = geometry.lines();
+        float gap = staff.gap(), slope = geometry.slope();
+        int left = Math.max(0, Math.round(openingLeft * width - 18 * gap));
+        int right = Math.min(width, Math.round(openingLeft * width + 2 * gap));
+        int shiftAtCenter = Math.round(slope * ((left + right - width) * .5f));
+        int staffTop = staff.top() + shiftAtCenter;
+        int pad = Math.round(gap * 1.5f + Math.abs(slope) * (right - left) * .5f);
+        int top = Math.max(0, staffTop - pad);
+        int bottom = Math.min(height, staff.bottom() + shiftAtCenter + pad + 1);
+        int cropWidth = right - left, cropHeight = bottom - top;
+        if (cropWidth <= 0 || cropHeight <= 0 || (long) cropWidth * cropHeight > 65_536)
+            return List.of();
+        byte[] cropLabels = new byte[cropWidth * cropHeight], cropGray = new byte[cropLabels.length];
+        int[] histogram = new int[256];
+        for (int y = 0; y < cropHeight; y++) {
+            int from = (top + y) * width + left, to = y * cropWidth;
+            System.arraycopy(labels, from, cropLabels, to, cropWidth);
+            System.arraycopy(gray, from, cropGray, to, cropWidth);
+            for (int x = to; x < to + cropWidth; x++) histogram[cropGray[x] & 255]++;
+        }
+        int level = 0, count = 0;
+        while (level < 255 && (count += histogram[level]) < cropGray.length * .85f) level++;
+        // Lift only the bounded header's paper. Preserve the original page for note ownership.
+        if (level >= 180 && level <= 243) {
+            int lift = 255 - level;
+            for (int i = 0; i < cropGray.length; i++)
+                cropGray[i] = (byte) Math.min(255, (cropGray[i] & 255) + lift);
+        }
+        var result = new ArrayList<Crop>();
+        for (int shift : new int[] {0, -1, 1})
+            for (var reading : CommonTimeMeter.candidates(cropLabels, cropGray, cropWidth, cropHeight,
+                    staffTop - top + shift, gap - shift * .25f, slope))
+                if (reading.numerator() == 2 && reading.denominator() == 2) {
+                    var crop = reading.crop();
+                    result.add(new Crop(left + crop.left(), top + crop.top(), left + crop.right(),
+                            top + crop.bottom(), top + crop.firstLine(), crop.gap()));
+                }
+        return result;
+    }
+
+    /** A new clef and meter can restart the staff after an inline double bar and blank strip. */
+    static List<Crop> restartedStaffCrops(
+            byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        var first = new float[measures.size()];
+        java.util.Arrays.fill(first, Float.POSITIVE_INFINITY);
+        for (var note : notes) {
+            int i = note.measureIndex();
+            if (i < 0 || i >= measures.size() || note.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
+            var bar = measures.get(i);
+            float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+            first[i] = Math.min(first[i], x);
+        }
+        var found = new ArrayList<Crop>();
+        for (int i = 1; i < measures.size(); i++) {
+            var bar = measures.get(i);
+            var prior = measures.get(i - 1);
+            float left = bar.left() * width;
+            float priorEdge = prior.right() * width;
+            float gap = (bar.bottom() - bar.top()) * height / 8.2f;
+            if (gap < 10 || gap > 26 || Math.abs(bar.top() - prior.top()) * height > .35f * gap
+                    || first[i] - left < 14 * gap || first[i] - left > 25 * gap
+                    || left - priorEdge < .65f * gap || left - priorEdge > 1.6f * gap) continue;
+            float hint = bar.bottom() * height - 2.1f * gap;
+            var reopened = PrintedDirectionStaff.printedRules(
+                    gray, width, height, first[i] - 3.4f * gap, hint, gap);
+            var closed = PrintedDirectionStaff.printedRules(
+                    gray, width, height, priorEdge - 2.55f * gap, hint, gap);
+            if (reopened == null || closed == null || Math.abs(reopened[0] - closed[0]) > .4f * gap)
+                continue;
+            var oldStaff = new PlayingTechniqueDetector.Staff(
+                    closed[0] - 4 * closed[1], closed[0], closed[1], 0, 1);
+            int edge = PrintedCadenceDurations.boundaryColumn(
+                    gray, width, oldStaff, priorEdge + .35f * gap, false, true);
+            if (edge < 0 || !missingStaffBand(gray, width, height, edge, oldStaff)) continue;
+            int start = Math.max(0, Math.round(first[i] - 4.6f * gap));
+            int end = Math.min(width - 1, Math.round(first[i] - 1.6f * gap));
+            int top = Math.round(reopened[0] - 4 * reopened[1]);
+            int bottom = Math.round(reopened[0]);
+            for (var glyph : stackedSymbolMeterCrops(
+                    labels, width, height, start, end, top, bottom, reopened[1], 0, true)) {
+                // Restore the clipped left shoulder of the upper numeral from the same glyph strip.
+                var crop = new Crop(Math.max(start, glyph.left() - Math.round(.55f * gap)),
+                        glyph.top(), glyph.right(), glyph.bottom(), glyph.firstLine(), glyph.gap());
+                var meter = MeterFontMatcher.readCrop(gray, width, height, crop);
+                if (meter.text().equals("2/4") && meter.topScore() >= .85f && meter.bottomScore() >= .85f)
+                    found.add(crop);
+            }
+        }
+        return found;
+    }
+
+    private static boolean missingStaffBand(
+            byte[] gray, int width, int height, int doubleRule, PlayingTechniqueDetector.Staff staff) {
+        int first = doubleRule + Math.round(staff.gap() * 1.2f);
+        int last = Math.min(width - 1, doubleRule + Math.round(staff.gap() * 3.8f));
+        if (first >= last || staff.top() < 1 || staff.bottom() >= height - 1) return false;
+        int top = Math.round(staff.top()), bottom = Math.round(staff.bottom());
+        int clear = 0;
+        for (int x = first; x <= last; x++) {
+            // Exercise numbers can occupy the central spaces. Neither outer staff rule
+            // continues across the gap before the new clef.
+            boolean outer = false;
+            for (int dy = -1; dy <= 1; dy++) {
+                if ((gray[(top + dy) * width + x] & 255) < 155
+                        || (gray[(bottom + dy) * width + x] & 255) < 155) {
+                    outer = true;
+                    break;
+                }
+            }
+            if (!outer) clear++;
+        }
+        return clear >= (last - first + 1) * .90f;
+    }
 }

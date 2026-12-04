@@ -1906,7 +1906,7 @@ final class OmrMeasurePostProcessor {
                                 >= gap * .6f
                         && !isolatedFullHeightRule(gray, width, height, x, rows, gap, shift))
                     attachedHead =
-                            symbolHeadTouchesColumn(labels, width, height, x, top, bottom, gap);
+                            BarlineHeadOwnership.symbolHeadTouchesColumn(labels, width, height, x, top, bottom, gap);
             }
             // A semantic halo may look isolated even when the source column is owned by a head.
             // Recheck attachment at the same printed column that proved the vertical rule.
@@ -1953,7 +1953,7 @@ final class OmrMeasurePostProcessor {
                             >= gap * .6f
                     && !isolatedFullHeightRule(gray, width, height, rawColumn, rows, gap, shift))
                 attachedHead =
-                        symbolHeadTouchesColumn(labels, width, height, rawColumn, top, bottom, gap);
+                        BarlineHeadOwnership.symbolHeadTouchesColumn(labels, width, height, rawColumn, top, bottom, gap);
             // Raw pixels validate a semantic candidate, but never create one by themselves:
             // aligned note stems can span all five lines on dense music such as Humoresque.
             if (semanticBar && !attachedHead && gray != null)
@@ -2355,7 +2355,7 @@ final class OmrMeasurePostProcessor {
                             if (roundedRule
                                     && isolatedFullHeightRule(
                                             gray, width, height, x, rows, gap, shift)
-                                    && separatedRuleHead(
+                                    && BarlineHeadOwnership.separatedRuleHead(
                                             labels,
                                             gray,
                                             width,
@@ -2370,113 +2370,6 @@ final class OmrMeasurePostProcessor {
                     }
         }
         return false;
-    }
-
-    /** Exterior paper must be observed before the independent bar, not behind it. */
-    private static boolean separatedHeadRim(
-            byte[] g, int w, int h, float cx, float cy, float gap, int bar) {
-        float rx = gap * .69f, ry = gap * .4f;
-        int reach = (int) Math.ceil(gap * 1.6f);
-        if (cx - reach < 0 || cx + reach >= w || cy - reach < 0 || cy + reach >= h) return false;
-        int[] q = new int[4];
-        int score = 0, r = Math.max(1, Math.round(gap * .07f));
-        for (int k = 0; k < 48; k++) {
-            double angle = k * Math.PI / 24;
-            float u = rx * (float) Math.cos(angle), v = ry * (float) Math.sin(angle) - .4f * u;
-            int x = Math.round(cx + u), y = Math.round(cy + v), dark = 255;
-            for (int dy = -r; dy <= r; dy++)
-                for (int dx = -r; dx <= r; dx++)
-                    dark = Math.min(dark, g[(y + dy) * w + x + dx] & 255);
-            boolean paper = false;
-            for (int step = 12; step <= 16; step++) {
-                int xx = Math.round(cx + u * step / 10f), yy = Math.round(cy + v * step / 10f);
-                if (Math.hypot(xx - x, yy - y) < 2
-                        || bar > cx && xx >= bar - 2
-                        || bar < cx && xx <= bar + 2) continue;
-                if ((g[yy * w + xx] & 255) - dark >= 30) paper = true;
-            }
-            if (dark < 205 && paper) {
-                score++;
-                q[k / 12]++;
-            }
-        }
-        return score >= 39 && q[0] >= 8 && q[1] >= 8 && q[2] >= 8 && q[3] >= 8;
-    }
-
-    /** Complete off-axis filled head on its own opposite shaft; staff-only joins are not stems. */
-    private static boolean separatedRuleHead(
-            byte[] labels,
-            byte[] gray,
-            int w,
-            int h,
-            int bar,
-            int sx,
-            int sy,
-            float gap,
-            java.util.Map<Integer, Boolean> cache) {
-        int seed = sy * w + sx;
-        Boolean known = cache.get(seed);
-        if (known != null) return known;
-        if (!Float.isFinite(gap) || gap < 8 || gap > 32) return false;
-        int reach = (int) Math.ceil(gap * 2.5f),
-                l = Math.max(0, sx - reach),
-                r = Math.min(w - 1, sx + reach),
-                t = Math.max(0, sy - reach),
-                b = Math.min(h - 1, sy + reach),
-                cw = r - l + 1;
-        long pixels = (long) cw * (b - t + 1);
-        if (pixels > 65536) return false;
-        boolean[] seen = new boolean[(int) pixels];
-        int[] queue = new int[seen.length];
-        int read = 0, n = 1, x0 = sx, x1 = sx, y0 = sy, y1 = sy;
-        long sumX = 0, sumY = 0;
-        boolean clipped = false;
-        queue[0] = (sy - t) * cw + sx - l;
-        seen[queue[0]] = true;
-        while (read < n) {
-            int at = queue[read++], x = l + at % cw, y = t + at / cw;
-            sumX += x;
-            sumY += y;
-            x0 = Math.min(x0, x);
-            x1 = Math.max(x1, x);
-            y0 = Math.min(y0, y);
-            y1 = Math.max(y1, y);
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++) {
-                    int xx = x + dx, yy = y + dy;
-                    if (xx < 0 || xx >= w || yy < 0 || yy >= h || labels[yy * w + xx] != NOTEHEAD)
-                        continue;
-                    if (xx < l || xx > r || yy < t || yy > b) {
-                        clipped = true;
-                        continue;
-                    }
-                    int next = (yy - t) * cw + xx - l;
-                    if (!seen[next]) {
-                        seen[next] = true;
-                        queue[n++] = next;
-                    }
-                }
-        }
-        float cx = sumX / (float) n, cy = sumY / (float) n;
-        boolean right = bar > cx;
-        boolean separated =
-                right ? bar - x1 > Math.max(2, gap * .2f) : x0 - bar > Math.max(2, gap * .2f);
-        boolean proved =
-                !clipped
-                        && separated
-                        && n >= gap * gap * .3f
-                        && x1 - x0 + 1 >= gap * .95f
-                        && x1 - x0 + 1 <= gap * 2.2f
-                        && y1 - y0 + 1 >= gap * .7f
-                        && y1 - y0 + 1 <= gap * 1.5f
-                        && FilledSparseBeamHead.matches(gray, w, h, cx, cy, gap)
-                        && separatedHeadRim(gray, w, h, cx, cy, gap, bar)
-                        && PrintedStemDirection.detect(gray, w, h, cx, cy, gap) == (right ? -1 : 1);
-        for (int i = 0; i < n; i++) {
-            int at = queue[i];
-            cache.put((t + at / cw) * w + l + at % cw, proved);
-        }
-        return proved;
     }
 
     /** Use thin bilateral raw rules when semantic centers drift into the spaces.
@@ -2632,99 +2525,6 @@ final class OmrMeasurePostProcessor {
             }
             int span = last - first + 1;
             if (hits >= span * .8f && longest >= span * .5f) return true;
-        }
-        return false;
-    }
-
-    /** A harmonic diamond may be classed as SYMBOL while its long stem looks like a barline. */
-    private static boolean symbolHeadTouchesColumn(
-            byte[] labels, int width, int height, int x, int top, int bottom, float gap) {
-        return symbolHeadTouchesColumn(labels, width, height, x, top, bottom, gap, false)
-                || symbolHeadTouchesColumn(labels, width, height, x, top, bottom, gap, true);
-    }
-
-    private static boolean symbolHeadTouchesColumn(
-            byte[] labels,
-            int width,
-            int height,
-            int x,
-            int top,
-            int bottom,
-            float gap,
-            boolean downStem) {
-        int left = Math.max(0, x - Math.round(gap * (downStem ? .5f : 1.7f)));
-        int right = Math.min(width - 1, x + Math.round(gap * (downStem ? 1.9f : .5f)));
-        int first = Math.max(0, top - Math.round(gap * (downStem ? 2.2f : .6f)));
-        int last = Math.min(height - 1, bottom + Math.round(gap * (downStem ? .6f : 1.7f)));
-        int localWidth = right - left + 1, localHeight = last - first + 1;
-        boolean[] seen = new boolean[localWidth * localHeight];
-        int[] queue = new int[seen.length];
-        for (int origin = 0; origin < seen.length; origin++) {
-            if (seen[origin]
-                    || labels[(first + origin / localWidth) * width + left + origin % localWidth]
-                            != SYMBOL) continue;
-            int read = 0, write = 0;
-            queue[write++] = origin;
-            seen[origin] = true;
-            int minX = right, maxX = left, minY = last, maxY = first, area = 0;
-            boolean clipped = false;
-            while (read < write) {
-                int at = queue[read++], xx = at % localWidth, yy = at / localWidth;
-                int px = left + xx, py = first + yy;
-                area++;
-                minX = Math.min(minX, px);
-                maxX = Math.max(maxX, px);
-                minY = Math.min(minY, py);
-                maxY = Math.max(maxY, py);
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = xx + dx, ny = yy + dy;
-                        if (nx < 0 || nx >= localWidth || ny < 0 || ny >= localHeight) {
-                            int outsideX = left + nx, outsideY = first + ny;
-                            if (outsideX >= 0
-                                    && outsideX < width
-                                    && outsideY >= 0
-                                    && outsideY < height
-                                    && labels[outsideY * width + outsideX] == SYMBOL)
-                                clipped = true;
-                            continue;
-                        }
-                        int next = ny * localWidth + nx;
-                        if (!seen[next] && labels[(first + ny) * width + left + nx] == SYMBOL) {
-                            seen[next] = true;
-                            queue[write++] = next;
-                        }
-                    }
-            }
-            int w = maxX - minX + 1, h = maxY - minY + 1;
-            // A cropped tie/beam fragment can have head-sized bounds. Only a complete
-            // symbolic component can prove ownership of the nearby vertical stroke.
-            if (!clipped
-                    && minX <= x + 2
-                    && maxX >= x - 2
-                    && w >= gap * .65f
-                    && w <= gap * 1.9f
-                    && h >= gap * .55f
-                    && h <= gap * 1.5f
-                    && area >= gap * gap * .32f
-                    && (minY + maxY) * .5f >= top - gap * (downStem ? 1.7f : .5f)
-                    && (minY + maxY) * .5f <= bottom + gap * (downStem ? .5f : 1.5f)
-                    && hasCompactHeadBody(queue, write, localWidth, h)) return true;
-        }
-        return false;
-    }
-
-    /** Half of a crossing tie can match the bounds of a head. Its height is spread
-     * across the curve, while a head has a tall cross-section inside its own width. */
-    private static boolean hasCompactHeadBody(int[] component, int count, int width, int height) {
-        int[] firstRow = new int[width];
-        int[] lastRow = new int[width];
-        Arrays.fill(firstRow, Integer.MAX_VALUE);
-        for (int i = 0; i < count; i++) {
-            int x = component[i] % width, y = component[i] / width;
-            firstRow[x] = Math.min(firstRow[x], y);
-            lastRow[x] = Math.max(lastRow[x], y);
-            if (lastRow[x] - firstRow[x] + 1 >= height * .75f) return true;
         }
         return false;
     }
@@ -2976,7 +2776,7 @@ final class OmrMeasurePostProcessor {
                 && darkRows >= span * .68f
                 && (longest >= span * .48f || darkRows >= span * .90f))) return Integer.MIN_VALUE;
         if ((RoundedMeterCounters.matches(gray, width, height, centerX, top, bottom, gap)
-                        && !completeCounterRulePair(
+                        && !BarlineCounterWallInk.completeCounterRulePair(
                                 gray, width, height, centerX, top, bottom, gap, physicalRows))
                 || stackedFourCounters(gray, width, height, centerX, top, bottom, gap)
                 || (threeOverFourCounters(gray, width, height, centerX, top, bottom, gap)
@@ -3530,9 +3330,9 @@ final class OmrMeasurePostProcessor {
                 float[] upperRows = connectionStaffRows(gray, width, height, x, u, gap, 0),
                         lowerRows = connectionStaffRows(gray, width, height, x, l, lower.gap, 0);
                 if (upperRows == null || lowerRows == null) continue;
-                if (grandThinAxis(
+                if (GrandStaffBarlineInk.grandThinAxis(
                         gray, width, x, upper.top, lower.bottom, gap, upperRows, lowerRows)) {
-                    if (!grandOffAxisHeads(
+                    if (!GrandStaffBarlineInk.grandOffAxisHeads(
                             labels,
                             gray,
                             width,
@@ -3544,7 +3344,7 @@ final class OmrMeasurePostProcessor {
                             work,
                             upperRows,
                             lowerRows)) continue;
-                } else if (!grandHeadContactAxis(
+                } else if (!GrandStaffBarlineInk.grandHeadContactAxis(
                         labels,
                         gray,
                         width,
@@ -3566,113 +3366,6 @@ final class OmrMeasurePostProcessor {
         }
     }
 
-    /** Off-rule branches cannot belong to a thin independent bar, even if the model omitted a head. */
-    private static boolean grandThinAxis(
-            byte[] gray,
-            int w,
-            int bar,
-            int top,
-            int bottom,
-            float gap,
-            float[] upperRows,
-            float[] lowerRows) {
-        int height = gray.length / w;
-        for (int side = -1; side <= 1; side += 2) {
-            int y = Math.round(side < 0 ? upperRows[0] - gap * .5f : lowerRows[4] + gap * .5f);
-            if (y < 0 || y >= height || (gray[y * w + bar] & 255) < 165) return false;
-        }
-        for (int y = top; y <= bottom; y++) {
-            float nearest = Float.POSITIVE_INFINITY;
-            for (int i = 0; i < 5; i++) {
-                nearest = Math.min(nearest, Math.abs(y - upperRows[i]));
-                nearest = Math.min(nearest, Math.abs(y - lowerRows[i]));
-            }
-            if (nearest <= gap * .24f) continue;
-            int width = 1;
-            for (int side = -1; side <= 1; side += 2)
-                for (int d = 1; d <= Math.ceil(gap * .6f); d++) {
-                    int xx = bar + side * d;
-                    if (xx < 0 || xx >= w || (gray[y * w + xx] & 255) >= 165) break;
-                    width++;
-                }
-            if (width > Math.max(3, Math.ceil(gap * .4f))) return false;
-        }
-        return true;
-    }
-
-    /** A complete independently stemmed head may touch a common bar's shoulder. Every
-     * branch pixel must still belong to that head or to a complete thin vertical axis. */
-    private static boolean grandHeadContactAxis(
-            byte[] labels,
-            byte[] gray,
-            int w,
-            int h,
-            int bar,
-            int top,
-            int bottom,
-            float gap,
-            GrandBarWork work,
-            float[] upperRows,
-            float[] lowerRows) {
-        int left = Math.max(0, bar - Math.round(gap * 3f));
-        int right = Math.min(w - 1, bar + Math.round(gap * 3f));
-        int first = Math.max(0, top - Math.round(gap * 1.5f));
-        int last = Math.min(h - 1, bottom + Math.round(gap * 1.5f));
-        int cw = right - left + 1, radius = (int) Math.ceil(gap * .6f);
-        long area = (long) cw * (last - first + 1);
-        if (area > 65536
-                || !work.pay(
-                        area + (2L * radius + 1) * (bottom - top + 1) * 4,
-                        (area + 7) / 8 + 2L * radius + 256)) return false;
-        BitSet owned = new BitSet((int) area);
-        if (!grandOffAxisHeads(
-                labels, gray, w, h, bar, top, bottom, gap, work, upperRows, lowerRows, owned))
-            return false;
-        boolean[] axis = new boolean[2 * radius + 1];
-        for (int d = -radius; d <= radius; d++) {
-            int x = bar + d;
-            if (x < 0 || x >= w) continue;
-            int dark = 0, blank = 0, longest = 0;
-            for (int y = top; y <= bottom; y++) {
-                if ((gray[y * w + x] & 255) < 165) {
-                    dark++;
-                    blank = 0;
-                } else longest = Math.max(longest, ++blank);
-            }
-            axis[d + radius] = longest <= 1 && dark >= (bottom - top + 1) * .94f;
-        }
-        if (!axis[radius]) return false;
-        for (int side : new int[] {-1, 1}) {
-            int y = Math.round(side < 0 ? upperRows[0] - gap * .5f : lowerRows[4] + gap * .5f);
-            if (y < 0 || y >= h || (gray[y * w + bar] & 255) < 165) return false;
-        }
-        boolean usedHead = false;
-        for (int y = top; y <= bottom; y++) {
-            float nearest = Float.POSITIVE_INFINITY;
-            for (int i = 0; i < 5; i++) {
-                nearest = Math.min(nearest, Math.abs(y - upperRows[i]));
-                nearest = Math.min(nearest, Math.abs(y - lowerRows[i]));
-            }
-            if (nearest <= gap * .24f) continue;
-            int a = bar, b = bar;
-            while (bar - a < radius && a > 0 && (gray[y * w + a - 1] & 255) < 165) a--;
-            while (b - bar < radius && b + 1 < w && (gray[y * w + b + 1] & 255) < 165) b++;
-            if (b - a + 1 <= Math.max(3, Math.ceil(gap * .4f))) continue;
-            int axisWidth = 0;
-            for (int x = a; x <= b; x++) {
-                if (axis[x - bar + radius]) axisWidth++;
-                else if (x >= left
-                        && x <= right
-                        && y >= first
-                        && y <= last
-                        && owned.get((y - first) * cw + x - left)) usedHead = true;
-                else return false;
-            }
-            if (axisWidth > Math.max(3, Math.ceil(gap * .4f))) return false;
-        }
-        return usedHead;
-    }
-
     private static boolean grandSemanticRule(byte[] labels, int width, int x, StaffRun staff) {
         int covered = 0;
         boolean end = false;
@@ -3685,185 +3378,8 @@ final class OmrMeasurePostProcessor {
         return end && covered >= Math.max(staff.gap * 1.65f, (staff.bottom - staff.top + 1) * .36f);
     }
 
-    /** No head may own the common axis. Nearby complete heads need their own separated shaft. */
-    private static boolean grandOffAxisHeads(
-            byte[] labels,
-            byte[] gray,
-            int w,
-            int h,
-            int bar,
-            int top,
-            int bottom,
-            float gap,
-            GrandBarWork work,
-            float[] upperRows,
-            float[] lowerRows) {
-        return grandOffAxisHeads(
-                labels, gray, w, h, bar, top, bottom, gap, work, upperRows, lowerRows, null);
-    }
-
-    private static boolean grandOffAxisHeads(
-            byte[] labels,
-            byte[] gray,
-            int w,
-            int h,
-            int bar,
-            int top,
-            int bottom,
-            float gap,
-            GrandBarWork work,
-            float[] upperRows,
-            float[] lowerRows,
-            BitSet owned) {
-        int l = Math.max(0, bar - Math.round(gap * 3f)),
-                r = Math.min(w - 1, bar + Math.round(gap * 3f));
-        int t = Math.max(0, top - Math.round(gap * 1.5f)),
-                b = Math.min(h - 1, bottom + Math.round(gap * 1.5f));
-        int cw = r - l + 1;
-        long area = (long) cw * (b - t + 1);
-        if (area > 65536 || !work.pay(area * 64 + 128, area * 5 + 128)) return false;
-        int nPixels = (int) area;
-        boolean[] seen = new boolean[nPixels];
-        int[] queue = new int[nPixels];
-        boolean nearby = false;
-        for (int y = t; y <= b; y++)
-            for (int x = l; x <= r; x++) {
-                int seed = (y - t) * cw + x - l;
-                if (seen[seed] || labels[y * w + x] != NOTEHEAD) continue;
-                int read = 0, n = 1, x0 = x, x1 = x, y0 = y, y1 = y;
-                long sx = 0, sy = 0;
-                boolean clipped = false;
-                seen[seed] = true;
-                queue[0] = seed;
-                while (read < n) {
-                    int at = queue[read++], xx = l + at % cw, yy = t + at / cw;
-                    sx += xx;
-                    sy += yy;
-                    x0 = Math.min(x0, xx);
-                    x1 = Math.max(x1, xx);
-                    y0 = Math.min(y0, yy);
-                    y1 = Math.max(y1, yy);
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = xx + dx, ny = yy + dy;
-                            if (nx < 0
-                                    || ny < 0
-                                    || nx >= w
-                                    || ny >= h
-                                    || labels[ny * w + nx] != NOTEHEAD) continue;
-                            if (nx < l || nx > r || ny < t || ny > b) {
-                                clipped = true;
-                                continue;
-                            }
-                            int k = (ny - t) * cw + nx - l;
-                            if (!seen[k]) {
-                                seen[k] = true;
-                                queue[n++] = k;
-                            }
-                        }
-                }
-                if (n < gap * gap * .3f) continue;
-                if (x0 <= bar && x1 >= bar) return false;
-                if (Math.min(Math.abs(bar - x0), Math.abs(bar - x1)) > gap * .9f) continue;
-                nearby = true;
-                float cx = sx / (float) n, cy = sy / (float) n;
-                boolean right = bar > cx;
-                if (clipped
-                        || (right ? bar - x1 : x0 - bar) < 2
-                                && (owned == null || y0 <= top || y1 >= bottom)
-                        || x1 - x0 + 1 < gap * .95f
-                        || x1 - x0 + 1 > gap * 2.2f
-                        || y1 - y0 + 1 < gap * .7f
-                        || y1 - y0 + 1 > gap * 1.5f
-                        || !work.pay(
-                                16L
-                                                * (2 * (long) Math.ceil(gap) + 1)
-                                                * (2 * (long) Math.ceil(gap) + 1)
-                                        + 16L
-                                                * ((long) Math.ceil(gap * 1.5f) + 2)
-                                                * ((long) Math.ceil(gap * 3) + 20)
-                                        + 160L * ((long) Math.ceil(gap * 3) + 2),
-                                0)
-                        || !(grandBodyPaper(
-                                        labels, gray, w, h, bar, x0, x1, y0, y1, top, bottom, gap,
-                                        upperRows, lowerRows)
-                                || owned != null && y0 > top && y1 < bottom)
-                        || !FilledSparseBeamHead.matches(gray, w, h, cx, cy, gap)
-                        || !(grandOwnSeparatedShaft(gray, w, h, cx, cy, x0, gap, true, bar)
-                                || grandOwnSeparatedShaft(gray, w, h, cx, cy, x1, gap, false, bar)))
-                    return false;
-                if (owned != null) for (int i = 0; i < n; i++) owned.set(queue[i]);
-            }
-        return nearby;
-    }
-
-    private static boolean grandBodyPaper(
-            byte[] labels,
-            byte[] gray,
-            int w,
-            int h,
-            int bar,
-            int x0,
-            int x1,
-            int y0,
-            int y1,
-            int top,
-            int bottom,
-            float gap,
-            float[] upperRows,
-            float[] lowerRows) {
-        boolean observed = false;
-        for (int y = y0; y <= y1; y++) {
-            float nearest = Float.POSITIVE_INFINITY;
-            for (int i = 0; i < 5; i++) {
-                nearest = Math.min(nearest, Math.abs(y - upperRows[i]));
-                nearest = Math.min(nearest, Math.abs(y - lowerRows[i]));
-            }
-            if (nearest <= gap * .22f) continue;
-            int a = (x0 + x1) / 2, b = bar - 1, n = 0;
-            for (int x = x0; x <= x1; x++) if (labels[y * w + x] == NOTEHEAD) n++;
-            if (n < gap * .45f) continue;
-            if (bar < x0) {
-                a = bar + 1;
-                b = (x0 + x1) / 2;
-            }
-            boolean paper = false;
-            for (int x = a; x <= b; x++) paper |= (gray[y * w + x] & 255) >= 165;
-            if (!paper) return false;
-            observed = true;
-        }
-        return observed;
-    }
-
-    private static boolean grandOwnSeparatedShaft(
-            byte[] gray,
-            int w,
-            int h,
-            float cx,
-            float cy,
-            int edge,
-            float gap,
-            boolean down,
-            int bar) {
-        int from = Math.round(cy), to = Math.round(cy + (down ? 1 : -1) * gap * 2.5f);
-        if (Math.min(from, to) < 0 || Math.max(from, to) >= h) return false;
-        for (int x = Math.max(0, edge - 2); x <= Math.min(w - 1, edge + 2); x++) {
-            if (Math.abs(x - bar) < gap * .5f) continue;
-            int hit = 0, white = 0, maxWhite = 0, total = 0;
-            for (int y = Math.min(from, to); y <= Math.max(from, to); y++) {
-                total++;
-                if ((gray[y * w + x] & 255) < 165) {
-                    hit++;
-                    white = 0;
-                } else maxWhite = Math.max(maxWhite, ++white);
-            }
-            if (hit >= total * .9f && maxWhite <= 1) return true;
-        }
-        return false;
-    }
-
     /** Optional page-local proof cap; exhaustion leaves ordinary geometry unchanged. */
-    private static final class GrandBarWork {
+    static final class GrandBarWork {
         long operations, bytes;
 
         GrandBarWork() {
@@ -5028,115 +4544,6 @@ final class OmrMeasurePostProcessor {
                 if (!owned && ++unknown > gap * gap * .12f) return false;
             }
         return true;
-    }
-
-    /** Counter walls can imitate rules only within the middle of each staff space. */
-    private static boolean completeCounterRulePair(
-            byte[] gray, int width, int height, int column, int top, int bottom, float gap) {
-        if (top < 0
-                || bottom >= height
-                || bottom - top < gap * 3.5f
-                || !ParallelStaffRules.proved(gray, width, height, column, top, bottom, gap))
-            return false;
-        int first = Math.round(top + gap * .12f), last = Math.round(bottom - gap * .12f);
-        if (first < 0 || last >= height || last <= first) return false;
-        int radius = Math.max(2, Math.round(gap * 1.2f));
-        for (int a = Math.max(0, column - radius); a <= Math.min(width - 1, column + 2); a++) {
-            if (!completeCounterRuleColumn(gray, width, a, first, last, gap)) continue;
-            for (int b = a + Math.max(3, Math.round(gap * .3f));
-                    b <= Math.min(width - 1, a + radius);
-                    b++) {
-                if (Math.min(Math.abs(a - column), Math.abs(b - column)) > 2
-                        || !completeCounterRuleColumn(gray, width, b, first, last, gap)) continue;
-                int sampled = 0, clear = 0;
-                for (int y = first; y <= last; y++) {
-                    float phase = (y - top) / gap;
-                    if (Math.abs(phase - Math.round(phase)) <= .27f) continue;
-                    sampled++;
-                    int longest = 0, run = 0;
-                    for (int x = a + 1; x < b; x++) {
-                        if ((gray[y * width + x] & 255) >= 200) {
-                            run++;
-                            longest = Math.max(longest, run);
-                        } else run = 0;
-                    }
-                    if (longest >= Math.max(2, Math.round(gap * .12f))) clear++;
-                }
-                if (sampled >= gap && clear >= sampled * .85f) return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean completeCounterRulePair(
-            byte[] gray,
-            int width,
-            int height,
-            int column,
-            int top,
-            int bottom,
-            float gap,
-            float[] physicalRows) {
-        if (top < 0
-                || bottom >= height
-                || bottom - top < gap * 3.5f
-                || !ParallelStaffRules.proved(
-                        gray, width, height, column, top, bottom, gap, physicalRows)) return false;
-        int first = Math.round(top + gap * .12f), last = Math.round(bottom - gap * .12f);
-        if (first < 0 || last >= height || last <= first) return false;
-        int radius = Math.max(2, Math.round(gap * 1.2f));
-        for (int a = Math.max(0, column - radius); a <= Math.min(width - 1, column + 2); a++) {
-            if (!completeRegisteredCounterRuleColumn(gray, width, a, first, last, gap)) continue;
-            for (int b = a + Math.max(3, Math.round(gap * .3f));
-                    b <= Math.min(width - 1, a + radius);
-                    b++) {
-                if (Math.min(Math.abs(a - column), Math.abs(b - column)) > 2
-                        || !completeRegisteredCounterRuleColumn(gray, width, b, first, last, gap)) continue;
-                int sampled = 0, clear = 0;
-                for (int y = first; y <= last; y++) {
-                    if (ParallelStaffRules.registeredRuleRow(y, physicalRows)) continue;
-                    sampled++;
-                    int longest = 0, run = 0;
-                    for (int x = a + 1; x < b; x++) {
-                        if ((gray[y * width + x] & 255) >= 200) {
-                            run++;
-                            longest = Math.max(longest, run);
-                        } else run = 0;
-                    }
-                    if (longest >= Math.max(2, Math.round(gap * .12f))) clear++;
-                }
-                if (sampled >= gap && clear >= sampled * .85f) return true;
-            }
-        }
-        return false;
-    }
-
-    /** A registered outer rule can round one pixel beyond an otherwise complete stroke. */
-    private static boolean completeRegisteredCounterRuleColumn(
-            byte[] gray, int width, int column, int first, int last, float gap) {
-        int start = (gray[first * width + column] & 255) <= 160 ? first : first + 1;
-        int end = (gray[last * width + column] & 255) <= 160 ? last : last - 1;
-        return end - start >= last - first - 1
-                && completeCounterRuleColumn(gray, width, column, start, end, gap);
-    }
-
-    /** Both ends and the complete between-rule extent must belong to one fixed ink column. */
-    private static boolean completeCounterRuleColumn(
-            byte[] gray, int width, int x, int first, int last, float gap) {
-        if ((gray[first * width + x] & 255) > 160 || (gray[last * width + x] & 255) > 160)
-            return false;
-        int ink = 0, blank = 0, longestBlank = 0;
-        for (int y = first; y <= last; y++) {
-            if ((gray[y * width + x] & 255) <= 160) {
-                ink++;
-                blank = 0;
-            } else {
-                blank++;
-                longestBlank = Math.max(longestBlank, blank);
-            }
-        }
-        return ink >= (last - first + 1) * .95f
-                && longestBlank <= Math.max(1, Math.round(gap * .15f));
     }
 
     /** A stronger local row fit must not silently amputate a prior head-bearing endpoint.

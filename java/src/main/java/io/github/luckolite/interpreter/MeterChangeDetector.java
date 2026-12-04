@@ -21,7 +21,7 @@ public final class MeterChangeDetector {
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes) {
         return uniqueRasterReadings(
-                rasterCandidates(labels, gray, width, height, measures, notes, false, null));
+                rasterCandidates(labels, gray, width, height, measures, notes, false, null, null));
     }
 
     /** Raster C, cut-C and complete stacked fours share one conflict decision per measure. */
@@ -44,37 +44,29 @@ public final class MeterChangeDetector {
             int height,
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes) {
-        return rasterCandidates(labels, gray, width, height, measures, notes, true, null);
-    }
-
-    record PageCandidates(List<ScoreMeterChange> readings, List<Crop> crops, Set<Crop> boundarySeeds) {}
-    private record RetainedCrops(List<Crop> candidates, Set<Crop> boundarySeeds) {}
-
-    static PageCandidates pageCandidates(
-            byte[] labels, byte[] gray, int width, int height,
-            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
-        var retained = new RetainedCrops(new ArrayList<>(), new java.util.HashSet<>());
-        var readings = rasterCandidates(labels, gray, width, height, measures, notes, true, retained);
-        return new PageCandidates(
-                readings, List.copyOf(retained.candidates()), Set.copyOf(retained.boundarySeeds()));
+        return rasterCandidates(labels, gray, width, height, measures, notes, true, null, null);
     }
 
     private static List<ScoreMeterChange> uniqueRasterReadings(List<ScoreMeterChange> candidates) {
         var counts = new java.util.HashMap<Integer, Integer>();
         for (var candidate : candidates) counts.merge(candidate.measureIndex(), 1, Integer::sum);
+        if (MeterCandidateSourcePolicy.MUTABLE_OCR_LISTS)
+            return candidates.stream()
+                    .filter(candidate -> counts.get(candidate.measureIndex()) == 1)
+                    .collect(java.util.stream.Collectors.toList());
         return candidates.stream()
                 .filter(candidate -> counts.get(candidate.measureIndex()) == 1)
                 .toList();
     }
 
-    private static List<ScoreMeterChange> rasterCandidates(
+    static List<ScoreMeterChange> rasterCandidates(
             byte[] labels,
             byte[] gray,
             int width,
             int height,
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes,
-            boolean numeric, RetainedCrops retained) {
+            boolean numeric, List<Crop> retained, Set<Crop> boundarySeeds) {
         if (labels == null
                 || gray == null
                 || labels.length != width * height
@@ -111,13 +103,14 @@ public final class MeterChangeDetector {
                         .add(new ScoreMeterChange(proof.measureIndex(), 4, 4));
         }
         if (numeric) {
-            var crops = eligibleCrops(labels, gray, width, height, measures, notes, rawStaffs, staffs,
-                    retained == null ? null : retained.boundarySeeds());
-            if (retained != null) retained.candidates().addAll(crops);
+            var crops = eligibleCrops(labels, gray, width, height, measures, notes, rawStaffs, staffs, boundarySeeds);
+            if (retained != null) retained.addAll(crops);
             for (var crop : crops) {
                 int measure = followingMeasure(crop, width, height, measures);
                 if (measure < 0) continue;
-                int lastLine = Math.round(crop.firstLine() + 4 * crop.gap());
+                int lastLine;
+                if (MeterCandidateSourcePolicy.HOIST_NUMERIC_LAST_LINE)
+                    lastLine = Math.round(crop.firstLine() + 4 * crop.gap());
                 boolean four = false;
                 for (int x = crop.left(); x < crop.right() && !four; x++)
                     four =
@@ -127,7 +120,8 @@ public final class MeterChangeDetector {
                                     height,
                                     x,
                                     crop.firstLine(),
-                                    lastLine,
+                                    MeterCandidateSourcePolicy.HOIST_NUMERIC_LAST_LINE
+                                            ? lastLine : Math.round(crop.firstLine() + 4 * crop.gap()),
                                     crop.gap());
                 if (four)
                     readings.computeIfAbsent(measure, ignored -> new java.util.HashSet<>())
@@ -137,13 +131,20 @@ public final class MeterChangeDetector {
                 for (int x = middle; x < end; x++) {
                     if (!OmrMeasurePostProcessor.twoOverFourCounters(
                             gray, width, height, x, crop.firstLine(),
-                            lastLine, crop.gap())) continue;
+                            MeterCandidateSourcePolicy.HOIST_NUMERIC_LAST_LINE
+                                    ? lastLine : Math.round(crop.firstLine() + 4 * crop.gap()),
+                            crop.gap())) continue;
                     readings.computeIfAbsent(measure, ignored -> new java.util.HashSet<>())
                             .add(new ScoreMeterChange(measure, 2, 4));
                     break;
                 }
             }
         }
+        if (MeterCandidateSourcePolicy.OPENING_CUT_RAIL_PHASE
+                && !measures.isEmpty() && !readings.containsKey(0)
+                && MeterSignatureGeometry.openingCutAtAdjacentRailPhase(
+                        labels, gray, width, height, measures, notes, staffs))
+            readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 2, 2)));
         var result = new ArrayList<ScoreMeterChange>();
         var meterOrder = java.util.Comparator.comparingInt(ScoreMeterChange::numerator)
                 .thenComparingInt(ScoreMeterChange::denominator);
@@ -235,11 +236,6 @@ public final class MeterChangeDetector {
         return !alternatives.isEmpty();
     }
 
-    static boolean supportsWrittenBar(ScoreMeterChange meter, List<ScoreNoteEvent> notes) {
-        return WrittenMeterLaneEvidence.reliableLaneTotals(notes, meter.measureIndex()).stream()
-                .anyMatch(total -> WrittenMeterLaneEvidence.closeDuration(total, meter.quarterBeats()));
-    }
-
     /** An OCR-only change can be a clef or other stacked ink in the same header slot. */
     public static List<ScoreMeterChange> filterContradictedOcrMeters(
             List<ScoreMeterChange> readings,
@@ -264,8 +260,11 @@ public final class MeterChangeDetector {
      * unchanged: missed beams can make even genuine compound bars disagree. */
     public static List<ScoreMeterChange> filterWholeNoteOcrReadings(
             List<ScoreMeterChange> readings, List<ScoreNoteEvent> notes, int measureCount) {
-        var sorted =
-                readings.stream()
+        var sorted = MeterCandidateSourcePolicy.MUTABLE_OCR_LISTS
+                ? readings.stream()
+                        .sorted(java.util.Comparator.comparingInt(ScoreMeterChange::measureIndex))
+                        .collect(java.util.stream.Collectors.toList())
+                : readings.stream()
                         .sorted(java.util.Comparator.comparingInt(ScoreMeterChange::measureIndex))
                         .toList();
         var result = new ArrayList<ScoreMeterChange>();
@@ -337,90 +336,21 @@ public final class MeterChangeDetector {
             return measure >= 0
                     && precedesNotes(crop, labels, gray, width, height, measure, measures, notes);
         };
-        var candidates = MeterCandidateSearch.candidates(labels, gray, width, height, eligible, staffs, measures, boundarySeeds);
+        var candidates = MeterCandidateSearch.candidates(
+                labels, gray, width, height, eligible, staffs, measures, boundarySeeds);
+        if (!MeterCandidateSourcePolicy.RESTART_INLINE_STAFF) {
+            if (candidates.size() >= 48) return candidates;
+            return MeterDoubleRuleCrop.supplement(
+                    candidates, labels, gray, width, height, measures, notes, rawStaffs);
+        }
         if (candidates.size() >= 48 || labels == null || gray == null
                 || labels.length != (long) width * height || gray.length != labels.length) return candidates;
         var result = new ArrayList<>(candidates);
-        for (var crop : restartedStaffCrops(labels, gray, width, height, measures, notes)) {
+        for (var crop : MeterSignatureGeometry.restartedStaffCrops(labels, gray, width, height, measures, notes)) {
             MeterCandidateSearch.addCandidate(result, crop, eligible);
             if (result.size() >= 48) break;
         }
         return MeterDoubleRuleCrop.supplement(result, labels, gray, width, height, measures, notes, rawStaffs);
-    }
-
-    /** A new clef and meter can restart the staff after an inline double bar and blank strip. */
-    private static List<Crop> restartedStaffCrops(
-            byte[] labels, byte[] gray, int width, int height,
-            List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
-        var first = new float[measures.size()];
-        java.util.Arrays.fill(first, Float.POSITIVE_INFINITY);
-        for (var note : notes) {
-            int i = note.measureIndex();
-            if (i < 0 || i >= measures.size() || note.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
-            var bar = measures.get(i);
-            float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
-            first[i] = Math.min(first[i], x);
-        }
-        var found = new ArrayList<Crop>();
-        for (int i = 1; i < measures.size(); i++) {
-            var bar = measures.get(i);
-            var prior = measures.get(i - 1);
-            float left = bar.left() * width;
-            float priorEdge = prior.right() * width;
-            float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-            if (gap < 10 || gap > 26 || Math.abs(bar.top() - prior.top()) * height > .35f * gap
-                    || first[i] - left < 14 * gap || first[i] - left > 25 * gap
-                    || left - priorEdge < .65f * gap || left - priorEdge > 1.6f * gap) continue;
-            float hint = bar.bottom() * height - 2.1f * gap;
-            var reopened = PrintedDirectionStaff.printedRules(
-                    gray, width, height, first[i] - 3.4f * gap, hint, gap);
-            var closed = PrintedDirectionStaff.printedRules(
-                    gray, width, height, priorEdge - 2.55f * gap, hint, gap);
-            if (reopened == null || closed == null || Math.abs(reopened[0] - closed[0]) > .4f * gap)
-                continue;
-            var oldStaff = new PlayingTechniqueDetector.Staff(
-                    closed[0] - 4 * closed[1], closed[0], closed[1], 0, 1);
-            int edge = PrintedCadenceDurations.boundaryColumn(
-                    gray, width, oldStaff, priorEdge + .35f * gap, false, true);
-            if (edge < 0 || !missingStaffBand(gray, width, height, edge, oldStaff)) continue;
-            int start = Math.max(0, Math.round(first[i] - 4.6f * gap));
-            int end = Math.min(width - 1, Math.round(first[i] - 1.6f * gap));
-            int top = Math.round(reopened[0] - 4 * reopened[1]);
-            int bottom = Math.round(reopened[0]);
-            for (var glyph : MeterSignatureGeometry.stackedSymbolMeterCrops(
-                    labels, width, height, start, end, top, bottom, reopened[1], 0, true)) {
-                // Restore the clipped left shoulder of the upper numeral from the same glyph strip.
-                var crop = new Crop(Math.max(start, glyph.left() - Math.round(.55f * gap)),
-                        glyph.top(), glyph.right(), glyph.bottom(), glyph.firstLine(), glyph.gap());
-                var meter = MeterFontMatcher.readCrop(gray, width, height, crop);
-                if (meter.text().equals("2/4") && meter.topScore() >= .85f && meter.bottomScore() >= .85f)
-                    found.add(crop);
-            }
-        }
-        return found;
-    }
-
-    private static boolean missingStaffBand(
-            byte[] gray, int width, int height, int doubleRule, PlayingTechniqueDetector.Staff staff) {
-        int first = doubleRule + Math.round(staff.gap() * 1.2f);
-        int last = Math.min(width - 1, doubleRule + Math.round(staff.gap() * 3.8f));
-        if (first >= last || staff.top() < 1 || staff.bottom() >= height - 1) return false;
-        int top = Math.round(staff.top()), bottom = Math.round(staff.bottom());
-        int clear = 0;
-        for (int x = first; x <= last; x++) {
-            // Exercise numbers can occupy the central spaces. Neither outer staff rule
-            // continues across the gap before the new clef.
-            boolean outer = false;
-            for (int dy = -1; dy <= 1; dy++) {
-                if ((gray[(top + dy) * width + x] & 255) < 155
-                        || (gray[(bottom + dy) * width + x] & 255) < 155) {
-                    outer = true;
-                    break;
-                }
-            }
-            if (!outer) clear++;
-        }
-        return clear >= (last - first + 1) * .90f;
     }
 
     /** Signature precedes the first note of its bar; repeated multi-rest rectangles use the first. */

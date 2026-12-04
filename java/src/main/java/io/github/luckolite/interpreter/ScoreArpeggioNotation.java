@@ -5,7 +5,7 @@ package io.github.luckolite.interpreter;
 import java.util.*;
 import static io.github.luckolite.interpreter.ScoreExpressiveEvent.*;
 
-/** Printed undirected arpeggios retain complete written columns, without performed offsets. */
+/** Printed arpeggio columns preserve written timing with optional proved roll evidence. */
 public final class ScoreArpeggioNotation {
     private static final float COLUMN = .018f;
 
@@ -16,17 +16,34 @@ public final class ScoreArpeggioNotation {
     /** Accept only an independently proved glyph and its complete same-staff column. */
     public static ScorePageInterpretation capture(
             ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph) {
-        return capture(score, sourceIndices, glyph, false);
+        return capture(score, sourceIndices, glyph, false, false);
     }
 
     static ScorePageInterpretation captureGrandStaff(
             ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph) {
-        return capture(score, sourceIndices, glyph, true);
+        return capture(score, sourceIndices, glyph, true, false);
     }
+
+    /** The closed wave and independently printed ledgers prove the same low-to-high column. */
+    static ScorePageInterpretation captureLedgerRoll(
+            ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph) {
+        if (!ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD) return score;
+        return capture(score, sourceIndices, glyph, false, true);
+    }
+
+    public static boolean hasLedgerRoll(ScoreExpressiveEvent event) {
+        if (!ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD) return false;
+        if (!ArpeggioEvidence.owns(event) || !event.qualifierText().isEmpty() || !event.targetEventId().orElse("").startsWith(ArpeggioEvidence.PREFIX)) return false;
+        var evidence = event.evidence();
+        return evidence.stream().anyMatch(wave -> wave.sourceId().equals("printed-arpeggio-wave")
+                && evidence.stream().anyMatch(roll -> roll.equals(new Evidence("printed-arpeggio-ledger-roll",
+                        wave.pageIndex(), wave.visualX(), wave.staffIndex(), wave.staffCount(), "arpeggio"))));
+    }
+
 
     private static ScorePageInterpretation capture(
             ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph,
-            boolean grandStaff) {
+            boolean grandStaff, boolean ledgerRoll) {
         var indices = new TreeSet<Integer>(sourceIndices);
         if (indices.size() < 2) return score;
         ScoreNoteEvent first = null;
@@ -96,7 +113,10 @@ public final class ScoreArpeggioNotation {
                         Optional.of(target),
                         Strength.UNSPECIFIED,
                         "",
-                        List.of(glyph)));
+                        ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD && ledgerRoll
+                                ? List.of(glyph, new Evidence("printed-arpeggio-ledger-roll",
+                                glyph.pageIndex(), glyph.visualX(), glyph.staffIndex(), glyph.staffCount(), "arpeggio"))
+                                : List.of(glyph)));
         return score.withExpressiveEvents(events);
     }
 
@@ -229,12 +249,8 @@ public final class ScoreArpeggioNotation {
     }
     /** Arpeggiation owns a shared attack; independently written releases may differ. */
     static boolean compatibleMember(double start, double end, double measureBeats, double onset) {
-        return Double.isFinite(start)
-                && Double.isFinite(end)
-                && Double.isFinite(measureBeats)
-                && start >= 0
-                && end > start
-                && end <= measureBeats
+        return Double.isFinite(start) && Double.isFinite(end) && Double.isFinite(measureBeats)
+                && start >= 0 && end > start && end <= measureBeats
                 && (!Double.isFinite(onset) || Math.abs(start - onset) <= 1e-7);
     }
 }

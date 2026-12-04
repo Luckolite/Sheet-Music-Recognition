@@ -176,7 +176,7 @@ public class OpenHookSixTest {
 
     @Test
     public void sextupletGridRetainsTwelfthBeatPrecision() {
-        assertEquals(1. / 12, ScoreNoteTiming.rhythmicGrid(detect(6, true, 2)), 1e-9);
+        assertEquals(1. / 12, ScoreWrittenVoiceClocks.rhythmicGrid(detect(6, true, 2)), 1e-9);
     }
 
     @Test

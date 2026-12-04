@@ -102,7 +102,7 @@ public final class MusicalOcr {
         var fontCopies = new ArrayList<MeterCopyFontEvidence.Copy>();
         var rasterMeasures = new HashSet<Integer>();
         var ineligibleFontMeasures = new HashSet<Integer>();
-        var page = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, notes);
+        var page = MeterCandidateSourcePolicy.pageCandidates(labels, gray, width, height, measures, notes);
         for (var change : page.readings()) {
             clockMeterObservations.add(
                     new ScoreMeterProducerSource.Observation(

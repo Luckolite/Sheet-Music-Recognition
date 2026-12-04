@@ -2736,6 +2736,30 @@
       "standalone_sha256": "8bcc76720c955215463cf8c03c9a9d6f5ef0d61be8096182faf551812eb0d041",
       "standalone_normalized_sha256": "8bcc76720c955215463cf8c03c9a9d6f5ef0d61be8096182faf551812eb0d041"
     },
+    "BarlineCounterWallInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/BarlineCounterWallInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BarlineCounterWallInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Complete counter-wall and short vertical rules around barlines.",
+      "source_sha256": "749fab5ff440ab10fcee3bd313196c51ff3157bdd51e500661c5bcd5c8b91105",
+      "source_normalized_sha256": "749fab5ff440ab10fcee3bd313196c51ff3157bdd51e500661c5bcd5c8b91105",
+      "standalone_sha256": "028e39678268395d91081b9c852930306b4965a69de1c1244ecc5ba853026619",
+      "standalone_normalized_sha256": "028e39678268395d91081b9c852930306b4965a69de1c1244ecc5ba853026619"
+    },
+    "BarlineHeadOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/BarlineHeadOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BarlineHeadOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared notehead and symbol exclusion for barline candidates.",
+      "source_sha256": "5e43ca3156d0df0ba868ec22d9ac3e62d91d0a1fd6b79f754555a0d45baa73ae",
+      "source_normalized_sha256": "5e43ca3156d0df0ba868ec22d9ac3e62d91d0a1fd6b79f754555a0d45baa73ae",
+      "standalone_sha256": "c0cb1ad78f69b0547ee1493b759f74b3cd5e58f565558ce264e44b8b409fd71c",
+      "standalone_normalized_sha256": "c0cb1ad78f69b0547ee1493b759f74b3cd5e58f565558ce264e44b8b409fd71c"
+    },
     "BowDirectionDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BowDirectionDetector.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BowDirectionDetector.java",
@@ -4735,6 +4759,18 @@
       "standalone_sha256": "905d96c8bacdd74e1bd0416547ca560eacdd4e3c51fabfe64d6646918b137546",
       "standalone_normalized_sha256": "905d96c8bacdd74e1bd0416547ca560eacdd4e3c51fabfe64d6646918b137546"
     },
+    "GrandStaffBarlineInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/GrandStaffBarlineInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/GrandStaffBarlineInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared grand-staff line axis and notehead ownership.",
+      "source_sha256": "50bbbcc01c731ddfa406ac24a70b8970f26de31646587754060e78da94d01de6",
+      "source_normalized_sha256": "50bbbcc01c731ddfa406ac24a70b8970f26de31646587754060e78da94d01de6",
+      "standalone_sha256": "ed20bf9b7840851f3e78752cc2438059d17b2446d5716d5e730eb3357b877b14",
+      "standalone_normalized_sha256": "ed20bf9b7840851f3e78752cc2438059d17b2446d5716d5e730eb3357b877b14"
+    },
     "GuideCacheIdentity.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/GuideCacheIdentity.java",
       "source_sha256": "dd275448dbd3fc83e78e15556482806ad85cc53cb3988a3e7b080c3c1e598e58",
@@ -5583,13 +5619,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterCandidateSourcePolicy.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterCandidateSourcePolicy.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "d114c0b4fb2e6a011b7da6fb5116d4e1ccfe1cfc",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
       "reviewed_source_state": "committed-app-source",
       "shared_crop_and_rest_review": "The compile-time boundary policy preserves projected app crops and standalone local retries with retained seed ownership.",
-      "source_sha256": "37caab8988b7d460d92e9c6fb7f3fe0e3b5635fadcf20419984b12ce920fff1a",
-      "source_normalized_sha256": "37caab8988b7d460d92e9c6fb7f3fe0e3b5635fadcf20419984b12ce920fff1a",
-      "standalone_sha256": "5490be1c279be888f54c44062a2fb6deaf9820ed0947517becdac3f4336c1f34",
-      "standalone_normalized_sha256": "5490be1c279be888f54c44062a2fb6deaf9820ed0947517becdac3f4336c1f34"
+      "source_sha256": "a397a99983aeece50e260e057db4fa5ab8208a6ee8963138854f14880cf3f2c3",
+      "source_normalized_sha256": "a397a99983aeece50e260e057db4fa5ab8208a6ee8963138854f14880cf3f2c3",
+      "standalone_sha256": "ac112b1d81cc64bd256c5c14d8e4c1f048bce0e04b51fee92d24d3c3b72c207f",
+      "standalone_normalized_sha256": "ac112b1d81cc64bd256c5c14d8e4c1f048bce0e04b51fee92d24d3c3b72c207f",
+      "parallel_interpreter_review": "Build-specific candidate record, boundary seed, opening cut-time and retry rules retain their prior decoding contracts."
     },
     "MeterChangeDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterChangeDetector.java",
@@ -5599,16 +5636,16 @@
         "standalone_lf_sha256": "47f66703935a1da16c1195c672a2a359ce7b28403490ca80e23022fdf85b597b",
         "scope": "Opening two-over-four repair. The production patches match after path normalization. Broader source differences remain subject to review."
       },
-      "source_sha256": "cea36bf4b19806128600595bcaa1c05640b6a7575810843d8e0dbd94d07e1990",
+      "source_sha256": "1cd6964cc96dd7574a195a3676275017346b5c79a0091359d7ec70406465e42f",
       "review_note": "Append complete component seeds after existing projected crops; preserve existing crop order, caller eligibility and total 48-crop budget. No numeric meter value is inferred from semantic labels.",
-      "source_normalized_sha256": "2653acddeef4e5e84bd38f336affbb339e0692aa28690adb114ced680bcb6b27",
-      "standalone_sha256": "4821d67e54e9ac0e1b2828cea0e9df5afb31adcf6d93b4356f0eac134945800a",
-      "reviewed_app_commit": "ad4d91dd31e8e57255d9a5f7bc04fef60213adfa",
+      "source_normalized_sha256": "1cd6964cc96dd7574a195a3676275017346b5c79a0091359d7ec70406465e42f",
+      "standalone_sha256": "3eda6df7ab0f70531092023704150cbb189884ccab94ebf0e7a9f4c144048c1b",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterChangeDetector.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
       "reviewed_app_state": "Reviewed recognition95 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "4821d67e54e9ac0e1b2828cea0e9df5afb31adcf6d93b4356f0eac134945800a",
+      "standalone_normalized_sha256": "3eda6df7ab0f70531092023704150cbb189884ccab94ebf0e7a9f4c144048c1b",
       "current_source_review": "Shared OCR-only half-note meter admissibility and written-bar contradiction. Standalone uses equivalent read-only stream results and its own package, retaining the same raster and note authority.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -5658,7 +5695,8 @@
         "helper_lf_sha256": "26fb4b093ecdabe4bdb3f2047eae9e67a1b7adbe12b462f947c7301b007660df",
         "desktop_call_block_lf_sha256": "dab0a51df8bd092e3301c948ee6a0178c8c601a12205625e03afa2a93da80b0e",
         "scope": "Shared accepted crop ownership check. Desktop reader vote gates remain intact and Android uses the helper after syntax admission. Whole-file drift remains open."
-      }
+      },
+      "parallel_interpreter_review": "Namespace-identical detector reuses the previous compile-time meter candidate policies and shared raster scan."
     },
     "MeterComponentSeeds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterComponentSeeds.java",
@@ -5863,14 +5901,15 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterSignatureGeometry.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterSignatureGeometry.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "f07ccfd6ef8225cd6bf72fcd5fed8c02202836cf",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
       "reviewed_source_state": "committed-app-source",
       "shared_geometry_review": "Shared local staff and stacked glyph geometry for meter signature candidates.",
-      "source_sha256": "3a6f7f6904b070cf53c44d06a1fcb8bd5c2a284afa68e5736c8845f28f559d74",
-      "source_normalized_sha256": "3a6f7f6904b070cf53c44d06a1fcb8bd5c2a284afa68e5736c8845f28f559d74",
-      "standalone_sha256": "ab7683c4448f8db86a7ad417695e9afcd416498cd997a91e5ce251a9e8d9228f",
-      "standalone_normalized_sha256": "ab7683c4448f8db86a7ad417695e9afcd416498cd997a91e5ce251a9e8d9228f",
-      "shared_rest_and_cache_review": "Shared opening-prefix and recognized-note exclusion geometry."
+      "source_sha256": "6d29db82494fa53f8dc4d474579b6f6f8edddb92e37e483e3e43afcdd6f146d9",
+      "source_normalized_sha256": "6d29db82494fa53f8dc4d474579b6f6f8edddb92e37e483e3e43afcdd6f146d9",
+      "standalone_sha256": "8f1a76d225c12395dd1927750e01faf83eac65ac70b9a3fa41ddc45e3b7080c3",
+      "standalone_normalized_sha256": "8f1a76d225c12395dd1927750e01faf83eac65ac70b9a3fa41ddc45e3b7080c3",
+      "shared_rest_and_cache_review": "Shared opening-prefix and recognized-note exclusion geometry.",
+      "parallel_interpreter_review": "Shared meter geometry also verifies the crop near the opening staff."
     },
     "MetricModulationText.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MetricModulationText.java",
@@ -6268,13 +6307,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenMeterLaneEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenMeterLaneEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
       "reviewed_source_state": "committed-app-source",
       "shared_notation_review": "Shared written-lane duration and tolerance proofs for meter corroboration.",
-      "source_sha256": "398e230b5e13490227ab801f4a1ad47a4eff6ee85be99c06796ad73f46b84514",
-      "source_normalized_sha256": "398e230b5e13490227ab801f4a1ad47a4eff6ee85be99c06796ad73f46b84514",
-      "standalone_sha256": "6ed2e5ed922274b64a7376b21f1b8dd1fb2fcbdb3cd122b7d18c57c9b8ada0c6",
-      "standalone_normalized_sha256": "6ed2e5ed922274b64a7376b21f1b8dd1fb2fcbdb3cd122b7d18c57c9b8ada0c6"
+      "source_sha256": "fac4478c0fa088fb328430d304ac1052838621b9821119485bd8ddcde9cd5f91",
+      "source_normalized_sha256": "fac4478c0fa088fb328430d304ac1052838621b9821119485bd8ddcde9cd5f91",
+      "standalone_sha256": "1b67563c5fde0bbb89bdee16b3a816a6c1b82f63b5dae203b27480612af7114c",
+      "standalone_normalized_sha256": "1b67563c5fde0bbb89bdee16b3a816a6c1b82f63b5dae203b27480612af7114c",
+      "parallel_interpreter_review": "Shared rhythmic meter corroboration, preserving each build\u2019s independent reading-list contract."
     },
     "NoteArticulationDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NoteArticulationDetector.java",
@@ -9650,14 +9690,15 @@
     "ScoreArpeggioNotation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreArpeggioNotation.java",
       "license": "Apache-2.0",
-      "source_sha256": "aaf4e03c1f772aae8158f7570adb155a64dcafecad7278e34713c3181a9aed16",
-      "source_normalized_sha256": "aaf4e03c1f772aae8158f7570adb155a64dcafecad7278e34713c3181a9aed16",
-      "standalone_sha256": "8ece0811a092ca32debe4ccd9397f41b9d4a562f92bbe945f43b3aa032ec57cb",
+      "source_sha256": "6e0240704e4463f062f5bee72e1ec113973662885b5ee260e01f198d1ff813e6",
+      "source_normalized_sha256": "6e0240704e4463f062f5bee72e1ec113973662885b5ee260e01f198d1ff813e6",
+      "standalone_sha256": "a30ecd3da506d95cf4c79226df18ad7ddd673dde7109307aa7ced0ad326e9d38",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Reviewed global text/source-owner repair and original regressions; see docs/audited-ownership-repairs.md. Package-only Java port, except public timeline visibility and the pure written-tie helper API name/visibility. Existing models and record layouts are unchanged.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreArpeggioNotation.java",
-      "reviewed_app_commit": "3c3330a4ce8ea7c9d6bbd46d46d8581776e0dd09",
-      "standalone_normalized_sha256": "8ece0811a092ca32debe4ccd9397f41b9d4a562f92bbe945f43b3aa032ec57cb"
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
+      "standalone_normalized_sha256": "a30ecd3da506d95cf4c79226df18ad7ddd673dde7109307aa7ced0ad326e9d38",
+      "parallel_interpreter_review": "Shared notation and capture. The existing compile-time policy selects raised-ledger roll evidence in the app/worker build."
     },
     "ScoreBeamSource.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreBeamSource.java",
@@ -10232,6 +10273,18 @@
       "source_normalized_sha256": "160ff448903977aa3b47dfdd43825a542f4e4864b98f8a9cc1ad4e138ac2f850",
       "standalone_sha256": "bf5914545fad92e562fa9788daf538be3bfd0c2b2c09a92f9cadd774d31ac246",
       "standalone_normalized_sha256": "bf5914545fad92e562fa9788daf538be3bfd0c2b2c09a92f9cadd774d31ac246"
+    },
+    "ScoreWrittenVoiceClocks.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreWrittenVoiceClocks.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreWrittenVoiceClocks.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5cd108290174a93a9e401316f50a9554d55bdbf5",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared written voice, rest, closing chord, held tremolo and subdivision timing.",
+      "source_sha256": "a2ea4651470ed03501fb49f514bf9599d07c9a45c01e36d3af3f8031ff17d84f",
+      "source_normalized_sha256": "a2ea4651470ed03501fb49f514bf9599d07c9a45c01e36d3af3f8031ff17d84f",
+      "standalone_sha256": "c4157e7c140c554fba638da7bb215bf0178cfaf1422c4be54b002308ef3fd864",
+      "standalone_normalized_sha256": "c4157e7c140c554fba638da7bb215bf0178cfaf1422c4be54b002308ef3fd864"
     },
     "ScoreNoteTiming.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNoteTiming.java",
