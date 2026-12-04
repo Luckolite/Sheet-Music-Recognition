@@ -2724,6 +2724,18 @@
       "review_note": "Global explicit tuplet ratio, octave endpoint ownership, branched-letter tie rejection and bounded wavy gliss recognition/performance. Original synthetic tests; JDK-only new helpers, unchanged models/dependencies. Source snapshot hash identifies the uncommitted app changes beyond the recorded base commit.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BoundedTupletBeam.java"
     },
+    "BowRasterConnectivity.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/BowRasterConnectivity.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BowRasterConnectivity.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "547a74eff23fcde5adc5c61740b4d1cc91cc8d0f",
+      "reviewed_source_state": "committed-app-source",
+      "shared_multi_rest_review": "Shared row-run and arm connectivity tests for engraved bow marks.",
+      "source_sha256": "aa3fa518d85303127664d485d0c39f1fbfd7eebe47ff67316054c95fd6401079",
+      "source_normalized_sha256": "aa3fa518d85303127664d485d0c39f1fbfd7eebe47ff67316054c95fd6401079",
+      "standalone_sha256": "8bcc76720c955215463cf8c03c9a9d6f5ef0d61be8096182faf551812eb0d041",
+      "standalone_normalized_sha256": "8bcc76720c955215463cf8c03c9a9d6f5ef0d61be8096182faf551812eb0d041"
+    },
     "BowDirectionDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BowDirectionDetector.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BowDirectionDetector.java",
@@ -5914,22 +5926,36 @@
       "standalone_sha256": "50815426d4523dfdf87d62ca986e4027f88fa5b2dd7ceaabe4ac783fb99a6d98",
       "standalone_normalized_sha256": "50815426d4523dfdf87d62ca986e4027f88fa5b2dd7ceaabe4ac783fb99a6d98"
     },
+    "MultiRestSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiRestSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "547a74eff23fcde5adc5c61740b4d1cc91cc8d0f",
+      "reviewed_source_state": "committed-app-source",
+      "shared_multi_rest_review": "Compile-time rest recognition and cache choices preserve previously qualified paired and standalone evidence.",
+      "source_sha256": "c5db72d0f6f11518986ba6340cc660963b554a819f1c634479dbda24db1372d5",
+      "source_normalized_sha256": "c5db72d0f6f11518986ba6340cc660963b554a819f1c634479dbda24db1372d5",
+      "standalone_sha256": "533aef9bad8e822356fb9d5e4339e956ee95687cbe5db0505791332f29cc9989",
+      "standalone_normalized_sha256": "533aef9bad8e822356fb9d5e4339e956ee95687cbe5db0505791332f29cc9989"
+    },
     "MultiMeasureRestDetector.java": {
       "compound_engraved_rest_review": {
         "reviewed_app_commit": "23faabccab9497028581ca56b29f5190d6062460",
         "scope": "Paired compound opening proof with the printed count, common-time header, breve plate and hanging whole plate. Earlier detector differences remain under prior review."
       },
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiMeasureRestDetector.java",
-      "source_sha256": "663e1a5b38bf124d5b2d5d662a8d35adac774adcbf51b4cf1e50cf61f6ea7d72",
-      "reviewed_app_commit": "61029a658ee219db344b767df304c5f9555791dc",
-      "source_normalized_sha256": "7286f0bd8845ac226e53631125aed4b6b698104f95ac68a71697ef4130b4ae07",
+      "source_sha256": "da4511b80f9190bfa4e2b68837b95e0432d2e8b239b6c97bf3adc5da4500ac89",
+      "reviewed_app_commit": "547a74eff23fcde5adc5c61740b4d1cc91cc8d0f",
+      "source_normalized_sha256": "da4511b80f9190bfa4e2b68837b95e0432d2e8b239b6c97bf3adc5da4500ac89",
       "review_note": "Invocation-local physical region birth and actual accepted multi-rest identity project logical full rests only for exact source and sealed aliases; no origin is reconstructed from equal values. Interior written heads survive rest-fragment cleanup when an eligible own shaft exists, selected before cap-length competition. Native and standalone consumers use equivalent ordered lifecycle; original procedural regressions contain no private score pixels. Recognition82, Guide290/audio96 unchanged layouts.",
       "reviewed_source_state": "committed paired recognition82 source; cumulative runtime publication pending",
       "scoped_reviewed_app_commit": "61029a658ee219db344b767df304c5f9555791dc",
-      "standalone_sha256": "be0402d1e1e6e8e876cdde75d6271d8fca47f1a169a56da5f76981b52c7540a1",
+      "standalone_sha256": "5a01f77ee6da77bdc81abc98daf37219cfe8da0a0f73d9c44c09e5c6e74e5c1f",
       "reviewed_app_base_commit": "42a4f42769d275ea7fea042cc9dafab062c5fc17",
       "license": "Apache-2.0",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiMeasureRestDetector.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MultiMeasureRestDetector.java",
+      "shared_multi_rest_review": "Shared candidate and count recognition throughout both builds. The cached geometry is retained on the paired path and the standalone path retains inline one-shot geometry.",
+      "standalone_normalized_sha256": "5a01f77ee6da77bdc81abc98daf37219cfe8da0a0f73d9c44c09e5c6e74e5c1f"
     },
     "MusicMetadataCatalogue.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/MusicMetadataCatalogue.java",

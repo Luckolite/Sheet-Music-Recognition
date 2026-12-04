@@ -10,11 +10,39 @@ import java.util.List;
 final class MultiMeasureRestDetector {
     private MultiMeasureRestDetector() {}
 
-    record RestBarCandidate(int measureIndex, MeasureRegion region, boolean compoundOpening) {
+    record RestBarCandidate(int measureIndex, MeasureRegion region, int exactOpeningCount) {
         RestBarCandidate(int measureIndex, MeasureRegion region) {
-            this(measureIndex, region, false);
+            this(measureIndex, region, 0);
+        }
+
+        boolean compoundOpening() {
+            return exactOpeningCount != 0;
         }
     }
+
+    /** Shares the token-independent scan within the analysis of one unchanged page. */
+    static final class PageScan {
+        final byte[] labels, gray;
+        final int width, height;
+        final List<MeasureRegion> measures;
+        private RestBarGeometry geometry;
+
+        PageScan(byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures) {
+            this.labels = labels;
+            this.gray = gray;
+            this.width = width;
+            this.height = height;
+            this.measures = measures;
+        }
+
+        private RestBarGeometry geometry() {
+            if (geometry == null) geometry = scanGeometry(labels, gray, width, height, measures);
+            return geometry;
+        }
+    }
+
+    private record RestBarGeometry(byte[] labels, int[] noteheadPixels,
+            List<MeasureRegion> noteRegions, int noteFreeLimit) {}
 
     static List<MeasureNumberReconciler.NumberToken> detect(
             byte[] labels,
@@ -34,6 +62,21 @@ final class MultiMeasureRestDetector {
             List<MeasureRegion> measures,
             List<MeasureNumberReconciler.NumberToken> tokens,
             RecognizedMultiRestOrigins origins) {
+        var scan = MultiRestSourcePolicy.REUSE_PAGE_GEOMETRY
+                ? new PageScan(labels, gray, width, height, measures) : null;
+        return detectPage(labels, gray, width, height, measures, tokens, origins, scan);
+    }
+
+    static List<MeasureNumberReconciler.NumberToken> detect(
+            PageScan scan, List<MeasureNumberReconciler.NumberToken> tokens,
+            RecognizedMultiRestOrigins origins) {
+        return detectPage(scan.labels, scan.gray, scan.width, scan.height, scan.measures, tokens, origins, scan);
+    }
+
+    private static List<MeasureNumberReconciler.NumberToken> detectPage(
+            byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures,
+            List<MeasureNumberReconciler.NumberToken> tokens, RecognizedMultiRestOrigins origins,
+            PageScan scan) {
         if (origins != null) origins.begin(labels, gray, width, height, measures);
         if (labels == null
                 || gray == null
@@ -45,7 +88,7 @@ final class MultiMeasureRestDetector {
                 || measures.isEmpty()
                 || tokens == null) return List.of();
         List<RestBarCandidate> restBars =
-                candidateRestBars(labels, gray, width, height, measures, tokens);
+                candidateRestBars(labels, gray, width, height, measures, tokens, scan);
         if (restBars.isEmpty()) return List.of();
 
         List<MeasureNumberReconciler.NumberToken> readings = new ArrayList<>(tokens);
@@ -66,7 +109,7 @@ final class MultiMeasureRestDetector {
                             && containingRestBar(restBars, measures,
                                     (token.left() + token.right()) * .5f,
                                     (token.top() + token.bottom()) * .5f, null) == candidate.measureIndex()
-                            && hasCountTextInk(token, gray, width, height));
+                            && (!MultiRestSourcePolicy.REQUIRE_COUNT_INK || hasCountTextInk(token, gray, width, height)));
                 readings.add(count);
             }
         }
@@ -81,7 +124,9 @@ final class MultiMeasureRestDetector {
             RestBarCandidate[] matched = new RestBarCandidate[1];
             int measureIndex = containingRestBar(restBars, measures, centerX, centerY, matched);
             if (measureIndex < 0 || claimedMeasures[measureIndex]
-                    || matched[0].compoundOpening() && token.value() != 3) continue;
+                    || (MultiRestSourcePolicy.ALLOW_COMPOUND_NINE
+                            ? matched[0].exactOpeningCount() != 0 && token.value() != matched[0].exactOpeningCount()
+                            : matched[0].compoundOpening() && token.value() != 3)) continue;
             // The short-bar fallback can share an opening region with a meter. Its count must
             // be above that staff; preserve the existing caller-OCR contract for long bars.
             if (MultiRestBarGeometry.cappedRestWindow(gray, width, height, measures.get(measureIndex)) != null
@@ -114,16 +159,17 @@ final class MultiMeasureRestDetector {
     /** Returns note-free windows containing the heavy bar used for a multi-rest. */
     static List<RestBarCandidate> candidateRestBars(
             byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures) {
-        return candidateRestBars(labels, gray, width, height, measures, List.of());
+        if (MultiRestSourcePolicy.REUSE_PAGE_GEOMETRY)
+            return candidateRestBars(new PageScan(labels, gray, width, height, measures));
+        return candidateRestBars(labels, gray, width, height, measures, List.of(), null);
     }
 
-    private static List<RestBarCandidate> candidateRestBars(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<MeasureNumberReconciler.NumberToken> tokens) {
+    static List<RestBarCandidate> candidateRestBars(PageScan scan) {
+        return candidateRestBars(scan.labels, scan.gray, scan.width, scan.height, scan.measures, List.of(), scan);
+    }
+
+    private static RestBarGeometry scanGeometry(byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures) {
         if (labels == null
                 || gray == null
                 || width <= 0
@@ -131,7 +177,7 @@ final class MultiMeasureRestDetector {
                 || labels.length != width * height
                 || gray.length != labels.length
                 || measures == null
-                || measures.isEmpty()) return List.of();
+                || measures.isEmpty()) return null;
         labels = PrintedRestBarHeads.withoutBars(labels, gray, width, height);
         int[] noteheadPixels = new int[measures.size()];
         List<MeasureRegion> noteRegions = new ArrayList<>();
@@ -161,6 +207,63 @@ final class MultiMeasureRestDetector {
         int ordinaryWrittenInk =
                 writtenCounts.isEmpty() ? 0 : writtenCounts.get(writtenCounts.size() / 2);
         int noteFreeLimit = Math.max(6, ordinaryWrittenInk / 14);
+        return new RestBarGeometry(labels, noteheadPixels, noteRegions, noteFreeLimit);
+    }
+
+    private static List<RestBarCandidate> candidateRestBars(
+            byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures,
+            List<MeasureNumberReconciler.NumberToken> tokens, PageScan scan) {
+        RestBarGeometry geometry;
+        int[] noteheadPixels;
+        List<MeasureRegion> noteRegions;
+        int noteFreeLimit;
+        if (MultiRestSourcePolicy.REUSE_PAGE_GEOMETRY) {
+            geometry = scan.geometry();
+            if (geometry == null) return List.of();
+            labels = geometry.labels();
+            noteheadPixels = geometry.noteheadPixels();
+            noteRegions = geometry.noteRegions();
+            noteFreeLimit = geometry.noteFreeLimit();
+        } else {
+            // Keep the one-shot scan inline and avoid building an intermediate cache record.
+            if (labels == null
+                    || gray == null
+                    || width <= 0
+                    || height <= 0
+                    || labels.length != width * height
+                    || gray.length != labels.length
+                    || measures == null
+                    || measures.isEmpty()) return List.of();
+            labels = PrintedRestBarHeads.withoutBars(labels, gray, width, height);
+            noteheadPixels = new int[measures.size()];
+            noteRegions = new ArrayList<>();
+            List<Integer> writtenCounts = new ArrayList<>();
+            for (int index = 0; index < measures.size(); index++) {
+                MeasureRegion parent = measures.get(index);
+                float extent = parent.bottom() - parent.top();
+                float top = Math.max(0, parent.top() - extent * .85f);
+                float bottom = Math.min(1, parent.bottom() + extent * .85f);
+                // Ledger heads belong to the written measure even when its region
+                // contains only the staff. Stop at the gap to an adjacent staff.
+                for (MeasureRegion other : measures) {
+                    if (other.right() <= parent.left() || other.left() >= parent.right()) continue;
+                    if (other.bottom() < parent.top())
+                        top = Math.max(top, (other.bottom() + parent.top()) * .5f);
+                    if (other.top() > parent.bottom())
+                        bottom = Math.min(bottom, (other.top() + parent.bottom()) * .5f);
+                }
+                MeasureRegion noteRegion =
+                        new MeasureRegion(parent.left(), parent.right(), top, bottom);
+                noteRegions.add(noteRegion);
+                noteheadPixels[index] =
+                        MultiRestCountPlacement.countLabel(labels, width, height, noteRegion, OmrMeasurePostProcessor.NOTEHEAD);
+                if (noteheadPixels[index] > 0) writtenCounts.add(noteheadPixels[index]);
+            }
+            writtenCounts.sort(Integer::compare);
+            int ordinaryWrittenInk =
+                    writtenCounts.isEmpty() ? 0 : writtenCounts.get(writtenCounts.size() / 2);
+            noteFreeLimit = Math.max(6, ordinaryWrittenInk / 14);
+        }
         List<RestBarCandidate> result = new ArrayList<>();
         OmrScoreInterpreter.RestLedgerEvidence ledgerEvidence = null;
         List<RawStaffLineDetector.StaffLines> rawStaffs = null;
@@ -170,9 +273,11 @@ final class MultiMeasureRestDetector {
             boolean wideRestRegion = (parent.right() - parent.left()) * width
                     >= (parent.bottom() - parent.top()) * height * (12f / 8.2f);
             for (var count : tokens) {
-                if (index == 0 && count.value() == 3
-                        && MultiRestBarGeometry.compoundOpening(gray, width, height, parent, count)) {
-                    result.add(new RestBarCandidate(index, parent, true));
+                if (index == 0 && (count.value() == 3 && MultiRestBarGeometry.compoundOpening(gray, width, height, parent, count)
+                        || MultiRestSourcePolicy.ALLOW_COMPOUND_NINE && count.value() == 9
+                                && compoundNineOpening(labels, gray, width, height, parent, count))) {
+                    result.add(new RestBarCandidate(index, parent,
+                            MultiRestSourcePolicy.ALLOW_COMPOUND_NINE ? count.value() : 3));
                     continue measuresLoop;
                 }
                 boolean blockCount = count.value() == 2 || count.value() == 4;
@@ -279,10 +384,11 @@ final class MultiMeasureRestDetector {
                 if (localHeads <= noteFreeLimit
                         && hasThickHorizontalBar(gray, width, height, window)) {
                     MeasureRegion capped = MultiRestBarGeometry.cappedRestWindow(gray, width, height, window);
-                    if (capped != null && index > 0 && index == measures.size() - 1
-                            && TerminalCompoundHarmonicQuarter.prove(
+                    if (MultiRestSourcePolicy.EXCLUDE_TERMINAL_HARMONIC
+                            && capped != null && index > 0 && index == measures.size() - 1
+                            && MultiRestSourcePolicy.terminalHarmonicQuarter(
                                     gray, width, height, measures.get(index - 1), parent,
-                                    (capped.left() + capped.right()) * width * .5f) != null)
+                                    (capped.left() + capped.right()) * width * .5f))
                         continue;
                     addOrMerge(
                             result, new RestBarCandidate(index, capped != null ? capped : window));
@@ -316,6 +422,79 @@ final class MultiMeasureRestDetector {
         int far = MultiRestBarGeometry.walkRestBar(gray, width, height, start, ink.center(),
                 Math.max(0, x - Math.round(36 * gap)), -1, gap);
         return far >= 0 && near - far >= 9 * gap;
+    }
+
+    private record RestPlate(int left, int right, boolean whole) {}
+
+    /** A detached 9 may count two two-space blocks followed by a hanging whole rest. */
+    private static boolean compoundNineOpening(
+            byte[] labels, byte[] gray, int width, int height, MeasureRegion region,
+            MeasureNumberReconciler.NumberToken count) {
+        if (!MultiRestCountPlacement.centeredCount(count, region)) return false;
+        float gap = (region.bottom() - region.top()) * height / 8.2f;
+        int left = Math.round(region.left() * width), right = Math.round(region.right() * width);
+        int center = Math.round((count.left() + count.right()) * .5f * width);
+        if (gap < 8 || gap > 30 || right - left > gap * 9
+                || (count.right() - count.left()) * width > gap * 3.3f
+                || (count.bottom() - count.top()) * height < gap * 1.3f) return false;
+        float hint = region.bottom() * height - 2.1f * gap;
+        var rules = PrintedDirectionStaff.printedRules(gray, width, height, center - gap, hint, gap);
+        if (rules == null || Math.abs(rules[1] - gap) > gap * .12f) return false;
+        gap = rules[1];
+        int first = Math.round(rules[0] - 4 * gap);
+        if (first - count.bottom() * height > gap
+                || !MultiRestCountPlacement.countAboveRule(count, labels, gray, width, height, first)) return false;
+        int top = Math.round(first + gap * 1.18f), bottom = Math.round(first + gap * 2.82f);
+        List<RestPlate> plates = new ArrayList<>();
+        int start = -1, kind = 0;
+        for (int x = left; x <= right; x++) {
+            int shape = 0;
+            if (MultiRestBarGeometry.solidRestColumn(gray, width, x, top, bottom)) shape = 1;
+            else {
+                var ink = MultiRestBarGeometry.inkBand(gray, width, height, x, top);
+                if (ink != null && Math.abs(ink.top() - first - gap) <= gap * .16f
+                        && ink.thickness() >= gap * .30f && ink.thickness() <= gap * .83f)
+                    shape = 2;
+            }
+            if (shape == kind) continue;
+            if (kind != 0) plates.add(new RestPlate(start, x - 1, kind == 2));
+            if (plates.size() > 3) return false;
+            start = x;
+            kind = shape;
+        }
+        if (kind != 0 || plates.size() != 3) return false;
+        var firstBlock = plates.get(0);
+        var secondBlock = plates.get(1);
+        var whole = plates.get(2);
+        int wholeWidth = whole.right - whole.left + 1;
+        if (firstBlock.whole || secondBlock.whole || !whole.whole
+                || !MultiRestBarGeometry.restPlateWidth(firstBlock.left, firstBlock.right, gap)
+                || !MultiRestBarGeometry.restPlateWidth(secondBlock.left, secondBlock.right, gap)
+                || wholeWidth < gap * .9f || wholeWidth > gap * 1.85f
+                || Math.abs(center - (firstBlock.left + whole.right) * .5f) > gap * .6f)
+            return false;
+        for (int i = 1; i < plates.size(); i++) {
+            int space = plates.get(i).left - plates.get(i - 1).right;
+            if (space < gap * .3f || space > gap * 1.5f) return false;
+        }
+        // Every non-rail mark in the rest's staff spaces must belong to one of the three plates.
+        for (int space = 0; space < 4; space++)
+            for (int y = Math.round(first + (space + .23f) * gap);
+                    y <= Math.round(first + (space + .77f) * gap); y++)
+                for (int x = left; x <= right; x++) {
+                    if ((gray[y * width + x] & 255) >= 130) continue;
+                    boolean owned = false;
+                    for (var plate : plates)
+                        if (x >= plate.left - 1 && x <= plate.right + 1
+                                && (plate.whole
+                                        ? space == 1 && y <= first + gap * 1.72f
+                                        : space == 1 || space == 2)) {
+                            owned = true;
+                            break;
+                        }
+                    if (!owned) return false;
+                }
+        return true;
     }
 
     static List<Integer> candidateMeasureIndexes(
