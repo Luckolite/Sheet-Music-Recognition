@@ -76,12 +76,15 @@ final class CourtesyKeyTailInk {
             for (int x = start; x < limit; x++) {
                 byte label = labels[y * width + x];
                 int tone = gray[y * width + x] & 255;
-                // Historical scans can label white paper as heads and the thin rail ends
-                // as symbols. Retain even faint head evidence while counting printed glyph ink.
+                // Keep faint head evidence and exclude symbol labels on unprinted paper.
                 if (label == 2 && (!sourceOwned || tone < 230)) return false;
-                if (!sourceOwned || tone < 180) {
-                    if (label == 3) key++;
-                    if (CourtesyKeyInkPolicy.LIMITS_SYMBOL_AREA && label == 5) count++;
+                if (CourtesyKeyInkPolicy.LIMITS_SYMBOL_AREA) {
+                    if (!sourceOwned || tone < 180) {
+                        if (label == 3) key++;
+                        if (label == 5) count++;
+                    }
+                } else if (label == 3 && (!sourceOwned || tone < 180)) {
+                    key++;
                 }
                 if (tone >= 180) continue;
                 boolean owned = false;

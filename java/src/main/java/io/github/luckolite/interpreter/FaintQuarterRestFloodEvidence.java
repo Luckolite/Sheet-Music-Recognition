@@ -11,6 +11,87 @@ import java.util.Arrays;
 final class FaintQuarterRestFloodEvidence {
     private FaintQuarterRestFloodEvidence() {}
 
+    /** Validate the staff raster and charge its rule census before allocating it. */
+    static boolean admitStaffRules(
+            byte[] raw, int width, int height, float top, float bottom, float gap, Budget budget) {
+        if (raw == null
+                || width <= 0
+                || width > 8192
+                || height <= 0
+                || (long) width * height > 20_000_000
+                || raw.length != (long) width * height
+                || budget == null
+                || !Float.isFinite(top)
+                || !Float.isFinite(bottom)
+                || !Float.isFinite(gap)
+                || top < 0
+                || bottom >= height
+                || top >= bottom
+                || gap < 4
+                || gap > 64
+                || Math.abs(bottom - top - 4 * gap) > gap * .3f) return false;
+        int rows = 0;
+        int radius = (int) Math.ceil(gap * .35f);
+        for (int line = 0; line < 5; line++) {
+            int center = Math.round(top + line * gap);
+            rows +=
+                    Math.max(
+                            0,
+                            Math.min(height - 1, center + radius)
+                                    - Math.max(0, center - radius)
+                                    + 1);
+        }
+        return budget.prepay(3L * rows * width + 64L * rows + 256, height + 256L);
+    }
+
+    /** Capture the actual dark-column producer's seed and its local row mask. */
+    static Seed issueSeed(
+            Scan scan, int left, int right, int scanTop, int scanBottom, boolean[] mask,
+            int[] columns) {
+        if (left < 0
+                || right >= scan.width
+                || left > right
+                || scanTop < 0
+                || scanBottom >= scan.rules.length
+                || scanTop > scanBottom
+                || mask == null
+                || mask.length != scanBottom - scanTop + 1
+                || columns == null
+                || columns.length != scan.width) return null;
+        if (!scan.budget.prepay(64L + right - left + 1 + mask.length, 96L + mask.length))
+            return null;
+        if (left > 0 && columns[left - 1] >= 2 || right + 1 < scan.width && columns[right + 1] >= 2)
+            return null;
+        for (int x = left; x <= right; x++)
+            if (columns[x] < 2 || columns[x] > mask.length) return null;
+        return new Seed(scan, left, right, scanTop, scanBottom, mask.clone());
+    }
+
+    /** Require the closed component to still own enough of the original dark seed. */
+    static Candidate confirmSeed(
+            Scan scan, Seed seed, byte[] support, int left, int first, int w, int h,
+            int x0, int x1, int y0, int y1, int seedLeft, int seedRight) {
+        int seedPixels = 0, seedRows = 0;
+        for (int y = y0; y <= y1; y++) {
+            if (scan.rules[first + y]) continue;
+            if (seed != null
+                    && (first + y < seed.top
+                            || first + y > seed.bottom
+                            || seed.mask[first + y - seed.top])) continue;
+            int row = 0;
+            for (int x = Math.max(x0, seedLeft - left);
+                    x <= Math.min(x1, seedRight - left);
+                    x++) {
+                if (support[y * w + x] == 2
+                        && (scan.raw[(first + y) * scan.width + left + x] & 255) < 155) row++;
+            }
+            seedPixels += row;
+            if (row >= 2) seedRows++;
+        }
+        if (seedPixels < 12 || seedRows < 3) return null;
+        return new Candidate(scan, support, left, first, w, h, x0, x1, y0, y1);
+    }
+
     static final class Seed {
         final Scan scan;
         final int left, right, top, bottom;

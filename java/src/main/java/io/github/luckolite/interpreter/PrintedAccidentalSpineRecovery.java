@@ -241,24 +241,36 @@ final class PrintedAccidentalSpineRecovery {
             var note = notes.get(i);
             var past = notes.get(i - 1);
             int measure = note.measureIndex();
-            int accidental = note.writtenAccidental();
-            boolean dottedFlat = (accidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                            || accidental == ScoreNoteEvent.ACCIDENTAL_FLAT)
-                    && ClosedMonophonicSixteenths.regularBeamHead(note, 3) && regularDottedLead(past)
-                    && note.stemDirection() == -1 && note.augmentationDots() == 0
-                    && note.tupletDivisor() == 1 && !note.tiedFromPrevious();
-            if (measure != past.measureIndex() || measure < 0 || measure >= score.measures().size()
-                    || (!dottedFlat && (accidental != ScoreNoteEvent.ACCIDENTAL_NATURAL
-                            || !regularDyadHead(note) || !regularDyadHead(past)))
-                    || note.diatonicPitchIdentity() != past.diatonicPitchIdentity()
-                    || note.octaveShift() != past.octaveShift()
-                    || past.tiedFromPrevious()) continue;
+            int accidental;
+            boolean dottedFlat;
+            if (PrintedAccidentalSpinePolicy.RECOVERS_DOTTED_REPEATS) {
+                accidental = note.writtenAccidental();
+                dottedFlat = (accidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                                || accidental == ScoreNoteEvent.ACCIDENTAL_FLAT)
+                        && ClosedMonophonicSixteenths.regularBeamHead(note, 3) && regularDottedLead(past)
+                        && note.stemDirection() == -1 && note.augmentationDots() == 0
+                        && note.tupletDivisor() == 1 && !note.tiedFromPrevious();
+                if (measure != past.measureIndex() || measure < 0 || measure >= score.measures().size()
+                        || (!dottedFlat && (accidental != ScoreNoteEvent.ACCIDENTAL_NATURAL
+                                || !regularDyadHead(note) || !regularDyadHead(past)))
+                        || note.diatonicPitchIdentity() != past.diatonicPitchIdentity()
+                        || note.octaveShift() != past.octaveShift()
+                        || past.tiedFromPrevious()) continue;
+            } else {
+                if (measure != past.measureIndex() || measure < 0 || measure >= score.measures().size()
+                        || note.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_NATURAL
+                        || !regularDyadHead(note) || !regularDyadHead(past)
+                        || note.diatonicPitchIdentity() != past.diatonicPitchIdentity()
+                        || note.octaveShift() != past.octaveShift()
+                        || past.tiedFromPrevious()) continue;
+            }
             var bar = score.measures().get(measure);
             float gap = (bar.bottom() - bar.top()) * height / 8.2f;
             float x = headX(bar, note, width), previous = headX(bar, past, width);
             float y = note.pageY() * height;
             if (gap < 10 || gap > 24 || x - previous < 1.85f * gap
-                    || x - previous > (dottedFlat ? 3.65f : 3.3f) * gap) continue;
+                    || x - previous > (PrintedAccidentalSpinePolicy.RECOVERS_DOTTED_REPEATS
+                            ? (dottedFlat ? 3.65f : 3.3f) : 3.3f) * gap) continue;
             if (i + 1 < notes.size() && notes.get(i + 1).measureIndex() == measure
                     && headX(bar, notes.get(i + 1), width) - x < gap * 1.65f) continue;
             if (!AccidentalSlurSpines.prove(raw, width, previous, x, y, gap, ScoreNoteEvent.ACCIDENTAL_NATURAL).isEmpty()
@@ -267,13 +279,24 @@ final class PrintedAccidentalSpineRecovery {
             boolean sharp = agreedSign(raw, normalized, width, previous, x, y, gap, ScoreNoteEvent.ACCIDENTAL_SHARP);
             boolean flat = PrintedFlatGlyph.matchesOwnedInk(labels, raw, width, height, x, y, gap)
                     && PrintedFlatGlyph.matchesOwnedInk(labels, normalized, width, height, x, y, gap);
-            if (sharp == flat || dottedFlat && (!flat || anySharp(raw, normalized, width, previous, x, y, gap)))
-                continue;
+            if (PrintedAccidentalSpinePolicy.RECOVERS_DOTTED_REPEATS) {
+                if (sharp == flat || dottedFlat && (!flat || anySharp(raw, normalized, width, previous, x, y, gap)))
+                    continue;
+            } else {
+                if (sharp == flat) continue;
+            }
             int sign = sharp ? ScoreNoteEvent.ACCIDENTAL_SHARP : ScoreNoteEvent.ACCIDENTAL_FLAT;
-            var corrected = note.withWrittenAccidental(sign);
-            if (sign != accidental) {
-                if (dottedFlat && repeatedLater(notes, i, note)) continue;
+            ScoreNoteEvent corrected;
+            if (PrintedAccidentalSpinePolicy.RECOVERS_DOTTED_REPEATS) {
+                corrected = note.withWrittenAccidental(sign);
+                if (sign != accidental) {
+                    if (dottedFlat && repeatedLater(notes, i, note)) continue;
+                    if (edited == null) edited = new ArrayList<>(notes);
+                    edited.set(i, corrected);
+                }
+            } else {
                 if (edited == null) edited = new ArrayList<>(notes);
+                corrected = note.withWrittenAccidental(sign);
                 edited.set(i, corrected);
             }
             printed.accept(new SourceLocalAccidental.ProvedMark(corrected, sign, false));
@@ -312,20 +335,24 @@ final class PrintedAccidentalSpineRecovery {
             if (measure < 0 || measure >= score.measures().size()) continue;
             var bar = score.measures().get(measure);
             float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-            if (gap < 10 || gap > 24) continue;
-            if (provedRepeatedDottedSixthSharps(notes.get(i - 2), notes.get(i - 1),
-                    first, second, bar, raw, normalized, width, height, gap)) {
-                if (edited == null) edited = new ArrayList<>(notes);
-                for (int owner = i; owner <= i + 1; owner++) {
-                    var corrected = notes.get(owner).withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_SHARP);
-                    edited.set(owner, corrected);
-                    printed.accept(new SourceLocalAccidental.ProvedMark(corrected,
-                            ScoreNoteEvent.ACCIDENTAL_SHARP, false));
+            if (PrintedAccidentalSpinePolicy.PROVES_DOTTED_SIXTH_SHARPS) {
+                if (gap < 10 || gap > 24) continue;
+                if (provedRepeatedDottedSixthSharps(notes.get(i - 2), notes.get(i - 1),
+                        first, second, bar, raw, normalized, width, height, gap)) {
+                    if (edited == null) edited = new ArrayList<>(notes);
+                    for (int owner = i; owner <= i + 1; owner++) {
+                        var corrected = notes.get(owner).withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_SHARP);
+                        edited.set(owner, corrected);
+                        printed.accept(new SourceLocalAccidental.ProvedMark(corrected,
+                                ScoreNoteEvent.ACCIDENTAL_SHARP, false));
+                    }
+                    i++;
+                    continue;
                 }
-                i++;
-                continue;
+                if (!beamedSixth(first, second, bar, width, gap)) continue;
+            } else {
+                if (gap < 10 || gap > 24 || !beamedSixth(first, second, bar, width, gap)) continue;
             }
-            if (!beamedSixth(first, second, bar, width, gap)) continue;
             int start = i++;
             var previous = notes.get(start - 2);
             var previousPartner = notes.get(start - 1);
@@ -1069,7 +1096,9 @@ final class PrintedAccidentalSpineRecovery {
                 || labels.length != area || source.length != area || normalized.length != area
                 || score.notes().size() > 2048) return original;
         original = retainTripletSharps(original, score, source, normalized, width, height);
-        original = retainBeamedFlatAndNaturalMarks(original, score, labels, source, normalized, width, height);
+        if (PrintedAccidentalSpinePolicy.RETAINS_BEAMED_SIGN_OWNERS) {
+            original = retainBeamedFlatAndNaturalMarks(original, score, labels, source, normalized, width, height);
+        }
         var notes = score.notes();
         var marked = new HashSet<Integer>();
         for (var mark : original) marked.add(mark.noteIndex());

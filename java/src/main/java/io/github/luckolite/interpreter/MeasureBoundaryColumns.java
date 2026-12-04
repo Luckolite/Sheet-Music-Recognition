@@ -139,6 +139,7 @@ final class MeasureBoundaryColumns {
         }
         return matches >= Math.ceil(smaller * 0.72f);
     }
+
     static int minimumMeasureGap(int width, float gap) {
         return Math.max(Math.round(gap * 2.5f), width / 55);
     }

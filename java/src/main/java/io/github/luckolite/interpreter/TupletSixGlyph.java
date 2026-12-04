@@ -6,35 +6,6 @@ package io.github.luckolite.interpreter;
 final class TupletSixGlyph {
     private TupletSixGlyph() {}
 
-    /** Source-rule removal can preserve an italic lower bowl but shorten the upper curl. */
-    static boolean crossedItalicSix(byte[] gray, int width, int left, int top, int w, int h) {
-        if (w < 6 || h < 12 || OctaveClefDigit.holes(gray, width, left, top, w, h) != 1) return false;
-        int upperInk = 0, upperX = 0, shoulderInk = 0, shoulderX = 0, lowerPocket = 0;
-        for (int y = 0; y < h; y++) {
-            int first = w, last = -1, run = 0, pocket = 0;
-            for (int x = 0; x < w; x++) {
-                if ((gray[(top + y) * width + left + x] & 255) < 165) {
-                    first = Math.min(first, x);
-                    last = x;
-                    pocket = Math.max(pocket, run);
-                    run = 0;
-                    if (y < h * .20) {
-                        upperX += x;
-                        upperInk++;
-                    }
-                    if (y >= h * .30 && y < h * .48) {
-                        shoulderX += x;
-                        shoulderInk++;
-                    }
-                } else if (last >= 0) run++;
-            }
-            if (y >= h * .48 && y < h * .88 && first < w * .4 && last > w * .65
-                    && pocket >= Math.max(2, w / 8)) lowerPocket++;
-        }
-        return upperInk > 0 && shoulderInk > 0 && lowerPocket >= h * .22
-                && upperX / (double) upperInk - shoulderX / (double) shoulderInk > w * .16;
-    }
-
     static boolean matches(byte[] gray, int width, int left, int top, int w, int h) {
         if (gray == null
                 || width <= 0
@@ -93,6 +64,35 @@ final class TupletSixGlyph {
         // An italic six can have an open upper curl and one enclosed lower bowl.
         return upperPocket >= 2 && upperThin >= 2
                 && OctaveClefDigit.holes(gray, width, left, top, w, h) == 1;
+    }
+
+    /** Source-rule removal can preserve an italic lower bowl but shorten the upper curl. */
+    static boolean crossedItalicSix(byte[] gray, int width, int left, int top, int w, int h) {
+        if (w < 6 || h < 12 || OctaveClefDigit.holes(gray, width, left, top, w, h) != 1) return false;
+        int upperInk = 0, upperX = 0, shoulderInk = 0, shoulderX = 0, lowerPocket = 0;
+        for (int y = 0; y < h; y++) {
+            int first = w, last = -1, run = 0, pocket = 0;
+            for (int x = 0; x < w; x++) {
+                if ((gray[(top + y) * width + left + x] & 255) < 165) {
+                    first = Math.min(first, x);
+                    last = x;
+                    pocket = Math.max(pocket, run);
+                    run = 0;
+                    if (y < h * .20) {
+                        upperX += x;
+                        upperInk++;
+                    }
+                    if (y >= h * .30 && y < h * .48) {
+                        shoulderX += x;
+                        shoulderInk++;
+                    }
+                } else if (last >= 0) run++;
+            }
+            if (y >= h * .48 && y < h * .88 && first < w * .4 && last > w * .65
+                    && pocket >= Math.max(2, w / 8)) lowerPocket++;
+        }
+        return upperInk > 0 && shoulderInk > 0 && lowerPocket >= h * .22
+                && upperX / (double) upperInk - shoulderX / (double) shoulderInk > w * .16;
     }
 
     /** A closed upper curl on an italic six is smaller and farther right than its bowl. */

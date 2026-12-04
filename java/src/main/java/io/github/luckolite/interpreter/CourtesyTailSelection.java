@@ -169,7 +169,14 @@ final class CourtesyTailSelection {
             byte[] gray, int width, int height, int x, PlayingTechniqueDetector.Staff staff) {
         var original = new float[] {staff.bottom(), staff.gap()};
         if (gray == null || x < width * .85f) return original;
-        var local = StaffPitchTrack.detectForMeasures(gray, width, height, staff.top(), staff.bottom(), staff.gap()).at(x);
+        float[] local;
+        if (CourtesyTailPolicy.CHECK_TRACK_AVAILABILITY) {
+            var track = StaffPitchTrack.detectForMeasures(gray, width, height, staff.top(), staff.bottom(), staff.gap());
+            if (track == null) return original;
+            local = track.at(x);
+        } else {
+            local = StaffPitchTrack.detectForMeasures(gray, width, height, staff.top(), staff.bottom(), staff.gap()).at(x);
+        }
         return Math.abs(local[0] - staff.bottom()) <= 1.6f * staff.gap() ? local : original;
     }
 
