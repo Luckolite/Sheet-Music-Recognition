@@ -1125,7 +1125,7 @@ final class PrintedDottedTripletBar {
 
     private static boolean staffAttachedHookGuest(ScoreNoteEvent note) {
         return beamGuest(note)
-                || note.articulations() == NoteOrnament.GRACE && ordinaryRhythm(note, true)
+                || (note.articulations() & ~NoteOrnament.GRACE_SLASH) == NoteOrnament.GRACE && ordinaryRhythm(note, true)
                         && note.augmentationDots() == 0 && note.stemDirection() == 1
                         && note.beamCount() == 1 && note.unbeamedDurationBeats() == 0
                         && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY;

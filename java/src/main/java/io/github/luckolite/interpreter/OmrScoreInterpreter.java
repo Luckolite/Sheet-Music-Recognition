@@ -3064,7 +3064,7 @@ final class OmrScoreInterpreter {
                         && completeRawSharpFromSeed(annotationGray, width, height, localAccidentals,
                                 head, accidentalGap)) {
                     writtenAccidental = ScoreNoteEvent.ACCIDENTAL_SHARP;
-                    writtenAccidentalChoices.put(head, writtenChoice.withAccidental(writtenAccidental));
+                    writtenAccidentalChoices.put(head, writtenChoice.withProvedSharp());
                 }
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY && !writtenChoice.ambiguous()) {
                     var cross = staffBoundDoubleSharp(
@@ -4093,6 +4093,7 @@ final class OmrScoreInterpreter {
         }
         markGraceHeads(labels, gray, width, height, joined, withRests);
         markIsolatedDownstemGraces(gray, annotationGray, width, height, joined, withRests);
+        retainPrintedGraceSlashes(gray, annotationGray, width, height, joined, withRests);
         List<CrossStaffBeamDetector.Head> beamHeads = new ArrayList<>();
         for (DetectedNote note : joined)
             beamHeads.add(
@@ -24026,6 +24027,27 @@ final class OmrScoreInterpreter {
         }
     }
 
+    private static void retainPrintedGraceSlashes(byte[] gray, byte[] raw, int width, int height,
+            List<DetectedNote> notes, List<ScoreNoteEvent> events) {
+        if (raw == null || raw == gray) return;
+        for (int i = 0; i < notes.size(); i++) {
+            var event = events.get(i);
+            if ((event.articulations() & NoteOrnament.GRACE) == 0) continue;
+            var detected = notes.get(i);
+            float x = detected.head.centerX;
+            float y = detected.head.centerY;
+            float gap = detected.staffGap;
+            boolean down = event.stemDirection() <= 0
+                    && ShortDownstemGrace.proves(raw, width, height, x, y, gap)
+                    && ShortDownstemGrace.proves(gray, width, height, x, y, gap);
+            boolean up = !down && event.stemDirection() >= 0
+                    && ShortDownstemGrace.provesUpstem(raw, width, height, x, y, gap)
+                    && ShortDownstemGrace.provesUpstem(gray, width, height, x, y, gap);
+            if (down || up) events.set(i, event.withArticulations(
+                    event.articulations() | NoteOrnament.GRACE_SLASH));
+        }
+    }
+
     private static void markIsolatedDownstemGraces(byte[] gray, byte[] source, int width, int height,
             List<DetectedNote> notes, List<ScoreNoteEvent> events) {
         if (gray == null || source == null || gray == source) return;
@@ -28686,6 +28708,7 @@ final class OmrScoreInterpreter {
         private final int glyphAlternatives, headAlternatives;
         private final boolean ambiguous;
         private final boolean naturalPrefix;
+        private final boolean provedSharp;
 
         private WrittenAccidentalChoice(
                 int accidental,
@@ -28705,6 +28728,11 @@ final class OmrScoreInterpreter {
                 int headAlternatives,
                 boolean ambiguous,
                 boolean naturalPrefix) {
+            this(accidental, glyph, head, glyphAlternatives, headAlternatives, ambiguous, naturalPrefix, false);
+        }
+
+        private WrittenAccidentalChoice(int accidental, Object glyph, Object head, int glyphAlternatives,
+                int headAlternatives, boolean ambiguous, boolean naturalPrefix, boolean provedSharp) {
             this.accidental = accidental;
             this.glyph = glyph;
             this.head = head;
@@ -28712,11 +28740,21 @@ final class OmrScoreInterpreter {
             this.headAlternatives = headAlternatives;
             this.ambiguous = ambiguous;
             this.naturalPrefix = naturalPrefix;
+            this.provedSharp = provedSharp;
         }
 
         private WrittenAccidentalChoice withAccidental(int value) {
             return new WrittenAccidentalChoice(value, glyph, head, glyphAlternatives, headAlternatives,
                     ambiguous, naturalPrefix && value == ScoreNoteEvent.ACCIDENTAL_SHARP);
+        }
+
+        private WrittenAccidentalChoice withProvedSharp() {
+            return new WrittenAccidentalChoice(ScoreNoteEvent.ACCIDENTAL_SHARP, glyph, head,
+                    glyphAlternatives, headAlternatives, ambiguous, false, true);
+        }
+
+        boolean provedSharp() {
+            return provedSharp;
         }
 
         boolean naturalPrefix() {

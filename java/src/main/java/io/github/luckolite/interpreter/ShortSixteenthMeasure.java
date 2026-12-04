@@ -254,7 +254,7 @@ final class ShortSixteenthMeasure {
     private static boolean unownedGraceAlias(ScoreNoteEvent note) {
         return note.staffIndex() == 0 && note.staffCount() == 2 && note.kind() == ScoreNoteEvent.Kind.PITCHED
                 && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && note.stemDirection() == 1
-                && note.beamCount() == 1 && note.articulations() == NoteOrnament.GRACE
+                && note.beamCount() == 1 && (note.articulations() & ~NoteOrnament.GRACE_SLASH) == NoteOrnament.GRACE
                 && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
                 && note.augmentationDots() == 0 && note.unbeamedDurationBeats() == 0
                 && note.tupletDivisor() == 1 && note.tupletNormalNotes() == 1

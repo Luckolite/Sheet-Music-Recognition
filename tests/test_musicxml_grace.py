@@ -39,6 +39,15 @@ class MusicXmlGraceTests(unittest.TestCase):
         self.assertEqual(['32nd','32nd','whole'],[n.findtext('type') for n in notes])
         self.assertEqual(['3.125','3.125'],[n.find('grace').get('steal-time-following') for n in notes[:2]])
 
+    def test_only_the_source_grace_marked_with_a_slash_gets_one(self):
+        doc = document()
+        doc['pages'][0]['score']['notes'][0]['articulations'] -= 1 << 31
+        grace = self.export(doc).findall('.//note/grace')
+        self.assertEqual(['yes', None], [mark.get('slash') for mark in grace])
+        doc['pages'][0]['score']['notes'][2]['articulations'] = -(1 << 31)
+        with self.assertRaisesRegex(ValueError, 'Invalid retained articulation flags'):
+            self.export(doc)
+
     def test_after_graces_follow_written_release_in_original_ordinal_order(self):
         notes=self.export(document(True)).findall('.//note[pitch]')
         self.assertEqual([False,True,True],[n.find('grace') is not None for n in notes])

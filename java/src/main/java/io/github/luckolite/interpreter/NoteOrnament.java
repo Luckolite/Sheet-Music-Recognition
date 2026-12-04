@@ -27,6 +27,9 @@ public final class NoteOrnament {
     /** Small printed grace heads borrow playback time from their principal note. */
     public static final int GRACE = 1 << 15;
 
+    /** Independently observed stroke across a small grace note's shaft. */
+    public static final int GRACE_SLASH = Integer.MIN_VALUE;
+
     public static final int FROM_ABOVE = 1 << 13, FROM_PREVIOUS = 1 << 14;
     private static final int UPPER_SHIFT = 9, LOWER_SHIFT = 11;
     private static final int TREMOLO_SHIFT = 16, TREMOLO_MASK = 7 << TREMOLO_SHIFT;
@@ -49,6 +52,7 @@ public final class NoteOrnament {
     public static final int ALL =
             TREMOLO_MASK
                     | GRACE
+                    | GRACE_SLASH
                     | TYPE_MASK
                     | DELAYED
                     | FROM_ABOVE

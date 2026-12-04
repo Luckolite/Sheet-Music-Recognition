@@ -422,6 +422,7 @@ final class SourceLocalAccidental {
         var joinedNaturalOwners = new HashSet<Integer>();
         var dyadOwners = new HashMap<Integer, Integer>();
         var printedDoubleSharpOwners = new HashSet<Integer>();
+        var rasterSharpOwners = new HashMap<Integer, Integer>();
         var fragmentClaims = new IdentityHashMap<Object, Integer>();
         if (!provedNaturalHeads.isEmpty()) {
             for (var head : finalHeads) {
@@ -462,6 +463,15 @@ final class SourceLocalAccidental {
                         && members.length == headToken.stats().area()
                         && partition != null
                         && partition.residual().isEmpty()) joinedNaturalOwners.add(n);
+            }
+            if (authenticatedFrame && choice.provedSharp() && choice.head() == head
+                    && headId != null && headToken != null && !choice.ambiguous()
+                    && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_SHARP) {
+                var partition = partitions.get(head);
+                var members = headToken.pixels(budget);
+                if (partition != null && partition.residual().isEmpty() && members != null
+                        && members.length == headToken.stats().area())
+                    rasterSharpOwners.put(n, ScoreNoteEvent.ACCIDENTAL_SHARP);
             }
             if (authenticatedFrame
                     && headId != null
@@ -546,6 +556,7 @@ final class SourceLocalAccidental {
                                 symbols.width)
                         : Map.<Integer, Integer>of();
         dyadOwners.putAll(splitAccidentalOwners);
+        rasterSharpOwners.forEach(dyadOwners::putIfAbsent);
         return new SourceLocalAccidental(
                 symbols.rawSha,
                 symbols.labelSha,

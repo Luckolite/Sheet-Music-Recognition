@@ -1152,7 +1152,10 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
         element(node, 'cue')
         element(node, 'chord')
     if grace is not None:
-        element(node, 'grace', **{('steal-time-previous' if grace['afterGrace'] else 'steal-time-following'): grace['stealPercent']})
+        marker = element(node, 'grace', **{
+            ('steal-time-previous' if grace['afterGrace'] else 'steal-time-following'): grace['stealPercent']})
+        if grace.get('graceSlash'):
+            marker.set('slash', 'yes')
     if chord and not written_harmonic:
         element(node, 'chord')
     if event is None:
@@ -1853,6 +1856,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 events[-1]['retainedFollowingRest'] = source_notes[owner].get('followingRestBeats', 0)
             if is_grace:
                 events[-1].update(grace=True, graceOrdinal=placement['ordinal'], afterGrace=placement['after'],
+                                  graceSlash=placement['slash'],
                                   stealPercent=placement['steal'], graceWrittenDuration=duration,
                                   principalSourceIdentity=first_event+placement['principal'])
         string_continuations.extend(printed_string_export.continuations(

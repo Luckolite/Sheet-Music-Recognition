@@ -4,7 +4,7 @@
 from collections import defaultdict
 import math
 from .typed_events import event_kind
-from .articulation_export import source_flags
+from .articulation_export import GRACE_SLASH, source_flags
 
 
 def plan(page, ticks):
@@ -60,7 +60,8 @@ def plan(page, ticks):
             raise ValueError('Invalid grace written principal')
         result[i] = dict(start=absolute,
                          duration=duration, grace=grace, principal=p['principalIndex'],
-                         ordinal=p['ordinal'], after=p['afterGrace'], steal=p['stealPercent'])
+                         ordinal=p['ordinal'], after=p['afterGrace'], steal=p['stealPercent'],
+                         slash=grace and bool(note.get('articulations', 0) & GRACE_SLASH))
         if grace:
             groups[p['principalIndex'], p['afterGrace']].append(i)
             budgets[p['principalIndex']] += p['stealPercent']

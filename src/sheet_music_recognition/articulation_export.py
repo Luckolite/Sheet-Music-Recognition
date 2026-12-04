@@ -6,6 +6,8 @@ import xml.etree.ElementTree as ET
 SYMBOLS = ((1, 'accent'), (2, 'strong-accent'), (4, 'staccato'),
            (8, 'tenuto'), (16, 'staccatissimo'))
 MASK = 31
+GRACE = 1 << 15
+GRACE_SLASH = 1 << 31
 
 
 def source_flags(page, index):
@@ -22,9 +24,10 @@ def source_flags(page, index):
             or any(key not in event or key not in source or event[key] != source[key] for key in fields)):
         return 0
     flags = source.get('articulations', 0)
-    if type(flags) is not int or not 0 <= flags <= 0x7fffffff:
+    if (type(flags) is not int or not -GRACE_SLASH <= flags < GRACE_SLASH
+            or flags < 0 and not flags & GRACE):
         raise ValueError('Invalid retained articulation flags')
-    return flags
+    return flags & 0xffffffff
 
 
 def retained(page, index):

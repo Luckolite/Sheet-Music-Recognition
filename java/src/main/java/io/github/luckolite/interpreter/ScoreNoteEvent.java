@@ -1356,6 +1356,7 @@ public record ScoreNoteEvent(
                 && clefBottomDiatonic != CLEF_ALTO
                 && clefBottomDiatonic != CLEF_TENOR) clefBottomDiatonic = CLEF_UNKNOWN;
         articulations &= NoteArticulation.ALL;
+        if ((articulations & NoteOrnament.GRACE) == 0) articulations &= ~NoteOrnament.GRACE_SLASH;
         if (!Float.isFinite(followingRestBeats)
                 || followingRestBeats < 0
                 || followingRestBeats > 16) followingRestBeats = 0;

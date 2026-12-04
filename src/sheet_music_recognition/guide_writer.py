@@ -191,7 +191,13 @@ def encode(score, guide_version=GUIDE_VERSION):
                     or type(y) not in (int, float) or not 0 <= y <= 1
                     or type(accidental) is not int or not -2 <= accidental <= 3):
                 raise ValueError("Invalid open-string touch")
-        normalized_notes.append(dict(row, boundaryTies=row.get("boundaryTies", 0),
+        marks = row.get("articulations", 0)
+        if (type(marks) is not int or not -(1 << 31) <= marks < (1 << 31)
+                or marks < 0 and not marks & (1 << 15)):
+            raise ValueError("Invalid grace slash ownership")
+        if marks < 0:
+            marks &= (1 << 31) - 1
+        normalized_notes.append(dict(row, articulations=marks, boundaryTies=row.get("boundaryTies", 0),
                                      tupletNormalNotes=normal, stemDirection=stem,
                                      kind=0 if kind == "PITCHED" else 1,
                                      visualSize=0 if size == "FULL" else 1,

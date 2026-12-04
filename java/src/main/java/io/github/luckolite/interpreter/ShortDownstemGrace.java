@@ -19,20 +19,32 @@ final class ShortDownstemGrace {
             System.arraycopy(gray, row * width + left, reflected, (bottom - row) * w, w);
         int proved = 0;
         for (int stem = Math.round(x - gap * .63f); stem <= Math.round(x - gap * .26f); stem++) {
-            if (!shortStroke(gray, width, height, stem, y, gap)) continue;
+            if (!shortStroke(gray, width, height, stem, y, gap, 1)) continue;
             if (SlashedGraceFlagInk.count(reflected, w, h, x - left, bottom - y, stem - left, gap) >= 1)
                 proved++;
         }
         return proved >= 2;
     }
 
-    private static boolean shortStroke(byte[] gray, int w, int h, int x, float y, float gap) {
+    static boolean provesUpstem(byte[] gray, int width, int height, float x, float y, float gap) {
+        if (gap < 8 || gap > 30) return false;
+        for (int stem = Math.round(x + gap * .24f); stem <= Math.round(x + gap * .75f); stem++) {
+            if (shortStroke(gray, width, height, stem, y, gap, -1)
+                    && SlashedGraceFlagInk.count(gray, width, height, x, y, stem, gap) == 1)
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean shortStroke(byte[] gray, int w, int h, int x, float y, float gap, int direction) {
         int origin = Math.round(y);
         int last = (int) (gap * 3.2f);
-        if (x < 2 || x + 2 >= w || origin < 1 || origin + last + 1 >= h) return false;
+        int far = origin + direction * last;
+        if (x < 2 || x + 2 >= w || Math.min(origin, far) < 1 || Math.max(origin, far) + 1 >= h)
+            return false;
         int ink = 0, furthest = 0;
         for (int d = Math.round(gap * .47f); d <= last; d++) {
-            int row = origin + d;
+            int row = origin + direction * d;
             if ((gray[row * w + x] & 255) >= 160
                     || (gray[row * w + x - 1] & 255) >= 175
                             && (gray[row * w + x + 1] & 255) >= 175) continue;

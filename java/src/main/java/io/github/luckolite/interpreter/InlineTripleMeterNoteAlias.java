@@ -34,7 +34,7 @@ final class InlineTripleMeterNoteAlias {
                     || note.unbeamedDurationBeats() != 1
                     || note.augmentationDots() != 0
                     || note.tupletDivisor() != 1
-                    || note.articulations() != NoteOrnament.GRACE
+                    || (note.articulations() & ~NoteOrnament.GRACE_SLASH) != NoteOrnament.GRACE
                     || note.tiedFromPrevious()
                     || note.boundaryTies() != 0
                     || note.leadingRestBeats() != 0
