@@ -88,7 +88,7 @@ public class TiltedRawStaffRecoveryTest {
             // Border pixels exercise clipped deskew reads and white padding without staff evidence.
             gray[0] = 31;
             gray[gray.length - 1] = 47;
-            float estimated = OmrMeasurePostProcessor.estimateStaffSlope(labels, W, H);
+            float estimated = StaffLabelProjection.estimateStaffSlope(labels, W, H);
             if (slope == 0f) assertEquals(0f, estimated, 0f);
             else {
                 assertTrue("Tilted recovery branch must execute", Math.abs(estimated) > .001f);

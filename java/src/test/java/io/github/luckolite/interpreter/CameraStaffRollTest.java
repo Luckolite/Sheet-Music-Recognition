@@ -20,7 +20,7 @@ public class CameraStaffRollTest {
             assertNotNull(frame);
             var corrected = frame.rectify(image.labels, image.gray, image.gray, WIDTH, HEIGHT);
             assertNotNull(corrected);
-            assertEquals(0, OmrMeasurePostProcessor.estimateStaffSlope(
+            assertEquals(0, StaffLabelProjection.estimateStaffSlope(
                     corrected.labels(), corrected.width(), corrected.height()), .003f);
             var from = frame.source(.2, .4);
             var to = frame.source(.8, .4);

@@ -4337,7 +4337,7 @@ final class OmrScoreInterpreter {
         }
         var recoveredNaturalGlyphs = new IdentityHashMap<>(beamedThirdNaturals);
         sourceProvedNaturals.forEach(recoveredNaturalGlyphs::putIfAbsent);
-        voicedNotes = ScoreNoteTiming.retainSupportedOpticalGrace(voicedNotes);
+        voicedNotes = WrittenPlacementResolution.retainSupportedOpticalGrace(voicedNotes);
         var capturedAnalysis =
                 new Analysis(
                         voicedNotes,
@@ -16244,7 +16244,7 @@ final class OmrScoreInterpreter {
         }
         // The measure reader already deskews semantic rules. Use that same
         // evidence for missing pitch staffs so an accepted row cannot go silent.
-        float semanticSlope = OmrMeasurePostProcessor.estimateStaffSlope(labels, width, height);
+        float semanticSlope = StaffLabelProjection.estimateStaffSlope(labels, width, height);
         if (Math.abs(semanticSlope) > .001f) {
             int[] deskewed = new int[height];
             for (int y = 0; y < height; y++)

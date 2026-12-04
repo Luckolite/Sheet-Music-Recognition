@@ -25,7 +25,7 @@ public class StaffSkewRegressionTest {
     public void slightPositiveTiltBetweenCoarseAnglesIsRecovered() {
         assertEquals(
                 .003f,
-                OmrMeasurePostProcessor.estimateStaffSlope(rules(.003f), WIDTH, HEIGHT),
+                StaffLabelProjection.estimateStaffSlope(rules(.003f), WIDTH, HEIGHT),
                 .0007f);
     }
 
@@ -33,20 +33,20 @@ public class StaffSkewRegressionTest {
     public void slightNegativeTiltIsRecoveredWithoutSkippingOddRows() {
         assertEquals(
                 -.0042f,
-                OmrMeasurePostProcessor.estimateStaffSlope(rules(-.0042f), WIDTH, HEIGHT),
+                StaffLabelProjection.estimateStaffSlope(rules(-.0042f), WIDTH, HEIGHT),
                 .0007f);
     }
 
     @Test
     public void horizontalThinRulesOnOddRowsStayHorizontal() {
-        assertEquals(0f, OmrMeasurePostProcessor.estimateStaffSlope(rules(0), WIDTH, HEIGHT), 0f);
+        assertEquals(0f, StaffLabelProjection.estimateStaffSlope(rules(0), WIDTH, HEIGHT), 0f);
     }
 
     @Test
     public void missingStaffEvidenceDoesNotInventASlope() {
         assertEquals(
                 0f,
-                OmrMeasurePostProcessor.estimateStaffSlope(new byte[WIDTH * HEIGHT], WIDTH, HEIGHT),
+                StaffLabelProjection.estimateStaffSlope(new byte[WIDTH * HEIGHT], WIDTH, HEIGHT),
                 0f);
     }
 

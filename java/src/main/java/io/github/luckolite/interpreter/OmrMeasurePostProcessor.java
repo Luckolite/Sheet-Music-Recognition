@@ -407,7 +407,7 @@ final class OmrMeasurePostProcessor {
     private static List<StaffRun> findStaffs(
             byte[] labels, byte[] gray, int width, int height, SelectedMeasureOrigins origins) {
         var restBoundaries = PrintedQuarterRestBoundary.forRaster(gray, width, height);
-        float slope = estimateStaffSlope(labels, width, height);
+        float slope = StaffLabelProjection.estimateStaffSlope(labels, width, height);
         int[] rowStrength = new int[height];
         float centerX = width / 2f;
         int staffPixelCount = StaffLabelProjection.projectStaffLabels(labels, 0, width, height, slope, rowStrength);
@@ -1430,7 +1430,7 @@ final class OmrMeasurePostProcessor {
 
     private static final byte[] EMPTY_LABELS = new byte[1024];
 
-    private static boolean emptyLabelRow(byte[] labels, int row, int width) {
+    static boolean emptyLabelRow(byte[] labels, int row, int width) {
         for (int x = 0; x < width;) {
             int span = Math.min(width - x, EMPTY_LABELS.length);
             if (!Arrays.equals(labels, row + x, row + x + span, EMPTY_LABELS, 0, span))
@@ -1438,137 +1438,6 @@ final class OmrMeasurePostProcessor {
             x += span;
         }
         return true;
-    }
-
-    static float estimateStaffSlope(byte[] labels, int width, int height) {
-        return estimateStaffSlope(labels, 0, width, height);
-    }
-
-    static float estimateStaffSlope(byte[] labels, int offset, int width, int height) {
-        return estimateStaffSlope(labels, offset, width, height, false);
-    }
-
-    static float estimateCroppedRoll(byte[] labels, int width, int height) {
-        return estimateStaffSlope(labels, 0, width, height, true);
-    }
-
-    private static float estimateStaffSlope(byte[] labels, int offset, int width, int height,
-            boolean croppedRoll) {
-        // Sampling alternate rows biases thin rules toward horizontal. Keep every
-        // row, and reuse only staff pixels while testing candidate angles.
-        int count = 0, activeColumns = 0;
-        boolean bounded = width > 0 && width <= (1 << 20) && height > 0 && height <= (1 << 20);
-        int[] columnCounts = bounded ? new int[(width + 2) / 3] : null;
-        boolean checkEmptyRows = bounded && width >= 64 && (long) width * height <= labels.length - offset;
-        long flatScore = 0;
-        for (int y = 0, row = offset; y < height; y++, row += width) {
-            if (checkEmptyRows && emptyLabelRow(labels, row, width)) continue;
-            int rowCount = 0;
-            for (int x = 0, column = 0; x < width; x += 3, column++) {
-                if (labels[row + x] != STAFF) continue;
-                rowCount++;
-                if (bounded && columnCounts[column]++ == 0) activeColumns++;
-            }
-            count += rowCount;
-            flatScore += (long) rowCount * rowCount;
-        }
-        if (count == 0) return 0f;
-        // A sampled column contributes at most one pixel to a retained projected row.
-        // Adjacent input rows are one unit apart. On positive half-integers in this
-        // bounded range, the rounding interval extends at least as far below the
-        // upper boundary as the lower one, so projection cannot merge those rows.
-        // For row zero, a float displacement above y + .5 is at least one ULP above it.
-        if (bounded && ((long) count * activeColumns <= flatScore * 1.05
-                || StaffLabelProjection.cannotBeatFlatThreshold(columnCounts, activeColumns, flatScore * 1.05))) return 0f;
-        // Group repeated x coordinates so the angle sweep translates each column once.
-        boolean grouped = bounded && activeColumns <= count / 4;
-        int[] xs = new int[grouped ? activeColumns : count], ys = new int[count];
-        int[] columnEnds = grouped ? new int[activeColumns] : null;
-        if (grouped) {
-            int start = 0, group = 0;
-            for (int col = 0; col < columnCounts.length; col++) {
-                int size = columnCounts[col];
-                if (size > 0) {
-                    columnCounts[col] = start;
-                    start += size;
-                    xs[group] = col * 3;
-                    columnEnds[group++] = start;
-                }
-            }
-        }
-        int index = 0;
-        for (int y = 0, row = offset; y < height; y++, row += width) {
-            if (checkEmptyRows && emptyLabelRow(labels, row, width)) continue;
-            for (int x = 0, col = 0; x < width; x += 3, col++)
-                if (labels[row + x] == STAFF) {
-                    if (grouped) ys[columnCounts[col]++] = y;
-                    else {
-                        xs[index] = x;
-                        ys[index++] = y;
-                    }
-                }
-        }
-        float bestSlope = 0f;
-        float centerX = width / 2f;
-        int[] projection = new int[height];
-        long horizontalScore = bounded ? flatScore
-                : StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, 0f, projection, columnEnds);
-        long bestScore = horizontalScore;
-        // Camera angles and book gutters can exceed the old roughly three-degree range.
-        for (int step = -24; step <= 24; step++) {
-            if (step == 0) continue; // Horizontal score was computed above.
-            float slope = step * 0.006f;
-            long score = StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
-            if (score > bestScore) {
-                bestScore = score;
-                bestSlope = slope;
-            }
-        }
-        // A slight photographic tilt can lie halfway between the coarse angles.
-        // At page width it still moves a rule by several pixels and can hide a row.
-        float coarseSlope = bestSlope;
-        for (int step = -5; step <= 5; step++) {
-            if (step == 0) continue; // The coarse winner was already scored.
-            float slope = coarseSlope + step * .0006f;
-            long score = StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
-            if (score > bestScore) {
-                bestScore = score;
-                bestSlope = slope;
-            }
-        }
-        // Cropped photos can lose the paper edges while retaining the staff rules.
-        // Extend the search only when the normal sweep runs into its angular limit.
-        if (croppedRoll && bounded && Math.abs(coarseSlope) >= 24 * .006f) {
-            float sign = Math.signum(coarseSlope);
-            float steepSlope = bestSlope;
-            long steepScore = bestScore;
-            for (int step = 25; step <= 45; step++) {
-                float slope = sign * step * .006f;
-                long score = StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
-                if (score > steepScore) {
-                    steepScore = score;
-                    steepSlope = slope;
-                }
-            }
-            float steepCoarse = steepSlope;
-            for (int step = -5; step <= 5; step++) {
-                if (step == 0) continue;
-                float slope = steepCoarse + step * .0006f;
-                long score = StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
-                if (score > steepScore) {
-                    steepScore = score;
-                    steepSlope = slope;
-                }
-            }
-            if (steepScore > bestScore * 1.25) {
-                StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, steepSlope, projection, columnEnds);
-                int minimumRuleStrength = Math.max(8, activeColumns / 4);
-                if (!RawStaffLineDetector.detectFromStrength(projection, minimumRuleStrength, height).isEmpty())
-                    return steepSlope;
-            }
-        }
-        if (croppedRoll) return 0f;
-        return bestScore > horizontalScore * 1.05 ? bestSlope : 0f;
     }
 
     private static List<Integer> findBoundaries(

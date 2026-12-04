@@ -59,7 +59,7 @@ public final class StaffSlopeProjectionScratchParityTest {
                     }
                 }
             }
-            assertEquals(slope, OmrMeasurePostProcessor.estimateStaffSlope(labels, width, height), .00001f);
+            assertEquals(slope, StaffLabelProjection.estimateStaffSlope(labels, width, height), .00001f);
         }
     }
 
@@ -71,7 +71,7 @@ public final class StaffSlopeProjectionScratchParityTest {
         for (int index = 0; index < 1024; index++) {
             byte[] labels = labels(index), original = labels.clone();
             float slope =
-                    OmrMeasurePostProcessor.estimateStaffSlope(
+                    StaffLabelProjection.estimateStaffSlope(
                             labels, 60 + index % 121, 48 + index % 95);
             if (slope != 0f) nonzero++;
             word.clear();

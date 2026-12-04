@@ -9,7 +9,7 @@ final class CameraStaffRoll {
     static CameraPerspective detect(byte[] labels, byte[] gray, int width, int height) {
         if (labels == null || gray == null || width < 128 || height < 128
                 || (long) width * height != labels.length || gray.length != labels.length) return null;
-        float slope = OmrMeasurePostProcessor.estimateCroppedRoll(labels, width, height);
+        float slope = StaffLabelProjection.estimateCroppedRoll(labels, width, height);
         if (Math.abs(slope) < .155f) return null;
 
         double cosine = 1 / Math.sqrt(1 + slope * slope), sine = slope * cosine;

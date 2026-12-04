@@ -121,7 +121,7 @@ public final class UnpitchedGraceTimingTest {
                 grace(2, .1f, ScoreNoteEvent.Kind.PITCHED),
                 note(2, .3f, ScoreNoteEvent.Kind.PITCHED),
                 grace(3, .4f, ScoreNoteEvent.Kind.UNPITCHED));
-        var retained = ScoreNoteTiming.retainSupportedOpticalGrace(proposed);
+        var retained = WrittenPlacementResolution.retainSupportedOpticalGrace(proposed);
         assertEquals(proposed.size(), retained.size());
         for (int index : new int[] {0, 3, 6}) {
             assertEquals(proposed.get(index).withArticulations(0), retained.get(index));

@@ -9102,17 +9102,17 @@
     },
     "RegionalStaffSeeds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RegionalStaffSeeds.java",
-      "source_sha256": "76d21efaed4a0f509c118fe78b6238d34112c1f0ff70a4ddcc99eb2a8d497e43",
-      "source_normalized_sha256": "76d21efaed4a0f509c118fe78b6238d34112c1f0ff70a4ddcc99eb2a8d497e43",
-      "reviewed_source_state": "Recognition83 source committed; required source/synthetic checks passed; paired deployment pending",
+      "source_sha256": "393112cd92582ae80285f365fad9fc6bc5c69a3db690511debe82fb23fe16fd2",
+      "source_normalized_sha256": "393112cd92582ae80285f365fad9fc6bc5c69a3db690511debe82fb23fe16fd2",
+      "reviewed_source_state": "committed-app-source",
       "review_note": "Regional staff recovery retains exact producer rows and rejects a shared established raw rule only when aggregate common-five and original per-line support are insufficient. Disjoint prior bands bound predecessor work; incomplete proof retains prior admission. Original Apache-2.0 geometry regressions only; no models, dependencies or wire layout changes.",
-      "standalone_sha256": "71104a792d75d80a5d618046b160a648667bbd8350a313ed42c045392ee3dbae",
+      "standalone_sha256": "756a3c35a111d1392d23597acb878b7cd433bcda678e090e7a76070f3e959c69",
       "license": "Apache-2.0",
       "scoped_reviewed_app_commit": "ad7ef113893dde7b2ab1aedfe377146525c37c52",
       "reviewed_app_state": "Recognition83 reviewed and committed; APK deferred during active goal.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RegionalStaffSeeds.java",
-      "standalone_normalized_sha256": "71104a792d75d80a5d618046b160a648667bbd8350a313ed42c045392ee3dbae",
-      "reviewed_app_commit": "676b79bb44c8520370ae8f55b9d9ceee0d3ecaf8",
+      "standalone_normalized_sha256": "756a3c35a111d1392d23597acb878b7cd433bcda678e090e7a76070f3e959c69",
+      "reviewed_app_commit": "b1a23972ba2fcbbf0187303f3412e7622a4acfef",
       "app_optimization_port_review": "Reuses packed label counts and deskew projection in the app's existing regional recovery.",
       "regional_strip_tracking_review": {
         "reviewed_app_commit": "f6a88ca6d0dbc1f5a8a76b42557b084af60ae5ab",
@@ -9125,7 +9125,7 @@
         "scope": "Same gray-raster scope and invalidation for the raw-staff result, including nested page lifetimes."
       },
       "shared_detector_review": "Namespace-equivalent regional evidence. The rule proof uses bounded row scans and stops after both ink requirements are met.",
-      "parallel_interpreter_review": "Direct owner substitution for shared slope projection."
+      "parallel_interpreter_review": "Verified app/worker and standalone equality after the shared staff, meter crop and optical-grace moves."
     },
     "RepeatedCreditLetterConsensus.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/RepeatedCreditLetterConsensus.java",
@@ -15322,15 +15322,15 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterSignatureGeometry.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterSignatureGeometry.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "8f1b8a9c12675863804df6a17c93292be5a381e3",
+      "reviewed_app_commit": "b1a23972ba2fcbbf0187303f3412e7622a4acfef",
       "reviewed_source_state": "committed-app-source",
       "shared_geometry_review": "Shared local staff and stacked glyph geometry for meter signature candidates.",
-      "source_sha256": "a3dde145d419fcab8acefa04fd928b119255da63e1c1d01eec7b211651e9aa56",
-      "source_normalized_sha256": "a3dde145d419fcab8acefa04fd928b119255da63e1c1d01eec7b211651e9aa56",
-      "standalone_sha256": "0928c7bf256b32c0fe919c41ba2ebfaa20f45db18b26ad373c669a3d8371a20e",
-      "standalone_normalized_sha256": "0928c7bf256b32c0fe919c41ba2ebfaa20f45db18b26ad373c669a3d8371a20e",
+      "source_sha256": "772dd821c2685534392b8c7722451f64a8c8c67e872de6117ffe5d470085478b",
+      "source_normalized_sha256": "772dd821c2685534392b8c7722451f64a8c8c67e872de6117ffe5d470085478b",
+      "standalone_sha256": "6104e8477d00c8666c6c99ce4ea527adad1f4f00e8771cbd0abea549d9e509d5",
+      "standalone_normalized_sha256": "6104e8477d00c8666c6c99ce4ea527adad1f4f00e8771cbd0abea549d9e509d5",
       "shared_rest_and_cache_review": "Shared opening-prefix and recognized-note exclusion geometry.",
-      "parallel_interpreter_review": "Shared whole-note meter head scan, with callers retargeted directly."
+      "parallel_interpreter_review": "Verified app/worker and standalone equality after the shared staff, meter crop and optical-grace moves."
     },
     "MultiRestBarGeometry.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MultiRestBarGeometry.java",
@@ -15601,13 +15601,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffLabelProjection.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffLabelProjection.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "676b79bb44c8520370ae8f55b9d9ceee0d3ecaf8",
+      "reviewed_app_commit": "b1a23972ba2fcbbf0187303f3412e7622a4acfef",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared semantic staff-label projection and slope scoring with existing producer inputs.",
-      "source_sha256": "7abe157ebcab1043aba727aa743906ef9c985c6d4391b0b1b29e743652452977",
-      "source_normalized_sha256": "7abe157ebcab1043aba727aa743906ef9c985c6d4391b0b1b29e743652452977",
-      "standalone_sha256": "c9a4e0ad10cf7289ae5b5b770cb76ec762ae05616119557210f8c43f4acd40a8",
-      "standalone_normalized_sha256": "c9a4e0ad10cf7289ae5b5b770cb76ec762ae05616119557210f8c43f4acd40a8"
+      "parallel_interpreter_review": "Verified app/worker and standalone equality after the shared staff, meter crop and optical-grace moves.",
+      "source_sha256": "7a0816dbe15b956e2285013894b4fac455c1c7d6256404aab027c53a82dfcb76",
+      "source_normalized_sha256": "7a0816dbe15b956e2285013894b4fac455c1c7d6256404aab027c53a82dfcb76",
+      "standalone_sha256": "0b88c5cda3ea35dba0af1127536319e6d57bccf20832448794be1d1cb4c057f5",
+      "standalone_normalized_sha256": "0b88c5cda3ea35dba0af1127536319e6d57bccf20832448794be1d1cb4c057f5"
     },
     "PrintedStaffRuleEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffRuleEvidence.java",
@@ -16853,13 +16853,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenPlacementResolution.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenPlacementResolution.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "41c91944231435c575bca7a268b9d2f5b386631b",
+      "reviewed_app_commit": "b1a23972ba2fcbbf0187303f3412e7622a4acfef",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared grace-edit timing reconstruction, preserving existing validation and both output clocks.",
-      "source_sha256": "0a32bdca765cc055e549a7b8231148a32d893f65cff563a41c83d69afc922e84",
-      "source_normalized_sha256": "0a32bdca765cc055e549a7b8231148a32d893f65cff563a41c83d69afc922e84",
-      "standalone_sha256": "c4eb40a06e398f8acb9ce78983fce57ee6855990f2aea1a594b8730f59b0c5e5",
-      "standalone_normalized_sha256": "c4eb40a06e398f8acb9ce78983fce57ee6855990f2aea1a594b8730f59b0c5e5"
+      "parallel_interpreter_review": "Verified app/worker and standalone equality after the shared staff, meter crop and optical-grace moves.",
+      "source_sha256": "ebfa32207a1fd0d10a3f9594f2a789b42c1fcb0e637a99dcead0e7aca8294170",
+      "source_normalized_sha256": "ebfa32207a1fd0d10a3f9594f2a789b42c1fcb0e637a99dcead0e7aca8294170",
+      "standalone_sha256": "657454fcbcd12e687976e30864063662b8708c03bc8c0f941fabd21af03eee24",
+      "standalone_normalized_sha256": "657454fcbcd12e687976e30864063662b8708c03bc8c0f941fabd21af03eee24"
     },
     "PrintedEighthRestRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedEighthRestRecovery.java",

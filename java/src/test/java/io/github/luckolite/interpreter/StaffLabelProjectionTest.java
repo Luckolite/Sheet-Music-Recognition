@@ -30,8 +30,8 @@ public class StaffLabelProjectionTest {
                 assertArrayEquals(expected, actual);
             }
             byte[] crop = Arrays.copyOfRange(labels, offset, offset + width * height);
-            assertEquals(OmrMeasurePostProcessor.estimateStaffSlope(crop, width, height),
-                    OmrMeasurePostProcessor.estimateStaffSlope(labels, offset, width, height), 0f);
+            assertEquals(StaffLabelProjection.estimateStaffSlope(crop, width, height),
+                    StaffLabelProjection.estimateStaffSlope(labels, offset, width, height), 0f);
         }
     }
 

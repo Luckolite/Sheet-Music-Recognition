@@ -419,7 +419,7 @@ final class RegionalStaffSeeds {
         int localHeight = last - first;
         if (localHeight <= 0) return;
         int offset = first * width;
-        float slope = OmrMeasurePostProcessor.estimateStaffSlope(labels, offset, width, localHeight);
+        float slope = StaffLabelProjection.estimateStaffSlope(labels, offset, width, localHeight);
         int[] projection = new int[localHeight];
         StaffLabelProjection.projectStaffLabels(labels, offset, width, localHeight, slope, projection);
         for (var lines :

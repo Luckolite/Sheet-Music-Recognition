@@ -15,6 +15,34 @@ import java.util.Map;
 final class WrittenPlacementResolution {
     private WrittenPlacementResolution() {}
 
+    /** Discard provisional grace marks whose optical owner cannot supply a pitched clock. */
+    static List<ScoreNoteEvent> retainSupportedOpticalGrace(List<ScoreNoteEvent> notes) {
+        if (notes.stream().noneMatch(ScoreNoteTiming::grace)
+                || notes.stream().noneMatch(n -> n.kind() == ScoreNoteEvent.Kind.UNPITCHED))
+            return notes;
+        List<ScoreNoteEvent> retained = new ArrayList<>(notes);
+        try (var timing = ScoreNoteTiming.beginTimingSession()) {
+            for (int index = 0; index < notes.size(); index++) {
+                var target = notes.get(index);
+                if (!ScoreNoteTiming.grace(target)) continue;
+                ScoreNoteEvent principal = null;
+                if (target.kind() != ScoreNoteEvent.Kind.UNPITCHED) {
+                    boolean afterTarget = false;
+                    for (var event : ScoreNoteTiming.measureVoice(target, notes)) {
+                        if (event == target) afterTarget = true;
+                        if (ScoreNoteTiming.grace(event) && event.kind() != ScoreNoteEvent.Kind.UNPITCHED) continue;
+                        principal = event;
+                        if (afterTarget) break;
+                    }
+                }
+                if (target.kind() == ScoreNoteEvent.Kind.UNPITCHED
+                        || principal != null && principal.kind() == ScoreNoteEvent.Kind.UNPITCHED)
+                    retained.set(index, target.withArticulations(target.articulations() & ~NoteOrnament.GRACE));
+            }
+        }
+        return List.copyOf(retained);
+    }
+
     /** Recomputes affected grace groups using the retained written principals. */
     static Clocks editedClocks(
             List<ScoreNoteEvent> source,
