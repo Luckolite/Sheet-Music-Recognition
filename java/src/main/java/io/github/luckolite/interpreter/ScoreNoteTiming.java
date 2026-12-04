@@ -653,11 +653,11 @@ public final class ScoreNoteTiming {
             }
         }
         double voiceOnset = voiceBeatInMeasure(target, notes, safeBeats);
-        return alignedCrossStaffOnset(target, notes, safeBeats, voiceOnset);
+        return ScoreCrossStaffAttackClock.alignedCrossStaffOnset(target, notes, safeBeats, voiceOnset);
     }
 
     /** Builds the rhythmic clock for one staff without recursively applying cross-staff anchors. */
-    private static double voiceBeatInMeasure(
+    static double voiceBeatInMeasure(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, double safeBeats) {
         var session = SESSION.get();
         if (session == null) return uncachedVoiceBeat(target, notes, safeBeats);
@@ -852,52 +852,14 @@ public final class ScoreNoteTiming {
         return beatInMeasure(target, (float) safeBeats);
     }
 
-    /**
-     * Notes occupying the same horizontal slot on connected staves are one score onset. Optical
-     * damage can nevertheless make each staff's independent duration repair choose a different
-     * beat, which sounds like the parts take turns at a barline. Use the common engraving as a
-     * tie-breaker, then return one of the already-valid staff clocks rather than inventing a new
-     * in-between beat. A note must be the reciprocal nearest attack on the other staff, so a real
-     * leading rest or intentionally staggered entrance remains independent.
-     */
-    private static double alignedCrossStaffOnset(
-            ScoreNoteEvent target,
-            List<ScoreNoteEvent> allNotes,
-            double beatsPerMeasure,
-            double voiceOnset) {
-        double proposed = candidateCrossStaffOnset(target, allNotes, beatsPerMeasure, voiceOnset);
-        if (Math.abs(proposed - voiceOnset) < .0001) return voiceOnset;
-        if (target.staffCount() > 1) {
-            // Validate this staff's full candidate map, so shifting a voice
-            // cannot collapse two attacks. A conflict in an unrelated third
-            // staff must not disable a consistent accompaniment alignment.
-            var voice = measureVoice(target, allNotes);
-            double previous = -1;
-            float position = -1;
-            for (var n : voice) {
-                double candidate =
-                        candidateCrossStaffOnset(
-                                n,
-                                allNotes,
-                                beatsPerMeasure,
-                                voiceBeatInMeasure(n, allNotes, beatsPerMeasure));
-                if (n.positionInMeasure() - position > SAME_ONSET_POSITION
-                        && candidate <= previous + .0001) return voiceOnset;
-                previous = candidate;
-                position = n.positionInMeasure();
-            }
-        }
-        return proposed;
-    }
-
-    private static double candidateCrossStaffOnset(
+    static double candidateCrossStaffOnset(
             ScoreNoteEvent target,
             List<ScoreNoteEvent> allNotes,
             double beatsPerMeasure,
             double voiceOnset) {
         var session = SESSION.get();
         if (session == null)
-            return uncachedCrossStaffCandidate(target, allNotes, beatsPerMeasure, voiceOnset);
+            return ScoreCrossStaffAttackClock.uncachedCrossStaffCandidate(target, allNotes, beatsPerMeasure, voiceOnset);
         var key = new TimingKey(target, beatsPerMeasure, voiceOnset, true);
         Double found = session.get(allNotes, key);
         return found != null
@@ -905,131 +867,7 @@ public final class ScoreNoteTiming {
                 : session.put(
                         allNotes,
                         key,
-                        uncachedCrossStaffCandidate(target, allNotes, beatsPerMeasure, voiceOnset));
-    }
-
-    private static double uncachedCrossStaffCandidate(
-            ScoreNoteEvent target,
-            List<ScoreNoteEvent> allNotes,
-            double beatsPerMeasure,
-            double voiceOnset) {
-        if (target.staffCount() <= 1 || !Float.isFinite(target.positionInMeasure()))
-            return voiceOnset;
-
-        List<ScoreNoteEvent> measure =
-                measureNotes(target, allNotes).stream()
-                        .filter(note -> Float.isFinite(note.positionInMeasure()))
-                        .toList();
-        if (measure.isEmpty()) return voiceOnset;
-
-        List<ScoreNoteEvent> aligned = new ArrayList<>();
-        aligned.add(target);
-        for (int staff = 0; staff < target.staffCount(); staff++) {
-            if (staff == target.staffIndex()) continue;
-            ScoreNoteEvent candidate = nearestNote(measure, staff, target.positionInMeasure());
-            if (candidate == null
-                    || Math.abs(candidate.positionInMeasure() - target.positionInMeasure())
-                            > CROSS_STAFF_ONSET_POSITION) continue;
-            ScoreNoteEvent reciprocal =
-                    nearestNote(measure, target.staffIndex(), candidate.positionInMeasure());
-            if (reciprocal == null
-                    || Math.abs(reciprocal.positionInMeasure() - target.positionInMeasure())
-                            > SAME_ONSET_POSITION) continue;
-            aligned.add(candidate);
-        }
-        if (aligned.size() < 2) return voiceOnset;
-
-        // A fully written note/rest rhythm supplies a stronger shared onset than
-        // an incomplete neighbouring staff's geometric estimate. Conflicting
-        // complete voices keep their own clocks rather than choosing arbitrarily.
-        Double printedOnset = null;
-        for (ScoreNoteEvent anchor : aligned) {
-            List<RhythmGroup> groups = rhythmGroups(measureVoice(anchor, allNotes));
-            if (!ScoreRhythmGeometry.completePrintedRestRhythm(groups, beatsPerMeasure)
-                    && !ScoreRhythmGeometry.completeWrittenRhythm(groups, beatsPerMeasure)) continue;
-            double onset = voiceBeatInMeasure(anchor, allNotes, beatsPerMeasure);
-            if (printedOnset != null && Math.abs(printedOnset - onset) > .0001) return voiceOnset;
-            printedOnset = onset;
-        }
-        if (printedOnset != null) return printedOnset;
-
-        // A complete written voice establishes beat zero even when grace notes
-        // reserve a wide left inset on another staff. Spatial proximity must not
-        // pull that accompaniment toward an incomplete melody's later guess.
-        if (target.leadingRestBeats() == 0)
-            for (ScoreNoteEvent anchor : aligned) {
-                List<RhythmGroup> groups = rhythmGroups(measureVoice(anchor, allNotes));
-                if (groups.isEmpty() || !groups.get(0).contains(anchor) || ScoreRhythmGeometry.leadingRest(groups) > 0)
-                    continue;
-                double total = 0;
-                for (RhythmGroup group : groups)
-                    total += group.writtenDuration() + ScoreRhythmGeometry.followingRest(group);
-                if (Math.abs(total - beatsPerMeasure) < .001
-                        && Math.abs(voiceBeatInMeasure(anchor, allNotes, beatsPerMeasure)) < .001)
-                    return 0;
-            }
-
-        // Use one representative position per staff so a chord cannot pull the shared slot toward
-        // whichever staff happened to expose more noteheads.
-        double positionTotal = 0;
-        float headerShift = 0;
-        List<Double> candidateOnsets = new ArrayList<>();
-        for (ScoreNoteEvent note : aligned) {
-            positionTotal += note.positionInMeasure();
-            headerShift = Math.max(headerShift, systemHeaderShift(note, allNotes));
-            candidateOnsets.add(voiceBeatInMeasure(note, allNotes, beatsPerMeasure));
-        }
-        float alignedPosition =
-                ScoreSystemGeometry.correctedSystemPosition((float) (positionTotal / aligned.size()), headerShift);
-        float firstPosition = 1;
-        for (ScoreNoteEvent note : measure)
-            firstPosition =
-                    Math.min(
-                            firstPosition,
-                            ScoreSystemGeometry.correctedSystemPosition(note.positionInMeasure(), headerShift));
-
-        float ordinaryLimit = MAX_ORDINARY_MEASURE_INSET;
-        for (ScoreNoteEvent note : aligned) {
-            float learnedInset = learnedLeadingInset(note, allNotes);
-            if (Float.isFinite(learnedInset) && learnedInset <= MAX_LEARNABLE_MEASURE_INSET)
-                ordinaryLimit = Math.max(ordinaryLimit, learnedInset + LEARNED_INSET_TOLERANCE);
-        }
-        boolean startsAtBarline = firstPosition <= ordinaryLimit;
-        double sharedGrid = ScoreWrittenVoiceClocks.rhythmicGrid(measure);
-        double spatialOnset =
-                ScoreRhythmGeometry.quantize(
-                        (startsAtBarline
-                                        ? Math.max(0, alignedPosition - firstPosition)
-                                        : alignedPosition)
-                                * beatsPerMeasure,
-                        sharedGrid);
-
-        double best = voiceOnset;
-        double bestDistance = Math.abs(voiceOnset - spatialOnset);
-        for (double candidate : candidateOnsets) {
-            double distance = Math.abs(candidate - spatialOnset);
-            if (distance < bestDistance - .0001
-                    || (Math.abs(distance - bestDistance) <= .0001 && candidate < best)) {
-                best = candidate;
-                bestDistance = distance;
-            }
-        }
-        return best;
-    }
-
-    private static ScoreNoteEvent nearestNote(
-            List<ScoreNoteEvent> notes, int staffIndex, float position) {
-        ScoreNoteEvent best = null;
-        float bestDistance = Float.POSITIVE_INFINITY;
-        for (ScoreNoteEvent note : notes) {
-            if (note.staffIndex() != staffIndex) continue;
-            float distance = Math.abs(note.positionInMeasure() - position);
-            if (distance < bestDistance) {
-                best = note;
-                bestDistance = distance;
-            }
-        }
-        return best;
+                        ScoreCrossStaffAttackClock.uncachedCrossStaffCandidate(target, allNotes, beatsPerMeasure, voiceOnset));
     }
 
     /** Corrects one missing or over-counted beam inside an otherwise even written run. */
@@ -1407,7 +1245,7 @@ public final class ScoreNoteTiming {
      * Learn that shared horizontal shift from the page's systems and remove only the header;
      * extra distance beyond it remains available for a real leading rest.
      */
-    private static float systemHeaderShift(ScoreNoteEvent target, List<ScoreNoteEvent> allNotes) {
+    static float systemHeaderShift(ScoreNoteEvent target, List<ScoreNoteEvent> allNotes) {
         TimingSession session = SESSION.get();
         StaffKey staffKey = new StaffKey(target.staffIndex(), target.staffCount());
         if (session != null) {
@@ -1472,5 +1310,4 @@ public final class ScoreNoteTiming {
         float result = firstPositions.get((firstPositions.size() - 1) / 4);
         return session == null ? result : session.putLeadingInset(allNotes, key, result);
     }
-
 }

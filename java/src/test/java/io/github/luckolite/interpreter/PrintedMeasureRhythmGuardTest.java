@@ -42,7 +42,7 @@ public class PrintedMeasureRhythmGuardTest {
         regions.add(next);
         var expected = new ArrayList<>(upper);
         expected.add(next);
-        assertEquals(expected, PrintedMeasureRhythmGuard.rejectOverlappingRows(regions));
+        assertEquals(expected, WrittenMeasureRowPreservation.rejectOverlappingRows(regions));
     }
 
     @Test
@@ -55,7 +55,7 @@ public class PrintedMeasureRhythmGuardTest {
         var lower = new MeasureRegion(.16f, .9f, .16f, .21f);
         var regions = new ArrayList<>(upper);
         regions.add(lower);
-        assertEquals(regions, PrintedMeasureRhythmGuard.rejectOverlappingRows(regions));
+        assertEquals(regions, WrittenMeasureRowPreservation.rejectOverlappingRows(regions));
     }
 
     @Test
@@ -380,7 +380,7 @@ public class PrintedMeasureRhythmGuardTest {
         byte[] g = paper();
         for (int y = 160; y <= 480; y++) g[y * 1000 + 630] = 0;
         var aligned =
-                PrintedMeasureRhythmGuard.alignPrintedSeparators(
+                WrittenMeasureRowPreservation.alignPrintedSeparators(
                         raw, fitted, notes(1, true, 1), g, 1000, 800);
         assertEquals(.628f, aligned.get(2).right(), .0001f);
         assertEquals(.632f, aligned.get(3).left(), .0001f);
@@ -393,7 +393,7 @@ public class PrintedMeasureRhythmGuardTest {
         for (int y = 160; y <= 480; y++) g[y * 1000 + 630] = 0;
         assertEquals(
                 fitted,
-                PrintedMeasureRhythmGuard.alignPrintedSeparators(
+                WrittenMeasureRowPreservation.alignPrintedSeparators(
                         raw, fitted, notes(1, false, 1), g, 1000, 800));
     }
 }

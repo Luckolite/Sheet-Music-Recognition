@@ -41,7 +41,7 @@ public class CountNeutralBoundaryTest {
     }
 
     List<MeasureRegion> result() {
-        return PrintedMeasureRhythmGuard.preserveCountNeutralRows(raw, fitted, gray, W, H);
+        return WrittenMeasureRowPreservation.preserveCountNeutralRows(raw, fitted, gray, W, H);
     }
 
     @Test
@@ -85,7 +85,7 @@ public class CountNeutralBoundaryTest {
     public void noRawPixelsCannotInventBoundaryProof() {
         assertEquals(
                 fitted,
-                PrintedMeasureRhythmGuard.preserveCountNeutralRows(raw, fitted, null, W, H));
+                WrittenMeasureRowPreservation.preserveCountNeutralRows(raw, fitted, null, W, H));
     }
 
     @Test

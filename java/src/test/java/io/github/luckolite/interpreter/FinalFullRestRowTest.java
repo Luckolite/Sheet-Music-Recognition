@@ -97,7 +97,7 @@ public class FinalFullRestRowTest {
         fitted.add(later);
         assertEquals(
                 fitted,
-                PrintedMeasureRhythmGuard.preserveFinalRestRow(
+                WrittenMeasureRowPreservation.preserveFinalRestRow(
                         List.of(whole, later), fitted, p.labels, p.gray, w, h));
     }
 }

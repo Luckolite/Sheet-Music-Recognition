@@ -316,7 +316,7 @@ final class MeasureNumberReconciler {
             var a = row.measures.get(i);
             var b = row.measures.get(i + 1);
             float center = (a.right() + b.left()) * .5f;
-            if (PrintedMeasureRhythmGuard.printedBarline(system, center, gray, width, height)) continue;
+            if (PrintedMeasureBoundaryEvidence.printedBarline(system, center, gray, width, height)) continue;
             if (cut >= 0 || a.cadenceQuarterBeats() != 0 || b.cadenceQuarterBeats() != 0
                     || Math.min(regionWidth(a), regionWidth(b)) > narrow) return -1;
             cut = i;
@@ -624,7 +624,7 @@ final class MeasureNumberReconciler {
             boolean falseExtra = count == dominant + 1 && narrowest < referenceWidth * .46f;
             boolean missedBoundary = count + 1 == dominant && widest > referenceWidth * 1.65f;
             var fitted = falseExtra || missedBoundary ? fitCount(row.measures, dominant) : row.measures;
-            if (missedBoundary && PrintedMeasureRhythmGuard.paperContradictsSingleSplit(
+            if (missedBoundary && PrintedMeasureBoundaryEvidence.paperContradictsSingleSplit(
                     row.measures, fitted, gray, width, height)) fitted = row.measures;
             result.addAll(fitted);
         }

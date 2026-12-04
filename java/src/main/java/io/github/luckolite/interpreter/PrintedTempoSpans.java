@@ -7,6 +7,7 @@ import static io.github.luckolite.interpreter.ScoreExpressiveEvent.*;
 
 /** Connects proved text, extension ink, and numeric endpoints without converting pixels to beats. */
 final class PrintedTempoSpans {
+    static final boolean PACKS_LAST_COLUMNS = true;
     static final float[] STAFF_PROBE_FRACTIONS = {.125f, .25f, .375f, .5f, .625f, .75f, .875f};
     private static final java.util.regex.Pattern FASTER = java.util.regex.Pattern.compile("(?i)\\s*(?:[mpf]{1,3}\\s+)?faster\\s*[-.!]*\\s*");
     static final String SOURCE = "printed-tempo-dash-span";
@@ -40,39 +41,7 @@ final class PrintedTempoSpans {
         if (runs.isEmpty()) return score;
         var systems = new ArrayList<PrintedDashSpan.SystemBand>();
         int[] row = new int[score.measures().size()];
-        for (int i = 0; i < score.measures().size(); i++) {
-            var m = score.measures().get(i);
-            if (systems.isEmpty()
-                    || Math.abs(m.top() - systems.get(systems.size() - 1).top()) > gy * 2)
-                systems.add(
-                        new PrintedDashSpan.SystemBand(
-                                m.left(), m.right(), m.top(), m.bottom(), Float.NaN));
-            else {
-                var s = systems.remove(systems.size() - 1);
-                systems.add(
-                        new PrintedDashSpan.SystemBand(
-                                Math.min(s.left(), m.left()),
-                                Math.max(s.right(), m.right()),
-                                Math.min(s.top(), m.top()),
-                                Math.max(s.bottom(), m.bottom()),
-                                s.lastColumn()));
-            }
-            row[i] = systems.size() - 1;
-        }
-        float[] lastColumns = new float[systems.size()];
-        Arrays.fill(lastColumns, Float.NaN);
-        for (var n : score.notes()) {
-            var m = score.measures().get(n.measureIndex());
-            int at = row[n.measureIndex()];
-            float x = m.left() + n.positionInMeasure() * (m.right() - m.left());
-            float prior = lastColumns[at];
-            lastColumns[at] = Float.isFinite(prior) ? Math.max(prior, x) : x;
-        }
-        for (int i = 0; i < systems.size(); i++) {
-            var system = systems.get(i);
-            systems.set(i, new PrintedDashSpan.SystemBand(system.left(), system.right(),
-                    system.top(), system.bottom(), lastColumns[i]));
-        }
+        PrintedTempoSpanSystems.project(score, gy, systems, row);
         var upperStaffTops = grandStaff ? PrintedTempoSpanOwnership.grandStaffTops(systems, staffs, height) : List.<Float>of();
         if (grandStaff && upperStaffTops.isEmpty()) return score;
         var ownershipSystems = grandStaff ? systems : PrintedTempoSpanOwnership.printedOwnershipSystems(systems, staffs, gray, width, height);

@@ -23,20 +23,20 @@ public class PrintedOpeningPreservationTest {
     public void restoresWrittenPickupWithoutUndoingRestExpansion() {
         assertEquals(
                 List.of(first, second, rest, rest),
-                PrintedMeasureRhythmGuard.preserveWrittenOpening(raw, fitted, List.of(note(true))));
+                WrittenMeasureRowPreservation.preserveWrittenOpening(raw, fitted, List.of(note(true))));
     }
 
     @Test
     public void anEmptyHeaderHasNoPickupToRestore() {
         assertSame(
-                fitted, PrintedMeasureRhythmGuard.preserveWrittenOpening(raw, fitted, List.of()));
+                fitted, WrittenMeasureRowPreservation.preserveWrittenOpening(raw, fitted, List.of()));
     }
 
     @Test
     public void ordinaryNotesDoNotOverrideTheMeasureFit() {
         assertSame(
                 fitted,
-                PrintedMeasureRhythmGuard.preserveWrittenOpening(
+                WrittenMeasureRowPreservation.preserveWrittenOpening(
                         raw, fitted, List.of(note(false))));
     }
 
@@ -45,7 +45,7 @@ public class PrintedOpeningPreservationTest {
         var partial = List.of(new MeasureRegion(.1f, .3f, .2f, .3f), rest);
         assertSame(
                 partial,
-                PrintedMeasureRhythmGuard.preserveWrittenOpening(
+                WrittenMeasureRowPreservation.preserveWrittenOpening(
                         raw, partial, List.of(note(true))));
     }
 }

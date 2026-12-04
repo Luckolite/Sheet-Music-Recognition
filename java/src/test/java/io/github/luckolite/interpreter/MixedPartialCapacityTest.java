@@ -86,8 +86,8 @@ public class MixedPartialCapacityTest {
     }
 
     List<MeasureRegion> result() {
-        var before = PrintedMeasureRhythmGuard.preserveCountNeutralRows(raw, fitted, gray, W, H);
-        return PrintedMeasureRhythmGuard.preservePartialWrittenBars(
+        var before = WrittenMeasureRowPreservation.preserveCountNeutralRows(raw, fitted, gray, W, H);
+        return WrittenMeasureRowPreservation.preservePartialWrittenBars(
                 raw, before, notes, List.of(), gray, W, H);
     }
 

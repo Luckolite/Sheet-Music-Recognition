@@ -4360,6 +4360,18 @@
       "standalone_sha256": "49beabc936be21ac5a862d64887f62d61ee7d407cbcbcda27054ebcbd07347eb",
       "reviewed_app_commit": "28889c6160420f03f1ce778e652db95fef25b034"
     },
+    "FaintQuarterRestBudgetOps.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintQuarterRestBudgetOps.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FaintQuarterRestBudgetOps.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared exact work, allocation and collection charges; existing scalar and packed raster paths retained.",
+      "source_sha256": "d6c15dbd0ef63b0a06da87d1439ff7237ea109a9804d3fde266b34fd096eb150",
+      "source_normalized_sha256": "d6c15dbd0ef63b0a06da87d1439ff7237ea109a9804d3fde266b34fd096eb150",
+      "standalone_sha256": "8f3f4e1a5fbe1e3e377c82ca5a48d3b19f5acf6d782f0d6abf8f3aea8a2513e0",
+      "standalone_normalized_sha256": "8f3f4e1a5fbe1e3e377c82ca5a48d3b19f5acf6d782f0d6abf8f3aea8a2513e0"
+    },
     "FaintQuarterRestInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintQuarterRestInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FaintQuarterRestInk.java",
@@ -5730,15 +5742,15 @@
         "scope": "Unanchored measure-count split guard and raster wiring. Broader source differences remain subject to review."
       },
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureNumberReconciler.java",
-      "source_sha256": "5e0dd369a2186350f7adcc48f292504ed41a477cc02f1cea7f712c0579325f9d",
-      "reviewed_app_commit": "7e364b920c8a78e11b3ac46801604ce241a7c79d",
-      "source_normalized_sha256": "5e0dd369a2186350f7adcc48f292504ed41a477cc02f1cea7f712c0579325f9d",
+      "source_sha256": "499bb2f796dc02292a4aaeb2999e55b06b1ed5c33faf3e32cc5bd4ba2a5d17f5",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "source_normalized_sha256": "499bb2f796dc02292a4aaeb2999e55b06b1ed5c33faf3e32cc5bd4ba2a5d17f5",
       "reviewed_source_state": "Committed paired recognition47/guide286/audio80 sources; final cumulative package, deployment and runtime verification remain pending.",
       "review_note": "Separate zero-offset agreement from at least two trusted printed system starts from an unknown first-measure number.",
       "scoped_reviewed_app_commit": "21815e0e7f8fc53e0cc41b9667eae3f9be85d4f7",
-      "standalone_sha256": "cfaf85bf37bd7401ca934d850288e63dbe31544dd15ac527ae83d9524d9a700b",
+      "standalone_sha256": "c6c055b1af536a8d91be3dc5c4f163c961e193585d3687b7b6c6493dbfa8d87f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureNumberReconciler.java",
-      "standalone_normalized_sha256": "cfaf85bf37bd7401ca934d850288e63dbe31544dd15ac527ae83d9524d9a700b",
+      "standalone_normalized_sha256": "c6c055b1af536a8d91be3dc5c4f163c961e193585d3687b7b6c6493dbfa8d87f",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
       "optimization_port_review": "Skips row-layout and token routing work when no measure numbers were supplied.",
       "benchmark_replay_review": {
@@ -5747,7 +5759,8 @@
         "standalone_lf_sha256": "50466ca1506fb0476171bfcfca955489c4255a1f7f2759cc09dfb9ce0d402961",
         "scope": "Matching early return preserves detected system bars when independently printed anchors already account for the gap. Existing app-only lower-margin and terminal-system logic remains."
       },
-      "shared_notation_review": "Identical measure numbering and row reconciliation source. The compile-time margin policy and the terminal rhythm proof retain the prior behavior of each build."
+      "shared_notation_review": "Identical measure numbering and row reconciliation source. The compile-time margin policy and the terminal rhythm proof retain the prior behavior of each build.",
+      "parallel_interpreter_review": "Direct retarget of printed separator and paper bounds to shared evidence."
     },
     "MeasureRegion.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureRegion.java",
@@ -8375,22 +8388,35 @@
       },
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
+    "PrintedExpressionPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedExpressionPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedExpressionPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time selection keeps the standalone metric scan and written tempo entry requirement.",
+      "source_sha256": "310226429c8cbdcf6c8e8f0c75241920c2cd430d2e9410d92e3e12239f6088ae",
+      "source_normalized_sha256": "310226429c8cbdcf6c8e8f0c75241920c2cd430d2e9410d92e3e12239f6088ae",
+      "standalone_sha256": "2538a6c00d0491ed909dd4bc3c71eecb72ac06e6ff49a203dca0906c54bc674e",
+      "standalone_normalized_sha256": "2538a6c00d0491ed909dd4bc3c71eecb72ac06e6ff49a203dca0906c54bc674e"
+    },
     "PrintedExpressionGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedExpressionGlyphs.java",
-      "source_sha256": "a73a6ef76d68a6daaa282651e1bdcd7e4104c4f0c947767afe026979d5adac63",
-      "source_normalized_sha256": "a73a6ef76d68a6daaa282651e1bdcd7e4104c4f0c947767afe026979d5adac63",
-      "reviewed_app_commit": "178cfc4718fd515981ed678997f76a983011dca5",
+      "source_sha256": "a952f6f65dc98e08620af964e47c487b569015f21129800f8b0a7cb375cb2394",
+      "source_normalized_sha256": "a952f6f65dc98e08620af964e47c487b569015f21129800f8b0a7cb375cb2394",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
       "reviewed_source_state": "Committed reviewed source; scoped paired Java token/literal or documented OCR adapter parity verified.",
       "review_note": "Read complete metric pulse equations that extend beyond the terminal barline and courtesy meter.",
       "scoped_reviewed_app_commit": "5a83c7704ff14579edcf52af5c1ab8e8e719a4d7",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedExpressionGlyphs.java",
-      "standalone_sha256": "f4bab01bce3a8930082603433c077a3f4a330a4761dc744929d981f32e4f4fe0",
-      "standalone_normalized_sha256": "f4bab01bce3a8930082603433c077a3f4a330a4761dc744929d981f32e4f4fe0",
+      "standalone_sha256": "66c2840a6f4636dcb8d9fa619b1320a3263ebd285f93b8f13ec1dbdd0ff8e232",
+      "standalone_normalized_sha256": "66c2840a6f4636dcb8d9fa619b1320a3263ebd285f93b8f13ec1dbdd0ff8e232",
       "app_optimization_port_review": "Scans printed expression components with shared crop scratch while preserving the app's pulse and note selection.",
       "ruled_caesura_review": {
         "reviewed_app_commit": "a34debddeef8f59129d9b370024394e89c813fd8",
         "scope": "Mirrors optical recognition of the ruled two-stroke caesura; prior differences keep their existing provenance."
-      }
+      },
+      "parallel_interpreter_review": "Namespace-identical glyph detection with both original metric-pulse scans selected at compile time."
     },
     "PrintedFallOffContours.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedFallOffContours.java",
@@ -8467,6 +8493,30 @@
       "source_normalized_sha256": "37eeb35d64259b2323417d858f77ffea99e70822aa80ca21453a9a0f15840ddf",
       "standalone_sha256": "d7465fa3d2321ea93c126e9fa6aa55f26b87f9f25e7c5744021a57592e20c7f7",
       "reviewed_app_commit": "28889c6160420f03f1ce778e652db95fef25b034"
+    },
+    "PrintedMeasureBoundaryEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedMeasureBoundaryEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedMeasureBoundaryEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed measure separator and paper support checks.",
+      "source_sha256": "76e76fb5c9b14b498992f57bc217613585357bfaf13bedffd85341e287582c24",
+      "source_normalized_sha256": "76e76fb5c9b14b498992f57bc217613585357bfaf13bedffd85341e287582c24",
+      "standalone_sha256": "3fd28ef077a8f1cb1ad3af5f4c8b51144f4ebe31e21094b02bb352317ec36c85",
+      "standalone_normalized_sha256": "3fd28ef077a8f1cb1ad3af5f4c8b51144f4ebe31e21094b02bb352317ec36c85"
+    },
+    "WrittenMeasureRowPreservation.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenMeasureRowPreservation.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenMeasureRowPreservation.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared verification of complete written measures and rows.",
+      "source_sha256": "e84a49af4314ffe9c090cea59354acff8ab35b7d460e2bb9b92037aabe8d4898",
+      "source_normalized_sha256": "e84a49af4314ffe9c090cea59354acff8ab35b7d460e2bb9b92037aabe8d4898",
+      "standalone_sha256": "f463ba446caea956b7f34da4b5491eb49b9119f9fbe6cc689d359e07b8a5c5b1",
+      "standalone_normalized_sha256": "f463ba446caea956b7f34da4b5491eb49b9119f9fbe6cc689d359e07b8a5c5b1"
     },
     "PrintedMeasureRhythmGuard.java": {
       "complete_sequential_measure_review": {
@@ -9190,6 +9240,18 @@
       "standalone_normalized_sha256": "1a0fa1e21dcbbfa18771a4641c3dbc315447c9cc0043e36352aa3977f6ae234d",
       "shared_tempo_call_review": "Namespace-equivalent page continuation calls use the shared printed tempo span ownership.",
       "shared_expression_column_review": "Direct caller of the relocated expression ownership and rebasing code."
+    },
+    "PrintedTempoSpanSystems.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpanSystems.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoSpanSystems.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared system and last-column projection preserving the standalone packed implementation.",
+      "source_sha256": "e7e9616c4f4811bcd0e2a7475018435c913e44bb572174cdbd52eeedad16d774",
+      "source_normalized_sha256": "e7e9616c4f4811bcd0e2a7475018435c913e44bb572174cdbd52eeedad16d774",
+      "standalone_sha256": "bdaed08ee7a04e39c4640aed8fa91bc1d63eba249f8a00e5a6910655d7c59d34",
+      "standalone_normalized_sha256": "bdaed08ee7a04e39c4640aed8fa91bc1d63eba249f8a00e5a6910655d7c59d34"
     },
     "PrintedTempoSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpans.java",
@@ -10219,6 +10281,18 @@
       "app_optimization_port_review": "Shares packed ink components in the same staff-local dynamics proof.",
       "shared_dynamics_ties_review": "Namespace-equivalent detector with existing event-admission policy selected at the paired-wedge caller. Shared staff votes, bounded same-staff glyph grouping, and backend-selected paper scan preserve each runtime output."
     },
+    "PrintedTempoBoundary.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoBoundary.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoBoundary.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared tempo-column selection and directional geometry.",
+      "source_sha256": "6e4d8f21a10f8aa084e1db8097b63a756f92a59f7d9b1fd2600a5d877fe60cac",
+      "source_normalized_sha256": "6e4d8f21a10f8aa084e1db8097b63a756f92a59f7d9b1fd2600a5d877fe60cac",
+      "standalone_sha256": "de1caa85649b44d47d4aba8d4db1835a6f441831ba11e78997f7c080600a1e7b",
+      "standalone_normalized_sha256": "de1caa85649b44d47d4aba8d4db1835a6f441831ba11e78997f7c080600a1e7b"
+    },
     "ScoreExpressionDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreExpressionDetector.java",
       "source_sha256": "dba2b70e7de513d5d734f2e0af71ac3e9825a453cb31b7ae4835c8305bbfa415",
@@ -10590,6 +10664,30 @@
       "source_normalized_sha256": "a2ea4651470ed03501fb49f514bf9599d07c9a45c01e36d3af3f8031ff17d84f",
       "standalone_sha256": "c4157e7c140c554fba638da7bb215bf0178cfaf1422c4be54b002308ef3fd864",
       "standalone_normalized_sha256": "c4157e7c140c554fba638da7bb215bf0178cfaf1422c4be54b002308ef3fd864"
+    },
+    "ScoreCrossStaffAttackClock.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreCrossStaffAttackClock.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreCrossStaffAttackClock.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared reciprocal cross-staff attack timing with per-build cache rules retained.",
+      "source_sha256": "642aff51b70a42f266292fa8f215931657df46310657c11bdaa46f61f2e20abe",
+      "source_normalized_sha256": "642aff51b70a42f266292fa8f215931657df46310657c11bdaa46f61f2e20abe",
+      "standalone_sha256": "ecc7b7304edf42fea07d3d7f10683768ead921396929dbec665d3d0e575eb7db",
+      "standalone_normalized_sha256": "ecc7b7304edf42fea07d3d7f10683768ead921396929dbec665d3d0e575eb7db"
+    },
+    "ScoreCrossStaffClockPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreCrossStaffClockPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreCrossStaffClockPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time selection keeps the paired dense tuplet proof and filtered-list representation.",
+      "source_sha256": "b1da1a896329a5e6e6eb909127c221548d28b5c3e73c9b788744c5d103b639b1",
+      "source_normalized_sha256": "b1da1a896329a5e6e6eb909127c221548d28b5c3e73c9b788744c5d103b639b1",
+      "standalone_sha256": "1c032fd81abe23ca0f5baffe0f193d4655e7d6927875804336d10c39fdbf13dc",
+      "standalone_normalized_sha256": "1c032fd81abe23ca0f5baffe0f193d4655e7d6927875804336d10c39fdbf13dc"
     },
     "ScoreNoteTiming.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreNoteTiming.java",
@@ -12582,6 +12680,18 @@
       "source_normalized_sha256": "110ff8a797f2e816d2fdca87d05f31d2171034bc62639d32c107ea4421027a62",
       "standalone_sha256": "f7766163dda811254949693be052c9dcaa29a854006f8156c0a5e6e880814cd0",
       "standalone_normalized_sha256": "f7766163dda811254949693be052c9dcaa29a854006f8156c0a5e6e880814cd0"
+    },
+    "TempoEquationDetection.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoEquationDetection.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoEquationDetection.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a66b5524f8d92b1737215cc9752b0da4a8a28df6",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared isolation, prefix raster and equation word checks with existing source-specific entry shortcuts.",
+      "source_sha256": "b047182dfd17b6cf1ecfb5fdf98ecaf730ff78c33d715e5f0acfb6d776feda37",
+      "source_normalized_sha256": "b047182dfd17b6cf1ecfb5fdf98ecaf730ff78c33d715e5f0acfb6d776feda37",
+      "standalone_sha256": "54a6eb9a903839574d6224653bcfaec953c2e128b6d3e8d5a6ec3d538efdc164",
+      "standalone_normalized_sha256": "54a6eb9a903839574d6224653bcfaec953c2e128b6d3e8d5a6ec3d538efdc164"
     },
     "TempoChangeDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoChangeDetector.java",

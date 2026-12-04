@@ -70,7 +70,7 @@ public class UnbalancedPrintedVoiceMeasureCutTest {
                         new MeasureRegion(.04f, .498f, 60f / H, 170f / H),
                         new MeasureRegion(.502f, .96f, 60f / H, 170f / H));
         var result =
-                PrintedMeasureRhythmGuard.alignPrintedSeparators(
+                WrittenMeasureRowPreservation.alignPrintedSeparators(
                         List.of(region), proposed, notes(), page(true, 130, false), W, H);
         assertEquals(.678f, result.get(0).right(), .003f);
     }

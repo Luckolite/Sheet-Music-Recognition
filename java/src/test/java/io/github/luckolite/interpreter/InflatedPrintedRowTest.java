@@ -45,7 +45,7 @@ public class InflatedPrintedRowTest {
                                 bar(.31f, .5f),
                                 bar(.51f, .7f),
                                 bar(.71f, .9f));
-            var got = PrintedMeasureRhythmGuard.preserveCountNeutralRows(raw, fitted, g, w, h);
+            var got = WrittenMeasureRowPreservation.preserveCountNeutralRows(raw, fitted, g, w, h);
             var expected = kind == 1 || kind == 2 || kind == 4 ? fitted : raw;
             if (!got.equals(expected))
                 throw new AssertionError("kind=" + kind + " got=" + got.size());

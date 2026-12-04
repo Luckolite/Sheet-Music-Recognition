@@ -89,7 +89,7 @@ public class PrintedTupletCapacityTest {
     }
 
     List<MeasureRegion> result(byte[] g) {
-        return PrintedMeasureRhythmGuard.preservePartialWrittenBars(
+        return WrittenMeasureRowPreservation.preservePartialWrittenBars(
                 raw, fitted, notes, List.of(), g, W, H);
     }
 

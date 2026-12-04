@@ -90,7 +90,7 @@ public class CompleteWrittenMeasureCapacityTest {
     }
 
     private List<MeasureRegion> reconcile() {
-        return PrintedMeasureRhythmGuard.preservePartialWrittenBars(raw, fitted, notes, rests,
+        return WrittenMeasureRowPreservation.preservePartialWrittenBars(raw, fitted, notes, rests,
                 gray, WIDTH, HEIGHT);
     }
 }
