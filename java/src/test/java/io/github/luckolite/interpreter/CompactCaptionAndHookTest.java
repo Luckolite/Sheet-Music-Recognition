@@ -45,7 +45,7 @@ public final class CompactCaptionAndHookTest {
     }
 
     private static boolean caption(byte[] raster) {
-        return TripletRhythmDetector.joinedNumeralSharesCaption(raster, WIDTH, HEIGHT, 66, 34, 74, 49, GAP);
+        return JoinedTupletEvidence.joinedNumeralSharesCaption(raster, WIDTH, HEIGHT, 66, 34, 74, 49, GAP);
     }
 
     private static boolean hook(byte[] raster) throws Exception {
