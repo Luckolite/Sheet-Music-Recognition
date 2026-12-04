@@ -13,19 +13,11 @@ as **`score-reader`** (PyPI package and command) and **`score_reader`** (Python 
 **Code and weights are Apache-2.0 licensed, including commercial and closed-source use.**
 You do not need to publish your own code. Follow the [license and notice requirements](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/licensing.md).
 
-## Benchmarks
-
-| Latest results | Coverage |
-| --- | --- |
-| [Real scores and recognition/export times](benchmarks/corpus/BASELINE.md) | Engraved pages, phone photos, scanned piano systems, and a dense full-page subset |
-| [Full-page piano accuracy and timings](benchmarks/complex/README.md) | Multi-system chord study and three-voice counterpoint |
-| [Four-page smoke test and timings](benchmarks/heldout/README.md) | Tilted accidentals, mixed rhythms, faint ledger lines, and piano chords |
-
-## Install & Use
-
 ### 📱 Android Demo
 
 Import a PDF or image, then generate a play-along track. Download on [Google Play](https://play.google.com/store/apps/details?id=com.musicsheets)
+
+## Install & Use
 
 ### 🐍 Python/Java Usage
 
@@ -96,6 +88,14 @@ Layout changes apply only to the engraved PDF. The separate `[pdf]` extra
 enables scanned PDF input. Runtime wheels target Windows x86-64,
 Linux x86-64 with glibc 2.28 or newer, and macOS on Intel and Apple Silicon.
 LilyPond and its bundled components retain their own licenses.
+
+## Benchmarks
+
+| Latest results | Coverage |
+| --- | --- |
+| [Real scores and recognition/export times](benchmarks/corpus/BASELINE.md) | Engraved pages, phone photos, scanned piano systems, and a dense full-page subset |
+| [Full-page piano accuracy and timings](benchmarks/complex/README.md) | Multi-system chord study and three-voice counterpoint |
+| [Four-page smoke test and timings](benchmarks/heldout/README.md) | Tilted accidentals, mixed rhythms, faint ledger lines, and piano chords |
 
 ## Integration and model
 
