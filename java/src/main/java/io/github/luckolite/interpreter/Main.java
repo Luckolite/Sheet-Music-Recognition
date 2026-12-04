@@ -164,7 +164,7 @@ public final class Main {
                     rectified.width(), rectified.height(), camera.rectify(annotations), physicalPage,
                     initialMeter, initialKey, standardViolin);
             var score = (ScorePageInterpretation) result.get("score");
-            if (score.notes().size() < 12 || score.measures().size() < 2
+            if (score.notes().size() < CameraPaperBoundary.MIN_RECTIFIED_NOTES || score.measures().size() < CameraPaperBoundary.MIN_RECTIFIED_MEASURES
                     || !((List<?>) result.get("tablatureWarnings")).isEmpty()) return null;
             CameraSourceProjection.restore(result, score, camera, width, height, rectified.height());
             return result;
@@ -188,7 +188,7 @@ public final class Main {
                     width, height, camera.rectify(annotations), physicalPage,
                     initialMeter, initialKey, standardViolin);
             var score = (ScorePageInterpretation) result.get("score");
-            if (score.notes().size() < 12 || score.measures().size() < 2
+            if (score.notes().size() < CameraPaperBoundary.MIN_RECTIFIED_NOTES || score.measures().size() < CameraPaperBoundary.MIN_RECTIFIED_MEASURES
                     || !((List<?>) result.get("tablatureWarnings")).isEmpty()) return null;
             CameraSourceProjection.restoreCurved(result, score, camera, width, height);
             return result;

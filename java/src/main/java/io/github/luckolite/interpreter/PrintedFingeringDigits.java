@@ -109,7 +109,7 @@ final class PrintedFingeringDigits {
         TripletFingeringEvidence.assignStaffOverlaidTripletOnes(gray, normalized, width, height, score, heads, candidates, ambiguous);
         SixthFingeringEvidence.assignHighStraightDyadFingerings(gray, normalized, width, height, words, score, heads,
                 candidates, ambiguous);
-        for (var mark : FingeringAnnotationFilter.captureChordFingeringThrees(
+        for (var mark : FingeringStaffRuleEvidence.captureChordFingeringThrees(
                 words, score, gray, normalized,
                 width, height)) {
             if (candidates[mark.noteIndex()] == null && !ambiguous[mark.noteIndex()])

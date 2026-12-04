@@ -1758,17 +1758,17 @@
   "files": {
     "CameraPaperBoundary.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CameraPaperBoundary.java",
-      "source_sha256": "09911fc13451333dc1a0b92554905e67b1d0426725503ffd485ef380c5ec62e5",
-      "source_normalized_sha256": "09911fc13451333dc1a0b92554905e67b1d0426725503ffd485ef380c5ec62e5",
+      "source_sha256": "9aaf42384a2aa2b8273e1e761d3f9c3e83dfccb91b72aa2367a016cdf39f57db",
+      "source_normalized_sha256": "9aaf42384a2aa2b8273e1e761d3f9c3e83dfccb91b72aa2367a016cdf39f57db",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CameraPaperBoundary.java",
-      "standalone_sha256": "261c5ff35f122c4ecc720091616c19c462c712f0947041eea121118eddbdeef0",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "standalone_sha256": "684cb849e23bb7484e4f494364563e17a073fb183ab45a3be6be9a83e3bd2608",
+      "reviewed_app_commit": "41c91944231435c575bca7a268b9d2f5b386631b",
       "license": "Apache-2.0",
       "review_note": "Package-normalized pair for the verified camera and ledger articulation scope.",
-      "standalone_normalized_sha256": "261c5ff35f122c4ecc720091616c19c462c712f0947041eea121118eddbdeef0",
+      "standalone_normalized_sha256": "684cb849e23bb7484e4f494364563e17a073fb183ab45a3be6be9a83e3bd2608",
       "reviewed_source_state": "committed-app-source",
       "benchmark_review_note": "Equivalent after package declaration. Camera geometry and source-backed staff retention.",
-      "parallel_interpreter_review": "Identical reconciled camera boundary source with explicit proof raster selection from each reader."
+      "parallel_interpreter_review": "Shared photographic score acceptance cutoffs, inlined into the original caller predicates."
     },
     "CameraPaperBoundaryTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CameraPaperBoundaryTest.java",
@@ -15211,13 +15211,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FingeringStaffRuleEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FingeringStaffRuleEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "6f1eb4847276beaecb0312dcfd6371c9b77bfb17",
+      "reviewed_app_commit": "41c91944231435c575bca7a268b9d2f5b386631b",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared staff-rule lobes, shaft ownership and fingering text geometry.",
-      "source_sha256": "27bc9e84325fd44c96c305b01eaf813f44dcb771b5a83b1184a54ad71b15447c",
-      "source_normalized_sha256": "27bc9e84325fd44c96c305b01eaf813f44dcb771b5a83b1184a54ad71b15447c",
-      "standalone_sha256": "eb5ddcf1ce135f728c5450b197e85de8c9b23e86fb14213babf4c1d1fcca2f80",
-      "standalone_normalized_sha256": "eb5ddcf1ce135f728c5450b197e85de8c9b23e86fb14213babf4c1d1fcca2f80"
+      "parallel_interpreter_review": "Shared detached-segue glyph ownership and chord fingering using the original raster scans and provider adapters.",
+      "source_sha256": "f15f955f7d072ad6d317566e5a19263bf999fbce40f349894fdb06aed531d8e0",
+      "source_normalized_sha256": "f15f955f7d072ad6d317566e5a19263bf999fbce40f349894fdb06aed531d8e0",
+      "standalone_sha256": "e943b9475325b853ea105e39d7a4b435a7b0d92e1a5f52ce41419002a5acd1c5",
+      "standalone_normalized_sha256": "e943b9475325b853ea105e39d7a4b435a7b0d92e1a5f52ce41419002a5acd1c5"
     },
     "FiniteSlideRasterInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteSlideRasterInk.java",
@@ -16851,13 +16851,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenPlacementResolution.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenPlacementResolution.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
+      "reviewed_app_commit": "41c91944231435c575bca7a268b9d2f5b386631b",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared written placement loop and original source-owner projection.",
-      "source_sha256": "ff5e33c3883669950002f0f00607a9bc894712a8e74e4c4f7134ad3ad52419e2",
-      "source_normalized_sha256": "ff5e33c3883669950002f0f00607a9bc894712a8e74e4c4f7134ad3ad52419e2",
-      "standalone_sha256": "a74fb4a4dd717586275058c965a81c84bcdd2175cf030d0e137b42e0b570bf68",
-      "standalone_normalized_sha256": "a74fb4a4dd717586275058c965a81c84bcdd2175cf030d0e137b42e0b570bf68"
+      "parallel_interpreter_review": "Shared grace-edit timing reconstruction, preserving existing validation and both output clocks.",
+      "source_sha256": "0a32bdca765cc055e549a7b8231148a32d893f65cff563a41c83d69afc922e84",
+      "source_normalized_sha256": "0a32bdca765cc055e549a7b8231148a32d893f65cff563a41c83d69afc922e84",
+      "standalone_sha256": "c4eb40a06e398f8acb9ce78983fce57ee6855990f2aea1a594b8730f59b0c5e5",
+      "standalone_normalized_sha256": "c4eb40a06e398f8acb9ce78983fce57ee6855990f2aea1a594b8730f59b0c5e5"
     },
     "PrintedEighthRestRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedEighthRestRecovery.java",
@@ -16906,6 +16906,18 @@
       "source_normalized_sha256": "ac7097b7563133d31326f71f7c80b3610ef0c57ce208867cf90663e1879e797e",
       "standalone_sha256": "255e1d22f469fdb6d303d8f589e9db098f98c97c9fba8eb0bdabdf165c13f0bb",
       "standalone_normalized_sha256": "255e1d22f469fdb6d303d8f589e9db098f98c97c9fba8eb0bdabdf165c13f0bb"
+    },
+    "NativeCroppedSegmentation.java": {
+      "source_path": "tools/native-worker/NativeCroppedSegmentation.java",
+      "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/NativeCroppedSegmentation.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "41c91944231435c575bca7a268b9d2f5b386631b",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Reuse the Windows cropped ONNX binding and identical tile-start loop.",
+      "source_sha256": "b1b2af75b4b01e8d2f4910ed8968ae114ad096a56d68a36da1698438383aafa8",
+      "source_normalized_sha256": "b1b2af75b4b01e8d2f4910ed8968ae114ad096a56d68a36da1698438383aafa8",
+      "standalone_sha256": "ad086f2f04579fc7329e8961d20bde154e417ba989ce27f981825e7db3513737",
+      "standalone_normalized_sha256": "ad086f2f04579fc7329e8961d20bde154e417ba989ce27f981825e7db3513737"
     }
   },
   "finite_curved_approach_review": {

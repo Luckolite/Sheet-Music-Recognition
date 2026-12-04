@@ -11,9 +11,7 @@ import java.nio.FloatBuffer;
 import java.nio.LongBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.List;
 import java.util.Map;
 
 /** CPU worker route for the v3 core decoder, with stock fallback on ineligible pages. */
@@ -24,7 +22,8 @@ final class NativeCroppedSegmentation {
         long pixels = (long) width * height;
         if (width >= CroppedTilePlan.TILE && height >= CroppedTilePlan.TILE
                 && pixels <= 20_000_000 && pixels == gray.length) {
-            var plan = CroppedTilePlan.create(gray, width, height, starts(height), starts(width));
+            var plan = CroppedTilePlan.create(gray, width, height,
+                    SegmentationTileGeometry.tileStarts(height), SegmentationTileGeometry.tileStarts(width));
             if (plan != null && plan.window == CroppedTilePlan.CORE) {
                 try (var recipe = NativeCroppedSegmentation.class.getResourceAsStream("core-192.recipe")) {
                     if (recipe != null) {
@@ -45,14 +44,6 @@ final class NativeCroppedSegmentation {
         try (var segmenter = new NativeSegmentation(stock)) {
             return segmenter.predict(gray, width, height);
         }
-    }
-
-    private static List<Integer> starts(int size) {
-        var result = new ArrayList<Integer>();
-        int finalStart = Math.max(0, size - CroppedTilePlan.TILE);
-        for (int start = 0; start < finalStart; start += 192) result.add(start);
-        result.add(finalStart);
-        return result;
     }
 
     private static byte[] cropped(Path stock, byte[] graph, byte[] gray, int width,

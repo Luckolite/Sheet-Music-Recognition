@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import io.github.luckolite.interpreter.ScorePlacementMap.Clocks;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -11,6 +14,96 @@ import java.util.Map;
 /** Resolves grouped written placements and transports their proved note ownership. */
 final class WrittenPlacementResolution {
     private WrittenPlacementResolution() {}
+
+    /** Recomputes affected grace groups using the retained written principals. */
+    static Clocks editedClocks(
+            List<ScoreNoteEvent> source,
+            List<ScoreNoteEvent> changed,
+            Map<Integer, ScoreRhythmProjection.Placement> playback,
+            Map<Integer, ScoreNoteTiming.WrittenPlacement> written,
+            List<Integer> owners) {
+        var selected = new HashSet<>(owners);
+        var graceMeasures = new HashSet<Integer>();
+        for (int i = 0; i < source.size(); i++)
+            if (!selected.contains(i) && (source.get(i).articulations() & NoteOrnament.GRACE) != 0)
+                graceMeasures.add(source.get(i).measureIndex());
+        var result = new LinkedHashMap<>(ScorePlacementMap.edited(source, changed, playback, owners));
+        var print = new LinkedHashMap<>(ScorePlacementMap.writtenByOwners(written, source, owners));
+        print.keySet().retainAll(result.keySet());
+        if (!playback.isEmpty())
+            for (int measure : graceMeasures) {
+                var groups = new HashMap<String, List<Integer>>();
+                for (int i = 0; i < changed.size(); i++)
+                    if (changed.get(i).measureIndex() == measure) {
+                        var p = print.get(i);
+                        if (p == null)
+                            throw new IllegalArgumentException(
+                                    "Changed grace measure has no complete written clock");
+                        if (p.grace())
+                            groups.computeIfAbsent(
+                                            p.principalIndex() + ":" + p.afterGrace(),
+                                            ignored -> new ArrayList<>())
+                                    .add(i);
+                    }
+                for (var group : groups.values()) {
+                    group.sort(Comparator.comparingInt(i -> print.get(i).ordinal()));
+                    var first = print.get(group.get(0));
+                    var main = print.get(first.principalIndex());
+                    if (main == null || main.grace())
+                        throw new IllegalArgumentException(
+                                "Changed grace group lost its principal");
+                    double budget = Math.min(.25, main.durationBeats() * .25);
+                    for (int ordinal = 0; ordinal < group.size(); ordinal++) {
+                        int i = group.get(ordinal);
+                        var p = print.get(i);
+                        print.put(
+                                i,
+                                new ScoreNoteTiming.WrittenPlacement(
+                                        p.onsetBeats(),
+                                        p.durationBeats(),
+                                        p.principalIndex(),
+                                        ordinal,
+                                        p.afterGrace(),
+                                        100 * budget / group.size() / main.durationBeats()));
+                    }
+                }
+                for (int i = 0; i < changed.size(); i++)
+                    if (changed.get(i).measureIndex() == measure) {
+                        var p = print.get(i);
+                        var old = playback.get(owners.get(i));
+                        if (old == null)
+                            throw new IllegalArgumentException(
+                                    "Changed grace measure has no playback clock");
+                        double onset = p.onsetBeats(), duration = p.durationBeats();
+                        if (p.grace()) {
+                            var main = print.get(p.principalIndex());
+                            var group = groups.get(p.principalIndex() + ":" + p.afterGrace());
+                            double budget = Math.min(.25, main.durationBeats() * .25);
+                            onset =
+                                    main.onsetBeats()
+                                            + (p.afterGrace() ? main.durationBeats() - budget : 0)
+                                            + p.ordinal() * budget / group.size();
+                            duration = budget / group.size();
+                        } else {
+                            double before =
+                                    groups.containsKey(i + ":false")
+                                            ? Math.min(.25, p.durationBeats() * .25)
+                                            : 0;
+                            double after =
+                                    groups.containsKey(i + ":true")
+                                            ? Math.min(.25, p.durationBeats() * .25)
+                                            : 0;
+                            onset += before;
+                            duration -= before + after;
+                        }
+                        result.put(
+                                i,
+                                new ScoreRhythmProjection.Placement(
+                                        onset, duration, old.independentDuration()));
+                    }
+            }
+        return new Clocks(ScorePlacementMap.validated(result, changed.size()), ScorePlacementMap.validatedWritten(print, changed));
+    }
 
     static void resolveGroups(
             List<ScoreNoteEvent> notes,

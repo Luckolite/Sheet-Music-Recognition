@@ -66,7 +66,7 @@ final class PrintedMeasureRhythmGuard extends PrintedMeasureRhythmEvidence {
         var notes = analysis.notes();
         if (FingeringAnnotationFilter.hasSegueWord(words)) {
             var staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, raw);
-            notes = FingeringAnnotationFilter.detachedSegueBeamAliases(
+            notes = FingeringStaffRuleEvidence.detachedSegueBeamAliases(
                     words, staffs, raw, notes, gray, width, height);
         }
         fitted =

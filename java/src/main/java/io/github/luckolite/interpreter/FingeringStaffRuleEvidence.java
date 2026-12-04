@@ -2,14 +2,154 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import static io.github.luckolite.interpreter.FingeringAnnotationFilter.SINGLE_SEGUE;
+import static io.github.luckolite.interpreter.FingeringAnnotationFilter.captionComponents;
+import static io.github.luckolite.interpreter.FingeringAnnotationFilter.captionGlyphHead;
+
+import io.github.luckolite.interpreter.FingeringAnnotationFilter.ChordFingering;
+
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Set;
 
 /** Staff-rule crossings, stem ownership and raster geometry of fingering annotations. */
 final class FingeringStaffRuleEvidence {
     private FingeringStaffRuleEvidence() {}
+
+    /** Detached printed lettering can inherit a nearby beam without having a written shaft. */
+    static List<ScoreNoteEvent> detachedSegueBeamAliases(
+            List<PlayingTechniqueDetector.Word> words, List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            byte[] gray, int width, int height) {
+        Set<ScoreNoteEvent> rejected = Collections.newSetFromMap(new IdentityHashMap<>());
+        for (var word : words) {
+            if (word.text() == null || !SINGLE_SEGUE.matcher(word.text().strip()).matches())
+                continue;
+            float left = word.left() * width, right = word.right() * width;
+            float top = word.top() * height, bottom = word.bottom() * height;
+            for (var staff : staffs) {
+                float gap = staff.gap(), floor = staff.bottom();
+                if (staff.index() != 0 || staff.count() != 1 || gap < 10 || gap > 25
+                        || top < floor || top > floor + gap * .50f
+                        || bottom < floor + gap * 2 || bottom > floor + gap * 3.2f
+                        || right - left < gap * 5 || right - left > gap * 7.5f)
+                    continue;
+                int measure = detachedCaptionMeasure(measures, word, staff, height);
+                if (measure < 0) continue;
+                var region = measures.get(measure);
+                var proposals = notes.stream()
+                        .filter(n -> n.measureIndex() == measure && captionGlyphHead(n, false, -5, -1)
+                                && (n.beamCount() == 2 || n.beamCount() == 3)
+                                && n.unbeamedDurationBeats() == 0
+                                && insideInk(n, region, staff, List.of(word), gray, width, height))
+                        .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+                if (proposals.size() == 2
+                        && ownsDetachedSegueGlyphs(proposals, region, staff, word, gray, width, height))
+                    rejected.addAll(proposals);
+            }
+        }
+        return rejected.isEmpty() ? notes : notes.stream().filter(n -> !rejected.contains(n)).toList();
+    }
+
+    private static boolean ownsDetachedSegueGlyphs(
+            List<ScoreNoteEvent> aliases, MeasureRegion bar, PlayingTechniqueDetector.Staff staff,
+            PlayingTechniqueDetector.Word word, byte[] gray, int width, int height) {
+        var graph = captionComponents(gray, width, height, staff, word);
+        if (graph == null) return false;
+        float gap = staff.gap();
+        var glyphs = graph.components().stream()
+                .filter(c -> c.left > graph.left && c.right < graph.right
+                        && c.top > graph.top && c.bottom < graph.bottom
+                        && c.top > staff.bottom() + gap * .55f
+                        && c.right - c.left >= gap * .55f
+                        && c.bottom - c.top >= gap && c.bottom - c.top <= gap * 2
+                        && c.size() >= gap * 4)
+                .sorted(Comparator.comparingInt(c -> c.left)).toList();
+        if (glyphs.size() < 3 || glyphs.size() > 5) return false;
+        var first = glyphs.get(0);
+        var last = glyphs.get(glyphs.size() - 1);
+        if (first.right - first.left > gap * 1.1f || last.right - first.left < gap * 4)
+            return false;
+        float left = bar.left() * width, span = (bar.right() - bar.left()) * width;
+        var upper = aliases.get(0);
+        var descender = aliases.get(1);
+        return Math.abs(first.top - last.top) <= gap * .20f
+                && last.bottom - first.bottom >= gap * .33f
+                && FingeringNumeralEvidence.ownsTextCenter(first, left + span * upper.positionInMeasure(), upper.pageY() * height, width)
+                && FingeringNumeralEvidence.ownsTextCenter(last, left + span * descender.positionInMeasure(),
+                        descender.pageY() * height, width)
+                && descender.pageY() * height > first.bottom;
+    }
+
+    private static int detachedCaptionMeasure(
+            List<MeasureRegion> measures, PlayingTechniqueDetector.Word word,
+            PlayingTechniqueDetector.Staff staff, int height) {
+        int selected = -1;
+        for (int i = 0; i < measures.size(); i++) {
+            var bar = measures.get(i);
+            if (bar.cadenceQuarterBeats() != 0 || word.left() < bar.left() || word.right() > bar.right()
+                    || staff.top() < bar.top() * height || staff.bottom() > bar.bottom() * height) continue;
+            if (selected >= 0) return -1;
+            selected = i;
+        }
+        return selected;
+    }
+
+    static List<PrintedFingeringDigits.Mark> captureChordFingeringThrees(List<PlayingTechniqueDetector.Word> words,
+            ScorePageInterpretation score, byte[] gray, byte[] raw, int width, int height) {
+        return chordFingeringThrees(words, score.measures(), score.notes(), gray, raw, width, height).stream()
+                .map(mark -> new PrintedFingeringDigits.Mark(mark.owner(), 3, PrintedFingeringDigits.Placement.BELOW))
+                .distinct().toList();
+    }
+
+    static List<ChordFingering> chordFingeringThrees(List<PlayingTechniqueDetector.Word> words,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, byte[] gray, byte[] raw, int width, int height) {
+        if (gray == null || raw == null || gray.length != (long) width * height || gray.length != raw.length)
+            return List.of();
+        var result = new ArrayList<ChordFingering>();
+        for (var word : words) {
+            if (!"3".equals(word.text()) && !"43".equals(word.text())) continue;
+            float wordLeft = word.left() * width, wordRight = word.right() * width;
+            int top = Math.round(word.top() * height), bottom = Math.round(word.bottom() * height);
+            int left = Math.round("3".equals(word.text()) ? wordLeft
+                    : wordRight - .44f * (wordRight - wordLeft));
+            int right = Math.round(wordRight);
+            float digitX = (left + right) * .5f, digitY = (top + bottom) * .5f;
+            ChordFingering match = null;
+            boolean ambiguous = false;
+            for (int i = 0; i < notes.size(); i++) {
+                var lower = notes.get(i);
+                if (!FingeringNumeralEvidence.chordFingeringHead(lower)) continue;
+                var bar = measures.get(lower.measureIndex());
+                float gap = (bar.bottom() - bar.top()) * height / 8.2f;
+                float x = fingeringHeadX(bar, lower, width), y = lower.pageY() * height;
+                if (gap < 12 || gap > 23 || Math.abs(digitX - x) > .48f * gap
+                        || digitY - y < 4.85f * gap || digitY - y > 6.65f * gap
+                        || right - left < 1.1f * gap || right - left > 1.9f * gap
+                        || bottom - top < 1.25f * gap || bottom - top > 2.65f * gap) continue;
+                int upper = FingeringNumeralEvidence.chordFingeringPartner(notes, i, bar, width, height, gap, x, y);
+                if (upper < 0) continue;
+                var companion = notes.get(upper);
+                float ax = fingeringHeadX(bar, companion, width), ay = companion.pageY() * height;
+                var observed = staffRuleThree(gray, width, height, left, top, right, bottom, digitX, digitY, gap);
+                if (observed == null || !Arrays.equals(observed,
+                        staffRuleThree(raw, width, height, left, top, right, bottom, digitX, digitY, gap))
+                        || !ownsFingeringShaft(gray, width, height, x, y, ax, ay, observed[0], gap)
+                        || !ownsFingeringShaft(raw, width, height, x, y, ax, ay, observed[0], gap)) continue;
+                if (match != null) {
+                    ambiguous = true;
+                    break;
+                }
+                match = new ChordFingering(i, left, observed[0], right, observed[1]);
+            }
+            if (!ambiguous && match != null) result.add(match);
+        }
+        return result;
+    }
 
     /** A typographic loop across the lowest staff rule can appear as a second head. */
     static List<ScoreNoteEvent> removeStaffRuleFingeringLobes(

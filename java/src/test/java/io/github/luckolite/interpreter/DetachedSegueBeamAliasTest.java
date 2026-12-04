@@ -40,7 +40,7 @@ public final class DetachedSegueBeamAliasTest {
                 300f / WIDTH, 202f / HEIGHT);
         var clipped = new MeasureRegion(LEFT / (float) WIDTH, RIGHT / (float) WIDTH,
                 110f / HEIGHT, 202f / HEIGHT);
-        assertSame(notes, FingeringAnnotationFilter.detachedSegueBeamAliases(
+        assertSame(notes, FingeringStaffRuleEvidence.detachedSegueBeamAliases(
                 List.of(word), STAFFS, List.of(clipped), notes, detachedWord(), WIDTH, HEIGHT));
     }
 

@@ -25,6 +25,10 @@ final class CameraPaperBoundary {
     private static final double STRONG_SOURCE_ROLL = .52;
     private static final double MAX_ROLL_DISAGREEMENT = .42;
 
+    // Reject rectification when too little notation survived the transform.
+    static final int MIN_RECTIFIED_NOTES = 12;
+    static final int MIN_RECTIFIED_MEASURES = 2;
+
     private final Edge[] edges;
     private final int tightSide;
 
