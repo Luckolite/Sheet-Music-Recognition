@@ -78,7 +78,7 @@ public class OriginalWideClefEightTest {
     static boolean above(Scene s) {
         byte[] copy = s.gray.clone();
         boolean out =
-                OctaveClefDigit.above(s.gray, W, H, s.left - 3, s.bottom + 1, s.right + 3, 90, 16);
+                OctaveClefDigit.aboveAtRoundedBoundary(s.gray, W, H, s.left - 3, s.bottom + 1, s.right + 3, 90, 16);
         assertArrayEquals(copy, s.gray);
         return out;
     }
@@ -152,12 +152,12 @@ public class OriginalWideClefEightTest {
     @Test
     public void remoteFingeringOutsideClefHeaderRefuses() throws Exception {
         Scene s = scene("\uE088", false);
-        assertFalse(OctaveClefDigit.above(s.gray, W, H, 110, 60, 140, 90, 14));
+        assertFalse(OctaveClefDigit.aboveAtRoundedBoundary(s.gray, W, H, 110, 60, 140, 90, 14));
     }
 
     @Test
     public void remotePageNumberOutsideClefHeaderRefuses() throws Exception {
         Scene s = scene("\uE088", false);
-        assertFalse(OctaveClefDigit.above(s.gray, W, H, 65, 115, 105, 130, 14));
+        assertFalse(OctaveClefDigit.aboveAtRoundedBoundary(s.gray, W, H, 65, 115, 105, 130, 14));
     }
 }

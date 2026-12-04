@@ -12,7 +12,7 @@ public class CompactQuarterRestContourTest {
         java.util.Arrays.fill(g, (byte) 240);
         for (int y = 10; y <= 60; y++) for (int x : new int[] {30, 31, 40, 41}) g[y * 80 + x] = 0;
         assertTrue(
-                CompactQuarterRestContour.parallelSpines(
+                QuarterRestRasterEvidence.parallelSpines(
                         g, 80, 25, 46, 10, 60, new boolean[90], 0, 20));
     }
 
@@ -23,7 +23,7 @@ public class CompactQuarterRestContourTest {
         for (int y = 10; y <= 60; y++)
             for (int dx = 0; dx < 2; dx++) g[y * 80 + 30 + (60 - y) / 5 + dx] = 0;
         assertFalse(
-                CompactQuarterRestContour.parallelSpines(
+                QuarterRestRasterEvidence.parallelSpines(
                         g, 80, 25, 46, 10, 60, new boolean[90], 0, 20));
     }
 
@@ -31,18 +31,18 @@ public class CompactQuarterRestContourTest {
     public void compactQuarterGlyphDoesNotHaveParallelSpines() {
         var p = new CompactQuarterRestTest.Page(16, true, true, false, false);
         assertFalse(
-                CompactQuarterRestContour.parallelSpines(
+                QuarterRestRasterEvidence.parallelSpines(
                         p.gray, 600, 150, 175, 100, 165, new boolean[280], 0, 16));
     }
 
     @org.junit.Test
     public void compactHookMayRequireIndependentCompleteRestProof() {
-        org.junit.Assert.assertTrue(CompactQuarterRestContour.compactTail(13, 9, 80, 18));
+        org.junit.Assert.assertTrue(QuarterRestRasterEvidence.compactTail(13, 9, 80, 18));
     }
 
     @org.junit.Test
     public void ordinaryPrintedHeadCannotUseCompactHookException() {
-        org.junit.Assert.assertFalse(CompactQuarterRestContour.compactTail(21, 15, 180, 18));
+        org.junit.Assert.assertFalse(QuarterRestRasterEvidence.compactTail(21, 15, 180, 18));
     }
 
     private double[] shape(double... anchors) {
@@ -117,7 +117,7 @@ public class CompactQuarterRestContourTest {
         java.util.Arrays.fill(g, (byte) 158);
         for (int y = 10; y <= 50; y++) g[y * 80 + 40] = (byte) 149;
         assertFalse(
-                CompactQuarterRestContour.hasContrastedInk(
+                QuarterRestRasterEvidence.hasContrastedInk(
                         g, 80, 35, 45, 10, 50, new boolean[60], 0, 15));
     }
 
@@ -127,7 +127,7 @@ public class CompactQuarterRestContourTest {
         java.util.Arrays.fill(g, (byte) 158);
         for (int y = 10; y <= 50; y++) g[y * 80 + 40] = (byte) 60;
         assertTrue(
-                CompactQuarterRestContour.hasContrastedInk(
+                QuarterRestRasterEvidence.hasContrastedInk(
                         g, 80, 35, 45, 10, 50, new boolean[60], 0, 15));
     }
 
@@ -137,7 +137,7 @@ public class CompactQuarterRestContourTest {
         java.util.Arrays.fill(g, (byte) 250);
         for (int y = 10; y <= 50; y++) g[y * 80 + 40] = (byte) 155;
         assertTrue(
-                CompactQuarterRestContour.hasContrastedInk(
+                QuarterRestRasterEvidence.hasContrastedInk(
                         g, 80, 35, 45, 10, 50, new boolean[60], 0, 15));
     }
 
@@ -147,7 +147,7 @@ public class CompactQuarterRestContourTest {
         java.util.Arrays.fill(g, (byte) 180);
         for (int y = 10; y <= 50; y++) g[y * 80 + 40] = (byte) 155;
         assertFalse(
-                CompactQuarterRestContour.hasContrastedInk(
+                QuarterRestRasterEvidence.hasContrastedInk(
                         g, 80, 35, 45, 10, 50, new boolean[60], 0, 15));
     }
 
@@ -157,7 +157,7 @@ public class CompactQuarterRestContourTest {
         java.util.Arrays.fill(g, (byte) 158);
         for (int y = 10; y <= 15; y++) g[y * 80 + 40] = (byte) 60;
         assertFalse(
-                CompactQuarterRestContour.hasContrastedInk(
+                QuarterRestRasterEvidence.hasContrastedInk(
                         g, 80, 35, 45, 10, 50, new boolean[60], 0, 15));
     }
 }

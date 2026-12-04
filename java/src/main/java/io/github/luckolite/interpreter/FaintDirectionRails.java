@@ -70,7 +70,7 @@ final class FaintDirectionRails {
             // Written-head floors inherit a small staff-gap rounding error at remote steps.
             // Every allowed reference offset must still converge on the same complete raw rails.
             for (float shift : shifts) {
-                var found = StaffPitchTrack.broadStraightPitch(
+                var found = StaffPitchRasterEvidence.broadStraightPitch(
                         crop, w, h, hint - top + shift, gap, false, rowCounts, 255, 12);
                 if (found == null) continue;
                 boolean bilateral = true;
@@ -111,7 +111,7 @@ final class FaintDirectionRails {
 
     static float[] broadStraightPitch(
             byte[] gray, int width, int height, float bottom, float gap, boolean correctionOnly) {
-        return StaffPitchTrack.broadStraightPitch(
+        return StaffPitchRasterEvidence.broadStraightPitch(
                 gray, width, height, bottom, gap, correctionOnly, null, 255, 12);
     }
 }

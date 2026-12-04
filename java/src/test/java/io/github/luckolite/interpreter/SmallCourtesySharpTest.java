@@ -36,7 +36,7 @@ public class SmallCourtesySharpTest {
 
     static boolean detect(Page p) throws Exception {
         var m =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                MeasureHeaderEvidence.class.getDeclaredMethod(
                         "localSmallCourtesySharp",
                         byte[].class,
                         byte[].class,

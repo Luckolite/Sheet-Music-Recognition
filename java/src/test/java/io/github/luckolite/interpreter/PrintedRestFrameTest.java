@@ -18,7 +18,7 @@ public class PrintedRestFrameTest {
     @SuppressWarnings("unchecked")
     SixteenthRestDetector.Staff read(byte[] g, SixteenthRestDetector.Staff s) throws Exception {
         var m =
-                SixteenthRestDetector.class.getDeclaredMethod(
+                PrintedRestFrameEvidence.class.getDeclaredMethod(
                         "printedRestFrames", byte[].class, int.class, int.class, List.class);
         m.setAccessible(true);
         return ((List<SixteenthRestDetector.Staff>) m.invoke(null, g, 600, 300, List.of(s))).get(0);

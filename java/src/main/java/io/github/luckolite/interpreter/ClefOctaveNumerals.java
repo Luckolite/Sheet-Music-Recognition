@@ -83,22 +83,28 @@ final class ClefOctaveNumerals {
     static MeterGlyphMatcher.Glyph serifMeterGlyph(String glyphs, int size) {
         int height = Math.max(1, Math.round(size * .72f));
         int space = Math.max(1, Math.round(size * .07f));
-        int totalWidth = -space;
+        int totalWidth = -space, maxWidth = 0;
         for (int i = 0; i < glyphs.length(); i++) {
             var digit = NUMERALS[NOTO_SERIF_BOLD + glyphs.charAt(i) - 0xe080];
-            totalWidth += Math.round(height * digit.aspect()) + space;
+            int width = Math.round(height * digit.aspect());
+            totalWidth += width + space;
+            maxWidth = Math.max(maxWidth, width);
         }
         var ink = new boolean[totalWidth * height];
+        var columnMasks = new int[maxWidth];
         int left = 0;
         for (int i = 0; i < glyphs.length(); i++) {
             var digit = NUMERALS[NOTO_SERIF_BOLD + glyphs.charAt(i) - 0xe080];
             int width = Math.round(height * digit.aspect());
-            for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++)
+                columnMasks[x] = 1 << ((2 * x + 1) * 16 / (2 * width));
+            byte[] bits = digit.bits();
+            int output = left;
+            for (int y = 0; y < height; y++, output += totalWidth) {
                 int row = (2 * y + 1) * 24 / (2 * height);
-                for (int x = 0; x < width; x++) {
-                    int bit = 16 * row + (2 * x + 1) * 16 / (2 * width);
-                    ink[y * totalWidth + left + x] = (digit.bits()[bit / 8] & (1 << (bit % 8))) != 0;
-                }
+                int rowBits = (bits[2 * row] & 255) | ((bits[2 * row + 1] & 255) << 8);
+                for (int x = 0; x < width; x++)
+                    ink[output + x] = (rowBits & columnMasks[x]) != 0;
             }
             left += width + space;
         }

@@ -21,7 +21,7 @@ public class QuarterRestRuleEdgeTest {
     }
 
     private int end(int[] a, boolean[] r) {
-        return SixteenthRestDetector.quarterTailWithoutRuleEdge(a, r, 0, 8, 60, 16, 58);
+        return QuarterRestRasterEvidence.quarterTailWithoutRuleEdge(a, r, 0, 8, 60, 16, 58);
     }
 
     @Test
@@ -59,7 +59,7 @@ public class QuarterRestRuleEdgeTest {
     public void needsBottomRulePosition() {
         assertEquals(
                 60,
-                SixteenthRestDetector.quarterTailWithoutRuleEdge(ink(), rules(), 0, 8, 60, 16, 48));
+                QuarterRestRasterEvidence.quarterTailWithoutRuleEdge(ink(), rules(), 0, 8, 60, 16, 48));
     }
 
     @Test
@@ -68,7 +68,7 @@ public class QuarterRestRuleEdgeTest {
         for (int y = 8; y < 35; y++) a[y] = 0;
         assertEquals(
                 60,
-                SixteenthRestDetector.quarterTailWithoutRuleEdge(a, rules(), 0, 35, 60, 16, 58));
+                QuarterRestRasterEvidence.quarterTailWithoutRuleEdge(a, rules(), 0, 35, 60, 16, 58));
     }
 
     @Test
@@ -92,9 +92,9 @@ public class QuarterRestRuleEdgeTest {
         var crop = placement(.2f, 113, 161, .25);
         var rules = new boolean[80];
         rules[60] = true;
-        assertTrue(SixteenthRestDetector.quarterOwnsRuleEdgeCrop(full, crop, 300, 300,
+        assertTrue(QuarterRestRasterEvidence.quarterOwnsRuleEdgeCrop(full, crop, 300, 300,
                 16, 160, 100, rules));
-        assertFalse(SixteenthRestDetector.quarterOwnsRuleEdgeCrop(full, crop, 300, 300,
+        assertFalse(QuarterRestRasterEvidence.quarterOwnsRuleEdgeCrop(full, crop, 300, 300,
                 16, 160, 100, new boolean[80]));
     }
 
@@ -103,11 +103,11 @@ public class QuarterRestRuleEdgeTest {
         var full = placement(.2f, 103, 152, 1);
         var rules = new boolean[80];
         rules[60] = true;
-        assertFalse(SixteenthRestDetector.quarterOwnsRuleEdgeCrop(full,
+        assertFalse(QuarterRestRasterEvidence.quarterOwnsRuleEdgeCrop(full,
                 placement(.2f, 105, 161, .25), 300, 300, 16, 160, 100, rules));
-        assertFalse(SixteenthRestDetector.quarterOwnsRuleEdgeCrop(full,
+        assertFalse(QuarterRestRasterEvidence.quarterOwnsRuleEdgeCrop(full,
                 placement(.216f, 113, 161, .25), 300, 300, 16, 160, 100, rules));
-        assertFalse(SixteenthRestDetector.quarterOwnsRuleEdgeCrop(full,
+        assertFalse(QuarterRestRasterEvidence.quarterOwnsRuleEdgeCrop(full,
                 placement(.2f, 113, 161, .5), 300, 300, 16, 160, 100, rules));
     }
 

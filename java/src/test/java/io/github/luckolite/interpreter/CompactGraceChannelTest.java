@@ -16,7 +16,7 @@ public class CompactGraceChannelTest extends BorrowedGraceShaftFixture {
 
     boolean channel() throws Exception {
         var m =
-                OmrScoreInterpreter.class.getDeclaredMethod(
+                RawBeamShapeEvidence.class.getDeclaredMethod(
                         "compactInnerBeamChannel",
                         byte[].class,
                         int.class,

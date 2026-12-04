@@ -236,6 +236,45 @@ public class CameraPaperBoundaryTest {
                 after, labels, gray, WIDTH, HEIGHT));
     }
 
+    @Test
+    public void retryRetainsAliasedRastersAndNeverChangesTheFirstPass() {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        byte[] labels = new byte[gray.length];
+        Arrays.fill(gray, (byte) 95);
+        Arrays.fill(labels, (byte) 4);
+        drawPaper(gray, y -> 60 + y / 45, y -> 580 + y / 45);
+        byte[] originalGray = gray.clone(), originalLabels = labels.clone();
+        var paper = CameraPaperBoundary.detect(gray, WIDTH, HEIGHT);
+        assertNotNull(paper);
+
+        var measures = List.of(new MeasureRegion(0, 1, 0, 1));
+        var retained = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 24; i++)
+            retained.add(new ScoreNoteEvent(0, .2f + i * .02f, 1, 0, 1, .45f, false, 0));
+        var noisy = new ArrayList<>(retained);
+        for (int i = 0; i < 10; i++)
+            noisy.add(new ScoreNoteEvent(0, .03f, 1, 0, 1, .2f + i * .02f, false, 0));
+        var before = new ScorePageInterpretation(measures, noisy);
+        var after = new ScorePageInterpretation(measures, retained);
+        assertTrue(paper.hasExteriorNotes(before));
+        record Decoded(ScorePageInterpretation score) implements CameraPaperBoundary.Recovery {}
+        var result = paper.retry(before, labels, gray, gray, gray, WIDTH, HEIGHT, rasters -> {
+            assertSame(rasters.gray(), rasters.companion());
+            assertNotSame(gray, rasters.gray());
+            assertEquals(0, rasters.labels()[340 * WIDTH + 20]);
+            assertEquals(255, rasters.gray()[340 * WIDTH + 20] & 255);
+            return new Decoded(after);
+        });
+        assertNotNull(result);
+        assertSame(after, result.score());
+        assertNull(paper.retry(before, labels, gray, null, gray, WIDTH, HEIGHT, rasters -> {
+            assertNull(rasters.companion());
+            throw new IllegalArgumentException("Unusable masked geometry");
+        }));
+        assertArrayEquals(originalGray, gray);
+        assertArrayEquals(originalLabels, labels);
+    }
+
     private static void drawPaper(byte[] gray, java.util.function.IntUnaryOperator left,
             java.util.function.IntUnaryOperator right) {
         for (int y = 72; y < HEIGHT - 68; y++) {

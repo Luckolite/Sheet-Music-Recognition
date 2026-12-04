@@ -93,7 +93,7 @@ public final class TiltedTwoNumeralTest {
         int w = packed[0] & 255, h = packed[1] & 255;
         byte[] p = java.util.Arrays.copyOfRange(packed, 8, packed.length);
         var method =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralShapes.class.getDeclaredMethod(
                         "looksLikeThree",
                         byte[].class,
                         int.class,

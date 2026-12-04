@@ -156,8 +156,8 @@ public final class ScoreNoteTimingTest {
                 List.of(new ScoreNoteEvent(0, .03f, 0, 0, 1, .4f, false, 0, 3));
         List<ScoreNoteEvent> ordinary = List.of(new ScoreNoteEvent(0, .03f, 0, 0, 1));
 
-        assertEquals(.125, ScoreNoteTiming.rhythmicGrid(rapid), .0001);
-        assertEquals(.25, ScoreNoteTiming.rhythmicGrid(ordinary), .0001);
+        assertEquals(.125, ScoreWrittenVoiceClocks.rhythmicGrid(rapid), .0001);
+        assertEquals(.25, ScoreWrittenVoiceClocks.rhythmicGrid(ordinary), .0001);
     }
 
     @Test
@@ -261,7 +261,7 @@ public final class ScoreNoteTimingTest {
         ScoreNoteEvent splitBeam = new ScoreNoteEvent(0, .10f, 0, 0, 1, .4f, false, 0, 4);
 
         assertEquals(.0625, ScoreNoteTiming.writtenDurationBeats(splitBeam), .0001);
-        assertEquals(.0625, ScoreNoteTiming.rhythmicGrid(List.of(splitBeam)), .0001);
+        assertEquals(.0625, ScoreWrittenVoiceClocks.rhythmicGrid(List.of(splitBeam)), .0001);
     }
 
     @Test

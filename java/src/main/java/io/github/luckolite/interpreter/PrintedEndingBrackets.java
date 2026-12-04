@@ -39,7 +39,7 @@ final class PrintedEndingBrackets {
             Pattern.compile("\\d{1,3}\\.?\\s*(?:[,&]\\s*\\d{1,3}\\.?\\s*)*");
     private static final Pattern INTEGER = Pattern.compile("\\d+");
     private static final Pattern SELECTOR_CHORD = Pattern.compile(
-            "([12])\\.\\s*[A-G](?:[#bâ™¯â™­])?(?:(?:m|maj|min|sus|dim|aug)?[0-9]*)?(?:/[A-G](?:[#bâ™¯â™­])?)?");
+            "([12])\\.\\s*[A-G](?:[#b\\x{266F}\\x{266D}])?(?:(?:m|maj|min|sus|dim|aug)?[0-9]*)?(?:/[A-G](?:[#b\\x{266F}\\x{266D}])?)?");
 
     private record Selector(
             PlayingTechniqueDetector.Word word, List<Integer> passes, String text, boolean includesHook) {}
@@ -71,6 +71,13 @@ final class PrintedEndingBrackets {
             List<PlayingTechniqueDetector.Staff> staffs,
             List<MeasureRegion> measures,
             List<PlayingTechniqueDetector.Word> words) {
+        return detect(gray, width, height, staffs, measures, words, null);
+    }
+
+    static List<Mark> detect(
+            byte[] gray, int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures, List<PlayingTechniqueDetector.Word> words,
+            List<PrintedRepeatGlyphs.Mark> repeats) {
         if (gray == null
                 || width <= 0
                 || height <= 0
@@ -78,128 +85,47 @@ final class PrintedEndingBrackets {
                 || staffs == null
                 || measures == null
                 || words == null) return List.of();
+        int firstColumn = scanFrameInset(gray, width, height, 0, 1);
+        int lastColumn = width - scanFrameInset(gray, width, height, width - 1, -1);
         var selectors = new ArrayList<Selector>();
         for (var word : words) {
             String text = word.text().trim();
             boolean includesHook = text.startsWith("|");
             if (includesHook) text = text.substring(1).trim();
-            var parsed = passes(text);
-            if (!parsed.isEmpty()) selectors.add(new Selector(word, parsed, text, includesHook));
+            var passes = passes(text);
+            if (!passes.isEmpty()) selectors.add(new Selector(word, passes, text, includesHook));
         }
-        int firstColumn = scanFrameInset(gray, width, height, 0, 1);
-        int lastColumn = width - scanFrameInset(gray, width, height, width - 1, -1);
         var result = new ArrayList<Mark>();
+        var profile = new VoltaStrokeProfile();
+        var components = new VoltaComponents(gray, width,
+                PackedRasterBytes.PREFER_PACKED_VOLTA_WALK ? i -> allInk(gray, i) : null);
         var continuations = new ArrayList<Continuation>();
-        boolean[] seen = new boolean[0];
-        int[] runs = new int[256];
         for (var staff : staffs) {
             float gap = staff.gap();
             if (!Float.isFinite(gap) || gap < 5 || gap > Math.min(width, height) / 8f) continue;
             int top = Math.max(0, Math.round(staff.top() - gap * 11));
             int bottom = Math.min(height - 1, Math.round(staff.top() - gap * .3f));
             if (bottom <= top) continue;
-            int rows = bottom - top + 1, bandSize = width * rows, offset = top * width;
             var spans = new ArrayList<EndingSpan>();
-            if (seen.length < bandSize) seen = new boolean[bandSize];
-            else Arrays.fill(seen, 0, bandSize, false);
-            if (firstColumn != 0 || lastColumn != width)
-                for (int row = 0; row < bandSize; row += width) {
-                    Arrays.fill(seen, row, row + firstColumn, true);
-                    Arrays.fill(seen, row + lastColumn, row + width, true);
-                }
-            for (int seed = 0; seed < bandSize; seed++) {
-                if (seen[seed] || (gray[offset + seed] & 255) >= 170) continue;
-                int first = seed / width, last = first, left = width, right = -1;
-                int queued = 2;
-                runs[0] = runStart(gray, offset, seed, first * width + firstColumn);
-                runs[1] = runEnd(gray, offset, seed, first * width + lastColumn);
-                Arrays.fill(seen, runs[0], runs[1] + 1, true);
-                for (int take = 0; take < queued; take += 2) {
-                    int from = runs[take], to = runs[take + 1], y = from / width;
-                    int row = y * width, x0 = from - row, x1 = to - row;
-                    left = Math.min(left, x0);
-                    right = Math.max(right, x1);
-                    last = Math.max(last, y);
-                    int neighborLeft = Math.max(firstColumn, x0 - 1);
-                    int neighborRight = Math.min(lastColumn - 1, x1 + 1);
-                    for (int step = -1; step <= 1; step += 2) {
-                        if (y + step < 0 || y + step >= rows) continue;
-                        int neighbor = row + step * width;
-                        for (int next = neighbor + neighborLeft; next <= neighbor + neighborRight; next++) {
-                            if (seen[next] || (gray[offset + next] & 255) >= 170) continue;
-                            int start = runStart(gray, offset, next, neighbor + firstColumn);
-                            int end = runEnd(gray, offset, next, neighbor + lastColumn);
-                            Arrays.fill(seen, start, end + 1, true);
-                            if (queued == runs.length) runs = Arrays.copyOf(runs, Math.multiplyExact(queued, 2));
-                            runs[queued++] = start;
-                            runs[queued++] = end;
-                            next = end;
-                        }
-                    }
-                }
+            components.reset(top, bottom - top + 1, firstColumn, lastColumn);
+            while (components.next()) {
+                int left = components.left, right = components.right;
+                int first = components.first, last = components.last;
                 int w = right - left + 1, h = last - first + 1;
                 // A full intermediate system may carry only the roof stroke.
                 boolean possibleMiddle = w >= gap * 12 && h <= Math.max(2, Math.ceil(gap * .35f))
                         && staff.top() - (top + first) >= gap * 2.5f
                         && staff.top() - (top + first) <= gap * 8f;
-                if (w <= gap * 6 || !possibleMiddle && h <= gap * .5f
+                if (w < gap * 4.4f || !possibleMiddle && h <= gap * .5f
                         || h >= gap * 10 || first == 0) continue;
-                int[] roof = new int[w], floor = new int[w], count = new int[w];
-                Arrays.fill(roof, h);
-                for (int i = 0; i < queued; i += 2) {
-                    int row = runs[i] / width;
-                    int start = runs[i] - row * width - left;
-                    int end = runs[i + 1] - row * width - left;
-                    int y = row - first;
-                    for (int x = start; x <= end; x++) {
-                        roof[x] = Math.min(roof[x], y);
-                        floor[x] = Math.max(floor[x], y);
-                        count[x]++;
-                    }
-                }
-                int margin = Math.round(gap), n = 0;
-                double sx = 0, sy = 0, sxx = 0, sxy = 0;
-                for (int x = margin; x < w - margin; x++)
-                    if (roof[x] < h) {
-                        n++;
-                        sx += x;
-                        sy += roof[x];
-                        sxx += (double) x * x;
-                        sxy += (double) x * roof[x];
-                    }
-                if (n < (w - 2 * margin) * .97 || n < 3) continue;
-                double denominator = n * sxx - sx * sx;
-                if (denominator <= 0) continue;
-                double slope = (n * sxy - sx * sy) / denominator, intercept = (sy - slope * sx) / n;
-                if (Math.abs(slope) > .12) continue;
-                int straight = 0, thin = 0;
-                for (int x = margin; x < w - margin; x++)
-                    if (roof[x] < h) {
-                        if (Math.abs(roof[x] - (slope * x + intercept)) <= gap * .15) straight++;
-                        if (floor[x] - roof[x] + 1 <= Math.max(2, (int) Math.ceil(gap * .35f))) thin++;
-                    }
-                if (straight < n * .98 || thin < n * .95) continue;
-                var hooks = new ArrayList<Integer>();
-                var depths = new ArrayList<Integer>();
-                for (int x = 0; x < w; x++) {
-                    int depth = floor[x] - (int) Math.round(slope * x + intercept);
-                    if (depth < gap || count[x] < depth * .85) continue;
-                    int begin = x, deepest = depth;
-                    while (x + 1 < w) {
-                        int nextDepth =
-                                floor[x + 1] - (int) Math.round(slope * (x + 1) + intercept);
-                        if (nextDepth < gap || count[x + 1] < nextDepth * .85) break;
-                        deepest = Math.max(deepest, nextDepth);
-                        x++;
-                    }
-                    if (x - begin + 1 <= Math.max(2, Math.round(gap * .4f))) {
-                        hooks.add(begin);
-                        depths.add(deepest);
-                    }
-                }
-                boolean closingHook = hooks.size() == 1 && w >= gap * 12
-                        && hooks.get(0) > w - gap * 1.25f;
-                if (closingHook || possibleMiddle && hooks.isEmpty()) {
+                components.project(profile, h);
+                int[] roof = profile.roof, floor = profile.floor;
+                if (!profile.fit(w, h, gap, Math.max(2, (int) Math.ceil(gap * .35f)),
+                        Math.max(2, Math.round(gap * .4f)))) continue;
+                double slope = profile.slope(), intercept = profile.intercept();
+                boolean closingHook = profile.hookCount() == 1 && w >= gap * 12
+                        && profile.hookColumn(0) > w - gap * 1.25f;
+                if (closingHook || possibleMiddle && profile.hookCount() == 0) {
                     int start = openingBoundary(measures, staff, left, -1, width, height);
                     int end = PrintedRepeatGlyphs.boundary(measures, staff, right, true, width, height);
                     if (start >= 0 && end > start) {
@@ -209,12 +135,14 @@ final class PrintedEndingBrackets {
                                     lastBar, right / (float) width, gap * 1.1f / width, closingHook));
                     }
                 }
-                for (int hookIndex = 0; hookIndex < hooks.size(); hookIndex++) {
-                    int origin = hooks.get(hookIndex);
-                    int limit = hookIndex + 1 < hooks.size() ? hooks.get(hookIndex + 1) : w - 1;
-                    if (limit - origin <= gap * 6) continue;
+                for (int hookIndex = 0; hookIndex < profile.hookCount(); hookIndex++) {
+                    int origin = profile.hookColumn(hookIndex);
+                    int limit = hookIndex + 1 < profile.hookCount() ? profile.hookColumn(hookIndex + 1) : w - 1;
                     int segmentLeft = left + origin, segmentRight = left + limit;
-                    int hook = depths.get(hookIndex);
+                    int hook = profile.hookDepth(hookIndex);
+                    boolean shortRoof = limit - origin <= gap * 6;
+                    if (shortRoof && (limit - origin < gap * 4.4f || profile.hookCount() != 1
+                            || origin > gap * .4f || hook < gap * 1.4f)) continue;
                     PlayingTechniqueDetector.Word matched = null;
                     List<Integer> passes = null;
                     String matchedText = null;
@@ -292,13 +220,17 @@ final class PrintedEndingBrackets {
                     double roofY = top + first + slope * origin + intercept;
                     boolean needsPair = false;
                     if (matched == null) {
-                        matched = isolatedSelector(gray, width, height, segmentLeft, segmentRight,
+                        var optical = isolatedSelector(gray, width, height, segmentLeft, segmentRight,
                                 roofY, slope, hook, gap, words,
-                                joinedChordSelector(words, width, height, segmentLeft, roofY, gap));
-                        if (matched == null) {
+                                joinedChordSelector(words, width, height, segmentLeft, roofY, gap),
+                                hookIndex + 1 < profile.hookCount());
+                        if (optical == null) {
                             matched = plainSelector(gray, width, height, segmentLeft, segmentRight,
                                     roofY, slope, hook, gap);
                             needsPair = true;
+                        } else {
+                            matched = optical.word();
+                            needsPair = optical.needsPair();
                         }
                         if (matched == null) continue;
                         matchedText = matched.text();
@@ -312,6 +244,19 @@ final class PrintedEndingBrackets {
                     int end =
                             PrintedRepeatGlyphs.boundary(
                                     measures, staff, segmentRight, true, width, height);
+                    // Some engravers print only a short open roof over the second
+                    // ending. The adjacent complete first roof must prove its ownership.
+                    if (shortRoof) {
+                        if (start < 0 || !passes.equals(List.of(2))) continue;
+                        var bar = measures.get(start);
+                        if (segmentRight < bar.left() * width + gap * 2
+                                || segmentRight >= bar.right() * width - gap * .2f) continue;
+                        end = start + 1;
+                        needsPair = true;
+                    } else if (end < 0 && start > 0 && profile.hookCount() == 1 && !needsPair
+                            && passes.equals(List.of(2))) {
+                        end = openSecondEndingBoundary(measures, staff, start, segmentRight, width, height, result);
+                    }
                     if (start < 0 || end <= start) continue;
                     var mark =
                             new Mark(
@@ -322,7 +267,7 @@ final class PrintedEndingBrackets {
                                     segmentLeft / (float) width,
                                     staff.index(),
                                     staff.count(),
-                                    hookIndex + 1 == hooks.size(),
+                                    hookIndex + 1 == profile.hookCount(),
                                     origin > gap * 6);
                     spans.add(new EndingSpan(mark, segmentLeft, segmentRight, roofY, needsPair));
                 }
@@ -350,9 +295,126 @@ final class PrintedEndingBrackets {
                         mark.staffIndex, mark.staffCount, false, mark.precedingRoof));
                 break;
             }
+            // A chain of complete middle roofs can reach a physical page edge
+            // without closing. Retain the open end for document-level proof.
+            if (boundary == measures.size() && boundary > mark.end && result.get(i).openRight)
+                result.set(i, new Mark(mark.start, boundary, mark.passes, mark.text, mark.x,
+                        mark.staffIndex, mark.staffCount, true, mark.precedingRoof));
         }
+        addSharedDividerPair(gray, width, height, staffs, measures, selectors, result, repeats);
         result.sort(Comparator.comparingInt(Mark::start).thenComparingInt(Mark::end));
         return List.copyOf(result);
+    }
+
+    private static int openSecondEndingBoundary(
+            List<MeasureRegion> measures, PlayingTechniqueDetector.Staff staff, int start,
+            int roofRight, int width, int height, List<Mark> previous) {
+        var opening = measures.get(start);
+        if (opening.top() <= measures.get(start - 1).bottom()
+                || previous.stream().noneMatch(mark -> mark.end == start
+                        && mark.passes.equals(List.of(1))
+                        && mark.staffIndex == staff.index() && mark.staffCount == staff.count())) return -1;
+        float staffCenter = (staff.top() + staff.bottom()) * .5f / height;
+        int found = -1;
+        for (int index = start; index < measures.size(); index++) {
+            var measure = measures.get(index);
+            if (staffCenter < measure.top() - staff.gap() / height
+                    || staffCenter > measure.bottom() + staff.gap() / height) break;
+            if (roofRight <= measure.left() * width || roofRight >= measure.right() * width) continue;
+            if (found >= 0) return -1;
+            found = index + 1;
+        }
+        return found;
+    }
+
+    /** A continuous roof can use just the shared repeat-side divider for both endings. */
+    private static void addSharedDividerPair(byte[] gray, int width, int height,
+            List<PlayingTechniqueDetector.Staff> staffs, List<MeasureRegion> measures,
+            List<Selector> selectors, List<Mark> result, List<PrintedRepeatGlyphs.Mark> repeats) {
+        var firsts = selectors.stream().filter(s -> !s.includesHook && s.text.equals("1")).toList();
+        var seconds = selectors.stream().filter(s -> !s.includesHook && s.text.equals("2")).toList();
+        if (firsts.isEmpty() || seconds.isEmpty()) return;
+        var rails = repeats == null
+                ? PrintedRepeatGlyphs.detect(gray, width, height, staffs, measures) : repeats;
+        for (var rail : rails) {
+            int boundary = rail.boundary();
+            if (!rail.outgoing() || boundary <= 0 || boundary >= measures.size()) continue;
+            var overlapping = result.stream().filter(mark -> mark.start < boundary + 1 && mark.end > boundary - 1).toList();
+            boolean firstFound = overlapping.stream().anyMatch(mark -> sharedSpan(mark, boundary - 1, 1));
+            boolean secondFound = overlapping.stream().anyMatch(mark -> sharedSpan(mark, boundary, 2));
+            if (firstFound && secondFound || overlapping.stream().anyMatch(mark ->
+                    !sharedSpan(mark, boundary - 1, 1) && !sharedSpan(mark, boundary, 2))) continue;
+            var firstBar = measures.get(boundary - 1);
+            var secondBar = measures.get(boundary);
+            for (var staff : staffs) {
+                float gap = staff.gap();
+                float center = (staff.top() + staff.bottom()) * .5f / height;
+                if (staff.count() != 1 || rail.staffCount() != 1 || staff.index() != rail.staffIndex()
+                        || gap < 6 || center < firstBar.top() || center > firstBar.bottom()
+                        || center < secondBar.top() || center > secondBar.bottom()) continue;
+                var first = scopedPlainSelector(firsts, firstBar, staff, width, height);
+                var second = scopedPlainSelector(seconds, secondBar, staff, width, height);
+                if (first == null || second == null
+                        || Math.abs(first.top() - second.top()) * height > gap * .3f
+                        || Math.abs(first.bottom() - second.bottom()) * height > gap * .45f) continue;
+                if (!sharedDividerRoof(gray, width, height, firstBar, secondBar, staff, first, second)) continue;
+                if (!firstFound)
+                    result.add(new Mark(boundary - 1, boundary, List.of(1), "1", firstBar.left(), 0, 1));
+                if (!secondFound)
+                    result.add(new Mark(boundary, boundary + 1, List.of(2), "2", secondBar.left(), 0, 1, true, false));
+                break;
+            }
+        }
+    }
+
+    private static boolean sharedSpan(Mark mark, int start, int pass) {
+        return mark.start == start && mark.end == start + 1 && mark.passes.equals(List.of(pass))
+                && mark.staffIndex == 0 && mark.staffCount == 1;
+    }
+
+    private static PlayingTechniqueDetector.Word scopedPlainSelector(List<Selector> selectors,
+            MeasureRegion bar, PlayingTechniqueDetector.Staff staff, int width, int height) {
+        PlayingTechniqueDetector.Word result = null;
+        float gap = staff.gap();
+        for (var selector : selectors) {
+            var word = selector.word;
+            float offset = (word.left() - bar.left()) * width;
+            float inkHeight = (word.bottom() - word.top()) * height;
+            float above = staff.top() - word.bottom() * height;
+            if (offset < -gap * .35f || offset > gap * 2.2f || word.right() >= bar.right()
+                    || (word.right() - word.left()) * width > gap * 2.8f
+                    || inkHeight < gap * .7f || inkHeight > gap * 2.4f
+                    || above < gap * .35f || above > gap * 2.5f) continue;
+            if (result != null && !result.equals(word)) return null;
+            result = word;
+        }
+        return result;
+    }
+
+    private static boolean sharedDividerRoof(byte[] gray, int width, int height,
+            MeasureRegion firstBar, MeasureRegion secondBar, PlayingTechniqueDetector.Staff staff,
+            PlayingTechniqueDetector.Word first, PlayingTechniqueDetector.Word second) {
+        float gap = staff.gap();
+        int left = Math.max(0, Math.round(firstBar.left() * width + gap));
+        int right = Math.min(width - 1, Math.round(secondBar.right() * width - gap));
+        int split = Math.round(secondBar.left() * width);
+        int low = Math.max(0, Math.round(Math.min(first.top(), second.top()) * height - gap * .7f));
+        int high = Math.min(height - 1, Math.round(Math.min(first.top(), second.top()) * height - gap * .12f));
+        int floor = Math.min(height - 1, Math.round(staff.top()));
+        if (split - left < gap * 6 || right - split < gap * 6 || high >= floor) return false;
+        for (int roof = low; roof <= high; roof++) {
+            int leftInk = 0, rightInk = 0;
+            for (int x = left; x < split; x++) if ((gray[roof * width + x] & 255) < 190) leftInk++;
+            for (int x = split; x <= right; x++) if ((gray[roof * width + x] & 255) < 190) rightInk++;
+            if (leftInk < (split - left) * .92f || rightInk < (right - split + 1) * .92f) continue;
+            for (int x = Math.max(left, split - Math.round(gap * .6f));
+                    x <= Math.min(right, split + Math.round(gap)); x++) {
+                int ink = 0;
+                for (int y = roof; y <= floor; y++) if ((gray[y * width + x] & 255) < 190) ink++;
+                if (ink >= (floor - roof + 1) * .9f) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean adjacentSecondEnding(Continuation continuation, List<Mark> markings) {
@@ -407,7 +469,8 @@ final class PrintedEndingBrackets {
             var second = first == span ? other : span;
             if (!first.mark.openRight && first.mark.passes.equals(List.of(1))
                     && second.mark.passes.equals(List.of(2)) && first.mark.end == second.mark.start
-                    && second.left >= first.right && second.left - first.right <= gap * 1.1f)
+                    && second.left >= first.right
+                    && second.left - first.right <= gap * (second.right - second.left <= gap * 6 ? 1.6f : 1.1f))
                 matches++;
         }
         return matches == 1;
@@ -470,11 +533,13 @@ final class PrintedEndingBrackets {
         return value;
     }
 
+    private record OpticalSelector(PlayingTechniqueDetector.Word word, boolean needsPair) {}
+
     /** A missing page OCR token can be recovered from a digit and its independent period. */
-    private static PlayingTechniqueDetector.Word isolatedSelector(
+    private static OpticalSelector isolatedSelector(
             byte[] gray, int width, int height, int left, int right,
             double roofY, double slope, int hook, float gap,
-            List<PlayingTechniqueDetector.Word> words, int chordSelector) {
+            List<PlayingTechniqueDetector.Word> words, int chordSelector, boolean closedRoof) {
         int cropLeft = left + Math.max(2, Math.round(.16f * gap));
         int cropRight = Math.min(right - 1, left + Math.round(3 * gap));
         int top = Math.max(0, (int) Math.ceil(roofY + Math.max(0, slope * (cropRight - left))) + 1);
@@ -483,7 +548,7 @@ final class PrintedEndingBrackets {
                 || (long) (cropRight - cropLeft + 1) * (bottom - top + 1) > 16_384) return null;
         var graph = RawNumeralComponents.capture(gray, width, height, cropLeft, top, cropRight, bottom,
                 () -> {}, () -> {});
-        PlayingTechniqueDetector.Word candidate = null;
+        OpticalSelector candidate = null;
         for (var digit : graph.components()) {
             int glyphHeight = digit.bottom - digit.top + 1;
             int glyphWidth = digit.right - digit.left + 1;
@@ -492,9 +557,14 @@ final class PrintedEndingBrackets {
                     || glyphWidth < .22f * gap || glyphWidth > 1.2f * gap) continue;
             for (var dot : graph.components()) {
                 float dotGap = dot.left - digit.right;
+                int dotWidth = dot.right - dot.left + 1;
+                int dotHeight = dot.bottom - dot.top + 1;
+                boolean compactPeriod = dotHeight <= Math.ceil(.35f * gap)
+                        || dotHeight <= Math.ceil(.47f * gap)
+                                && Math.abs(dotWidth - dotHeight) <= Math.ceil(.12f * gap)
+                                && dot.size() >= dotWidth * dotHeight * .55f;
                 if (dotGap <= 0 || dotGap > .70f * gap || dot.right == cropRight
-                        || dot.right - dot.left + 1 > Math.ceil(.45f * gap)
-                        || dot.bottom - dot.top + 1 > Math.ceil(.35f * gap)
+                        || dotWidth > Math.ceil(.45f * gap) || !compactPeriod
                         || Math.abs(dot.bottom - digit.bottom) > .24f * gap) continue;
                 // A separator in a multi-pass selector must never become a terminal period.
                 var followingInk = graph.components().stream().filter(other -> other.left > dot.right
@@ -514,14 +584,22 @@ final class PrintedEndingBrackets {
                 // A compressed serif 1 can be too narrow for the digit templates.
                 provedOne |= reading.digit() < 0 && glyphWidth <= .27f * glyphHeight
                         && glyphHeight >= gap && condensedOne(digit, gray, width);
-                if (!provedOne && (reading.digit() < 1 || reading.best() < .65f
-                        || reading.best() - reading.runner() < .12f)) continue;
-                int value = provedOne ? 1 : reading.digit();
+                boolean reliableDigit = reading.digit() >= 1 && reading.best() >= .65f
+                        && reading.best() - reading.runner() >= .12f;
+                // A sans-serif 1 can be a compact solid stroke next to its printed period.
+                // A separate adjacent second selector must corroborate that weak numeral.
+                boolean needsPair = !provedOne && !reliableDigit && closedRoof
+                        && (reading.digit() < 0 || reading.digit() == 1)
+                        && glyphHeight >= gap && glyphWidth <= .31f * glyphHeight
+                        && digit.size() >= glyphWidth * glyphHeight * .7f;
+                if (!provedOne && !reliableDigit && !needsPair) continue;
+                int value = provedOne || needsPair ? 1 : reading.digit();
                 if (!followingInk.isEmpty() && chordSelector != 0 && value != chordSelector) continue;
                 if (candidate != null) return null;
-                candidate = new PlayingTechniqueDetector.Word(value + ".",
+                var word = new PlayingTechniqueDetector.Word(value + ".",
                         digit.left / (float) width, digit.top / (float) height,
                         (dot.right + 1) / (float) width, (Math.max(dot.bottom, digit.bottom) + 1) / (float) height);
+                candidate = new OpticalSelector(word, needsPair);
             }
         }
         return candidate;
@@ -533,7 +611,8 @@ final class PrintedEndingBrackets {
         if (!SELECTOR_CHORD.matcher("1." + word.text().strip()).matches()) return false;
         float left = word.left() * width, right = word.right() * width;
         float top = word.top() * height, bottom = word.bottom() * height;
-        if (left < dotRight - gap * .35f || left > dotRight + gap) return false;
+        // The OCR box can overlap the period; the detached chord ink must still lie after it.
+        if (left < dotRight - gap * .50f || left > dotRight + gap) return false;
         float tolerance = gap * .25f;
         return ink.stream().allMatch(component -> left - tolerance <= component.left
                 && component.right < right + tolerance && top - tolerance <= component.top
@@ -591,29 +670,11 @@ final class PrintedEndingBrackets {
         }
         return List.copyOf(values);
     }
-    private static final java.lang.invoke.VarHandle INK_WORDS =
-            java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
-                    long[].class, java.nio.ByteOrder.nativeOrder());
     private static final long INK_HIGH_BITS = 0x8080808080808080L;
     private static final long INK_BIAS = 0x0101010101010101L * (170 - 128);
 
-    private static boolean inkWord(byte[] gray, int offset) {
-        long tones = (long) INK_WORDS.get(gray, offset);
+    private static boolean allInk(byte[] gray, int offset) {
+        long tones = PackedRasterBytes.readLittleEndian(gray, offset);
         return (((tones | INK_HIGH_BITS) - INK_BIAS) & tones & INK_HIGH_BITS) == 0;
     }
-
-    private static int runStart(byte[] gray, int offset, int seed, int rowStart) {
-        while (seed - rowStart >= Long.BYTES && inkWord(gray, offset + seed - Long.BYTES))
-            seed -= Long.BYTES;
-        while (seed > rowStart && (gray[offset + seed - 1] & 255) < 170) seed--;
-        return seed;
-    }
-
-    private static int runEnd(byte[] gray, int offset, int seed, int rowEnd) {
-        while (rowEnd - seed > Long.BYTES && inkWord(gray, offset + seed + 1))
-            seed += Long.BYTES;
-        while (seed + 1 < rowEnd && (gray[offset + seed + 1] & 255) < 170) seed++;
-        return seed;
-    }
-
 }

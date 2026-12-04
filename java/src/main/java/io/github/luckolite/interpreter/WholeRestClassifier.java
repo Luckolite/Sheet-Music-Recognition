@@ -75,7 +75,7 @@ final class WholeRestClassifier {
                 || staffs == null
                 || notes == null
                 || otherRests == null) return List.of();
-        var printed = RawStaffLineDetector.detect(gray, width, height);
+        var printed = RawStaffLineDetector.detectPrepared(gray, width, height);
         var result = new ArrayList<Decision>();
         for (var staff : staffs) {
             if (staff == null
@@ -122,7 +122,7 @@ final class WholeRestClassifier {
                     // Existing body/dot geometry is retained; its broad note-x veto is replaced
                     // by a dot/head/dotted-note ownership test at the actual vertical band.
                     var rawDots =
-                            SixteenthRestDetector.augmentationDots(
+                            PrintedRestDotEvidence.augmentationDots(
                                     gray, width, height, dotStaff, plate.right(), m, List.of(), mi);
                     var dots = new ArrayList<SixteenthRestDetector.InkDot>();
                     boolean uncertainDot = false;

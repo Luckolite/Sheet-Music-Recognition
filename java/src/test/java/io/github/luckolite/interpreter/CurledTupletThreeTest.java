@@ -67,7 +67,7 @@ public class CurledTupletThreeTest {
 
     static boolean match(Raster r) throws Exception {
         var m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralShapes.class.getDeclaredMethod(
                         "looksLikeThree",
                         byte[].class,
                         int.class,

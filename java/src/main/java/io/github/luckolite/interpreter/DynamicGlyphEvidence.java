@@ -4,12 +4,28 @@ package io.github.luckolite.interpreter;
 
 /** Independent literal OCR can corroborate, but never replace, a bounded glyph comparison. */
 final class DynamicGlyphEvidence {
+    static final int MASK_WIDTH = 32;
+    static final int MASK_HEIGHT = 48;
+    static final double MAX_LOG_ASPECT_DISTANCE = .4;
+    static final float LOG_ASPECT_PENALTY = .25f;
+    static final java.util.List<String> LEVELS =
+            java.util.List.of("p", "pp", "ppp", "m", "mp", "mf", "f", "ff", "fff");
+
     private static final class LiteralPattern {
         private static final java.util.regex.Pattern COMPOUND =
                 java.util.regex.Pattern.compile("(?:m[fp]|f{2,3}|p{2,3})");
     }
 
     private DynamicGlyphEvidence() {}
+
+    /** Joined mezzo glyphs need stronger evidence to disambiguate a truncated m. */
+    record Match(String text, float score, float margin) {
+        boolean accepted() {
+            return score >= .50f && margin >= .07f
+                    || (text.equals("mf") || text.equals("mp"))
+                            && (score >= .40f && margin >= .14f || score >= .55f && margin >= .06f);
+        }
+    }
 
     static boolean corroborated(String glyph, float score, float margin, String literal) {
         return (glyph.equals("mf") || glyph.equals("mp"))

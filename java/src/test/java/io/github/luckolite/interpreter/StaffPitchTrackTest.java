@@ -158,7 +158,7 @@ public class StaffPitchTrackTest {
                 labels[(80 + line * 16) * width + x] = 4;
             }
         for (int x = 90; x < 270; x++) gray[160 * width + x] = 0;
-        var pitch = StaffPitchTrack.localRules(labels, gray, width, height, 180, 170, 190, 152, 16);
+        var pitch = StaffLocalRules.localRules(labels, gray, width, height, 180, 170, 190, 152, 16);
         assertNotNull(pitch);
         assertEquals(144, pitch[0], .01);
         assertEquals(16, pitch[1], .01);
@@ -175,9 +175,9 @@ public class StaffPitchTrackTest {
                 gray[row * width + x] = 70;
                 labels[row * width + x] = 4;
             }
-        assertNull(StaffPitchTrack.localRules(labels, gray, width, height, 180, 170, 190, 140, 16));
+        assertNull(StaffLocalRules.localRules(labels, gray, width, height, 180, 170, 190, 140, 16));
         var pitch =
-                StaffPitchTrack.localRules(
+                StaffLocalRules.localRules(
                         labels, gray, width, height, 180, 170, 190, 140, 16, true);
         assertNotNull(pitch);
         assertEquals(144, pitch[0], 1);

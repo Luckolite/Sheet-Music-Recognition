@@ -32,7 +32,7 @@ public class ThinSevenNumeralTest {
 
     boolean read(byte[] g, int s) throws Exception {
         var m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralShapes.class.getDeclaredMethod(
                         "looksLikeSeven",
                         byte[].class,
                         int.class,

@@ -5,6 +5,7 @@ package io.github.luckolite.interpreter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.TreeSet;
 
 /** Resolves independently printed shoulders only at actual adjacent-page boundaries. */
@@ -23,6 +24,12 @@ final class ScoreBoundaryTies {
 
     static List<ScoreNoteEvent> resolve(
             List<ScoreNoteEvent> notes, List<ScoreKeyChange> keys, List<Integer> boundaries) {
+        return resolve(notes, keys, boundaries, null);
+    }
+
+    static List<ScoreNoteEvent> resolve(
+            List<ScoreNoteEvent> notes, List<ScoreKeyChange> keys, List<Integer> boundaries,
+            Map<Integer, Integer> sounding) {
         var byMeasure = new HashMap<Integer, List<Integer>>();
         for (int index = 0; index < notes.size(); index++) {
             var note = notes.get(index);
@@ -45,25 +52,28 @@ final class ScoreBoundaryTies {
                         || (current.boundaryTies() & 3) == 0
                         || current.leadingRestBeats() > 0
                         || current.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
-                        || incoming.stream().map(notes::get).anyMatch(
-                                note -> sameStaff(note, current)
-                                        && note.positionInMeasure() < current.positionInMeasure() - .018f))
+                        || hasEarlierNote(notes, incoming, current))
                     continue;
                 Match candidate = null;
                 int candidateCount = 0;
                 for (int earlierIndex : outgoing) {
                     var earlier = result.get(earlierIndex);
                     if (!compatible(earlier, current)
-                            || outgoing.stream().map(notes::get).anyMatch(
-                                    note -> sameStaff(note, earlier)
-                                            && note.positionInMeasure() > earlier.positionInMeasure() + .018f))
+                            || hasLaterNote(notes, outgoing, earlier))
                         continue;
-                    int accidental = accidental(earlier, keys);
-                    if (accidental == Integer.MIN_VALUE
-                            || (current.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                                    && ScoreNoteEvent.accidentalSemitones(current.writtenAccidental())
-                                            != ScoreNoteEvent.accidentalSemitones(accidental)))
-                        continue;
+                    int accidental;
+                    if (sounding != null) {
+                        Integer currentMidi = sounding.get(currentIndex);
+                        if (currentMidi == null || !currentMidi.equals(sounding.get(earlierIndex))) continue;
+                        accidental = current.writtenAccidental();
+                    } else {
+                        accidental = accidental(earlier, keys);
+                        if (accidental == Integer.MIN_VALUE
+                                || (current.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                                        && ScoreNoteEvent.accidentalSemitones(current.writtenAccidental())
+                                                != ScoreNoteEvent.accidentalSemitones(accidental)))
+                            continue;
+                    }
                     candidate = new Match(currentIndex, earlierIndex, accidental);
                     candidateCount++;
                     claims.merge(earlierIndex, 1, Integer::sum);
@@ -75,6 +85,26 @@ final class ScoreBoundaryTies {
                     result.set(match.current(), tied(notes.get(match.current()), match.accidental()));
         }
         return List.copyOf(result);
+    }
+
+    private static boolean hasEarlierNote(
+            List<ScoreNoteEvent> notes, List<Integer> indices, ScoreNoteEvent current) {
+        float start = current.positionInMeasure() - .018f;
+        for (int index : indices) {
+            var note = notes.get(index);
+            if (sameStaff(note, current) && note.positionInMeasure() < start) return true;
+        }
+        return false;
+    }
+
+    private static boolean hasLaterNote(
+            List<ScoreNoteEvent> notes, List<Integer> indices, ScoreNoteEvent earlier) {
+        float end = earlier.positionInMeasure() + .018f;
+        for (int index : indices) {
+            var note = notes.get(index);
+            if (sameStaff(note, earlier) && note.positionInMeasure() > end) return true;
+        }
+        return false;
     }
 
     private static boolean sameStaff(ScoreNoteEvent a, ScoreNoteEvent b) {

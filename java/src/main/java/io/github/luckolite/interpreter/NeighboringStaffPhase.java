@@ -114,7 +114,7 @@ final class NeighboringStaffPhase {
             float at = x + offset * gap * 2;
             if (at < gap * 4 || at > width - gap * 4) continue;
             float[] found =
-                    StaffPitchTrack.localRules(
+                    StaffLocalRules.localRules(
                             labels,
                             gray,
                             width,

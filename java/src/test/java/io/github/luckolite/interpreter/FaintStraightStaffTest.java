@@ -25,7 +25,7 @@ public class FaintStraightStaffTest {
     @Test
     public void fadedRulesCorrectAnExpandedSemanticScale() {
         var image = staff(10, 140, 186);
-        var pitch = StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f);
+        var pitch = StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f);
         assertNotNull(pitch);
         assertEquals(140, pitch[0], .01);
         assertEquals(10, pitch[1], .01);
@@ -35,7 +35,7 @@ public class FaintStraightStaffTest {
     @Test
     public void correctionScalesWithImageResolution() {
         var image = staff(18, 220, 195);
-        var pitch = StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 223, 19.4f);
+        var pitch = StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 223, 19.4f);
         assertNotNull(pitch);
         assertEquals(220, pitch[0], .01);
         assertEquals(18, pitch[1], .01);
@@ -46,7 +46,7 @@ public class FaintStraightStaffTest {
         var image = staff(10, 140, 186);
         for (int y = 90; y < 150; y++)
             for (int x = 920; x < 1010; x++) image[1][y * WIDTH + x] = (byte) 245;
-        var pitch = StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f);
+        var pitch = StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f);
         assertNotNull(pitch);
         assertEquals(140, pitch[0], .01);
         assertEquals(10, pitch[1], .01);
@@ -55,14 +55,14 @@ public class FaintStraightStaffTest {
     @Test
     public void anAccurateSeedIsUnchanged() {
         var image = staff(10, 140, 186);
-        assertNull(StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 140, 10));
+        assertNull(StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 140, 10));
     }
 
     @Test
     public void unlabelledParallelInkIsNotAStaffCalibration() {
         var image = staff(10, 140, 186);
         Arrays.fill(image[0], (byte) 0);
-        assertNull(StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f));
+        assertNull(StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f));
     }
 
     @Test
@@ -73,7 +73,7 @@ public class FaintStraightStaffTest {
             image[0][100 * WIDTH + x] = 0;
             image[1][150 * WIDTH + x] = 20;
         }
-        assertNull(StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f));
+        assertNull(StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f));
     }
 
     @Test
@@ -87,7 +87,7 @@ public class FaintStraightStaffTest {
                 image[1][y * WIDTH + x] = (byte) 186;
                 image[0][y * WIDTH + x] = 4;
             }
-        assertNull(StaffPitchTrack.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f));
+        assertNull(StaffPitchRasterEvidence.straightPitch(image[0], image[1], WIDTH, HEIGHT, 142, 10.7f));
     }
 
     @Test

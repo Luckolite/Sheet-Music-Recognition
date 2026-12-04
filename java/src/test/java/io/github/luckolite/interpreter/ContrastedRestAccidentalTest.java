@@ -17,7 +17,7 @@ public class ContrastedRestAccidentalTest {
 
     boolean pair(boolean paired) throws Exception {
         var m =
-                SixteenthRestDetector.class.getDeclaredMethod(
+                RestShaftEvidence.class.getDeclaredMethod(
                         "straightShafts",
                         byte[].class,
                         int.class,

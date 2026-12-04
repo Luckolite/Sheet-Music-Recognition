@@ -145,6 +145,23 @@ public class BowDirectionTest {
     }
 
     @Test
+    public void denseLaneLookupPreservesAUniqueOwnerAndRejectsAnEqualStaff() throws Exception {
+        font('\uE612', 80, 0);
+        var attack = note(250, 0);
+        var notes = Collections.nCopies(60, attack);
+        var measures = List.of(new MeasureRegion(0, 1, 0, 1));
+        var staffs = new ArrayList<PlayingTechniqueDetector.Staff>();
+        for (int i = 0; i < 8; i++)
+            staffs.add(new PlayingTechniqueDetector.Staff(160, 240, 20, i % 2, 2));
+        var owner = new PlayingTechniqueDetector.Staff(160, 240, 20, 0, 1);
+        staffs.add(owner);
+        assertEquals(read(List.of(attack), 20),
+                BowDirectionDetector.detect(l, g, W, H, staffs, measures, notes));
+        staffs.add(owner);
+        assertTrue(BowDirectionDetector.detect(l, g, W, H, staffs, measures, notes).isEmpty());
+    }
+
+    @Test
     public void singleLegIsNotCompleteBow() {
         for (int y = 90; y <= 125; y++) for (int x = 240; x <= 243; x++) g[y * W + x] = 0;
         assertTrue(read(List.of(note(250, 0)), 20).isEmpty());

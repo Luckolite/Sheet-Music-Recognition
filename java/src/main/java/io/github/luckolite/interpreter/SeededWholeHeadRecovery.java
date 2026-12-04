@@ -21,8 +21,12 @@ final class SeededWholeHeadRecovery {
         int r = Math.min(width, right + Math.round(gap * .45f) + 1);
         int b = Math.min(height, bottom + Math.round(gap * .45f) + 1);
         var openings = apertures(gray, width, l, t, r, b, gap);
-        var full = openings.stream().filter(p -> p.height() >= gap * .53f)
-                .sorted(Comparator.comparingDouble(Pocket::y)).toList();
+        if (openings.size() < 3) return List.of();
+        var full = new ArrayList<Pocket>(openings.size());
+        for (var pocket : openings)
+            if (pocket.height() >= gap * .53f) full.add(pocket);
+        if (full.size() < 3) return List.of();
+        full.sort(Comparator.comparingDouble(Pocket::y));
         List<Head> result = List.of();
         for (int i = 0; i + 2 < full.size(); i++) {
             var a = full.get(i);
@@ -32,7 +36,7 @@ final class SeededWholeHeadRecovery {
                     || Math.abs(c.y() - a.y() - gap) > gap * .19f
                     || Math.abs(e.y() - c.y() - gap) > gap * .19f) continue;
             float ruledY = (c.y() + e.y()) * .5f;
-            Head displaced = ruledHead(gray, width, height, gap, openings, c.x(), ruledY);
+            Head displaced = ruledHead(gray, width, height, gap, openings, c.x(), ruledY, -1, gap * 1.75f);
             if (displaced == null) continue;
             Head upper = recover(gray, width, height, gap, a.x(), a.y());
             Head middle = recover(gray, width, height, gap, c.x(), c.y());
@@ -44,18 +48,18 @@ final class SeededWholeHeadRecovery {
         return result;
     }
 
-    private record Pocket(int left, int top, int right, int bottom) {
+    record Pocket(int left, int top, int right, int bottom) {
         float x() { return (left + right) * .5f; }
         float y() { return (top + bottom) * .5f; }
         int height() { return bottom - top + 1; }
     }
 
-    private static List<Pocket> apertures(
+    static List<Pocket> apertures(
             byte[] gray, int width, int left, int top, int right, int bottom, float gap) {
         int w = right - left, h = bottom - top;
         if (w < 1 || h < 1 || w > 150 || h > 160) return List.of();
         boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h], steps = {-1, 1, -w, w};
+        int[] queue = new int[w * h];
         var result = new ArrayList<Pocket>();
         for (int seed = 0; seed < seen.length; seed++) {
             if (seen[seed] || (gray[(top + seed / w) * width + left + seed % w] & 255) < 205)
@@ -70,15 +74,8 @@ final class SeededWholeHeadRecovery {
                 y0 = Math.min(y0, y);
                 x1 = Math.max(x1, x);
                 y1 = Math.max(y1, y);
-                for (int step : steps) {
-                    int next = at + step;
-                    if (next < 0 || next >= seen.length || seen[next]
-                            || Math.abs(next % w - x) + Math.abs(next / w - y) != 1
-                            || (gray[(top + next / w) * width + left + next % w] & 255) < 205)
-                        continue;
-                    seen[next] = true;
-                    queue[count++] = next;
-                }
+                int pixel = (top + y) * width + left + x;
+                count = enqueueNeighbors(gray, width, w, h, seen, queue, count, at, x, y, pixel);
             }
             int apertureWidth = x1 - x0 + 1, apertureHeight = y1 - y0 + 1;
             if (x0 > 0 && x1 < w - 1 && y0 > 0 && y1 < h - 1
@@ -90,13 +87,32 @@ final class SeededWholeHeadRecovery {
         return result;
     }
 
-    private static Head ruledHead(
+    private static int enqueueNeighbors(
+            byte[] gray, int stride, int width, int height, boolean[] seen, int[] queue,
+            int count, int at, int x, int y, int pixel) {
+        if (x > 0) count = enqueue(gray, seen, queue, count, at - 1, pixel - 1);
+        if (x + 1 < width) count = enqueue(gray, seen, queue, count, at + 1, pixel + 1);
+        if (y > 0) count = enqueue(gray, seen, queue, count, at - width, pixel - stride);
+        if (y + 1 < height) count = enqueue(gray, seen, queue, count, at + width, pixel + stride);
+        return count;
+    }
+
+    private static int enqueue(
+            byte[] gray, boolean[] seen, int[] queue, int count, int at, int pixel) {
+        if (!seen[at] && (gray[pixel] & 255) >= 205) {
+            seen[at] = true;
+            queue[count++] = at;
+        }
+        return count;
+    }
+
+    static Head ruledHead(
             byte[] gray, int width, int height, float gap, List<Pocket> pockets,
-            float stackX, float y) {
+            float stackX, float y, int side, float maxDisplacement) {
         Head result = null;
         for (var up : pockets) {
-            float dx = stackX - up.x();
-            if (dx < gap * .95f || dx > gap * 1.75f || up.height() > gap * .48f
+            float dx = side * (up.x() - stackX);
+            if (dx < gap * .95f || dx > maxDisplacement || up.height() > gap * .48f
                     || up.bottom() >= y || y - up.bottom() > gap * .28f) continue;
             for (var down : pockets) {
                 if (down.height() > gap * .48f || down.top() <= y || down.top() - y > gap * .28f
@@ -157,7 +173,7 @@ final class SeededWholeHeadRecovery {
         return alignedAdjacent(stemless, end, gap, direction) ? end : null;
     }
 
-    private static boolean alignedAdjacent(Head center, Head other, float gap, int direction) {
+    static boolean alignedAdjacent(Head center, Head other, float gap, int direction) {
         return other != null && Math.abs(center.x() - other.x()) <= gap * .20f
                 && Math.abs(other.y() - center.y() - direction * gap) <= gap * .18f;
     }
@@ -176,7 +192,7 @@ final class SeededWholeHeadRecovery {
         int w = r - l + 1, h = b - t + 1;
         if (w < 1 || h < 1) return null;
         boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h], steps = {-1, 1, -w, w};
+        int[] queue = new int[w * h];
         for (int seed = 0; seed < w * h; seed++) {
             if (seen[seed] || (gray[(t + seed / w) * width + l + seed % w] & 255) < 205) continue;
             int read = 0, end = 1;
@@ -191,17 +207,8 @@ final class SeededWholeHeadRecovery {
                 maxX = Math.max(maxX, x);
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
-                for (int delta : steps) {
-                    int n = p + delta;
-                    if (n < 0
-                            || n >= w * h
-                            || seen[n]
-                            || Math.abs(n % w - x) + Math.abs(n / w - y) != 1) continue;
-                    if ((gray[(t + n / w) * width + l + n % w] & 255) >= 205) {
-                        seen[n] = true;
-                        queue[end++] = n;
-                    }
-                }
+                int pixel = (t + y) * width + l + x;
+                end = enqueueNeighbors(gray, width, w, h, seen, queue, end, p, x, y, pixel);
             }
             if (edge || end < gap * gap * .1f) continue;
             float cx = l + (minX + maxX) * .5f, cy = t + (minY + maxY) * .5f;

@@ -14,12 +14,32 @@ public final class PrintedPassOmission {
             ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
             List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height,
             int physicalPage) {
+        return apply(score, words, staffs, gray, width, height, physicalPage, true);
+    }
+
+    static ScorePageInterpretation applyCommon(
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height,
+            int physicalPage) {
+        return apply(score, words, staffs, gray, width, height, physicalPage, false);
+    }
+
+    private static ScorePageInterpretation apply(
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] gray, int width, int height,
+            int physicalPage, boolean extendedPasses) {
         if (physicalPage < 0 || gray == null || gray.length != (long) width * height)
             return score;
         score = ParenthesizedSecondPass.captureBottomNotes(score, words, staffs, width, height, physicalPage);
+        if (extendedPasses)
+            score = ParenthesizedSecondPass.captureSecondViolin(
+                    score, words, staffs, gray, width, height, physicalPage);
         score = PrintedStaffSecondPass.capture(score, words, staffs, gray, width, height, physicalPage);
+        if (extendedPasses)
+            score = PrintedPassOctave.capture(score, words, staffs, gray, width, height, physicalPage);
         var events = new ArrayList<>(score.expressiveEvents());
         for (var word : words) {
+            if (!startsWith(word.text(), "don")) continue;
             String text = normalize(word.text()).replaceFirst("[-–—]+$", "").stripTrailing();
             if (!text.equals("don't play 2nd time") && !text.equals("don't play second time")) continue;
             for (int m = 0; m + 1 < score.measures().size(); m++) {
@@ -32,7 +52,8 @@ public final class PrintedPassOmission {
                     if (gap < 6 || center < bar.top() || center > bar.bottom()
                             || word.bottom() * height > staff.top()
                             || staff.top() - word.bottom() * height > 4.5f * gap) continue;
-                    boolean resumes = words.stream().anyMatch(w -> normalize(w.text()).equals("play both times")
+                    boolean resumes = words.stream().anyMatch(w -> startsWith(w.text(), "play")
+                            && normalize(w.text()).equals("play both times")
                             && Math.abs(w.left() - next.left()) * width <= gap
                             && Math.abs(w.bottom() - word.bottom()) * height <= 3 * gap);
                     if (!resumes || !dashesReachBarline(gray, width, height, word, bar, gap)) continue;
@@ -52,6 +73,10 @@ public final class PrintedPassOmission {
             }
         }
         return events.size() == score.expressiveEvents().size() ? score : score.withExpressiveEvents(events);
+    }
+
+    private static boolean startsWith(String text, String prefix) {
+        return text.stripLeading().regionMatches(true, 0, prefix, 0, prefix.length());
     }
 
     private static String normalize(String text) {
@@ -107,6 +132,20 @@ public final class PrintedPassOmission {
     public static ScoreNavigationNoteProjection.Result project(
             ScoreNavigationNoteProjection.Result result, List<ScoreExpressiveEvent> events,
             List<ScoreNoteEvent> notes, ScoreNavigationPlan plan, ScoreMeterMap meter) {
+        return project(result, events, notes, plan, meter, false);
+    }
+
+    /** Also project the proved auxiliary staff and parenthesized second-pass voices. */
+    public static ScoreNavigationNoteProjection.Result projectWithSecondPass(
+            ScoreNavigationNoteProjection.Result result, List<ScoreExpressiveEvent> events,
+            List<ScoreNoteEvent> notes, ScoreNavigationPlan plan, ScoreMeterMap meter) {
+        return project(result, events, notes, plan, meter, true);
+    }
+
+    private static ScoreNavigationNoteProjection.Result project(
+            ScoreNavigationNoteProjection.Result result, List<ScoreExpressiveEvent> events,
+            List<ScoreNoteEvent> notes, ScoreNavigationPlan plan, ScoreMeterMap meter,
+            boolean extendedPasses) {
         var muted = new HashSet<String>();
         for (var event : events) {
             if (!event.eventId().startsWith(SOURCE + ":")
@@ -131,16 +170,23 @@ public final class PrintedPassOmission {
                 owner = i;
             }
             if (owner < 0) continue;
-            int ownerIndex = owner;
-            var onsets = result.notes().stream()
-                    .filter(note -> note.sourceIndex() == ownerIndex && !note.clippedEntry()).toList();
-            if (onsets.size() < 2) continue;
-            var second = onsets.get(1);
+            ScoreNavigationNoteProjection.PerformedNote second = null;
+            boolean first = true;
+            for (var note : result.notes()) {
+                if (note.sourceIndex() != owner || note.clippedEntry()) continue;
+                if (!first) {
+                    second = note;
+                    break;
+                }
+                first = false;
+            }
+            if (second == null) continue;
             double sourceEnd = meter.startBeat(bar + 1);
             if (second.sourceStartBeat() < meter.startBeat(bar) || second.sourceStartBeat() >= sourceEnd)
                 continue;
+            String secondOccurrence = second.navigationOccurrences().get(0);
             var occurrence = plan.traversal().occurrences().stream()
-                    .filter(o -> o.occurrenceId().equals(second.navigationOccurrences().get(0)))
+                    .filter(o -> o.occurrenceId().equals(secondOccurrence))
                     .findFirst().orElse(null);
             if (occurrence == null || occurrence.end().absoluteBeat(meter) != sourceEnd) continue;
             for (var note : result.notes()) {
@@ -151,6 +197,10 @@ public final class PrintedPassOmission {
                         && source.staffIndex() == event.staffIndex() && source.staffCount() == event.staffCount())
                     muted.add(note.performanceId());
             }
+        }
+        if (extendedPasses) {
+            result = ParenthesizedSecondPass.project(result, events, notes);
+            result = PrintedStaffSecondPass.project(result, events, notes, plan);
         }
         if (muted.isEmpty()) return result;
         return new ScoreNavigationNoteProjection.Result(result.notes().stream()

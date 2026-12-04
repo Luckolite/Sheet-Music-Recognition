@@ -14,7 +14,7 @@ public class CompleteFourThreeContradictionTest {
             for (int x = 0; x < r.width(); x++)
                 if ((r.gray()[(r.top() + y) * 100 + r.left() + x] & 255) <= 165) area++;
         var m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralShapes.class.getDeclaredMethod(
                         "completeFourCrossbar",
                         byte[].class,
                         int.class,

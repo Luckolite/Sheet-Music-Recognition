@@ -30,7 +30,7 @@ public final class NativeSegmentationTileStartsParity {
                 })
             if (!visits(size[0], size[1], false).equals(visits(size[0], size[1], true)))
                 throw new AssertionError("Raster sequence changed: " + size[0] + "x" + size[1]);
-        byte[] weights = SegmentationTiles.edgeScores();
+        byte[] weights = SegmentationTileGeometry.edgeScores();
         if (weights.length != 320 * 320)
             throw new AssertionError("Unexpected edge-weight geometry");
         // Distance to the four independently enumerated borders is the legacy definition.
@@ -51,10 +51,10 @@ public final class NativeSegmentationTileStartsParity {
     }
 
     private static List<String> visits(int width, int height, boolean reuse) {
-        List<Integer> yStarts = SegmentationTiles.tileStarts(height), xStarts = reuse ? SegmentationTiles.tileStarts(width) : null;
+        List<Integer> yStarts = SegmentationTileGeometry.tileStarts(height), xStarts = reuse ? SegmentationTileGeometry.tileStarts(width) : null;
         List<String> result = new ArrayList<>();
         for (int top : yStarts)
-            for (int left : reuse ? xStarts : SegmentationTiles.tileStarts(width)) result.add(top + ":" + left);
+            for (int left : reuse ? xStarts : SegmentationTileGeometry.tileStarts(width)) result.add(top + ":" + left);
         return result;
     }
 }

@@ -140,7 +140,7 @@ public class ScoreArpeggioTest {
     @Test
     public void assemblyRebasesEvidenceAndColumnTogether() {
         var e = captured().expressiveEvents().get(0);
-        var shifted = ScoreArpeggioNotation.offsetEvidence(e, 5, 9);
+        var shifted = ArpeggioEvidence.offsetEvidence(e, 5, 9);
         assertEquals(9, shifted.evidence().get(0).pageIndex());
         assertTrue(shifted.targetEventId().get().startsWith("arpeggio-column-v1:5:"));
         assertEquals(e.staffIndex(), shifted.staffIndex());

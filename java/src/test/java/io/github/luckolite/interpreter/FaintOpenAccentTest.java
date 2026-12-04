@@ -40,7 +40,7 @@ public class FaintOpenAccentTest {
 
     @Test
     public void articulationMasksKeepEveryShadeAndLabelAcrossWordBoundaries() throws Exception {
-        var classify = NoteArticulationDetector.class.getDeclaredMethod("articulationInk", byte[].class, boolean.class);
+        var classify = ArticulationGlyphFlood.class.getDeclaredMethod("articulationInk", byte[].class, boolean.class);
         classify.setAccessible(true);
         for (int length : new int[] {0, 1, 7, 8, 63, 64, 65, 263}) {
             byte[] plane = new byte[length];

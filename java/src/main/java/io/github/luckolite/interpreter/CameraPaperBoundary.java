@@ -1158,6 +1158,38 @@ final class CameraPaperBoundary {
         return false;
     }
 
+    interface Recovery {
+        ScorePageInterpretation score();
+    }
+
+    @FunctionalInterface
+    interface RecoveryDecoder<T, E extends Exception> {
+        T decode(MaskedRasters rasters) throws E;
+    }
+
+    record MaskedRasters(byte[] labels, byte[] gray, byte[] companion) {}
+
+    /** Runs the retry for a caller that has already confirmed exterior notes. */
+    <T extends Recovery, E extends Exception> T retry(
+            ScorePageInterpretation original,
+            byte[] labels, byte[] gray, byte[] companion, byte[] sourceGray, int width, int height,
+            RecoveryDecoder<T, E> decoder) throws E {
+        byte[] cleanLabels = labels.clone();
+        byte[] cleanGray = gray.clone();
+        byte[] cleanCompanion = companion == gray ? cleanGray :
+                companion == null ? null : companion.clone();
+        maskOutside(cleanLabels, cleanGray, cleanCompanion == cleanGray ? null : cleanCompanion,
+                width, height);
+        try {
+            T recovered = decoder.decode(new MaskedRasters(cleanLabels, cleanGray, cleanCompanion));
+            return recovered != null
+                    && preservesInterior(original, recovered.score(), labels, sourceGray, width, height)
+                    ? recovered : null;
+        } catch (IllegalArgumentException unusableGeometry) {
+            return null;
+        }
+    }
+
     boolean preservesInterior(ScorePageInterpretation baseline, ScorePageInterpretation candidate) {
         return preservesInterior(baseline, candidate, null, null, 0, 0);
     }
@@ -1181,10 +1213,12 @@ final class CameraPaperBoundary {
         for (Center next : after) {
             int closest = -1;
             double bestDistance = POSITION_TOLERANCE * POSITION_TOLERANCE;
-            for (int i = 0; i < before.size(); i++) {
-                if (used[i]) continue;
+            for (int i = firstNearbyCenter(before, next.y()); i < before.size(); i++) {
                 Center source = before.get(i);
-                double x = source.x() - next.x(), y = source.y() - next.y();
+                double y = source.y() - next.y();
+                if (y > POSITION_TOLERANCE) break;
+                if (used[i]) continue;
+                double x = source.x() - next.x();
                 double distance = x * x + y * y;
                 if (distance < bestDistance) {
                     closest = i;
@@ -1306,6 +1340,16 @@ final class CameraPaperBoundary {
                 sum += gray[row * width + col] & 255;
         int diameter = 2 * radius + 1;
         return sum / (diameter * diameter);
+    }
+
+    private static int firstNearbyCenter(List<Center> sorted, double y) {
+        int lo = 0, hi = sorted.size();
+        while (lo < hi) {
+            int mid = lo + (hi - lo) / 2;
+            if (sorted.get(mid).y() - y < -POSITION_TOLERANCE) lo = mid + 1;
+            else hi = mid;
+        }
+        return lo;
     }
 
     private static boolean retainsPopulatedBands(List<Center> before, boolean[] used) {

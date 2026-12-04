@@ -28,6 +28,12 @@ public final class OrtSession implements AutoCloseable {
         return new Result(path);
     }
 
+    public Result run(Map<String, OnnxTensor> values, RunOptions options) throws OrtException {
+        throw new AssertionError("Standalone OCR must not use request options");
+    }
+
+    public static final class RunOptions {}
+
     public void close() throws OrtException {
         options.checkRegisteredLifetime();
         closeCalls++;

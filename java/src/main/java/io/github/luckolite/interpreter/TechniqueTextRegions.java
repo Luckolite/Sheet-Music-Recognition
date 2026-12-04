@@ -3,6 +3,7 @@
 package io.github.luckolite.interpreter;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 
@@ -25,8 +26,6 @@ final class TechniqueTextRegions {
         }
     }
 
-    private record Point(float x, float bottom) {}
-
     private TechniqueTextRegions() {}
 
     static List<Region> above(
@@ -35,27 +34,33 @@ final class TechniqueTextRegions {
             List<ScoreNoteEvent> notes,
             int width,
             int height) {
-        List<Region> result = new ArrayList<>();
         if (staffs.isEmpty() || measures.isEmpty() || notes.isEmpty()) return List.of();
-        var notesByMeasure = new HashMap<Integer, List<ScoreNoteEvent>>();
-        for (var note : notes) {
-            if (note.crossStaffBeam() || note.pageY() <= 0) continue;
-            notesByMeasure.computeIfAbsent(note.measureIndex(), ignored -> new ArrayList<>()).add(note);
+        List<Region> result = new ArrayList<>();
+        // Reuse the coordinate buffer between staff/measure pairs.
+        float[] points = null;
+        HashMap<Integer, List<ScoreNoteEvent>> notesByMeasure = null;
+        if (measures.size() >= 8 && notes.size() >= 48) {
+            notesByMeasure = new HashMap<>();
+            for (var note : notes) {
+                if (note.crossStaffBeam() || note.pageY() <= 0) continue;
+                notesByMeasure.computeIfAbsent(note.measureIndex(), ignored -> new ArrayList<>()).add(note);
+            }
         }
         for (int m = 0; m < measures.size(); m++) {
-            var measureNotes = notesByMeasure.get(m);
+            var measureNotes = notesByMeasure == null ? notes : notesByMeasure.get(m);
             if (measureNotes == null || measureNotes.size() < 3) continue;
             var measure = measures.get(m);
             for (var staff : staffs) {
                 float gap = staff.gap(), center = (staff.top() + staff.bottom()) * .5f / height;
                 if (center < measure.top() - gap / height
                         || center > measure.bottom() + gap / height) continue;
-                List<Point> points = new ArrayList<>();
+                int count = 0;
                 int columnCount = 0, firstColumn = 0, secondColumn = 0;
                 float min = Float.MAX_VALUE, max = -Float.MAX_VALUE, sx = 0, sy = 0;
                 for (var note : measureNotes) {
-                    if (note.staffIndex() != staff.index() || note.staffCount() != staff.count())
-                        continue;
+                    if (note.measureIndex() != m || note.staffIndex() != staff.index()
+                            || note.staffCount() != staff.count() || note.crossStaffBeam()
+                            || note.pageY() <= 0) continue;
                     // Written staff step is optical position. Octave playback shifts remain
                     // separate.
                     float floor = note.pageY() * height + note.staffStep() * gap * .5f;
@@ -65,7 +70,11 @@ final class TechniqueTextRegions {
                                             + note.positionInMeasure()
                                                     * (measure.right() - measure.left()))
                                     * width;
-                    points.add(new Point(x, floor));
+                    if (points == null) points = new float[Math.min(12, notes.size()) * 2];
+                    else if (count == points.length / 2) points = Arrays.copyOf(points, points.length * 2);
+                    points[2 * count] = x;
+                    points[2 * count + 1] = floor;
+                    count++;
                     // Only three distinct rounded columns are needed as slope witnesses.
                     if (columnCount < 3) {
                         int column = Math.round(x);
@@ -85,20 +94,23 @@ final class TechniqueTextRegions {
                     sy += floor;
                 }
                 // Chord heads at one column are not independent witnesses of a row's slope.
-                if (points.size() < 3 || columnCount < 3 || max - min < gap * 4) continue;
-                float mx = sx / points.size(), my = sy / points.size();
+                if (count < 3 || columnCount < 3 || max - min < gap * 4) continue;
+                float mx = sx / count, my = sy / count;
                 double spread = 0, covariance = 0;
-                for (var point : points) {
-                    double dx = point.x - mx;
+                for (int i = 0; i < count; i++) {
+                    double dx = points[2 * i] - mx;
                     spread += dx * dx;
-                    covariance += dx * (point.bottom - my);
+                    covariance += dx * (points[2 * i + 1] - my);
                 }
                 float slope = (float) (covariance / spread);
                 if (!Float.isFinite(slope) || Math.abs(slope) > .12f) continue;
                 boolean agree = true;
-                for (var point : points)
-                    if (Math.abs(point.bottom - my - slope * (point.x - mx)) > gap * .35f)
+                for (int i = 0; i < count; i++) {
+                    if (Math.abs(points[2 * i + 1] - my - slope * (points[2 * i] - mx)) > gap * .35f) {
                         agree = false;
+                        break;
+                    }
+                }
                 if (!agree) continue;
                 int left = Math.max(0, (int) Math.floor(measure.left() * width - gap * .75f));
                 int right = Math.min(width, (int) Math.ceil(measure.right() * width + gap * .75f));

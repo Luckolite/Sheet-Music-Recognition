@@ -395,14 +395,14 @@ public final class ScoreDynamicContinuation {
                                                     e.printedText()))
                             .toList());
         }
-        if (ScoreArpeggioNotation.owns(event))
-            return ScoreArpeggioNotation.offsetEvidence(event, offset, page);
+        if (ArpeggioEvidence.owns(event))
+            return ArpeggioEvidence.offsetEvidence(event, offset, page);
         if (ScorePedalDetector.owns(event))
             return ScorePedalDetector.offsetEvidence(event, offset, page);
         if (ScoreRestFermataDetector.owns(event))
             return ScoreRestFermataDetector.offsetEvidence(event, offset, page);
-        if (ScoreExpressionDetector.owns(event) || ScoreExpressionDetector.directBarlineDirection(event))
-            return ScoreExpressionDetector.offsetEvidence(event, offset, page);
+        if (ExpressionColumns.owns(event) || ScoreExpressionDetector.directBarlineDirection(event))
+            return ExpressionColumns.offsetEvidence(event, offset, page);
         if (ScoreFermataDetector.owns(event))
             return ScoreFermataDetector.offsetEvidence(event, offset, page);
         boolean compound = ownsCompound(event);

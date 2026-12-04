@@ -26,7 +26,25 @@ final class GlyphResources {
     }
 
     private static final class DynamicHolder {
-        static final NativeDynamicGlyphs INSTANCE = new NativeDynamicGlyphs();
+        static final NativeDynamicGlyphs INSTANCE =
+                new NativeDynamicGlyphs(() -> DynamicLevels.TEMPLATES, () -> DynamicCompounds.TEMPLATES);
+    }
+
+    private static final class DynamicLevels {
+        static final java.util.List<NativeDynamicGlyphs.Template> TEMPLATES = loadDynamics(false);
+    }
+
+    private static final class DynamicCompounds {
+        static final java.util.List<NativeDynamicGlyphs.Template> TEMPLATES = loadDynamics(true);
+    }
+
+    private static java.util.List<NativeDynamicGlyphs.Template> loadDynamics(boolean compounds) {
+        NativeDynamicGlyphs.TemplateImages source = name -> image("dynamic_templates/" + name + ".png");
+        try {
+            return compounds ? NativeDynamicGlyphs.loadCompounds(source) : NativeDynamicGlyphs.loadLevels(source);
+        } catch (IOException failure) {
+            throw new IllegalStateException("Cannot load dynamic templates", failure);
+        }
     }
 
     private static final class OrnamentHolder {

@@ -328,7 +328,7 @@ public class RasterEighthRestTest {
         Arrays.fill(masked, true);
         for (int y = 100; y < 100 + visibleRows; y++) masked[y] = false;
         var method =
-                SixteenthRestDetector.class.getDeclaredMethod(
+                RestShaftEvidence.class.getDeclaredMethod(
                         "straightShafts",
                         byte[].class,
                         int.class,

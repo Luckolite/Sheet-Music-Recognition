@@ -43,6 +43,7 @@ final class RegionalStaffSeeds {
 
         private final PageMemo previous;
         final Map<StaffPitchTrack.Query, Optional<StaffPitchTrack>> pitchTracks = new HashMap<>();
+        List<RawStaffLineDetector.StaffLines> rawStaffLines;
         private final Map<Seed, Optional<StaffPitchTrack>> regionalTracks = new HashMap<>();
         private List<Evidence> evidence;
         private byte[] gray;
@@ -56,7 +57,10 @@ final class RegionalStaffSeeds {
 
         private void bind(byte[] labels, byte[] gray, int width, int height) {
             boolean newGray = this.gray != gray || this.width != width || this.height != height;
-            if (newGray) pitchTracks.clear();
+            if (newGray) {
+                pitchTracks.clear();
+                rawStaffLines = null;
+            }
             if (newGray || this.labels != labels) {
                 regionalTracks.clear();
                 evidence = null;
@@ -376,7 +380,7 @@ final class RegionalStaffSeeds {
         int first = -1, lastInk = -1, total = 0;
         for (int y = 0, row = 0; y <= height; y++, row += width) {
             int count = y < height
-                    ? OmrMeasurePostProcessor.countStaffLabels(labels, row + left, row + right) : 0;
+                    ? StaffLabelProjection.countStaffLabels(labels, row + left, row + right) : 0;
             boolean ink = count >= minimum;
             if (ink) {
                 if (first < 0) first = y;
@@ -417,7 +421,7 @@ final class RegionalStaffSeeds {
         int offset = first * width;
         float slope = OmrMeasurePostProcessor.estimateStaffSlope(labels, offset, width, localHeight);
         int[] projection = new int[localHeight];
-        OmrMeasurePostProcessor.projectStaffLabels(labels, offset, width, localHeight, slope, projection);
+        StaffLabelProjection.projectStaffLabels(labels, offset, width, localHeight, slope, projection);
         for (var lines :
                 RawStaffLineDetector.detectFromStrength(
                         projection, Math.max(10, width / 80), localHeight)) {

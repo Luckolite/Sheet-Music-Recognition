@@ -3,44 +3,63 @@
 package io.github.luckolite.interpreter;
 
 import java.awt.image.BufferedImage;
+import java.io.File;
+import java.io.IOException;
+import javax.imageio.ImageIO;
 import java.util.*;
 import java.util.function.Supplier;
 
+import io.github.luckolite.interpreter.DynamicGlyphEvidence.Match;
+
 /** Desktop equivalent of the app's asset-backed dynamic glyph comparison. */
 final class NativeDynamicGlyphs {
-    private static final int W = 32, H = 48;
-    private static final String[] MARKS = {"p", "pp", "ppp", "m", "mp", "mf", "f", "ff", "fff"};
+    private static final int W = DynamicGlyphEvidence.MASK_WIDTH;
+    private static final int H = DynamicGlyphEvidence.MASK_HEIGHT;
 
-    private record Template(String text, float aspect, float[] mask) {}
-
-    private record Match(String text, float score, float margin) {
-        boolean accepted() {
-            return score >= .50f && margin >= .07f
-                    || (text.equals("mf") || text.equals("mp"))
-                            && (score >= .40f && margin >= .14f || score >= .55f && margin >= .06f);
-        }
-    }
+    record Template(String text, float aspect, float[] mask) {}
 
     private static final boolean TRACE = "1".equals(System.getenv("NATIVE_MUSICAL_OCR_TRACE"));
 
-    // An ordinary mark and a literal fp candidate use different reference sets.
-    private static final class LevelTemplates {
-        static final List<Template> ALL = Arrays.stream(MARKS)
-                .map(mark -> load(mark, mark)).toList();
+    @FunctionalInterface
+    interface TemplateImages {
+        BufferedImage read(String name) throws IOException;
     }
 
-    private static final class FpTemplates {
-        static final List<Template> ALL = List.of(
-                load("fp", "fp_0"), load("fp", "fp_16"), load("fp", "fp_24"), load("fp", "fp_32"));
+    private final Supplier<List<Template>> levels;
+    private final Supplier<List<Template>> compounds;
+
+    NativeDynamicGlyphs(Supplier<List<Template>> levels, Supplier<List<Template>> compounds) {
+        this.levels = levels;
+        this.compounds = compounds;
     }
 
-    private static Template load(String mark, String name) {
-        try {
-            BufferedImage image = GlyphResources.image("dynamic_templates/" + name + ".png");
-            return new Template(mark, image.getWidth() / (float) image.getHeight(), mask(image));
-        } catch (java.io.IOException failure) {
-            throw new IllegalStateException("Cannot load dynamic template " + name, failure);
-        }
+    NativeDynamicGlyphs(File assets) throws IOException {
+        TemplateImages files = name -> {
+            File path = new File(assets, name + ".png");
+            BufferedImage image = ImageIO.read(path);
+            if (image == null) throw new IOException("Invalid dynamic template: " + path);
+            return image;
+        };
+        var loadedLevels = loadLevels(files);
+        var loadedCompounds = loadCompounds(files);
+        levels = () -> loadedLevels;
+        compounds = () -> loadedCompounds;
+    }
+
+    static List<Template> loadLevels(TemplateImages images) throws IOException {
+        var templates = new ArrayList<Template>(DynamicGlyphEvidence.LEVELS.size());
+        for (String mark : DynamicGlyphEvidence.LEVELS) templates.add(load(images, mark, mark));
+        return List.copyOf(templates);
+    }
+
+    static List<Template> loadCompounds(TemplateImages images) throws IOException {
+        return List.of(load(images, "fp", "fp_0"), load(images, "fp", "fp_16"),
+                load(images, "fp", "fp_24"), load(images, "fp", "fp_32"));
+    }
+
+    private static Template load(TemplateImages images, String mark, String name) throws IOException {
+        BufferedImage image = images.read(name);
+        return new Template(mark, image.getWidth() / (float) image.getHeight(), mask(image));
     }
 
     List<PlayingTechniqueDetector.Word> recognize(
@@ -74,9 +93,9 @@ final class NativeDynamicGlyphs {
                                     if (CompoundDynamicEvidence.literal(candidate)) {
                                         float aspect = (right - left) / (float) (bottom - top);
                                         float[] crop = mask(gray, width, left, top, right, bottom);
-                                        var fp = match(aspect, FpTemplates.ALL, () -> crop);
+                                        var fp = match(aspect, compounds.get(), () -> crop);
                                         if (fp.score() < .55f) return false;
-                                        var proof = match(aspect, LevelTemplates.ALL, () -> crop);
+                                        var proof = match(aspect, levels.get(), () -> crop);
                                         return fp.score() - proof.score() >= .08f;
                                     }
                                     var proof = match(gray, width, left, top, right, bottom);
@@ -181,7 +200,7 @@ final class NativeDynamicGlyphs {
             java.util.regex.Pattern.compile("ppp|pp|p|mp|mf|f|ff|fff");
 
     private Match match(byte[] gray, int width, int left, int top, int right, int bottom) {
-        return match(gray, width, left, top, right, bottom, LevelTemplates.ALL);
+        return match(gray, width, left, top, right, bottom, levels.get());
     }
 
     private Match match(
@@ -197,7 +216,7 @@ final class NativeDynamicGlyphs {
         float best = 0, second = 0;
         for (var template : choices) {
             double ratio = Math.abs(Math.log(aspect / template.aspect()));
-            if (ratio > .4) continue;
+            if (ratio > DynamicGlyphEvidence.MAX_LOG_ASPECT_DISTANCE) continue;
             if (candidate == null) candidate = crop.get();
             float[] exemplar = template.mask();
             float intersection = 0, total = 0;
@@ -205,7 +224,7 @@ final class NativeDynamicGlyphs {
                 intersection += Math.min(candidate[i], exemplar[i]);
                 total += Math.max(candidate[i], exemplar[i]);
             }
-            float score = intersection / Math.max(.001f, total) - (float) ratio * .25f;
+            float score = intersection / Math.max(.001f, total) - (float) ratio * DynamicGlyphEvidence.LOG_ASPECT_PENALTY;
             if (score > best) {
                 second = best;
                 best = score;

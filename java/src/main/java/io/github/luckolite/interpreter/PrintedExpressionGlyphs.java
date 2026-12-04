@@ -195,34 +195,67 @@ final class PrintedExpressionGlyphs {
                         if (notes == null) notes = pulseNotes(parts, gray, width, gap, threshold);
                         int el = Math.min(a.left, b.left), er = Math.max(a.right, b.right);
                         float ey = (a.cy() + b.cy()) * .5f;
-                        Pulse l = null, r = null;
-                        boolean ambiguous = false;
-                        for (var note : notes) {
-                            var part = note.part;
-                            if (Math.abs(part.cy() - ey) >= gap * 1.8f) continue;
-                            if (part.right < el && el - part.right < gap * 2) {
-                                if (l != null) {
-                                    ambiguous = true;
-                                    break;
+                        Pulse l, r;
+                        if (PrintedExpressionPolicy.SINGLE_PASS_METRIC_PULSES) {
+                            l = null;
+                            r = null;
+                            boolean ambiguous = false;
+                            for (var note : notes) {
+                                var part = note.part;
+                                if (Math.abs(part.cy() - ey) >= gap * 1.8f) continue;
+                                if (part.right < el && el - part.right < gap * 2) {
+                                    if (l != null) {
+                                        ambiguous = true;
+                                        break;
+                                    }
+                                    l = note;
+                                } else if (part.left > er && part.left - er < gap * 2) {
+                                    if (r != null) {
+                                        ambiguous = true;
+                                        break;
+                                    }
+                                    r = note;
                                 }
-                                l = note;
-                            } else if (part.left > er && part.left - er < gap * 2) {
-                                if (r != null) {
-                                    ambiguous = true;
-                                    break;
-                                }
-                                r = note;
                             }
+                            if (ambiguous || l == null || r == null) continue;
+                        } else {
+                            var leftNotes =
+                                    notes.stream()
+                                            .filter(
+                                                    n ->
+                                                            n.part.right < el
+                                                                    && el - n.part.right < gap * 2
+                                                                    && Math.abs(n.part.cy() - ey)
+                                                                            < gap * 1.8f)
+                                            .toList();
+                            var rightNotes =
+                                    notes.stream()
+                                            .filter(
+                                                    n ->
+                                                            n.part.left > er
+                                                                    && n.part.left - er < gap * 2
+                                                                    && Math.abs(n.part.cy() - ey)
+                                                                            < gap * 1.8f)
+                                            .toList();
+                            if (leftNotes.size() != 1 || rightNotes.size() != 1) continue;
+                            l = leftNotes.get(0);
+                            r = rightNotes.get(0);
                         }
-                        if (ambiguous || l == null || r == null) continue;
                         if (l.value != 4
                                 && r.value != 4
                                 && Math.abs(l.part.height() - r.part.height()) > gap * 1.4f)
                             continue;
-                        int[] ld = dots(l, parts, gap, el);
-                        if (ld == null) continue;
-                        int[] rd = dots(r, parts, gap, metricRight);
-                        if (rd == null) continue;
+                        int[] ld, rd;
+                        if (PrintedExpressionPolicy.SINGLE_PASS_METRIC_PULSES) {
+                            ld = dots(l, parts, gap, el);
+                            if (ld == null) continue;
+                            rd = dots(r, parts, gap, metricRight);
+                            if (rd == null) continue;
+                        } else {
+                            ld = dots(l, parts, gap, el);
+                            rd = dots(r, parts, gap, metricRight);
+                            if (ld == null || rd == null) continue;
+                        }
                         int y0 = Math.min(l.part.top, r.part.top),
                                 y1 = Math.max(l.part.bottom, r.part.bottom);
                         if (PrintedDirectionStaff.at(
@@ -263,7 +296,7 @@ final class PrintedExpressionGlyphs {
                                     && !dot(p, l, gap)
                                     && !dot(p, r, gap)) {
                                 extra = true;
-                                break;
+                                if (PrintedExpressionPolicy.SINGLE_PASS_METRIC_PULSES) break;
                             }
                         if (extra) continue;
                         String key = "metric:" + el + ":" + Math.round(ey);
@@ -309,23 +342,37 @@ final class PrintedExpressionGlyphs {
     }
 
     private static int[] dots(Pulse n, List<Part> parts, float gap, int end) {
-        Part first = null, second = null;
-        for (var part : parts) {
-            if (part.right >= end || !dot(part, n, gap)) continue;
-            if (second != null) return null;
-            if (first == null) {
-                first = part;
-            } else if (part.left < first.left) {
-                second = first;
-                first = part;
-            } else {
-                second = part;
+        if (PrintedExpressionPolicy.SINGLE_PASS_METRIC_PULSES) {
+            Part first = null, second = null;
+            for (var part : parts) {
+                if (part.right >= end || !dot(part, n, gap)) continue;
+                if (second != null) return null;
+                if (first == null) {
+                    first = part;
+                } else if (part.left < first.left) {
+                    second = first;
+                    first = part;
+                } else {
+                    second = part;
+                }
             }
+            if (first == null) return new int[] {0, n.part.right};
+            if (second == null) return new int[] {1, first.right};
+            if (Math.abs(first.cy() - second.cy()) > gap * .2f) return null;
+            return new int[] {2, second.right};
+        } else {
+            var dots =
+                    parts.stream()
+                            .filter(p -> p.right < end && dot(p, n, gap))
+                            .sorted(Comparator.comparingInt(Part::left))
+                            .toList();
+            if (dots.size() > 2) return null;
+            if (dots.size() == 2 && Math.abs(dots.get(0).cy() - dots.get(1).cy()) > gap * .2f)
+                return null;
+            return new int[] {
+                dots.size(), dots.isEmpty() ? n.part.right : dots.get(dots.size() - 1).right
+            };
         }
-        if (first == null) return new int[] {0, n.part.right};
-        if (second == null) return new int[] {1, first.right};
-        if (Math.abs(first.cy() - second.cy()) > gap * .2f) return null;
-        return new int[] {2, second.right};
     }
 
     private List<Pulse> pulseNotes(List<Part> parts, byte[] gray, int width, float gap, int threshold) {

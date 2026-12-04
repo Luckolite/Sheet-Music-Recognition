@@ -23,15 +23,15 @@ public final class WrappedNaturalDotOwnershipTest {
         paint(paper, labels, 70, 73, 67, 105);
         paint(paper, labels, 59, 73, 67, 73);
         paint(paper, labels, 59, 73, 84, 90);
-        assertTrue(WrappedEighthTriplets.naturalOwnsDot(
+        assertTrue(WrappedTripletDotOwnership.naturalOwnsDot(
                 paper, labels, W, H, CORE, 92, 80, 16));
 
         paint(paper, labels, 53, 55, 68, 71);
-        assertFalse(WrappedEighthTriplets.naturalOwnsDot(
+        assertFalse(WrappedTripletDotOwnership.naturalOwnsDot(
                 paper, labels, W, H, new WrappedTripletDotInk.Center(54, 69), 92, 80, 16));
 
         Arrays.fill(labels, (byte) 0);
-        assertFalse(WrappedEighthTriplets.naturalOwnsDot(
+        assertFalse(WrappedTripletDotOwnership.naturalOwnsDot(
                 paper, labels, W, H, CORE, 92, 80, 16));
     }
 

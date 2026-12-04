@@ -55,7 +55,7 @@ public class TupletFiveTerminalBandTest {
 
     private boolean shape(byte[] p) throws Exception {
         var m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralShapes.class.getDeclaredMethod(
                         "looksLikeFive",
                         byte[].class,
                         int.class,

@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** Small system-number crops follow independently verified printed five-line groups. */
-final class PrintedSystemNumberOcr {
+final class PrintedSystemNumberOcr extends PrintedSystemNumberEvidence {
     record Crop(int left, int top, int right, int bottom, int systemMeasure) {}
 
     record Raster(byte[] pixels, int width, int height) {}
@@ -81,186 +81,83 @@ final class PrintedSystemNumberOcr {
 
     private PrintedSystemNumberOcr() {}
 
-    static List<Crop> candidates(
-            byte[] labels, byte[] gray, int width, int height, List<MeasureRegion> measures) {
-        if (labels == null
-                || gray == null
-                || width <= 0
-                || height <= 0
-                || (long) width * height != labels.length
-                || gray.length != labels.length
-                || measures == null
-                || measures.isEmpty()) return List.of();
-        Map<Integer, Crop> cropsByMeasure = new LinkedHashMap<>();
+    static List<Crop> candidates(byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures) {
+        if (labels == null || gray == null || width <= 0 || height <= 0
+                || (long) width * height != labels.length || gray.length != labels.length
+                || measures == null || measures.isEmpty()) return List.of();
+        List<Crop> result;
+        Map<Integer, Crop> cropsByMeasure;
+        if (PrintedSystemNumberPolicy.INDEX_CROPS) cropsByMeasure = new LinkedHashMap<>();
+        else result = new ArrayList<>();
         for (var seed : RegionalStaffSeeds.detect(labels, gray, width, height)) {
             var track = RegionalStaffSeeds.track(labels, gray, width, height, seed);
             if (track == null || !track.verified()) continue;
             int first = -1;
-            float firstLeft = 0;
+            float firstLeft;
+            if (PrintedSystemNumberPolicy.INDEX_CROPS) firstLeft = 0;
             for (int i = 0; i < measures.size(); i++) {
                 var measure = measures.get(i);
-                if (first >= 0 && !(measure.left() < firstLeft)) continue;
+                if (PrintedSystemNumberPolicy.INDEX_CROPS
+                        && first >= 0 && !(measure.left() < firstLeft)) continue;
                 float x = (measure.left() + measure.right()) * width * .5f;
                 float[] frame = track.at(x);
                 float middle = frame[0] - frame[1] * 2;
                 if (middle < measure.top() * height || middle > measure.bottom() * height) continue;
-                first = i;
-                firstLeft = measure.left();
+                if (PrintedSystemNumberPolicy.INDEX_CROPS) {
+                    first = i;
+                    firstLeft = measure.left();
+                } else if (first < 0 || measure.left() < measures.get(first).left()) {
+                    first = i;
+                }
             }
             if (first < 0) continue;
-            float firstX = firstLeft * width;
-            float gap = track.at(firstX)[1];
-            int left = Math.max(0, Math.round(firstX - gap * 7.5f));
-            int right = Math.min(width, Math.round(firstX - gap * 1.6f));
+            float gap;
+            int left;
+            int right;
+            if (PrintedSystemNumberPolicy.INDEX_CROPS) {
+                float firstX = firstLeft * width;
+                gap = track.at(firstX)[1];
+                left = Math.max(0, Math.round(firstX - gap * 7.5f));
+                right = Math.min(width, Math.round(firstX - gap * 1.6f));
+            } else {
+                gap = track.at(measures.get(first).left() * width)[1];
+                left = Math.max(0, Math.round(measures.get(first).left() * width - gap * 7.5f));
+                right = Math.min(width, Math.round(measures.get(first).left() * width - gap * 1.6f));
+            }
             float[] frame = track.at((left + right) * .5f);
             float localTop = frame[0] - frame[1] * 4;
             int top = Math.max(0, Math.round(localTop - gap * 4.7f));
             int bottom = Math.min(height, Math.round(localTop - gap * 1.5f));
             if (right - left < 8 || bottom - top < 8) continue;
             // A connected system has one numbering anchor above its highest staff.
-            Crop previous = cropsByMeasure.get(first);
-            if (previous != null && top >= previous.top) continue;
-            Crop crop = includeCompleteLeftInk(gray, width, height,
-                    new Crop(left, top, right, bottom, first), gap);
-            // Reinsert replacements to preserve encounter order for equal tops.
-            cropsByMeasure.remove(first);
-            cropsByMeasure.put(first, crop);
-        }
-        var result = new ArrayList<>(cropsByMeasure.values());
-        result.sort(Comparator.comparingInt(Crop::top));
-        return List.copyOf(result);
-    }
-
-    /**
-     * Recover one complete raw-ink component clipped at the left crop edge.
-     * Strict <145 matches existing global symbol-component semantics. This
-     * changes only crop bounds; OCR thresholds, image samples, and readings stay fixed.
-     */
-    private static Crop includeCompleteLeftInk(
-            byte[] gray, int width, int height, Crop crop, float staffGap) {
-        if (staffGap <= 0 || crop.left <= 0) return crop;
-        int haloLeft = Math.max(0, crop.left - Math.max(1, (int) Math.ceil(staffGap * 2f)));
-        int haloTop = crop.top, haloRight = crop.right, haloBottom = crop.bottom;
-        int regionWidth = haloRight - haloLeft, regionHeight = haloBottom - haloTop;
-        if (regionWidth <= 0 || regionHeight <= 0) return crop;
-        long area = (long) regionWidth * regionHeight;
-        if (area > 1_000_000) return crop;
-        boolean[] seen = null;
-        int[] queue = null;
-        int expandedLeft = -1;
-        int maxWidth = Math.max(5, Math.round(staffGap * 2f));
-        int minHeight = Math.max(5, Math.round(staffGap * .8f));
-        int maxHeight = Math.max(minHeight, Math.round(staffGap * 3f));
-        int[] dx = {-1, 0, 1, -1, 1, -1, 0, 1};
-        int[] dy = {-1, -1, -1, 0, 0, 1, 1, 1};
-        int sx = crop.left - haloLeft;
-        // Every 8-connected component crossing the crop edge must visit this column.
-        for (int sy = 1; sy < regionHeight - 1; sy++) {
-            int start = sy * regionWidth + sx;
-            if ((gray[(haloTop + sy) * width + crop.left] & 255) >= 145
-                    || (seen != null && seen[start])) continue;
-            if (seen == null) {
-                seen = new boolean[(int) area];
-                queue = new int[(int) area];
-            }
-            int head = 0, tail = 0;
-            queue[tail++] = start;
-            seen[start] = true;
-            int minX = sx, maxX = sx, minY = sy, maxY = sy;
-            boolean touchesHalo = false;
-            while (head < tail) {
-                int at = queue[head++], x = at % regionWidth, y = at / regionWidth;
-                minX = Math.min(minX, x);
-                maxX = Math.max(maxX, x);
-                minY = Math.min(minY, y);
-                maxY = Math.max(maxY, y);
-                if (x == 0 || x == regionWidth - 1 || y == 0 || y == regionHeight - 1)
-                    touchesHalo = true;
-                for (int k = 0; k < dx.length; k++) {
-                    int nx = x + dx[k], ny = y + dy[k];
-                    if (nx < 0 || ny < 0 || nx >= regionWidth || ny >= regionHeight) continue;
-                    int next = ny * regionWidth + nx;
-                    if (!seen[next]
-                            && (gray[(haloTop + ny) * width + haloLeft + nx] & 255) < 145) {
-                        seen[next] = true;
-                        queue[tail++] = next;
-                    }
+            if (PrintedSystemNumberPolicy.INDEX_CROPS) {
+                Crop previous = cropsByMeasure.get(first);
+                if (previous != null && top >= previous.top) continue;
+                Crop crop = includeCompleteLeftInk(gray, width, height,
+                        new Crop(left, top, right, bottom, first), gap);
+                // Reinsert replacements to preserve encounter order for equal tops.
+                cropsByMeasure.remove(first);
+                cropsByMeasure.put(first, crop);
+            } else {
+                Crop crop = new Crop(left, top, right, bottom, first);
+                crop = includeCompleteLeftInk(gray, width, height, crop, gap);
+                Crop previous = null;
+                for (Crop other : result) if (other.systemMeasure == first) previous = other;
+                if (previous == null) result.add(crop);
+                else if (crop.top < previous.top) {
+                    result.remove(previous);
+                    result.add(crop);
                 }
             }
-            int componentWidth = maxX - minX + 1, componentHeight = maxY - minY + 1;
-            boolean crosses = haloLeft + minX < crop.left && haloLeft + maxX >= crop.left;
-            if (!touchesHalo
-                    && crosses
-                    && componentWidth <= maxWidth
-                    && componentHeight >= minHeight
-                    && componentHeight <= maxHeight) {
-                if (expandedLeft >= 0) return crop;
-                expandedLeft = haloLeft + minX - 1;
-            }
         }
-        return expandedLeft >= 0 && expandedLeft < crop.left
-                ? new Crop(
-                        Math.max(0, expandedLeft),
-                        crop.top,
-                        crop.right,
-                        crop.bottom,
-                        crop.systemMeasure)
-                : crop;
-    }
-
-    static Raster raster(byte[] gray, int width, int height, Crop crop, int scale) {
-        if (gray == null
-                || width <= 0
-                || height <= 0
-                || (long) width * height != gray.length
-                || crop == null
-                || crop.left < 0
-                || crop.top < 0
-                || crop.right > width
-                || crop.bottom > height
-                || crop.right <= crop.left
-                || crop.bottom <= crop.top
-                || scale < 1
-                || scale > 7) throw new IllegalArgumentException("Invalid number crop");
-        int w = crop.right - crop.left, h = crop.bottom - crop.top, border = 20;
-        int outWidth = w * scale + border * 2, outHeight = h * scale + border * 2;
-        if ((long) outWidth * outHeight > 2_000_000)
-            throw new IllegalArgumentException("Number crop too large");
-        byte[] pixels = PortableOcr.copyGrayCrop(
-                gray, width, crop.left, crop.top, w, h, scale, border);
-        return new Raster(pixels, outWidth, outHeight);
-    }
-
-    private static int positiveNumber(String text) {
-        if (text == null) return 0;
-        String digits = text.trim();
-        if (digits.isEmpty() || digits.length() > 3) return 0;
-        int value = 0;
-        for (int i = 0; i < digits.length(); i++) {
-            int digit = digits.charAt(i) - '0';
-            if (digit < 0 || digit > 9) return 0;
-            value = 10 * value + digit;
+        if (PrintedSystemNumberPolicy.INDEX_CROPS) {
+            var ordered = new ArrayList<>(cropsByMeasure.values());
+            ordered.sort(Comparator.comparingInt(Crop::top));
+            return List.copyOf(ordered);
         }
-        return value;
-    }
-
-    static int agreedNumber(List<String> readings) {
-        if (readings == null) return 0;
-        Map<Integer, Integer> counts = new HashMap<>();
-        for (String text : readings) {
-            int value = positiveNumber(text);
-            if (value > 0) counts.merge(value, 1, Integer::sum);
-        }
-        int best = 0, votes = 1;
-        boolean tied = false;
-        for (var entry : counts.entrySet()) {
-            if (entry.getValue() > votes) {
-                best = entry.getKey();
-                votes = entry.getValue();
-                tied = false;
-            } else if (entry.getValue() == votes) tied = true;
-        }
-        return tied ? 0 : best;
+        result.sort(Comparator.comparingInt(Crop::top));
+        return List.copyOf(result);
     }
 
     static List<Reading> read(
@@ -461,28 +358,31 @@ final class PrintedSystemNumberOcr {
         return element;
     }
 
-    private static boolean overlaps(
-            float al, float at, float ar, float ab, float bl, float bt, float br, float bb) {
-        return Math.max(al, bl) < Math.min(ar, br) && Math.max(at, bt) < Math.min(ab, bb);
-    }
-
     /** Independent physical system starts must agree with actual preceding written bars. */
     static int firstMeasureNumber(List<Reading> readings) {
         if (readings == null) return 0;
-        Map<Integer, Set<Integer>> votes = new HashMap<>();
+        Map<Integer, Set<Integer>> distinctVotes;
+        Map<Integer, Map<Integer, Integer>> numberedVotes;
+        if (PrintedSystemNumberPolicy.DISTINCT_VOTES) distinctVotes = new HashMap<>();
+        else numberedVotes = new HashMap<>();
         for (Reading reading : readings) {
-            if (reading == null
-                    || reading.value <= 0
-                    || reading.value > 999
+            if (reading == null || reading.value <= 0 || reading.value > 999
                     || reading.systemMeasure < 0) continue;
             int first = reading.value - reading.systemMeasure;
             if (first < 1) continue;
-            votes.computeIfAbsent(first, ignored -> new HashSet<>()).add(reading.systemMeasure);
+            if (PrintedSystemNumberPolicy.DISTINCT_VOTES) {
+                distinctVotes.computeIfAbsent(first, ignored -> new HashSet<>()).add(reading.systemMeasure);
+            } else {
+                numberedVotes.computeIfAbsent(first, ignored -> new HashMap<>())
+                        .put(reading.systemMeasure, reading.value);
+            }
         }
         int best = 0, support = 1;
         boolean tied = false;
-        for (var entry : votes.entrySet()) {
-            int count = entry.getValue().size();
+        for (var entry : PrintedSystemNumberPolicy.DISTINCT_VOTES
+                ? distinctVotes.entrySet() : numberedVotes.entrySet()) {
+            int count = PrintedSystemNumberPolicy.DISTINCT_VOTES
+                    ? ((Set<?>) entry.getValue()).size() : ((Map<?, ?>) entry.getValue()).size();
             if (count > support) {
                 best = entry.getKey();
                 support = count;

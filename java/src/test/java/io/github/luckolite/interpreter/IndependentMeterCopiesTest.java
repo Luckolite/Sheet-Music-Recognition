@@ -80,7 +80,7 @@ public class IndependentMeterCopiesTest {
                         H,
                         (p, w, h, m, f, g) -> {
                             var r = matcher.read(p, w, h, m, f, g);
-                            return new MeterCopyFontEvidence.Reading(
+                            return new MeterGlyphMatcher.Reading(
                                     r.text(), r.topScore(), r.bottomScore());
                         });
         assertArrayEquals(before, s.gray);

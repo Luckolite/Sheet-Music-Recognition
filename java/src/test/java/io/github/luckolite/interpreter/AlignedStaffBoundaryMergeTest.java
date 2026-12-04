@@ -32,7 +32,7 @@ public final class AlignedStaffBoundaryMergeTest {
     @SuppressWarnings("unchecked")
     private static List<Integer> merge(List<Integer> first, List<Integer> second) throws Exception {
         var method =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                MeasureBoundaryColumns.class.getDeclaredMethod(
                         "mergeBoundaries", List.class, List.class, int.class, float.class);
         method.setAccessible(true);
         return (List<Integer>) method.invoke(null, first, second, 1000, 6f);

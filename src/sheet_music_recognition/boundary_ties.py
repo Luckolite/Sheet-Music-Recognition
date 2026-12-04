@@ -6,18 +6,7 @@ from collections import Counter
 
 from .navigation import arrangement_ranges, source_pages_adjacent
 from .typed_events import event_kind, validate_unpitched
-
-
-def _valid_boundary_ties(value):
-    if type(value) is not int or value < 0 or value & ~((1 << 22) - 1):
-        return False
-    if not value & 16:
-        return value <= 15
-    string = value >> 5 & 7
-    count = 6 + (value >> 8 & 1)
-    fret = value >> 9 & 63
-    effective_open = value >> 15 & 127
-    return bool(value & 15) and string < count and fret <= 36 and effective_open + fret <= 127
+from .semantic_wire import valid_boundary_ties as _valid_boundary_ties
 
 
 def _compatible_boundary_ties(before, after):

@@ -41,12 +41,12 @@ public class OctaveClefDigitTest {
 
     @Test
     public void eightTouchingTheClefTipStillRaisesAnOctave() {
-        assertTrue(OctaveClefDigit.above(touchingDigit(true), 80, 120, 25, 38, 45, 65, 12));
+        assertTrue(OctaveClefDigit.aboveAtRoundedBoundary(touchingDigit(true), 80, 120, 25, 38, 45, 65, 12));
     }
 
     @Test
     public void ordinarySingleClefLoopDoesNotRaiseAnOctave() {
-        assertFalse(OctaveClefDigit.above(touchingDigit(false), 80, 120, 25, 38, 45, 65, 12));
+        assertFalse(OctaveClefDigit.aboveAtRoundedBoundary(touchingDigit(false), 80, 120, 25, 38, 45, 65, 12));
     }
 
     @Test
@@ -58,13 +58,20 @@ public class OctaveClefDigitTest {
             gray[28 * 80 + x] = 0;
             gray[36 * 80 + x] = 0;
         }
-        assertFalse(OctaveClefDigit.above(gray, 80, 120, 25, 38, 45, 65, 12));
+        assertFalse(OctaveClefDigit.aboveAtRoundedBoundary(gray, 80, 120, 25, 38, 45, 65, 12));
     }
 
     @Test
     public void isolatedSystemEightAtTheLeftOfTheClefDoesNotRaiseAnOctave() {
-        assertFalse(OctaveClefDigit.above(isolatedEight(27), 80, 120, 25, 44, 55, 65, 12));
-        assertTrue(OctaveClefDigit.above(isolatedEight(38), 80, 120, 25, 44, 55, 65, 12));
+        assertFalse(OctaveClefDigit.aboveAtRoundedBoundary(isolatedEight(27), 80, 120, 25, 44, 55, 65, 12));
+        assertTrue(OctaveClefDigit.aboveAtRoundedBoundary(isolatedEight(38), 80, 120, 25, 44, 55, 65, 12));
+    }
+
+    @Test
+    public void quarterPixelBoundaryPreservesBothInterpreterRules() {
+        byte[] gray = isolatedEight(30);
+        assertFalse(OctaveClefDigit.above(gray, 80, 120, 25, 44, 58, 65, 12));
+        assertTrue(OctaveClefDigit.aboveAtRoundedBoundary(gray, 80, 120, 25, 44, 58, 65, 12));
     }
 
     private byte[] isolatedEight(int left) {

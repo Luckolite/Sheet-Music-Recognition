@@ -79,36 +79,36 @@ public class ShiftedRectangleRestTest {
 
     @Test
     public void upwardVoiceDoesNotBorrowLowVoiceRest() {
-        assertFalse(OmrScoreInterpreter.restSharesStemVoice(124, 92, 16, -1));
-        assertTrue(OmrScoreInterpreter.restSharesStemVoice(60, 92, 16, -1));
+        assertFalse(WrittenRestAttackOwnership.restSharesStemVoice(124, 92, 16, -1));
+        assertTrue(WrittenRestAttackOwnership.restSharesStemVoice(60, 92, 16, -1));
     }
 
     @Test
     public void downwardVoiceDoesNotBorrowHighVoiceRest() {
-        assertFalse(OmrScoreInterpreter.restSharesStemVoice(60, 92, 16, 1));
-        assertTrue(OmrScoreInterpreter.restSharesStemVoice(124, 92, 16, 1));
+        assertFalse(WrittenRestAttackOwnership.restSharesStemVoice(60, 92, 16, 1));
+        assertTrue(WrittenRestAttackOwnership.restSharesStemVoice(124, 92, 16, 1));
     }
 
     @Test
     public void unprovedVoiceKeepsOrdinaryRestTiming() {
-        assertTrue(OmrScoreInterpreter.restSharesStemVoice(124, 92, 16, 0));
-        assertTrue(OmrScoreInterpreter.restSharesStemVoice(60, 92, 16, 0));
+        assertTrue(WrittenRestAttackOwnership.restSharesStemVoice(124, 92, 16, 0));
+        assertTrue(WrittenRestAttackOwnership.restSharesStemVoice(60, 92, 16, 0));
     }
 
     @Test
     public void sameColumnRestCannotDelayAnIndependentQuarter() {
         var note = new ScoreNoteEvent(0, .2f, 10, 0, 1, .3f, false, 0, 0, 2, 1);
         assertFalse(
-                OmrScoreInterpreter.restIsSeparateAttack(
+                WrittenRestAttackOwnership.restIsSeparateAttack(
                         new ScoreRestEvent(0, .19f, .5f, .1f, 0, 1, .5), note));
         assertFalse(
-                OmrScoreInterpreter.restIsSeparateAttack(
+                WrittenRestAttackOwnership.restIsSeparateAttack(
                         new ScoreRestEvent(0, .21f, .5f, .1f, 0, 1, .5), note));
         assertTrue(
-                OmrScoreInterpreter.restIsSeparateAttack(
+                WrittenRestAttackOwnership.restIsSeparateAttack(
                         new ScoreRestEvent(0, .1f, .5f, .1f, 0, 1, .5), note));
         assertTrue(
-                OmrScoreInterpreter.restIsSeparateAttack(
+                WrittenRestAttackOwnership.restIsSeparateAttack(
                         new ScoreRestEvent(0, .3f, .5f, .1f, 0, 1, .5), note));
     }
 
@@ -158,22 +158,22 @@ public class ShiftedRectangleRestTest {
 
     @Test
     public void roundedShortHookKeepsItsFullQuarterZigzag() {
-        assertTrue(SixteenthRestDetector.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 6, 16));
+        assertTrue(QuarterRestRasterEvidence.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 6, 16));
     }
 
     @Test
     public void roundedHookStillRequiresUpperZigzag() {
-        assertFalse(SixteenthRestDetector.shortQuarterHook(10, 10, 5.5, 7.5, 6.2, 6, 16));
+        assertFalse(QuarterRestRasterEvidence.shortQuarterHook(10, 10, 5.5, 7.5, 6.2, 6, 16));
     }
 
     @Test
     public void roundedHookStillRequiresLowerReturn() {
-        assertFalse(SixteenthRestDetector.shortQuarterHook(8, 10, 5.5, 7.5, 7.5, 7.5, 16));
+        assertFalse(QuarterRestRasterEvidence.shortQuarterHook(8, 10, 5.5, 7.5, 7.5, 7.5, 16));
     }
 
     @Test
     public void steepContinuationIsNotShortQuarterFoot() {
-        assertFalse(SixteenthRestDetector.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 3, 16));
+        assertFalse(QuarterRestRasterEvidence.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 3, 16));
     }
 
     @Test

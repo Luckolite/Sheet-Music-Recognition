@@ -157,6 +157,15 @@ public record ScoreNoteEvent(
                 VisualSize.FULL);
     }
 
+    ScoreNoteEvent withPositionInMeasure(float position) {
+        return new ScoreNoteEvent(
+                measureIndex, position, staffStep, staffIndex, staffCount, pageY, tiedFromPrevious,
+                augmentationDots, beamCount, writtenAccidental, unbeamedDurationBeats, tupletDivisor,
+                followingRestBeats, articulations, clefBottomDiatonic, crossStaffBeam, leadingRestBeats,
+                compactOpening, octaveShift, boundaryTies, tupletNormalNotes, stemDirection, kind,
+                visualSize, harmonicSemitones, openStringTouch);
+    }
+
     public ScoreNoteEvent withVisualSize(VisualSize value) {
         return new ScoreNoteEvent(
                 measureIndex,
@@ -382,10 +391,6 @@ public record ScoreNoteEvent(
                 0);
     }
 
-    public ScoreNoteEvent withStemDirection(int direction) {
-        return withBeamAndStem(beamCount, direction);
-    }
-
     ScoreNoteEvent withBeamAndStem(int beams, int direction) {
         return new ScoreNoteEvent(
                 measureIndex,
@@ -397,6 +402,38 @@ public record ScoreNoteEvent(
                 tiedFromPrevious,
                 augmentationDots,
                 beams,
+                writtenAccidental,
+                unbeamedDurationBeats,
+                tupletDivisor,
+                followingRestBeats,
+                articulations,
+                clefBottomDiatonic,
+                crossStaffBeam,
+                leadingRestBeats,
+                compactOpening,
+                octaveShift,
+                boundaryTies,
+                tupletNormalNotes,
+                direction,
+                kind,
+                visualSize,
+                harmonicSemitones,
+                openStringTouch);
+    }
+
+    /** Legacy tuplets retain their former ratios; explicit normal counts preserve 5:3 and other ratios. */
+    public ScoreNoteEvent withStemDirection(int direction) {
+        if (!ScoreNoteSourcePolicy.DIRECT_STEM_COPY) return withBeamAndStem(beamCount, direction);
+        return new ScoreNoteEvent(
+                measureIndex,
+                positionInMeasure,
+                staffStep,
+                staffIndex,
+                staffCount,
+                pageY,
+                tiedFromPrevious,
+                augmentationDots,
+                beamCount,
                 writtenAccidental,
                 unbeamedDurationBeats,
                 tupletDivisor,
@@ -463,9 +500,16 @@ public record ScoreNoteEvent(
     }
 
     public static int defaultTupletNormalNotes(int actual) {
+        if (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS)
+            return switch (actual) {
+                case 3 -> 2;
+                case 5, 6, 7 -> 4;
+                default -> 1;
+            };
         return switch (actual) {
             case 3 -> 2;
             case 5, 6, 7 -> 4;
+            case 8 -> 8;
             default -> 1;
         };
     }
@@ -477,7 +521,9 @@ public record ScoreNoteEvent(
                 && actual != 4
                 && actual != 5
                 && actual != 6
-                && actual != 7)
+                && actual != 7
+                && (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS
+                        || actual != 8 && actual != DENSE_TUPLET_ACTUAL))
             throw new IllegalArgumentException("Unsupported tuplet actual count");
         return new ScoreNoteEvent(
                 measureIndex,
@@ -1149,6 +1195,14 @@ public record ScoreNoteEvent(
                 1);
     }
 
+    static final int DENSE_TUPLET_ACTUAL = 35;
+    static final int DENSE_TUPLET_NORMAL = 4;
+
+    /** Printed 35:4 membership distinguishes this run from ordinary clustered attacks. */
+    public boolean isDensePrintedTuplet() {
+        return tupletDivisor == DENSE_TUPLET_ACTUAL;
+    }
+
     /** Quarter-beat multiplier from the printed actual and normal note counts. */
     public double durationScale() {
         return tupletNormalNotes / (double) tupletDivisor;
@@ -1303,11 +1357,21 @@ public record ScoreNoteEvent(
                 && tupletDivisor != 4
                 && tupletDivisor != 5
                 && tupletDivisor != 6
-                && tupletDivisor != 7) tupletDivisor = 1;
-        if (tupletNormalNotes < 1
-                || tupletNormalNotes > 16
-                || tupletDivisor == 1 && tupletNormalNotes != 1)
-            throw new IllegalArgumentException("Invalid tuplet normal count");
+                && tupletDivisor != 7
+                && (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS
+                        || tupletDivisor != 8 && tupletDivisor != DENSE_TUPLET_ACTUAL)) tupletDivisor = 1;
+        if (ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS) {
+            if (tupletNormalNotes < 1
+                    || tupletNormalNotes > 16
+                    || tupletDivisor == 1 && tupletNormalNotes != 1
+                    || tupletDivisor == DENSE_TUPLET_ACTUAL && tupletNormalNotes != DENSE_TUPLET_NORMAL)
+                throw new IllegalArgumentException("Invalid tuplet normal count");
+        } else {
+            if (tupletNormalNotes < 1
+                    || tupletNormalNotes > 16
+                    || tupletDivisor == 1 && tupletNormalNotes != 1)
+                throw new IllegalArgumentException("Invalid tuplet normal count");
+        }
         augmentationDots = Math.max(0, Math.min(2, augmentationDots));
         beamCount = Math.max(0, Math.min(4, beamCount));
         if (writtenAccidental < ACCIDENTAL_DOUBLE_FLAT

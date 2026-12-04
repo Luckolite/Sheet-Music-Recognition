@@ -838,7 +838,7 @@ final class PrintedDottedTripletBar {
                     return null;
                 if (dot(plane, b, c, gap)) {
                     var core = WrappedTripletDotInk.uniqueCore(plane.ink, plane.width, plane.height, b.x, b.y, c.x, gap);
-                    if (core == null || !WrappedEighthTriplets.headConnectedLedger(
+                    if (core == null || !WrappedTripletDotOwnership.headConnectedLedger(
                             plane.ink, plane.width, plane.height, b.x, b.y, core, gap, .38f)) return null;
                 }
                 var first = bridge(plane, track, a, b, gap, 9f);
@@ -1802,10 +1802,10 @@ final class PrintedDottedTripletBar {
                 if (dot(plane, b, c, gap)) {
                     var core = WrappedTripletDotInk.uniqueCore(plane.ink, plane.width, plane.height, b.x, b.y,
                             c.x, gap);
-                    if (core == null || !(WrappedEighthTriplets.headConnectedLedger(
+                    if (core == null || !(WrappedTripletDotOwnership.headConnectedLedger(
                             plane.ink, plane.width, plane.height, b.x, b.y, core, gap, .38f)
                             || mask != null && c.note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_NATURAL
-                                && WrappedEighthTriplets.naturalOwnsDot(
+                                && WrappedTripletDotOwnership.naturalOwnsDot(
                                         plane.ink, labels, plane.width, plane.height, core, c.x, c.y, gap)))
                         return false;
                     hasRuledDot = true;

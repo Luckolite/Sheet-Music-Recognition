@@ -1222,8 +1222,8 @@ final class WrittenThreeBeatSpans {
 
     static boolean separator(MeasureRegion region, float cut, byte[] gray, byte[] source,
             int width, int height) {
-        return cut < 1 && PrintedMeasureRhythmGuard.printedBarline(region, cut, gray, width, height)
-                && PrintedMeasureRhythmGuard.printedBarline(region, cut, source, width, height);
+        return cut < 1 && PrintedMeasureBoundaryEvidence.printedBarline(region, cut, gray, width, height)
+                && PrintedMeasureBoundaryEvidence.printedBarline(region, cut, source, width, height);
     }
 
     private static List<ScoreNoteEvent> lane(List<ScoreNoteEvent> notes, int staff) {

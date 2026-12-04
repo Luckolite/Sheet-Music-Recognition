@@ -170,7 +170,7 @@ public final class SheetInterpreter {
     static ScorePageInterpretation analyze(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
             MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs)
+            TablaturePlatform.Prepared preparedTabs)
             throws Exception {
         return analyzeWithPrintedSources(labels, gray, width, height, annotations, ocr,
                 physicalPage, decoderGray, preparedTabs).score();
@@ -193,7 +193,7 @@ public final class SheetInterpreter {
     static AnalyzedPage analyzeWithPrintedSources(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
             MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs)
+            TablaturePlatform.Prepared preparedTabs)
             throws Exception {
         return analyzeWithPrintedSources(
                 labels,
@@ -211,7 +211,7 @@ public final class SheetInterpreter {
     static AnalyzedPage analyzeWithPrintedSources(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
             MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs, ScoreMeterChange inheritedMeter)
+            TablaturePlatform.Prepared preparedTabs, ScoreMeterChange inheritedMeter)
             throws Exception {
         return analyzeWithPrintedSources(labels, gray, width, height, annotations, ocr,
                 physicalPage, decoderGray, preparedTabs, inheritedMeter, null, false);
@@ -226,13 +226,14 @@ public final class SheetInterpreter {
             MusicalOcr ocr,
             int physicalPage,
             byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs,
+            TablaturePlatform.Prepared preparedTabs,
             ScoreMeterChange inheritedMeter,
             Integer initialKeyFifths,
             boolean standardViolin)
             throws Exception {
         try (var tupletRetries = TupletNumeralInk.memoizeRetries();
                 var restIsolation = SixteenthRestDetector.memoizeRestIsolation();
+                var beamConnections = BeamInkConnectivity.memoizeConnections();
                 var staffTracks = RegionalStaffSeeds.memoizePage()) {
             return analyzePage(labels, gray, width, height, annotations, ocr, physicalPage,
                     decoderGray, preparedTabs, inheritedMeter, initialKeyFifths, standardViolin);
@@ -248,7 +249,7 @@ public final class SheetInterpreter {
             MusicalOcr ocr,
             int physicalPage,
             byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs,
+            TablaturePlatform.Prepared preparedTabs,
             ScoreMeterChange inheritedMeter,
             Integer initialKeyFifths,
             boolean standardViolin)
@@ -295,7 +296,7 @@ public final class SheetInterpreter {
                                 .toList(),
                         sourceNumbers);
         var prepared = preparedTabs == null
-                ? TablatureDecoder.prepare(gray, width, height, annotations.words, annotations.tabWords, ocr)
+                ? TablaturePlatform.prepare(gray, width, height, annotations.words, annotations.tabWords, ocr)
                 : preparedTabs;
         var tabWords = prepared.words();
         var tabs = prepared.withRhythm();
@@ -309,6 +310,7 @@ public final class SheetInterpreter {
                 && prefetched.labels() == labels && prefetched.geometryGray() == gray;
         var selectedOrigins = reuseGeometry ? prefetched.origins() : new SelectedMeasureOrigins();
         RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
+        BeamInkConnectivity.bindPreparedRaster(gray);
         var geometry = reuseGeometry ? prefetched.geometry()
                 : NativeDecoderStages.geometry(labels, gray, width, height, selectedOrigins);
         var measures = geometry.measures();
@@ -397,6 +399,7 @@ public final class SheetInterpreter {
                 measures, labels, gray, annotationGray, width, height);
         measures = InterruptedClosingDyadBoundary.recover(measures, labels, gray, annotationGray, width, height);
         measures = BracketedGraceBarlines.recover(measures, labels, gray, annotationGray, width, height);
+        measures = PrintedRepeatGlyphs.restoreClippedOpening(measures, labels, gray, annotationGray, width, height);
         measures = ParenthesizedSecondPass.join(measures, words, gray, annotationGray, width, height);
         recognizedRests.reindexed(measures);
         var numberingAnchors =
@@ -549,7 +552,7 @@ public final class SheetInterpreter {
         }
         var meterEvidence =
                 ocr == null
-                        ? new MusicalOcr.MeterEvidence(List.of(), List.of())
+                        ? new MeterEvidence(List.of(), List.of())
                         : ocr.meterEvidence(labels, annotationGray, width, height, measures, notes);
         var inferredMeters = ocr != null
                 ? meterEvidence.changes()
@@ -624,8 +627,8 @@ public final class SheetInterpreter {
                         width,
                         height,
                         measures, beatGlyphs);
-        notes = TempoChangeDetector.withoutBeatGlyphs(notes, measures, beatGlyphs, width, height);
-        firstMeasureNumber = ScorePageTimeline.firstMeasureAfterTitledOpening(
+        notes = TempoEquationInk.withoutBeatGlyphs(notes, measures, beatGlyphs, width, height);
+        firstMeasureNumber = TitledOpeningSourcePolicy.firstMeasureAfterTitledOpening(
                 firstMeasureNumber, words, annotationGray, width, height, measures, meters);
         notes = PrintedTapRhythm.recover(
                 notes, words, staffs, measures, meters,
@@ -836,7 +839,8 @@ public final class SheetInterpreter {
                         height);
         finalInterpretation =
                 PrintedRepeatNavigation.apply(
-                        finalInterpretation, words, staffs, gray, annotationGray, width, height, physicalPage);
+                        finalInterpretation, words, staffs, gray, annotationGray, null, width, height,
+                        physicalPage, ocr == null ? null : ocr.countedOpeningOcr(annotationGray, width, height), null);
         finalInterpretation =
                 finalInterpretation.withOpeningPickup(
                         (firstMeasureNumber <= 1
@@ -1006,7 +1010,7 @@ public final class SheetInterpreter {
         finalInterpretation = WrappedEighthTriplets.closeDottedCommonTimeWithFlat(
                 finalInterpretation, inheritedMeter, labels, gray, annotationGray, width, height);
         finalInterpretation =
-                PrintedPassOmission.apply(
+                PrintedPassOmission.applyCommon(
                         finalInterpretation, words, staffs, gray, width, height, physicalPage);
         finalInterpretation =
                 PrintedDottedTripletBar.apply(

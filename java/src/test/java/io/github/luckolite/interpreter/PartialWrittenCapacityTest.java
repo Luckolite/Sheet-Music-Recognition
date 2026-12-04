@@ -46,7 +46,7 @@ public class PartialWrittenCapacityTest {
     }
 
     List<MeasureRegion> result() {
-        return PrintedMeasureRhythmGuard.preservePartialWrittenBars(
+        return WrittenMeasureRowPreservation.preservePartialWrittenBars(
                 raw, fitted, notes, rests, gray, W, H);
     }
 
@@ -146,7 +146,7 @@ public class PartialWrittenCapacityTest {
     public void grayOnlyPartialInflationHasNoWrittenProof() {
         assertEquals(
                 fitted,
-                PrintedMeasureRhythmGuard.preserveCountNeutralRows(raw, fitted, gray, W, H));
+                WrittenMeasureRowPreservation.preserveCountNeutralRows(raw, fitted, gray, W, H));
     }
 
     @Test

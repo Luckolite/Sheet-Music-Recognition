@@ -48,6 +48,7 @@ public final class ScoreExpressivePerformance {
                 case "largo" -> 48;
                 case "lento" -> 54;
                 case "adagio" -> 66;
+                case "andante" -> 84;
                 case "allegro non molto" -> 112;
                 case "allegro" -> 132;
                 case "presto" -> 168;
@@ -302,18 +303,21 @@ public final class ScoreExpressivePerformance {
                                             ExpressiveDirectionText.sectionalTempoCaption(e.printedText()) != null)))
                 continue;
             if (event.kind() == Kind.A_TEMPO || event.kind() == Kind.TEMPO_PRIMO) {
+                boolean quickly = ExpressiveDirectionText.SECTION_QUICKLY.equals(event.qualifierText());
                 if (event.kind() == Kind.A_TEMPO
-                        && ExpressiveDirectionText.SECTION_MOSSO.equals(event.qualifierText())
+                        && (quickly || ExpressiveDirectionText.SECTION_MOSSO.equals(event.qualifierText()))
                         && event.evidence().stream().anyMatch(e -> {
                             var caption = ExpressiveDirectionText.sectionalTempoCaption(e.printedText());
                             return caption != null && caption.qualifierText().equals(event.qualifierText());
                         })) {
-                    if (!(Math.abs(control.beat() - lastNumericBeat) <= 1e-7))
+                    if (!(Math.abs(control.beat() - lastNumericBeat) <= 1e-7)) {
                         current = target = Math.min(1600, steady / policy.pocoRatio());
+                        // A new named section establishes the reference for its later phrasing.
+                        if (quickly) steady = current;
+                    }
                     rampEnd = at;
                     continue;
                 }
-
 
                 if (event.kind() == Kind.A_TEMPO
                         && ExpressiveDirectionText.FASTER_RESTORATION.equals(event.qualifierText())

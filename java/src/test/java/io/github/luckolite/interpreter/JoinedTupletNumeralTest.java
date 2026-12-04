@@ -282,7 +282,7 @@ public class JoinedTupletNumeralTest {
                 JoinedTupletNumeral.inspect(new byte[4], 2, 2, List.of(), List.of(), 0, 1, 2, 100)
                         .status());
         assertFalse(
-                TripletRhythmDetector.hasJoinedBracketCandidate(
+                JoinedTupletEvidence.hasJoinedBracketCandidate(
                         new byte[4], 2, 2, 0, 1, 1, Float.NaN));
     }
 }

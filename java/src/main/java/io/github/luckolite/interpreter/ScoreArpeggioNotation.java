@@ -5,10 +5,8 @@ package io.github.luckolite.interpreter;
 import java.util.*;
 import static io.github.luckolite.interpreter.ScoreExpressiveEvent.*;
 
-/** Printed undirected arpeggios retain complete written columns, without performed offsets. */
+/** Printed arpeggio columns preserve written timing with optional proved roll evidence. */
 public final class ScoreArpeggioNotation {
-    private static final String PREFIX = "arpeggio-column-v1:";
-    private static final String CROSS_PREFIX = "arpeggio-grand-staff-v1:";
     private static final float COLUMN = .018f;
 
     private ScoreArpeggioNotation() {}
@@ -18,17 +16,34 @@ public final class ScoreArpeggioNotation {
     /** Accept only an independently proved glyph and its complete same-staff column. */
     public static ScorePageInterpretation capture(
             ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph) {
-        return capture(score, sourceIndices, glyph, false);
+        return capture(score, sourceIndices, glyph, false, false);
     }
 
     static ScorePageInterpretation captureGrandStaff(
             ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph) {
-        return capture(score, sourceIndices, glyph, true);
+        return capture(score, sourceIndices, glyph, true, false);
     }
+
+    /** The closed wave and independently printed ledgers prove the same low-to-high column. */
+    static ScorePageInterpretation captureLedgerRoll(
+            ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph) {
+        if (!ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD) return score;
+        return capture(score, sourceIndices, glyph, false, true);
+    }
+
+    public static boolean hasLedgerRoll(ScoreExpressiveEvent event) {
+        if (!ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD) return false;
+        if (!ArpeggioEvidence.owns(event) || !event.qualifierText().isEmpty() || !event.targetEventId().orElse("").startsWith(ArpeggioEvidence.PREFIX)) return false;
+        var evidence = event.evidence();
+        return evidence.stream().anyMatch(wave -> wave.sourceId().equals("printed-arpeggio-wave")
+                && evidence.stream().anyMatch(roll -> roll.equals(new Evidence("printed-arpeggio-ledger-roll",
+                        wave.pageIndex(), wave.visualX(), wave.staffIndex(), wave.staffCount(), "arpeggio"))));
+    }
+
 
     private static ScorePageInterpretation capture(
             ScorePageInterpretation score, Collection<Integer> sourceIndices, Evidence glyph,
-            boolean grandStaff) {
+            boolean grandStaff, boolean ledgerRoll) {
         var indices = new TreeSet<Integer>(sourceIndices);
         if (indices.size() < 2) return score;
         ScoreNoteEvent first = null;
@@ -69,7 +84,7 @@ public final class ScoreArpeggioNotation {
                     && !indices.contains(i)) return score;
         }
         String target =
-                (grandStaff ? CROSS_PREFIX : PREFIX)
+                (grandStaff ? ArpeggioEvidence.CROSS_PREFIX : ArpeggioEvidence.PREFIX)
                         + first.measureIndex()
                         + ":"
                         + glyph.staffIndex()
@@ -98,18 +113,16 @@ public final class ScoreArpeggioNotation {
                         Optional.of(target),
                         Strength.UNSPECIFIED,
                         "",
-                        List.of(glyph)));
+                        ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD && ledgerRoll
+                                ? List.of(glyph, new Evidence("printed-arpeggio-ledger-roll",
+                                glyph.pageIndex(), glyph.visualX(), glyph.staffIndex(), glyph.staffCount(), "arpeggio"))
+                                : List.of(glyph)));
         return score.withExpressiveEvents(events);
     }
 
     private static String memberKey(ScoreNoteEvent note, boolean grandStaff) {
         return grandStaff ? note.staffIndex() + "/" + note.staffStep()
                 : Integer.toString(note.staffStep());
-    }
-
-    private static String prefix(String target) {
-        if (target.startsWith(CROSS_PREFIX)) return CROSS_PREFIX;
-        return target.startsWith(PREFIX) ? PREFIX : "";
     }
 
     /** Re-resolve source identity against the current page; list positions are never serialized. */
@@ -121,9 +134,9 @@ public final class ScoreArpeggioNotation {
                         .noneMatch(e -> e.sourceId().equals("printed-arpeggio-wave")))
             return List.of();
         String target = event.targetEventId().get();
-        String prefix = prefix(target);
+        String prefix = ArpeggioEvidence.prefix(target);
         if (prefix.isEmpty()) return List.of();
-        boolean grandStaff = prefix.equals(CROSS_PREFIX);
+        boolean grandStaff = prefix.equals(ArpeggioEvidence.CROSS_PREFIX);
         try {
             String[] t = target.substring(prefix.length()).split(":", -1);
             if (t.length != 5) return List.of();
@@ -178,90 +191,6 @@ public final class ScoreArpeggioNotation {
         }
     }
 
-    /** Rebase detector-owned optical identities together with their page/measure evidence. */
-    static boolean owns(ScoreExpressiveEvent event) {
-        return event.kind() == Kind.ARPEGGIO
-                && !prefix(event.targetEventId().orElse("")).isEmpty()
-                && event.evidence().stream()
-                        .anyMatch(e -> e.sourceId().equals("printed-arpeggio-wave"));
-    }
-
-    static Optional<String> remapTargetMeasures(
-            ScoreExpressiveEvent event, java.util.function.IntUnaryOperator mapper) {
-        if (!owns(event)) return Optional.empty();
-        String target = event.targetEventId().orElseThrow();
-        String prefix = prefix(target);
-        String[] fields = target.substring(prefix.length()).split(":", -1);
-        if (fields.length != 5) return Optional.empty();
-        try {
-            fields[0] = Integer.toString(mapper.applyAsInt(Integer.parseInt(fields[0])));
-            return Optional.of(prefix + String.join(":", fields));
-        } catch (NumberFormatException malformed) {
-            return Optional.empty();
-        }
-    }
-
-    static ScoreExpressiveEvent offsetEvidence(ScoreExpressiveEvent event, int offset, int page) {
-        if (!owns(event)) return event.offset(offset);
-        String prefix = prefix(event.targetEventId().get());
-        try {
-            String[] fields = event.targetEventId().get().substring(prefix.length()).split(":", -1);
-            if (fields.length != 5) return event.offset(offset);
-            try {
-                fields[0] = Integer.toString(Math.addExact(Integer.parseInt(fields[0]), offset));
-                return new ScoreExpressiveEvent(
-                        "page:" + page + "/" + event.eventId(),
-                        event.kind(),
-                        event.start().map(a -> a.offset(offset)),
-                        event.end().map(a -> a.offset(offset)),
-                        event.scope(),
-                        event.staffIndex(),
-                        event.staffCount(),
-                        Optional.of(prefix + String.join(":", fields)),
-                        event.strength(),
-                        event.qualifierText(),
-                        event.evidence().stream()
-                                .map(
-                                        e ->
-                                                new Evidence(
-                                                        e.sourceId(),
-                                                        page,
-                                                        e.visualX(),
-                                                        e.staffIndex(),
-                                                        e.staffCount(),
-                                                        e.printedText()))
-                                .toList());
-            } catch (NumberFormatException malformed) {
-                return event.offset(offset);
-            }
-        } catch (ArithmeticException overflow) {
-            // Internal invalid ownership sentinel: never a valid column, but still detector-owned
-            // so symbol-only consumers retain the evidence without generic fallback words.
-            return new ScoreExpressiveEvent(
-                    "page:" + page + "/" + event.eventId(),
-                    event.kind(),
-                    Optional.empty(),
-                    Optional.empty(),
-                    Scope.UNRESOLVED,
-                    event.staffIndex(),
-                    event.staffCount(),
-                    Optional.of(prefix + "invalid-offset:" + event.targetEventId().orElse("")),
-                    event.strength(),
-                    event.qualifierText(),
-                    event.evidence().stream()
-                            .map(
-                                    e ->
-                                            new Evidence(
-                                                    e.sourceId(),
-                                                    page,
-                                                    e.visualX(),
-                                                    e.staffIndex(),
-                                                    e.staffCount(),
-                                                    e.printedText()))
-                            .toList());
-        }
-    }
-
     /** A resolved mark identifies a simultaneous written attack, not a performed roll. */
     public static ScorePageInterpretation resolve(
             ScorePageInterpretation score, float openingBeats) {
@@ -272,7 +201,7 @@ public final class ScoreArpeggioNotation {
             attacks.put(member.eventId(), member.attack());
         var events = new ArrayList<ScoreExpressiveEvent>();
         for (var e : score.expressiveEvents()) {
-            if (!owns(e)) {
+            if (!ArpeggioEvidence.owns(e)) {
                 events.add(e);
                 continue;
             }
@@ -313,61 +242,15 @@ public final class ScoreArpeggioNotation {
         if (!Float.isFinite(openingBeats) || openingBeats <= 0) return List.of();
         var meter = new ScoreMeterMap(openingBeats, score.meterChanges());
         var retained = ScorePlacementMap.validatedWritten(writtenPlacements, score.notes());
-        if (!retained.isEmpty()) return planWithClock(score, allowed, meter, retained);
+        if (!retained.isEmpty()) return ScoreArpeggioClock.planWithClock(score, allowed, meter, retained);
         try (var session = ScoreNoteTiming.beginTimingSession(score)) {
-            return planWithClock(score, allowed, meter, Map.of());
+            return ScoreArpeggioClock.planWithClock(score, allowed, meter, Map.of());
         }
     }
-
-    private static List<Member> planWithClock(
-            ScorePageInterpretation score,
-            Set<Integer> allowed,
-            ScoreMeterMap meter,
-            Map<Integer, ScoreNoteTiming.WrittenPlacement> retained) {
-        var result = new ArrayList<Member>();
-        for (var event : score.expressiveEvents()) {
-            var indices = targetIndices(score, event);
-            if (indices.isEmpty() || !allowed.containsAll(indices)) continue;
-            double onset = Double.NaN;
-            boolean proved = true;
-            for (int index : indices) {
-                var n = score.notes().get(index);
-                float beats = meter.beatsInMeasure(n.measureIndex());
-                var placement = retained.get(index);
-                if (!retained.isEmpty() && placement == null)
-                    throw new IllegalArgumentException(
-                            "A retained arpeggio needs every source member clock");
-                double start =
-                        placement == null
-                                ? ScoreNoteTiming.beatInMeasure(n, score.notes(), beats)
-                                : placement.onsetBeats();
-                double duration =
-                        placement == null
-                                ? ScoreNoteTiming.resolvedWrittenDurationBeats(
-                                        n, score.notes(), beats)
-                                : placement.durationBeats();
-                double end = ScoreAnchor.computedOffset(n.measureIndex(), start + duration, meter);
-                if (!compatibleMember(start, end, beats, onset)) proved = false;
-                onset = start;
-            }
-            if (!proved) continue;
-            var attack =
-                    new ScoreAnchor(score.notes().get(indices.get(0)).measureIndex(), onset)
-                            .canonical(meter, score.measures().size());
-            for (int index : indices)
-                if (allowed.contains(index)) result.add(new Member(event.eventId(), index, attack));
-        }
-        return List.copyOf(result);
-    }
-
     /** Arpeggiation owns a shared attack; independently written releases may differ. */
     static boolean compatibleMember(double start, double end, double measureBeats, double onset) {
-        return Double.isFinite(start)
-                && Double.isFinite(end)
-                && Double.isFinite(measureBeats)
-                && start >= 0
-                && end > start
-                && end <= measureBeats
+        return Double.isFinite(start) && Double.isFinite(end) && Double.isFinite(measureBeats)
+                && start >= 0 && end > start && end <= measureBeats
                 && (!Double.isFinite(onset) || Math.abs(start - onset) <= 1e-7);
     }
 }

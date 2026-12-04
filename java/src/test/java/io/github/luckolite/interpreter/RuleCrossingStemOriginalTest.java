@@ -44,7 +44,7 @@ public class RuleCrossingStemOriginalTest {
 
     static boolean attached(Page p, int x, int top, int bottom) throws Exception {
         var m =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                FiniteBarlineEvidence.class.getDeclaredMethod(
                         "distantHeadOnSameStem",
                         byte[].class,
                         byte[].class,

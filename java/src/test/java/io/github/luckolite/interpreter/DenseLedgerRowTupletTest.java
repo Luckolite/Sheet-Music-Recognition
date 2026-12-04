@@ -209,7 +209,7 @@ public class DenseLedgerRowTupletTest {
         ctor.setAccessible(true);
         Object glyph = ctor.newInstance(243, 166, 256, 189);
         var method =
-                Arrays.stream(TripletRhythmDetector.class.getDeclaredMethods())
+                Arrays.stream(TupletNumeralOwnership.class.getDeclaredMethods())
                         .filter(m -> m.getName().equals("ledgerBeamOwns"))
                         .findFirst()
                         .orElseThrow();

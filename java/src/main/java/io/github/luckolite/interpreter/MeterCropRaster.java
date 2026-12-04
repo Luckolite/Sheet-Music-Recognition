@@ -15,6 +15,13 @@ public final class MeterCropRaster {
         return pixels;
     }
 
+    static int[] copyPreparedGray(
+            byte[] gray, int width, MeterChangeDetector.Crop crop, int cropWidth, int cropHeight) {
+        int[] pixels = copyGray(gray, width, crop.left(), crop.top(), cropWidth, cropHeight);
+        prepare(pixels, cropWidth, cropHeight, crop.top(), crop.firstLine(), crop.gap(), false);
+        return pixels;
+    }
+
     public static void prepare(
             int[] pixels,
             int width,

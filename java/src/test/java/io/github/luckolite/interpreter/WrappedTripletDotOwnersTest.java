@@ -106,7 +106,7 @@ public class WrappedTripletDotOwnersTest {
         var next =
                 new ScoreNoteEvent(0, 82f / WIDTH, 8, 0, 1, 100f / HEIGHT, false)
                         .withStemDirection(-1);
-        return WrappedEighthTriplets.fingeringThreeOwnsDot(
+        return WrappedTripletDotOwnership.fingeringThreeOwnsDot(
                 gray, WIDTH, HEIGHT, 0, WIDTH, HEAD_X, HEAD_Y, next, GAP);
     }
 }

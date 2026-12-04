@@ -26,7 +26,7 @@ public class InsetTupletThreeTest {
         for (int y = 0; y < h; y++)
             for (int x = 0; x < w; x++) if (rows[y].charAt(x) == '#') gray[y * w + x] = 0;
         var m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralShapes.class.getDeclaredMethod(
                         "looksLikeThree",
                         byte[].class,
                         int.class,

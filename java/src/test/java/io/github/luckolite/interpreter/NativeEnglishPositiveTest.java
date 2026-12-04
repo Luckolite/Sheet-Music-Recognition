@@ -52,7 +52,7 @@ public final class NativeEnglishPositiveTest {
     }
 
     static NativeDynamicGlyphs detector() throws Exception {
-        return new NativeDynamicGlyphs();
+        return GlyphResources.dynamics();
     }
 
     static List<NativeDynamicGlyphs.Literal> literals(byte[] g, String value) throws Exception {

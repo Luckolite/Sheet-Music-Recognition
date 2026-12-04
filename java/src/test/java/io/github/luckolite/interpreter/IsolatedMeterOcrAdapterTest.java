@@ -3,8 +3,6 @@
 package io.github.luckolite.interpreter;
 
 import static org.junit.Assert.*;
-import java.io.File;
-import java.lang.reflect.Method;
 import java.util.*;
 import org.junit.Test;
 
@@ -32,19 +30,8 @@ public class IsolatedMeterOcrAdapterTest {
 
     static void digits(Capture capture, int[] p, int w, int h, int top, int bottom, int scale)
             throws Exception {
-        var ocr =
-                new MusicalOcr(capture, new MeterFontMatcher(new File("java/assets/Bravura.otf")));
-        Method m =
-                MusicalOcr.class.getDeclaredMethod(
-                        "digits",
-                        int[].class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class);
-        m.setAccessible(true);
-        assertEquals("", m.invoke(ocr, p, w, h, top, bottom, scale));
+        assertEquals("", PortableMusicalOcr.digits(
+                new PortableOcr(capture), p, w, h, top, bottom, scale));
     }
 
     @Test

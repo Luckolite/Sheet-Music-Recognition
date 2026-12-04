@@ -48,7 +48,7 @@ public final class OverflowIndependentTest {
         assertEquals(ScoreExpressiveEvent.Scope.UNRESOLVED, e.scope());
         assertTrue(e.start().isEmpty());
         assertTrue(e.end().isEmpty());
-        assertTrue(ScoreArpeggioNotation.owns(e));
+        assertTrue(ArpeggioEvidence.owns(e));
         assertEquals(
                 List.of(7, 7),
                 e.evidence().stream().map(ScoreExpressiveEvent.Evidence::pageIndex).toList());

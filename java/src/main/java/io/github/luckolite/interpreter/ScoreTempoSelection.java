@@ -59,7 +59,8 @@ public final class ScoreTempoSelection {
         return playbackQuarterBpm(savedBpm, fallbackQuarterBpm, printed);
     }
 
-    private static ScoreTempoChange unambiguousOpening(List<ScoreTempoChange> printed) {
+    /** Return the written opening when all opening marks agree on rate and pulse. */
+    public static ScoreTempoChange unambiguousOpening(List<ScoreTempoChange> printed) {
         ScoreTempoChange opening = null;
         if (printed == null) return null;
         for (var mark : printed) {
@@ -90,7 +91,7 @@ public final class ScoreTempoSelection {
             }
         if (opening == null) return List.copyOf(printed);
         double ratio = selectedQuarterBpm / opening.bpm();
-        var result = new java.util.ArrayList<ScoreTempoChange>();
+        var result = new java.util.ArrayList<ScoreTempoChange>(printed.size());
         for (ScoreTempoChange mark : printed)
             result.add(
                     new ScoreTempoChange(
@@ -118,7 +119,7 @@ public final class ScoreTempoSelection {
                                 .toList();
         if (selectedMarkedBpm <= 0) return ordered;
         double quarterBpm = selectedQuarterBpm(selectedMarkedBpm, fallbackQuarterBpm, ordered);
-        return forEngravingQuarterBpm(quarterBpm, fallbackBeatUnit, ordered);
+        return forOrderedEngraving(quarterBpm, fallbackBeatUnit, ordered);
     }
 
     /** Re-engraves an already converted quarter-note clock without applying the printed unit again. */
@@ -133,11 +134,16 @@ public final class ScoreTempoSelection {
                                                 .thenComparingDouble(
                                                         ScoreTempoChange::positionInMeasure))
                                 .toList();
+        return forOrderedEngraving(quarterBpm, fallbackBeatUnit, ordered);
+    }
+
+    private static List<ScoreTempoChange> forOrderedEngraving(
+            double quarterBpm, double fallbackBeatUnit, List<ScoreTempoChange> ordered) {
         if (quarterBpm <= 0) return ordered;
-        if (ordered.stream()
-                .anyMatch(mark -> mark.measureIndex() == 0 && mark.positionInMeasure() == 0))
-            return atOpeningTempo(quarterBpm, ordered);
-        var result = new java.util.ArrayList<ScoreTempoChange>();
+        for (var mark : ordered)
+            if (mark.measureIndex() == 0 && mark.positionInMeasure() == 0)
+                return atOpeningTempo(quarterBpm, ordered);
+        var result = new java.util.ArrayList<ScoreTempoChange>(ordered.size() + 1);
         result.add(new ScoreTempoChange(0, 0, quarterBpm, fallbackBeatUnit));
         result.addAll(ordered);
         return List.copyOf(result);

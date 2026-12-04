@@ -85,6 +85,13 @@ final class SeparateBeamGroups {
 
     private static Tip tip(
             byte[] g, int w, int h, float hx, float hy, float gap, int direction, int outward) {
+        var memo = BeamInkConnectivity.tipMemo(g, w, h);
+        return memo == null ? findTip(g, w, h, hx, hy, gap, direction, outward)
+                : memo.read(g, w, h, hx, hy, gap, direction, outward);
+    }
+
+    private static Tip findTip(
+            byte[] g, int w, int h, float hx, float hy, float gap, int direction, int outward) {
         int best = 0, bestX = 0, bestY = 0;
         int headY = Math.round(hy);
         if (headY < 0 || headY >= h || Float.isNaN(gap)) return null;
@@ -127,6 +134,47 @@ final class SeparateBeamGroups {
             }
         }
         return false;
+    }
+
+    /** Exact final beam tips for the read-only raster selected by the decoder. */
+    static final class TipMemo {
+        private static final int INDEX_BITS = 11;
+        private static final int CAPACITY = 1 << INDEX_BITS;
+        private static final Tip NO_TIP = new Tip(0, 0, 0);
+        private final long[] points = new long[CAPACITY];
+        private final long[] geometries = new long[CAPACITY];
+        private final Tip[] tips = new Tip[CAPACITY];
+        private final int width, height;
+
+        TipMemo(int width, int height) {
+            this.width = width;
+            this.height = height;
+        }
+
+        boolean matches(int width, int height) {
+            return width == this.width && height == this.height;
+        }
+
+        Tip read(byte[] gray, int width, int height, float x, float y, float gap,
+                int direction, int outward) {
+            if ((direction != 1 && direction != -1) || (outward != 1 && outward != -1))
+                return findTip(gray, width, height, x, y, gap, direction, outward);
+            long point = ((long) Float.floatToRawIntBits(x) << 32)
+                    | Integer.toUnsignedLong(Float.floatToRawIntBits(y));
+            long geometry = (Integer.toUnsignedLong(Float.floatToRawIntBits(gap)) << 2)
+                    | (direction == 1 ? 2 : 0) | (outward == 1 ? 1 : 0);
+            long hash = point ^ Long.rotateLeft(geometry * 0x9e3779b97f4a7c15L, 17);
+            int index = (int) (((hash ^ (hash >>> 31)) * 0xc2b2ae3d27d4eb4fL)
+                    >>> (Long.SIZE - INDEX_BITS));
+            Tip stored = tips[index];
+            if (stored != null && points[index] == point && geometries[index] == geometry)
+                return stored == NO_TIP ? null : stored;
+            Tip result = findTip(gray, width, height, x, y, gap, direction, outward);
+            points[index] = point;
+            geometries[index] = geometry;
+            tips[index] = result == null ? NO_TIP : result;
+            return result;
+        }
     }
 
     private static int coreRadius(float gap) {

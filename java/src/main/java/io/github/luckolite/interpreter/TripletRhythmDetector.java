@@ -23,7 +23,7 @@ final class TripletRhythmDetector {
         private List<RawStaffLineDetector.StaffLines> lines;
 
         List<RawStaffLineDetector.StaffLines> detect(byte[] gray, int width, int height) {
-            if (lines == null) lines = RawStaffLineDetector.detect(gray, width, height);
+            if (lines == null) lines = RawStaffLineDetector.detectPrepared(gray, width, height);
             return lines;
         }
     }
@@ -51,7 +51,7 @@ final class TripletRhythmDetector {
         var aliases = new java.util.HashSet<>(septupletNumeralRests(notes, rests, measures, gray, width, height));
         List<ScoreNoteEvent> slots =
                 new ArrayList<>(isolatedPrintedLanes(notes, measures, gray, width, height, printedStaffs));
-        aliases.addAll(aboveStaffQuarterRestAliases(slots, rests, measures, sourceGray, width, height));
+        aliases.addAll(TripletRestAliases.aboveStaffQuarterRestAliases(slots, rests, measures, sourceGray, width, height));
         List<Integer> restIndices = new ArrayList<>();
         for (int restIndex = 0; restIndex < rests.size(); restIndex++) {
             ScoreRestEvent rest = rests.get(restIndex);
@@ -204,97 +204,6 @@ final class TripletRhythmDetector {
                 note.openStringTouch());
     }
 
-    /**
-     * The original beam and its printed numeral can disqualify a putative quarter
-     * rest when its box is blank or surrounds that same numeral above the staff.
-     */
-    private static java.util.Set<ScoreRestEvent> aboveStaffQuarterRestAliases(
-            List<ScoreNoteEvent> slots, List<ScoreRestEvent> rests, List<MeasureRegion> measures,
-            byte[] gray, int width, int height) {
-        var aliases = new java.util.HashSet<ScoreRestEvent>();
-        if (slots.size() < 3 || measures == null || gray == null
-                || width < 1 || height < 1 || gray.length != (long) width * height) return aliases;
-        for (var rest : rests) {
-            int at = rest.measureIndex();
-            if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != 1
-                    || rest.staffIndex() != 0 || rest.staffCount() != 1 || at < 0 || at >= measures.size())
-                continue;
-            var region = measures.get(at);
-            float gap = (region.bottom() - region.top()) * height / 8;
-            float y = rest.pageY() * height;
-            float restHeight = rest.pageHeight() * height;
-            if (gap < 6 || y > region.top() * height + gap * .4f
-                    || restHeight > gap * 3.4f) continue;
-            float x = (region.left() + rest.positionInMeasure()
-                    * (region.right() - region.left())) * width;
-            boolean blank = y <= region.top() * height - gap
-                    && lacksDarkRestInk(gray, width, height, x, y, gap, restHeight);
-            int beamCount = blank ? 1 : 2;
-            var local = slots.stream().filter(n -> n.measureIndex() == at).toList();
-            var attacks = onsets(local);
-            for (int i = 0; i + 2 < attacks.size(); i++) {
-                var group = attacks.subList(i, i + 3);
-                var a = group.get(0);
-                var b = group.get(1);
-                var c = group.get(2);
-                if (rest.positionInMeasure() <= a.position() || rest.positionInMeasure() >= c.position()
-                        || !completePrintedThree(
-                                group, local, local.size(), region, gray, width, height, gap, beamCount))
-                    continue;
-                var first = local.get(a.indices().get(0));
-                var middle = local.get(b.indices().get(0));
-                var last = local.get(c.indices().get(0));
-                if (first.staffCount() != 1 || first.augmentationDots() != 0
-                        || middle.augmentationDots() != 0 || last.augmentationDots() != 0
-                        || first.tupletDivisor() != 1 || middle.tupletDivisor() != 1
-                        || last.tupletDivisor() != 1) continue;
-                float x1 = (region.left() + a.position() * (region.right() - region.left())) * width;
-                float x3 = (region.left() + c.position() * (region.right() - region.left())) * width;
-                float y1 = Math.min(a.top(), Math.min(b.top(), c.top())) * height;
-                float y3 = Math.max(a.bottom(), Math.max(b.bottom(), c.bottom())) * height;
-                var numeral = findOwnedNumeral(gray, width, height, x1, x3, y1, y3, gap,
-                        true, Float.NaN, Float.NaN, 3, blank, false, first, local, region, measures);
-                if (numeral == null || insideOtherSystem(numeral, region, measures, width, height)
-                        || !beamOwnsNumeral(numeral, first, local, region, gray, width, height, x1, x3, gap)
-                        || !blank && !quarterRestOverlapsTripletNumeral(
-                                numeral, middle, x, y, restHeight, height, gap))
-                    continue;
-                slots.set(slots.indexOf(first), first.withTupletRatio(3, 2));
-                slots.set(slots.indexOf(middle), middle.withTupletRatio(3, 2));
-                slots.set(slots.indexOf(last), last.withTupletRatio(3, 2));
-                aliases.add(rest);
-                break;
-            }
-        }
-        return aliases;
-    }
-
-    /** The rest box surrounds the beam's numeral and lies entirely above the staff. */
-    private static boolean quarterRestOverlapsTripletNumeral(
-            Glyph numeral, ScoreNoteEvent middle, float x, float y, float restHeight,
-            int height, float gap) {
-        float staffTop = middle.pageY() * height + (middle.staffStep() * .5f - 4) * gap;
-        float top = y - restHeight * .5f;
-        float bottom = y + restHeight * .5f;
-        float tolerance = gap * .15f;
-        return bottom < staffTop - tolerance
-                && x >= numeral.left() - tolerance && x <= numeral.right() + tolerance
-                && top < numeral.top() && bottom >= numeral.bottom() - tolerance
-                && y <= numeral.top();
-    }
-
-    private static boolean lacksDarkRestInk(
-            byte[] gray, int width, int height, float x, float y, float gap, float restHeight) {
-        int left = Math.max(0, Math.round(x - gap * .75f));
-        int right = Math.min(width - 1, Math.round(x + gap * .75f));
-        int top = Math.max(0, Math.round(y - restHeight * .5f));
-        int bottom = Math.min(height - 1, Math.round(y + restHeight * .5f));
-        for (int row = top; row <= bottom; row++)
-            for (int col = left; col <= right; col++)
-                if ((gray[row * width + col] & 255) <= 125) return false;
-        return left <= right && top <= bottom;
-    }
-
     private record SevenOwner(int measure, int staff, int count, float first, float last, Glyph glyph) {}
 
     /** The same printed numeral cannot also be an eighth rest inside its seven-note beam. */
@@ -333,9 +242,9 @@ final class TripletRhythmDetector {
     }
 
     /** A chord contributes one attack column, regardless of how many heads it contains. */
-    private record Onset(List<Integer> indices, float position, float top, float bottom) {}
+    record Onset(List<Integer> indices, float position, float top, float bottom) {}
 
-    private record OwnedPrintedThree(
+    record OwnedPrintedThree(
             int measure,
             int staff,
             int count,
@@ -350,7 +259,7 @@ final class TripletRhythmDetector {
             Glyph glyph,
             float distance) {}
 
-    private static List<Onset> onsets(List<ScoreNoteEvent> notes) {
+    static List<Onset> onsets(List<ScoreNoteEvent> notes) {
         return onsets(notes, Integer.MAX_VALUE);
     }
 
@@ -427,7 +336,7 @@ final class TripletRhythmDetector {
             if (end - begin == 16 && first.staffCount() == 1 && bar >= 0 && bar < measures.size()
                     && rests.stream().noneMatch(rest -> rest.measureIndex() == bar)
                     && meterAt(meters, bar).filter(m -> m.numerator() == 4 && m.denominator() == 4).isPresent()
-                    && completeOrdinaryDyads(notes, groups.subList(begin, end), measures, measures.get(bar),
+                    && TripletOnsetOwnership.completeOrdinaryDyads(notes, groups.subList(begin, end), measures, measures.get(bar),
                             gray, width, height)) {
                 if (revised == null) revised = new ArrayList<>(notes);
                 for (int i = end - 3; i < end; i++)
@@ -562,15 +471,15 @@ final class TripletRhythmDetector {
         float x3 = left + groups.get(start + 2).position() * span;
         float top = (float) groups.subList(start, start + 3).stream().mapToDouble(Onset::top).min().orElseThrow() * height;
         float bottom = (float) groups.subList(start, start + 3).stream().mapToDouble(Onset::bottom).max().orElseThrow() * height;
-        var digit = findOwnedNumeral(ink, width, height, x1, x3, top, bottom, gap, true,
+        var digit = TupletNumeralOwnership.findOwnedNumeral(ink, width, height, x1, x3, top, bottom, gap, true,
                 Float.NaN, Float.NaN, 3, true, false, first, notes, bar, measures);
         float digitOffset = digit == null ? Float.POSITIVE_INFINITY
                 : Math.abs((digit.left() + digit.right()) * .5f - x2);
         boolean requireRightRule = repair[1] < 0;
         if (requireRightRule ? digitOffset > .30f * gap : digitOffset < .63f * gap) return false;
-        if (digit != null && bracketArm(ink, width, height, Math.round(x1 - .3f * gap), digit.left() - 2,
+        if (digit != null && TupletBracketEvidence.bracketArm(ink, width, height, Math.round(x1 - .3f * gap), digit.left() - 2,
                         digit.top(), digit.bottom(), .25f * gap)
-                   && bracketArm(ink, width, height, digit.right() + 2, Math.round(x3 + .3f * gap),
+                   && TupletBracketEvidence.bracketArm(ink, width, height, digit.right() + 2, Math.round(x3 + .3f * gap),
                         digit.top(), digit.bottom(), .25f * gap)) return false;
         int rightRule = -1;
         if (requireRightRule) {
@@ -603,117 +512,10 @@ final class TripletRhythmDetector {
         return true;
     }
 
-    private static boolean completeOrdinaryDyads(List<ScoreNoteEvent> notes, List<Onset> groups,
-            List<MeasureRegion> measures, MeasureRegion bar, byte[] gray, int width, int height) {
-        if (bar.cadenceQuarterBeats() != 0) return false;
-        float gap = (bar.bottom() - bar.top()) * height / 8;
-        float left = bar.left() * width, span = (bar.right() - bar.left()) * width;
-        for (int i = 0; i < groups.size(); i++) {
-            var indices = groups.get(i).indices();
-            if (indices.size() != 2) return false;
-            int ratio = i < 13 ? 1 : 3;
-            int stem = notes.get(groups.get(i / 4 * 4).indices().get(0)).stemDirection();
-            if (stem == 0) return false;
-            for (int index : indices) {
-                var note = notes.get(index);
-                if (note.staffIndex() != 0 || note.staffCount() != 1 || note.kind() != ScoreNoteEvent.Kind.PITCHED
-                        || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.beamCount() != 2
-                        || note.tupletDivisor() != ratio || note.tupletNormalNotes() != (ratio == 1 ? 1 : 2)
-                        || note.augmentationDots() != 0 || note.unbeamedDurationBeats() != 0
-                        || note.stemDirection() != stem || note.tiedFromPrevious() || note.boundaryTies() != 0
-                        || note.crossStaffBeam() || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
-                        || note.harmonicSemitones() != 0 || note.openStringTouch() != null
-                        || (note.articulations() & NoteOrnament.GRACE) != 0) return false;
-            }
-        }
-        float x1 = left + groups.get(13).position() * span;
-        float x2 = left + groups.get(14).position() * span;
-        float x3 = left + groups.get(15).position() * span;
-        float y1 = (float) groups.subList(13, 16).stream().mapToDouble(Onset::top).min().orElseThrow() * height;
-        float y2 = (float) groups.subList(13, 16).stream().mapToDouble(Onset::bottom).max().orElseThrow() * height;
-        var first = notes.get(groups.get(13).indices().get(0));
-        var digit = findOwnedNumeral(gray, width, height, x1, x3, y1, y2, gap, true,
-                Float.NaN, Float.NaN, 3, true, false, first, notes, bar, measures);
-        if (digit == null || Math.abs((digit.left() + digit.right()) * .5f - x2) > gap * .30f
-                || bracketArm(gray, width, height, Math.round(x1 - gap * .3f), digit.left() - 2,
-                            digit.top(), digit.bottom(), gap * .25f)
-                        && bracketArm(gray, width, height, digit.right() + 2, Math.round(x3 + gap * .3f),
-                            digit.top(), digit.bottom(), gap * .25f)) return false;
-        for (int start = 0; start < groups.size(); start += 4) {
-            var heads = new ClosedFourDyadBeam.Head[4];
-            for (int j = 0; j < heads.length; j++) {
-                var onset = groups.get(start + j);
-                heads[j] = new ClosedFourDyadBeam.Head(left + onset.position() * span,
-                        onset.top() * height, onset.bottom() * height);
-            }
-            int stem = notes.get(groups.get(start).indices().get(0)).stemDirection();
-            if (!ClosedFourDyadBeam.proves(gray, width, height, heads, gap, -stem)) return false;
-        }
-        return true;
-    }
-
-    private static boolean sameVoice(ScoreNoteEvent a, ScoreNoteEvent b) {
+    static boolean sameVoice(ScoreNoteEvent a, ScoreNoteEvent b) {
         return a.measureIndex() == b.measureIndex()
                 && a.staffIndex() == b.staffIndex()
                 && a.staffCount() == b.staffCount();
-    }
-
-    /**
-     * Keep independent held voices out of a moving chord's rhythmic group. The three attack columns
-     * themselves remain consecutive: an intervening different-value attack must not be skipped to
-     * manufacture a triplet.
-     */
-    private static Onset matching(Onset onset, List<ScoreNoteEvent> notes, ScoreNoteEvent first) {
-        return matching(onset, notes, first, false);
-    }
-
-    private static Onset matching(
-            Onset onset, List<ScoreNoteEvent> notes, ScoreNoteEvent first, boolean allowDotted) {
-        double value = ScoreNoteTiming.writtenDurationBeats(first);
-        if (!Double.isFinite(value) || value <= 0 || value > 1) return null;
-        List<Integer> members = new ArrayList<>();
-        float top = Float.POSITIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
-        for (int index : onset.indices()) {
-            ScoreNoteEvent n = notes.get(index);
-            double written = ScoreNoteTiming.writtenDurationBeats(n);
-            if (!Double.isFinite(written)
-                    || !sameVoice(first, n)
-                    || n.beamCount() != first.beamCount()
-                    || n.augmentationDots() != (allowDotted ? first.augmentationDots() : 0)
-                    || n.tupletDivisor() != 1
-                    || (n.articulations() & NoteOrnament.GRACE) != 0
-                    || Math.abs(written - value) > .001) continue;
-            members.add(index);
-            top = Math.min(top, n.pageY());
-            bottom = Math.max(bottom, n.pageY());
-        }
-        return members.isEmpty()
-                ? null
-                : new Onset(List.copyOf(members), onset.position(), top, bottom);
-    }
-
-    private static List<List<Onset>> triples(
-            Onset a, Onset b, Onset c, List<ScoreNoteEvent> notes, boolean beamed) {
-        List<List<Onset>> result = new ArrayList<>();
-        float ab = b.position() - a.position(), bc = c.position() - b.position();
-        if (ab <= .012f || bc <= .012f || (beamed && Math.max(ab, bc) > Math.min(ab, bc) * 1.5f))
-            return result;
-        for (int index : a.indices()) {
-            ScoreNoteEvent first = notes.get(index);
-            if (beamed && first.beamCount() < 1) continue;
-            boolean seen = false;
-            for (List<Onset> group : result)
-                if (group.get(0).indices().contains(index)) {
-                    seen = true;
-                    break;
-                }
-            if (seen) continue;
-            Onset aa = matching(a, notes, first),
-                    bb = matching(b, notes, first),
-                    cc = matching(c, notes, first);
-            if (aa != null && bb != null && cc != null) result.add(List.of(aa, bb, cc));
-        }
-        return result;
     }
 
     static List<ScoreNoteEvent> apply(
@@ -733,47 +535,6 @@ final class TripletRhythmDetector {
                 new PrintedTupletBeamOwner.LiteralWork(8_000_000),
                 List.of(),
                 printedStaffs);
-    }
-
-    /**
-     * Cheap candidate filter only: two horizontal arms separated by original paper. Full exact
-     * printed-group/curve/glyph proof is still required before any ratio changes.
-     */
-    static boolean hasJoinedBracketCandidate(
-            byte[] gray, int width, int height, float x1, float x3, float headTop, float gap) {
-        if (gray == null
-                || width < 1
-                || height < 1
-                || gray.length != (long) width * height
-                || !Float.isFinite(gap)
-                || gap < 4
-                || !Float.isFinite(x1)
-                || !Float.isFinite(x3)
-                || !Float.isFinite(headTop)
-                || x1 >= x3) return false;
-        float middle = (x1 + x3) * .5f;
-        int l = Math.max(0, Math.round(x1 - gap * .3f)),
-                lr = Math.min(width - 1, Math.round(middle - gap * .65f));
-        int rl = Math.max(0, Math.round(middle + gap * .65f)),
-                r = Math.min(width - 1, Math.round(x3 + gap * .3f));
-        int top = Math.max(0, Math.round(headTop - gap * 7)),
-                bottom = Math.min(height - 1, Math.round(headTop - gap));
-        if (lr - l < gap || r - rl < gap) return false;
-        for (int y = top; y <= bottom; y++) {
-            int left = 0, right = 0;
-            boolean gapPaper = false;
-            for (int x = l; x <= lr; x++) if ((gray[y * width + x] & 255) <= 165) left++;
-            if (left < (lr - l + 1) * .60f) continue;
-            for (int x = rl; x <= r; x++) if ((gray[y * width + x] & 255) <= 165) right++;
-            if (right < (r - rl + 1) * .60f) continue;
-            for (int x = lr + 1; x < rl; x++)
-                if ((gray[y * width + x] & 255) == 255) {
-                    gapPaper = true;
-                    break;
-                }
-            if (gapPaper) return true;
-        }
-        return false;
     }
 
     private record MeasureStaff(int measure, int staff, int staffCount) {
@@ -833,7 +594,7 @@ final class TripletRhythmDetector {
                     Math.max(
                             4,
                             (region.bottom() - region.top()) * height / (8 * first.staffCount()));
-            float gap = printedRestTupletGap(
+            float gap = TripletRestAliases.printedRestTupletGap(
                     printedStaffs.detect(gray, width, height), region, first, height, fallbackGap);
             int measure = first.measureIndex();
             for (int direction = -1; direction <= 1; direction += 2) {
@@ -962,7 +723,7 @@ final class TripletRhythmDetector {
         for (int i = 0; i + 2 < groups.size(); i++) {
             boolean marked = false;
             for (List<Onset> group :
-                    triples(groups.get(i), groups.get(i + 1), groups.get(i + 2), result, false)) {
+                    TripletOnsetOwnership.triples(groups.get(i), groups.get(i + 1), groups.get(i + 2), result, false)) {
                 Onset a = group.get(0), b = group.get(1), c = group.get(2);
                 ScoreNoteEvent first = result.get(a.indices().get(0));
                 if (first.measureIndex() < 0 || first.measureIndex() >= measures.size()) continue;
@@ -1000,7 +761,7 @@ final class TripletRhythmDetector {
                                         literalRests)
                                 : null;
                 Glyph numeral =
-                        findOwnedNumeral(
+                        TupletNumeralOwnership.findOwnedNumeral(
                                 gray,
                                 width,
                                 height,
@@ -1020,7 +781,7 @@ final class TripletRhythmDetector {
                                 region,
                                 measures,
                                 glyph ->
-                                        completePrintedThree(
+                                        TupletNumeralOwnership.completePrintedThree(
                                                 group,
                                                 numeralGroupNotes,
                                                 virtualStart,
@@ -1032,10 +793,10 @@ final class TripletRhythmDetector {
                                 literal);
                 if (numeral == null && virtualStart < result.size()) {
                     final List<ScoreNoteEvent> restGroupNotes = result;
-                    final float restGap = printedRestTupletGap(
+                    final float restGap = TripletRestAliases.printedRestTupletGap(
                             printedStaffs.detect(gray, width, height), region, first, height, gap);
                     numeral =
-                            findContrastedNumeral(
+                            TupletNumeralSearch.findContrastedNumeral(
                                     gray,
                                     width,
                                     height,
@@ -1050,7 +811,7 @@ final class TripletRhythmDetector {
                                     3,
                                     false,
                                     glyph ->
-                                            bracketedRestBeamOwns(
+                                            TupletBracketEvidence.bracketedRestBeamOwns(
                                                     glyph,
                                                     List.of(a, b, c),
                                                     restGroupNotes,
@@ -1082,7 +843,7 @@ final class TripletRhythmDetector {
                             new float[] {a.top() * height, b.top() * height, c.top() * height},
                             gap))
                         numeral =
-                                findOwnedNumeral(
+                                TupletNumeralOwnership.findOwnedNumeral(
                                         gray,
                                         width,
                                         height,
@@ -1135,7 +896,7 @@ final class TripletRhythmDetector {
                                         gap,
                                         box -> {
                                             Glyph glyph = new Glyph(box[0], box[1], box[2], box[3]);
-                                            return !insideOtherSystem(
+                                            return !TupletNumeralOwnership.insideOtherSystem(
                                                             glyph, region, measures, width, height)
                                                     && joinedBeamOwnsNumeral(
                                                             glyph,
@@ -1166,7 +927,7 @@ final class TripletRhythmDetector {
                         && a.indices().size() == 1
                         && b.indices().size() == 1
                         && c.indices().size() == 1
-                        && hasJoinedBracketCandidate(gray, width, height, x1, x3, y1, gap)) {
+                        && JoinedTupletEvidence.hasJoinedBracketCandidate(gray, width, height, x1, x3, y1, gap)) {
                     int ia = a.indices().get(0), ib = b.indices().get(0), ic = c.indices().get(0);
                     var joined =
                             JoinedTupletNumeral.inspect(
@@ -1194,7 +955,7 @@ final class TripletRhythmDetector {
                         recoveredCurveJoined = true;
                     }
                 }
-                if (numeral == null || insideOtherSystem(numeral, region, measures, width, height))
+                if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, region, measures, width, height))
                     continue;
                 if (!recoveredJoined) {
                     boolean represented = false;
@@ -1230,7 +991,7 @@ final class TripletRhythmDetector {
                             || first.stemDirection() == 0
                             || middle.stemDirection() != first.stemDirection()
                             || last.stemDirection() != first.stemDirection()
-                            || !beamOwnsNumeral(
+                            || !TupletNumeralOwnership.beamOwnsNumeral(
                                     numeral,
                                     first,
                                     result.subList(0, Math.min(virtualStart, result.size())),
@@ -1263,7 +1024,7 @@ final class TripletRhythmDetector {
                                     first.stemDirection())) continue;
                 }
                 boolean bracket =
-                        bracketArm(
+                        TupletBracketEvidence.bracketArm(
                                         gray,
                                         width,
                                         height,
@@ -1272,7 +1033,7 @@ final class TripletRhythmDetector {
                                         numeral.top(),
                                         numeral.bottom(),
                                         gap * .25f)
-                                && bracketArm(
+                                && TupletBracketEvidence.bracketArm(
                                         gray,
                                         width,
                                         height,
@@ -1309,7 +1070,7 @@ final class TripletRhythmDetector {
                         && i + 3 < groups.size()
                         && result.get(b.indices().get(0)).beamCount() == 2
                         && result.get(c.indices().get(0)).beamCount() == 2) {
-                    Onset fourth = matching(groups.get(i + 3), result, first);
+                    Onset fourth = TripletOnsetOwnership.matching(groups.get(i + 3), result, first);
                     if (fourth != null
                             && fourth.indices().size() == 1
                             && fourth.indices().get(0) < virtualStart) {
@@ -1346,7 +1107,7 @@ final class TripletRhythmDetector {
                                             },
                                             gap)) {
                                 Glyph alternative =
-                                        findOwnedNumeral(
+                                        TupletNumeralOwnership.findOwnedNumeral(
                                                 gray,
                                                 width,
                                                 height,
@@ -1449,7 +1210,7 @@ final class TripletRhythmDetector {
                     boolean fingering = false;
                     for (int adjacent : new int[] {i - 1, i + 3}) {
                         if (adjacent < 0 || adjacent >= groups.size()) continue;
-                        Onset fourth = matching(groups.get(adjacent), result, first);
+                        Onset fourth = TripletOnsetOwnership.matching(groups.get(adjacent), result, first);
                         if (fourth == null || fourth.indices().size() != 1) continue;
                         var extra = result.get(fourth.indices().get(0));
                         if (extra.measureIndex() != first.measureIndex()) continue;
@@ -1468,7 +1229,7 @@ final class TripletRhythmDetector {
                         if (SeparateBeamGroups.connected(
                                                 gray, width, height, leftX, leftY, rightX, rightY,
                                                 gap, side)
-                                        && hasNearbyFour(gray, width, height, numeral, gap)
+                                        && TupletNumeralSearch.hasNearbyFour(gray, width, height, numeral, gap)
                                 || centeredOnHead
                                         && extra.beamCount() == 2
                                         && extra.stemDirection() == stem
@@ -1545,7 +1306,7 @@ final class TripletRhythmDetector {
                 if (a.indices().size() > 1
                         && b.indices().size() > 1
                         && c.indices().size() > 1
-                        && hasStackedFingering(gray, width, height, numeral, gap)) continue;
+                        && TupletNumeralSearch.hasStackedFingering(gray, width, height, numeral, gap)) continue;
                 for (Onset onset : List.of(a, b, c))
                     for (int index : onset.indices()) {
                         ScoreNoteEvent n = result.get(index);
@@ -1641,10 +1402,10 @@ final class TripletRhythmDetector {
                             x3, c.top() * height, gap, first.stemDirection())) continue;
             float y1 = Math.min(a.top(), Math.min(b.top(), c.top())) * height;
             float y2 = Math.max(a.bottom(), Math.max(b.bottom(), c.bottom())) * height;
-            var numeral = findOwnedNumeral(gray, width, height, x1, x3, y1, y2, gap,
+            var numeral = TupletNumeralOwnership.findOwnedNumeral(gray, width, height, x1, x3, y1, y2, gap,
                     true, Float.NaN, Float.NaN, 3, true, false, first, physical, bar,
                     measures, glyph -> true);
-            if (numeral == null || !beamOwnsNumeral(
+            if (numeral == null || !TupletNumeralOwnership.beamOwnsNumeral(
                     numeral, first, physical, bar, gray, width, height, x1, x3, gap)) continue;
             result.set(ai, first.withTupletRatio(3, 2));
             result.set(bi, middle.withTupletRatio(3, 2));
@@ -1706,7 +1467,7 @@ final class TripletRhythmDetector {
                     && x2 - x1 >= gap * 2 && x2 - x1 <= gap * 7) {
                 var glyph = hookedMixedPair(gray, width, height, x1, x2,
                         Math.min(a.top(), b.top()) * height, Math.max(a.bottom(), b.bottom()) * height, gap);
-                if (glyph != null && !insideOtherSystem(glyph, bar, measures, width, height)) {
+                if (glyph != null && !TupletNumeralOwnership.insideOtherSystem(glyph, bar, measures, width, height)) {
                     result.set(ia, first.withTupletRatio(3, 2));
                     result.set(ib, second.withTupletRatio(3, 2));
                     changed = true;
@@ -1730,20 +1491,20 @@ final class TripletRhythmDetector {
                 numeral = findPrintedThree(gray, width, height, x1, x3, y1, y3, gap,
                         false, Float.NaN, Float.NaN);
             } else if (withPrintedThree.get(m) && d1 == .5 && d2 == .5 && d3 == .5
-                    && completePrintedThree(groups.subList(i, i + 3), result, result.size(),
+                    && TupletNumeralOwnership.completePrintedThree(groups.subList(i, i + 3), result, result.size(),
                             bar, gray, width, height, gap)
                     && score.rests().stream().noneMatch(r -> r.measureIndex() == m
                             && r.positionInMeasure() > a.position() && r.positionInMeasure() < c.position())) {
-                numeral = findOwnedNumeral(gray, width, height, x1, x3, y1, y3, gap,
+                numeral = TupletNumeralOwnership.findOwnedNumeral(gray, width, height, x1, x3, y1, y3, gap,
                         true, Float.NaN, Float.NaN, 3, false, false, first, notes, bar, measures);
-                if (numeral != null && !beamOwnsNumeral(
+                if (numeral != null && !TupletNumeralOwnership.beamOwnsNumeral(
                         numeral, first, notes, bar, gray, width, height, x1, x3, gap)) numeral = null;
 
                 if (numeral == null)
                     numeral = repeatNeighborThree(decoderGray, gray, width, height,
                             groups, i, notes, bar, gap);
             }
-            if (numeral == null || insideOtherSystem(numeral, bar, measures, width, height)) continue;
+            if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height)) continue;
             result.set(ia, first.withTupletRatio(3, 2));
             result.set(ib, second.withTupletRatio(3, 2));
             result.set(ic, third.withTupletRatio(3, 2));
@@ -1780,7 +1541,7 @@ final class TripletRhythmDetector {
                         || n.tupletDivisor() != 3 || n.tupletNormalNotes() != 2
                         || n.augmentationDots() != 0) matches = false;
             }
-            if (!matches || !completePrintedThree(
+            if (!matches || !TupletNumeralOwnership.completePrintedThree(
                     observed, notes, notes.size(), bar, sourceGray, width, height, gap)) continue;
             var refFirst = observed.get(0);
             var refMiddle = observed.get(1);
@@ -1797,7 +1558,7 @@ final class TripletRhythmDetector {
                     notes.get(c.indices().get(0)).writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY)) continue;
             var refNote = notes.get(refFirst.indices().get(0));
             var reference = findPrintedThree(decoderGray, width, height, refX1, refX3, refTop, refBottom, gap, true, Float.NaN, Float.NaN);
-            if (reference == null || !beamOwnsNumeral(reference, refNote, notes, bar, decoderGray,
+            if (reference == null || !TupletNumeralOwnership.beamOwnsNumeral(reference, refNote, notes, bar, decoderGray,
                     width, height, refX1, refX3, gap)) continue;
             int[] ref = {reference.left(), reference.top(), reference.right(), reference.bottom()};
             float dx = (x1 + x3 - refX1 - refX3) * .5f;
@@ -1806,7 +1567,7 @@ final class TripletRhythmDetector {
                         if (Math.abs(box[0] - ref[0] - dx) > gap * .55f
                                 || Math.abs(box[1] - ref[1] - (top - refTop)) > gap * .55f) return false;
                         var glyph = new Glyph(box[0], box[1], box[2], box[3]);
-                        return beamOwnsNumeral(glyph, first, notes, bar, decoderGray,
+                        return TupletNumeralOwnership.beamOwnsNumeral(glyph, first, notes, bar, decoderGray,
                                 width, height, x1, x3, gap);
                     });
             if (match != null) return new Glyph(match[0], match[1], match[2], match[3]);
@@ -1868,7 +1629,7 @@ final class TripletRhythmDetector {
                 continue;
 
             var bar = score.measures().get(measure);
-            if (sourceStaffs == null) sourceStaffs = RawStaffLineDetector.detect(gray, width, height);
+            if (sourceStaffs == null) sourceStaffs = RawStaffLineDetector.detectPrepared(gray, width, height);
             var localStaffs = sourceStaffs.stream()
                     .filter(staff -> staff.center() >= bar.top() * height
                             && staff.center() <= bar.bottom() * height).toList();
@@ -1878,7 +1639,7 @@ final class TripletRhythmDetector {
             float x1 = sourceX(bar, width, a), x3 = sourceX(bar, width, c);
             if (x3 - x1 < gap * 2 || x3 - x1 > gap * 9) continue;
             var group = groups.subList(i, i + 3);
-            if (!completePrintedThree(group, notes, notes.size(), bar, gray, width, height, gap)
+            if (!TupletNumeralOwnership.completePrintedThree(group, notes, notes.size(), bar, gray, width, height, gap)
                     || connectsOutsidePartialBeam(groups, notes, i - 1, first,
                             bar, gray, width, height, gap)
                     || connectsOutsidePartialBeam(groups, notes, i + 3, last,
@@ -1886,16 +1647,16 @@ final class TripletRhythmDetector {
 
             float top = Math.min(a.top(), Math.min(b.top(), c.top())) * height;
             float bottom = Math.max(a.bottom(), Math.max(b.bottom(), c.bottom())) * height;
-            Glyph mark = findOwnedNumeral(gray, width, height, x1, x3, top, bottom, gap,
+            Glyph mark = TupletNumeralOwnership.findOwnedNumeral(gray, width, height, x1, x3, top, bottom, gap,
                     true, Float.NaN, Float.NaN, 3, true, false, first, notes, bar, score.measures());
-            if (mark != null && !beamOwnsNumeral(mark, first, notes, bar, gray, width, height, x1, x3, gap))
+            if (mark != null && !TupletNumeralOwnership.beamOwnsNumeral(mark, first, notes, bar, gray, width, height, x1, x3, gap))
                 mark = null;
             if (mark == null) {
                 mark = repeatNeighborThree(decoderGray, gray, width, height, groups, i, notes, bar, gap);
                 if (mark == null || repeatNeighborThree(gray, decoderGray, width, height,
                         groups, i, notes, bar, gap) == null) continue;
             }
-            if (insideOtherSystem(mark, bar, score.measures(), width, height)) continue;
+            if (TupletNumeralOwnership.insideOtherSystem(mark, bar, score.measures(), width, height)) continue;
             notes.set(ai, first.withTupletRatio(3, 2));
             notes.set(bi, middle.withTupletRatio(3, 2));
             notes.set(ci, last.withTupletRatio(3, 2));
@@ -1949,8 +1710,8 @@ final class TripletRhythmDetector {
                     3, true, found -> {
                         int l = found.left() + left, r = found.right() + left;
                         int t = found.top() + top, b = found.bottom() + top;
-                        return connectedBracketHook(gray, width, height, x1 - gap * .3f, l - 2, t, b, gap)
-                                && connectedBracketHook(gray, width, height, x2 + gap * .3f, r + 2, t, b, gap);
+                        return TupletBracketEvidence.connectedBracketHook(gray, width, height, x1 - gap * .3f, l - 2, t, b, gap)
+                                && TupletBracketEvidence.connectedBracketHook(gray, width, height, x2 + gap * .3f, r + 2, t, b, gap);
                     });
             if (candidate == null) continue;
             var found = new Glyph(candidate.left() + left, candidate.top() + top,
@@ -2016,7 +1777,7 @@ final class TripletRhythmDetector {
                             false,
                             Float.NaN,
                             Float.NaN);
-            if (numeral == null || insideOtherSystem(numeral, region, measures, width, height))
+            if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, region, measures, width, height))
                 continue;
             for (int index : new int[] {a.indices().get(0), b.indices().get(0)}) {
                 ScoreNoteEvent n = result.get(index);
@@ -2025,38 +1786,6 @@ final class TripletRhythmDetector {
             i++;
         }
         return result;
-    }
-
-    /**
-     * Close attacks may belong to separate printed beam groups; an ink gap alone is insufficient.
-     */
-    private static boolean oppositeSingleStem(Onset left, Onset right, List<ScoreNoteEvent> notes) {
-        if (left.indices().size() != 1 || right.indices().size() != 1) return false;
-        var a = notes.get(left.indices().get(0));
-        var b = notes.get(right.indices().get(0));
-        return sameVoice(a, b) && a.stemDirection() != 0 && b.stemDirection() == -a.stemDirection()
-                && !a.crossStaffBeam() && !b.crossStaffBeam();
-    }
-
-    private static boolean separateTupletBoundary(
-            Onset left,
-            Onset right,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float gap,
-            int maximumGapCount) {
-        return SeparateBeamGroups.between(
-                gray,
-                width,
-                height,
-                (bar.left() + left.position() * (bar.right() - bar.left())) * width,
-                left.top() * height,
-                (bar.left() + right.position() * (bar.right() - bar.left())) * width,
-                right.top() * height,
-                gap,
-                maximumGapCount);
     }
 
     private static Optional<ScoreMeterChange> meterAt(
@@ -2104,7 +1833,7 @@ final class TripletRhythmDetector {
             float y1 = first.pageY() * height, y2 = last.pageY() * height;
             if (!PrintedTupletBeamOwner.connectedHeads(
                     gray, width, height, x1, y1, x2, y2, gap, first.stemDirection())) continue;
-            var glyph = findContrastedNumeral(
+            var glyph = TupletNumeralSearch.findContrastedNumeral(
                     gray, width, height, x1, x2, Math.min(y1, y2), Math.max(y1, y2), gap, true,
                     Float.NaN, Float.NaN, 2, false,
                     numeral -> {
@@ -2112,9 +1841,9 @@ final class TripletRhythmDetector {
                                 gray, width, height, x1, y1, x2, y2, gap, first.stemDirection(),
                                 numeral.left(), numeral.top(), numeral.right(), numeral.bottom());
                         return Float.isFinite(distance)
-                                && !insideOtherSystem(numeral, bar, measures, width, height)
-                                && !numeralCrossedByShaft(numeral, gray, width, height, gap)
-                                && !hasCompetingBeamOwner(
+                                && !TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height)
+                                && !TupletNumeralOwnership.numeralCrossedByShaft(numeral, gray, width, height, gap)
+                                && !TupletNumeralOwnership.hasCompetingBeamOwner(
                                         numeral, first, notes, bar, gray, width, height, gap, distance);
                     },
                     numeral -> false);
@@ -2360,7 +2089,7 @@ final class TripletRhythmDetector {
                 float minimum = Float.MAX_VALUE, maximum = 0;
                 boolean valid = true;
                 for (int j = 0; j < divisor; j++) {
-                    Onset onset = matching(groups.get(i + j), result, first, divisor == 7);
+                    Onset onset = TripletOnsetOwnership.matching(groups.get(i + j), result, first, divisor == 7);
                     if (onset == null) {
                         valid = false;
                         break;
@@ -2381,23 +2110,23 @@ final class TripletRhythmDetector {
                 boolean wideSextuplet = divisor == 6 && first.beamCount() >= 3;
                 int maximumGapCount = wideSextuplet ? 6 : 5;
                 if (i > 0
-                        && matching(groups.get(i - 1), result, first, divisor == 7) != null
-                        && !(divisor == 7 && oppositeSingleStem(groups.get(i - 1), firstGroup, result))
+                        && TripletOnsetOwnership.matching(groups.get(i - 1), result, first, divisor == 7) != null
+                        && !(divisor == 7 && TripletOnsetOwnership.oppositeSingleStem(groups.get(i - 1), firstGroup, result))
                         && firstGroup.position() - groups.get(i - 1).position() < minimum * 1.5f
-                        && !separateTupletBoundary(
+                        && !TripletOnsetOwnership.separateTupletBoundary(
                                 groups.get(i - 1), firstGroup, bar, gray, width, height, gap,
                                 maximumGapCount)
                         && !((divisor >= 5 && divisor <= 7)
-                                && adjacentTuplet(
+                                && TripletOnsetOwnership.adjacentTuplet(
                                         groups, result, i - divisor, first, bar, gray, width, height,
                                         gap, divisor))) continue;
                 if (i + divisor < groups.size()
-                        && matching(groups.get(i + divisor), result, first, divisor == 7) != null
-                        && !(divisor == 7 && oppositeSingleStem(
+                        && TripletOnsetOwnership.matching(groups.get(i + divisor), result, first, divisor == 7) != null
+                        && !(divisor == 7 && TripletOnsetOwnership.oppositeSingleStem(
                                 run.get(divisor - 1), groups.get(i + divisor), result))
                         && groups.get(i + divisor).position() - run.get(divisor - 1).position()
                                 < minimum * 1.5f
-                        && !separateTupletBoundary(
+                        && !TripletOnsetOwnership.separateTupletBoundary(
                                 run.get(divisor - 1),
                                 groups.get(i + divisor),
                                 bar,
@@ -2407,7 +2136,7 @@ final class TripletRhythmDetector {
                                 gap,
                                 maximumGapCount)
                         && !((divisor >= 5 && divisor <= 7)
-                                && adjacentTuplet(
+                                && TripletOnsetOwnership.adjacentTuplet(
                                         groups, result, i + divisor, first, bar, gray, width, height,
                                         gap, divisor))) continue;
                 float x1 =
@@ -2449,7 +2178,7 @@ final class TripletRhythmDetector {
                     if (separated) continue;
                 }
                 Glyph numeral =
-                        findOwnedNumeral(
+                        TupletNumeralOwnership.findOwnedNumeral(
                                 gray,
                                 width,
                                 height,
@@ -2471,7 +2200,7 @@ final class TripletRhythmDetector {
                 if (numeral == null && divisor == 6 && first.beamCount() == 2)
                     numeral = centeredSextupletSix(run, result, virtualStart, first, bar,
                             measures, gray, width, height, gap, y1);
-                if (numeral == null || insideOtherSystem(numeral, bar, measures, width, height))
+                if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height))
                     continue;
                 if (rapidQuadruplets
                         && (Math.abs((numeral.left() + numeral.right()) / 2f
@@ -2479,7 +2208,7 @@ final class TripletRhythmDetector {
                                 || !rapidQuadrupletCloses(groups, result, i, first, virtualStart)))
                     continue;
                 if ((divisor == 2 || divisor == 4)
-                        && !beamOwnsNumeral(
+                        && !TupletNumeralOwnership.beamOwnsNumeral(
                                 numeral, first, notes, bar, gray, width, height, x1, lastX, gap))
                     continue;
                 if (owners != null && divisor == 7)
@@ -2562,10 +2291,10 @@ final class TripletRhythmDetector {
                     gap = staff.gap();
                 }
                 if (gap < 8 || smallest < gap * .85f || largest > gap * 2.1f) continue;
-                var numeral = findContrastedNumeral(gray, width, height, xs[0], xs[6], high, low, gap,
+                var numeral = TupletNumeralSearch.findContrastedNumeral(gray, width, height, xs[0], xs[6], high, low, gap,
                         true, Float.NaN, Float.NaN, 7);
                 if (numeral == null || Math.abs((numeral.left() + numeral.right() - xs[0] - xs[6]) * .5f)
-                        > gap * .7f || insideOtherSystem(numeral, bar, measures, width, height)) continue;
+                        > gap * .7f || TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height)) continue;
                 int beamSide = numeral.bottom() < high ? 1 : -1;
                 if (!BoundedTupletBeam.repeatedTwo(gray, width, height, xs, y, gap, beamSide)) continue;
                 for (int index : group)
@@ -2573,8 +2302,6 @@ final class TripletRhythmDetector {
             }
         }
     }
-
-
 
 
     /**
@@ -2614,9 +2341,10 @@ final class TripletRhythmDetector {
                     || !TupletNumeralInk.hasGlyphContrast(gray, width, height, c.left, c.top, c.right, c.bottom, gap))
                 continue;
             var candidate = new Glyph(c.left, c.top, c.right, c.bottom);
-            if (insideOtherSystem(candidate, bar, measures, width, height)
-                    || numeralCrossedByShaft(candidate, gray, width, height, gap)
-                    || !ownsNumeral(candidate, first, notes, bar, gap, width, height)) continue;
+            if (TupletNumeralOwnership.insideOtherSystem(candidate, bar, measures, width, height)
+                    || TupletNumeralOwnership.numeralCrossedByShaft(candidate, gray, width, height, gap)
+                    || !TupletNumeralOwnership.ownsNumeral(
+                            candidate, first, notes, bar, gap, width, height)) continue;
             if (match != null) return null;
             match = candidate;
         }
@@ -2664,14 +2392,14 @@ final class TripletRhythmDetector {
                         || first.measureIndex() >= measures.size()) continue;
                 List<Onset> run = new ArrayList<>();
                 for (int j = 0; j < 5; j++) {
-                    Onset onset = matching(groups.get(i + j), result, first);
+                    Onset onset = TripletOnsetOwnership.matching(groups.get(i + j), result, first);
                     if (onset == null
                             || !run.isEmpty()
                                     && onset.position() - run.get(run.size() - 1).position()
                                             < .012f) break;
                     run.add(onset);
                 }
-                if (run.size() != 5 || matching(groups.get(i + 5), result, first) == null) continue;
+                if (run.size() != 5 || TripletOnsetOwnership.matching(groups.get(i + 5), result, first) == null) continue;
                 double own = staffClock(groups, result, first, first.staffIndex(), virtualStart);
                 double other = Double.NaN;
                 for (int staff = 0; staff < first.staffCount(); staff++) {
@@ -2707,7 +2435,7 @@ final class TripletRhythmDetector {
                     bottom = Math.max(bottom, onset.bottom() * height);
                 }
                 Glyph glyph =
-                        findOwnedNumeral(
+                        TupletNumeralOwnership.findOwnedNumeral(
                                 gray,
                                 width,
                                 height,
@@ -2727,7 +2455,7 @@ final class TripletRhythmDetector {
                                 bar,
                                 measures);
                 if (glyph == null
-                        || insideOtherSystem(glyph, bar, measures, width, height)
+                        || TupletNumeralOwnership.insideOtherSystem(glyph, bar, measures, width, height)
                         || !BoundedTupletBeam.five(
                                 gray,
                                 width,
@@ -2908,7 +2636,7 @@ final class TripletRhythmDetector {
                     y2 = Math.max(y2, slot.bottom() * height);
                 }
                 Glyph numeral =
-                        findOwnedNumeral(
+                        TupletNumeralOwnership.findOwnedNumeral(
                                 gray,
                                 width,
                                 height,
@@ -2927,12 +2655,12 @@ final class TripletRhythmDetector {
                                 result.subList(0, Math.min(virtualStart, result.size())),
                                 bar,
                                 measures);
-                if (numeral == null || insideOtherSystem(numeral, bar, measures, width, height))
+                if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height))
                     break;
                 // An explicit bracket can span separately beamed subdivisions. Otherwise,
                 // two outward beam ends cannot be joined merely by a nearby finger numeral.
                 if (separated
-                        && !(bracketArm(
+                        && !(TupletBracketEvidence.bracketArm(
                                         gray,
                                         width,
                                         height,
@@ -2941,7 +2669,7 @@ final class TripletRhythmDetector {
                                         numeral.top(),
                                         numeral.bottom(),
                                         gap)
-                                && bracketArm(
+                                && TupletBracketEvidence.bracketArm(
                                         gray,
                                         width,
                                         height,
@@ -2967,787 +2695,19 @@ final class TripletRhythmDetector {
      * Between piano staves a single numeral belongs to the nearer staff. Explicit cross-staff beams
      * keep their existing grouping authority.
      */
-    /** An actual rest slot has no shaft; the two sounding notes must own its complete bracket. */
-    private static boolean bracketedRestBeamOwns(
-            Glyph glyph,
-            List<Onset> group,
-            List<ScoreNoteEvent> notes,
-            int virtualStart,
-            MeasureRegion bar,
-            List<MeasureRegion> measures,
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float gap) {
-        int restCount = 0;
-        List<ScoreNoteEvent> sounding = new ArrayList<>();
-        for (Onset onset : group) {
-            if (onset.indices().size() != 1) return false;
-            int index = onset.indices().get(0);
-            if (index >= virtualStart) restCount++;
-            else sounding.add(notes.get(index));
-        }
-        if (restCount != 1 || sounding.size() != 2) return false;
-        ScoreNoteEvent a = sounding.get(0), b = sounding.get(1);
-        if (a.beamCount() < 1
-                || a.beamCount() != b.beamCount()
-                || a.stemDirection() == 0
-                || a.stemDirection() != b.stemDirection()
-                || a.crossStaffBeam()
-                || b.crossStaffBeam()
-                || insideOtherSystem(glyph, bar, measures, width, height)) return false;
-        float top = Float.POSITIVE_INFINITY, bottom = Float.NEGATIVE_INFINITY;
-        for (Onset onset : group) {
-            top = Math.min(top, onset.top() * height);
-            bottom = Math.max(bottom, onset.bottom() * height);
-        }
-        // The existing bounded retry requires real deficit from local paper. Its
-        // rule cleanup only removes ink; it cannot create a shaft or bracket.
-        var ink =
-                TupletNumeralInk.window(gray, width, height, firstX, lastX, top, bottom, gap, 165);
-        if (ink == null) return false;
-        int l = ink.left(), t = ink.top();
-        if (!bracketArm(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        Math.round(firstX - gap * .3f) - l,
-                        glyph.left() - 2 - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap * .25f)
-                || !bracketArm(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        glyph.right() + 2 - l,
-                        Math.round(lastX + gap * .3f) - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap * .25f)
-                || !bracketHook(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        firstX - gap * .3f - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap)
-                || !bracketHook(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        lastX + gap * .3f - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap)) return false;
-        List<ScoreNoteEvent> heads = notes.subList(0, Math.min(virtualStart, notes.size()));
-        float ax = (bar.left() + a.positionInMeasure() * (bar.right() - bar.left())) * width;
-        float bx = (bar.left() + b.positionInMeasure() * (bar.right() - bar.left())) * width;
-        float distance =
-                PrintedTupletBeamOwner.bracketedDistance(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        ax - l,
-                        a.pageY() * height - t,
-                        bx - l,
-                        b.pageY() * height - t,
-                        gap,
-                        a.stemDirection(),
-                        glyph.left() - l,
-                        glyph.top() - t,
-                        glyph.right() - l,
-                        glyph.bottom() - t);
-        return Float.isFinite(distance)
-                && !hasCompetingBeamOwner(glyph, a, heads, bar, gray, width, height, gap, distance)
-                && !otherSystemBeamOwns(
-                        glyph, a, heads, bar, measures, gray, width, height, gap, distance);
-    }
 
-    /** A complete printed bracket can own a numeral before its intervening rest is read. */
-    private static boolean printedBracketOwnsPair(
-            Glyph glyph,
-            ScoreNoteEvent a,
-            ScoreNoteEvent b,
-            List<ScoreNoteEvent> notes,
-            MeasureRegion bar,
-            List<MeasureRegion> measures,
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float gap) {
-        if (a.beamCount() < 1
-                || a.beamCount() != b.beamCount()
-                || a.stemDirection() == 0
-                || a.stemDirection() != b.stemDirection()
-                || a.crossStaffBeam()
-                || b.crossStaffBeam()
-                || insideOtherSystem(glyph, bar, measures, width, height)) return false;
-        float top = Math.min(a.pageY(), b.pageY()) * height;
-        float bottom = Math.max(a.pageY(), b.pageY()) * height;
-        // The existing bounded retry requires real deficit from local paper. Its
-        // rule cleanup only removes ink; it cannot create a shaft or bracket.
-        var ink =
-                TupletNumeralInk.window(gray, width, height, firstX, lastX, top, bottom, gap, 165);
-        if (ink == null) return false;
-        int l = ink.left(), t = ink.top();
-        if (!bracketArm(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        Math.round(firstX - gap * .3f) - l,
-                        glyph.left() - 2 - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap * .25f)
-                || !bracketArm(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        glyph.right() + 2 - l,
-                        Math.round(lastX + gap * .3f) - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap * .25f)
-                || !connectedBracketHook(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        firstX - gap * .3f - l,
-                        glyph.left() - 2 - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap)
-                || !connectedBracketHook(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        lastX + gap * .3f - l,
-                        glyph.right() + 2 - l,
-                        glyph.top() - t,
-                        glyph.bottom() - t,
-                        gap)) return false;
-        List<ScoreNoteEvent> heads = notes;
-        float ax = (bar.left() + a.positionInMeasure() * (bar.right() - bar.left())) * width;
-        float bx = (bar.left() + b.positionInMeasure() * (bar.right() - bar.left())) * width;
-        float distance =
-                PrintedTupletBeamOwner.bracketedDistance(
-                        ink.pixels(),
-                        ink.width(),
-                        ink.height(),
-                        ax - l,
-                        a.pageY() * height - t,
-                        bx - l,
-                        b.pageY() * height - t,
-                        gap,
-                        a.stemDirection(),
-                        glyph.left() - l,
-                        glyph.top() - t,
-                        glyph.right() - l,
-                        glyph.bottom() - t);
-        if (!Float.isFinite(distance) && a.beamCount() == 1 && b.beamCount() == 1) {
-            float first =
-                    printedFlaggedShaftDistance(
-                            ink.pixels(),
-                            ink.width(),
-                            ink.height(),
-                            ax - l,
-                            a.pageY() * height - t,
-                            gap,
-                            a.stemDirection(),
-                            glyph.top() - t,
-                            glyph.bottom() - t);
-            float last =
-                    printedFlaggedShaftDistance(
-                            ink.pixels(),
-                            ink.width(),
-                            ink.height(),
-                            bx - l,
-                            b.pageY() * height - t,
-                            gap,
-                            b.stemDirection(),
-                            glyph.top() - t,
-                            glyph.bottom() - t);
-            if (Float.isFinite(first) && Float.isFinite(last)) distance = Math.max(first, last);
-        }
-        return Float.isFinite(distance)
-                && !hasCompetingBeamOwner(glyph, a, heads, bar, gray, width, height, gap, distance)
-                && !otherSystemBeamOwns(
-                        glyph, a, heads, bar, measures, gray, width, height, gap, distance);
-    }
 
-    /** Offset hooks must still join the numeral's own printed arm. */
-    private static boolean connectedBracketHook(
-            byte[] gray,
-            int width,
-            int height,
-            float endpoint,
-            int nearGlyph,
-            int top,
-            int bottom,
-            float gap) {
-        for (int x = Math.max(0, Math.round(endpoint - gap * .7f));
-                x <= Math.min(width - 1, Math.round(endpoint + gap * .7f));
-                x++) {
-            int run = 0;
-            for (int y = Math.max(0, Math.round(top - gap * .5f));
-                    y <= Math.min(height - 1, Math.round(bottom + gap * .5f));
-                    y++) {
-                run = dark(gray, width, x, y) ? run + 1 : 0;
-                if (run >= Math.max(3, Math.round(gap * .65f))
-                        && bracketArm(
-                                gray,
-                                width,
-                                height,
-                                Math.min(x, nearGlyph),
-                                Math.max(x, nearGlyph),
-                                top,
-                                bottom,
-                                gap * .25f)) return true;
-            }
-        }
-        return false;
-    }
 
-    /** Separate flagged shafts may share a printed bracket without a connecting beam. */
-    private static float printedFlaggedShaftDistance(
-            byte[] gray,
-            int width,
-            int height,
-            float headX,
-            float headY,
-            float gap,
-            int direction,
-            int numeralTop,
-            int numeralBottom) {
-        float nearest = Float.POSITIVE_INFINITY;
-        int center = Math.round(headX + direction * gap * .3f),
-                radius = Math.max(1, Math.round(gap * .5f));
-        for (int x = Math.max(0, center - radius); x <= Math.min(width - 1, center + radius); x++) {
-            int total = 0, hits = 0, blank = 0, lastInk = -1;
-            for (int d = Math.round(gap * .6f); d <= gap * 6; d++) {
-                int y = Math.round(headY) - direction * d;
-                if (y < 0 || y >= height) break;
-                total++;
-                if ((gray[y * width + x] & 255) < 165) {
-                    hits++;
-                    blank = 0;
-                    lastInk = y;
-                } else if (++blank > Math.max(1, Math.round(gap * .16f))) break;
-            }
-            if (lastInk < 0 || hits < gap * 2.2f || hits < (total - blank) * .92f) continue;
-            float distance = direction > 0 ? lastInk - numeralBottom : numeralTop - lastInk;
-            if (distance >= gap * .2f && distance <= gap * 2.6f)
-                nearest = Math.min(nearest, distance);
-        }
-        return nearest;
-    }
 
     /** A cropped staff/shaft crossing cannot supply a separately printed numeral. */
 
-    /** Runs only after the entire original recognizer, including deferred consensus, failed. */
-    private static Glyph literalFallback(
-            PrintedTupletBeamOwner.LiteralProof literal,
-            Glyph[] pending,
-            int[] levels,
-            int count,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean boundedSecondary) {
-        if (!literal.reserve(16L + count + 16L * count * count)) return null;
-        boolean[] qualified = new boolean[count];
-        Glyph independentConsensus = null;
-        for (int i = 0; i < count; i++) {
-            Glyph found = pending[i];
-            if (!Float.isFinite(
-                    literal.distance(found.left(), found.top(), found.right(), found.bottom())))
-                continue;
-            qualified[i] = true;
-            for (int earlier = 0; earlier < i; earlier++)
-                if (qualified[earlier]
-                        && levels[earlier] != levels[i]
-                        && Math.abs(pending[earlier].left() - found.left()) <= gap * .25f
-                        && Math.abs(pending[earlier].right() - found.right()) <= gap * .25f
-                        && Math.abs(pending[earlier].top() - found.top()) <= gap * .25f
-                        && Math.abs(pending[earlier].bottom() - found.bottom()) <= gap * .25f)
-                    return found;
-            if (independentConsensus != null) continue;
-            var window =
-                    literal.numeralWindow(found.left(), found.top(), found.right(), found.bottom());
-            if (window == null) continue;
-            Glyph independent =
-                    findPrintedNumeral(
-                            window.pixels(),
-                            window.width(),
-                            window.height(),
-                            firstX - window.left(),
-                            lastX - window.left(),
-                            firstY - window.top(),
-                            lastY - window.top(),
-                            gap,
-                            shortNotes,
-                            headX - window.left(),
-                            headY - window.top(),
-                            number,
-                            boundedSecondary,
-                            glyph -> true);
-            int area = 0;
-            for (byte pixel : window.pixels()) if (pixel == 0) area++;
-            boolean four =
-                    independent != null
-                            && completeFourCrossbar(
-                                    window.pixels(),
-                                    window.width(),
-                                    area,
-                                    independent.left(),
-                                    independent.top(),
-                                    independent.right() - independent.left() + 1,
-                                    independent.bottom() - independent.top() + 1);
-            if (independent != null
-                    && !four
-                    && Math.abs(independent.left() + window.left() - found.left()) <= gap * .25f
-                    && Math.abs(independent.right() + window.left() - found.right()) <= gap * .25f
-                    && Math.abs(independent.top() + window.top() - found.top()) <= gap * .25f
-                    && Math.abs(independent.bottom() + window.top() - found.bottom()) <= gap * .25f)
-                independentConsensus = found;
-        }
-        return literal.work.exhausted ? null : independentConsensus;
-    }
 
-    private static boolean numeralCrossedByShaft(
-            Glyph glyph, byte[] gray, int width, int height, float gap) {
-        int extension = Math.max(3, Math.round(gap * .7f)),
-                flank = Math.max(2, Math.round(gap * .35f));
-        int top = glyph.top() - extension, bottom = glyph.bottom() + extension;
-        if (top < 0 || bottom >= height) return false;
-        int local =
-                BeamInkThreshold.at(
-                        gray, width, height, (glyph.left() + glyph.right()) / 2, top, bottom, gap);
-        int limit = local < 153 ? local + 15 : 205;
-        int length = bottom - top + 1, maximumBlank = Math.max(1, Math.round(gap * .16f));
-        for (int x = Math.max(flank, glyph.left());
-                x <= Math.min(width - flank - 1, glyph.right());
-                x++) {
-            int dark = 0, narrow = 0, run = 0, longest = 0, blank = 0;
-            for (int y = top; y <= bottom; y++) {
-                int ink = gray[y * width + x] & 255;
-                if (ink < limit) {
-                    dark++;
-                    run += blank + 1;
-                    blank = 0;
-                    longest = Math.max(longest, run);
-                    if ((gray[y * width + x - flank] & 255) >= ink + 18
-                            && (gray[y * width + x + flank] & 255) >= ink + 18) narrow++;
-                } else if (++blank > maximumBlank) {
-                    run = 0;
-                    blank = 0;
-                }
-            }
-            if (dark >= length * .85f && longest >= length * .9f && narrow >= length * .45f)
-                return true;
-        }
-        return false;
-    }
 
-    private static Glyph findOwnedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean contrasted,
-            boolean boundedSecondary,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> soundingHeads,
-            MeasureRegion bar,
-            List<MeasureRegion> measures) {
-        return findOwnedNumeral(
-                gray,
-                width,
-                height,
-                firstX,
-                lastX,
-                firstY,
-                lastY,
-                gap,
-                shortNotes,
-                headX,
-                headY,
-                number,
-                contrasted,
-                boundedSecondary,
-                first,
-                soundingHeads,
-                bar,
-                measures,
-                null);
-    }
 
-    private static Glyph findOwnedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean contrasted,
-            boolean boundedSecondary,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> soundingHeads,
-            MeasureRegion bar,
-            List<MeasureRegion> measures,
-            java.util.function.Predicate<Glyph> completeBeamGroup) {
-        return findOwnedNumeral(
-                gray,
-                width,
-                height,
-                firstX,
-                lastX,
-                firstY,
-                lastY,
-                gap,
-                shortNotes,
-                headX,
-                headY,
-                number,
-                contrasted,
-                boundedSecondary,
-                first,
-                soundingHeads,
-                bar,
-                measures,
-                completeBeamGroup,
-                null);
-    }
 
-    private static Glyph findOwnedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean contrasted,
-            boolean boundedSecondary,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> soundingHeads,
-            MeasureRegion bar,
-            List<MeasureRegion> measures,
-            java.util.function.Predicate<Glyph> completeBeamGroup,
-            PrintedTupletBeamOwner.LiteralProof literal) {
-        java.util.Set<Glyph> physicalNumerals =
-                completeBeamGroup == null ? null : new java.util.HashSet<>();
-        java.util.function.Predicate<Glyph> ownership =
-                glyph -> {
-                    if (insideOtherSystem(glyph, bar, measures, width, height)) return false;
-                    if (numeralCrossedByShaft(glyph, gray, width, height, gap)) return false;
-                    boolean physical =
-                            beamOwnsNumeral(
-                                    glyph,
-                                    first,
-                                    soundingHeads,
-                                    bar,
-                                    gray,
-                                    width,
-                                    height,
-                                    firstX,
-                                    lastX,
-                                    gap);
-                    if (!physical
-                            && !ownsNumeral(glyph, first, soundingHeads, bar, gap, width, height))
-                        return false;
-                    float ownDistance =
-                            physical
-                                    ? attachedBeamDistance(
-                                            glyph,
-                                            first,
-                                            soundingHeads,
-                                            bar,
-                                            gray,
-                                            width,
-                                            height,
-                                            firstX,
-                                            lastX,
-                                            gap)
-                                    : Float.POSITIVE_INFINITY;
-                    boolean uncontested =
-                            !otherSystemBeamOwns(
-                                    glyph,
-                                    first,
-                                    soundingHeads,
-                                    bar,
-                                    measures,
-                                    gray,
-                                    width,
-                                    height,
-                                    gap,
-                                    ownDistance);
-                    if (physical && uncontested && physicalNumerals != null)
-                        physicalNumerals.add(glyph);
-                    return uncontested;
-                };
-        java.util.function.Predicate<Glyph> physicalGroupContext =
-                glyph ->
-                        physicalNumerals != null
-                                && physicalNumerals.contains(glyph)
-                                && completeBeamGroup.test(glyph);
-        Glyph normal =
-                contrasted
-                        ? findContrastedNumeral(
-                                gray,
-                                width,
-                                height,
-                                firstX,
-                                lastX,
-                                firstY,
-                                lastY,
-                                gap,
-                                shortNotes,
-                                headX,
-                                headY,
-                                number,
-                                boundedSecondary,
-                                ownership,
-                                physicalGroupContext,
-                                literal)
-                        : findPrintedNumeral(
-                                gray,
-                                width,
-                                height,
-                                firstX,
-                                lastX,
-                                firstY,
-                                lastY,
-                                gap,
-                                shortNotes,
-                                headX,
-                                headY,
-                                number,
-                                boundedSecondary,
-                                ownership);
-        if (normal != null
-                || number != 3
-                || !shortNotes
-                || !(boundedSecondary
-                        || (first.staffStep() <= -3 && first.stemDirection() == 1)
-                        || (first.staffStep() >= 11 && first.stemDirection() == -1))) return normal;
-        Glyph extended =
-                findPrintedNumeral(
-                        gray,
-                        width,
-                        height,
-                        firstX,
-                        lastX,
-                        firstY,
-                        lastY,
-                        gap,
-                        shortNotes,
-                        headX,
-                        headY,
-                        number,
-                        boundedSecondary,
-                        ownership,
-                        10,
-                        glyph ->
-                                boundedSecondary
-                                        || ledgerBeamOwns(
-                                                glyph,
-                                                first,
-                                                soundingHeads,
-                                                bar,
-                                                gray,
-                                                width,
-                                                height,
-                                                firstX,
-                                                lastX,
-                                                gap,
-                                                measures));
-        return extended != null
-                        && TupletNumeralInk.hasGlyphContrast(
-                                gray,
-                                width,
-                                height,
-                                extended.left(),
-                                extended.top(),
-                                extended.right(),
-                                extended.bottom(),
-                                gap)
-                        && validNumeralContext(
-                                gray, width, height, extended, firstX, lastX, gap, number)
-                ? extended
-                : null;
-    }
 
-    /**
-     * Staff-rule context can be overridden only by actual ownership of all three real heads.
-     * Same-operation glyph/beam ownership is separately required by the caller.
-     */
-    private static boolean completePrintedThree(
-            List<Onset> group,
-            List<ScoreNoteEvent> notes,
-            int virtualStart,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float gap) {
-        return completePrintedThree(group, notes, virtualStart, bar, gray, width, height, gap, 1);
-    }
 
-    private static boolean completePrintedThree(
-            List<Onset> group, List<ScoreNoteEvent> notes, int virtualStart, MeasureRegion bar,
-            byte[] gray, int width, int height, float gap, int beamCount) {
-        if (group.size() != 3) return false;
-        ScoreNoteEvent[] heads = new ScoreNoteEvent[3];
-        for (int i = 0; i < 3; i++) {
-            var members = group.get(i).indices();
-            if (members.size() != 1) return false;
-            int index = members.get(0);
-            if (index < 0 || index >= virtualStart || index >= notes.size()) return false;
-            heads[i] = notes.get(index);
-            if (heads[i].kind() != ScoreNoteEvent.Kind.PITCHED
-                    || heads[i].beamCount() != beamCount
-                    || heads[i].stemDirection() == 0
-                    || heads[i].crossStaffBeam()
-                    || (heads[i].articulations() & NoteOrnament.GRACE) != 0
-                    || !sameVoice(heads[0], heads[i])
-                    || heads[i].stemDirection() != heads[0].stemDirection()) return false;
-        }
-        for (int i = 0; i < 2; i++) {
-            float x1 =
-                    (bar.left() + heads[i].positionInMeasure() * (bar.right() - bar.left()))
-                            * width;
-            float x2 =
-                    (bar.left() + heads[i + 1].positionInMeasure() * (bar.right() - bar.left()))
-                            * width;
-            if (!PrintedTupletBeamOwner.connectedHeads(
-                    gray,
-                    width,
-                    height,
-                    x1,
-                    heads[i].pageY() * height,
-                    x2,
-                    heads[i + 1].pageY() * height,
-                    gap,
-                    heads[0].stemDirection())) return false;
-        }
-        return true;
-    }
 
-    private static boolean beamOwnsNumeral(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> heads,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float gap) {
-        if (first.beamCount() < 1 || first.stemDirection() == 0 || !heads.contains(first))
-            return false;
-        float firstHeadX =
-                (bar.left() + first.positionInMeasure() * (bar.right() - bar.left())) * width;
-        if (Math.abs(firstHeadX - firstX) > gap * .4f) return false;
-        for (var last : heads) {
-            if (last.measureIndex() != first.measureIndex()
-                    || last.staffCount() != first.staffCount()
-                    || last.staffIndex() != first.staffIndex()
-                    || last.beamCount() < 1
-                    || last.stemDirection() != first.stemDirection()) continue;
-            float lastHeadX =
-                    (bar.left() + last.positionInMeasure() * (bar.right() - bar.left())) * width;
-            if (Math.abs(lastHeadX - lastX) > gap * .4f) continue;
-            float ownDistance =
-                    PrintedTupletBeamOwner.distance(
-                            gray,
-                            width,
-                            height,
-                            firstHeadX,
-                            first.pageY() * height,
-                            lastHeadX,
-                            last.pageY() * height,
-                            gap,
-                            first.stemDirection(),
-                            glyph.left(),
-                            glyph.top(),
-                            glyph.right(),
-                            glyph.bottom());
-            if (!Float.isFinite(ownDistance)) continue;
-            if (!hasCompetingBeamOwner(
-                    glyph, first, heads, bar, gray, width, height, gap, ownDistance)) return true;
-        }
-        return false;
-    }
-
-    /** A partial numeral between neighboring glyphs on the same text baseline is caption ink. */
-    static boolean joinedNumeralSharesCaption(
-            byte[] gray, int width, int height, int left, int top, int right, int bottom, float gap) {
-        int firstRow = Math.max(0, top - Math.round(gap * .45f));
-        int lastRow = Math.min(height - 1, bottom + Math.round(gap * .2f));
-        int firstColumn = Math.max(0, left - Math.round(gap * 2.5f));
-        int lastColumn = Math.min(width - 1, right + Math.round(gap * 3.5f));
-        int runStart = -1, runTop = height, runBottom = -1;
-        int before = 0, after = 0;
-        for (int x = firstColumn; x <= lastColumn + 1; x++) {
-            int inkTop = height, inkBottom = -1;
-            if (x <= lastColumn)
-                for (int y = firstRow; y <= lastRow; y++) {
-                    if ((gray[y * width + x] & 255) >= 150) continue;
-                    inkTop = Math.min(inkTop, y);
-                    inkBottom = y;
-                }
-            if (inkBottom >= 0) {
-                if (runStart < 0) runStart = x;
-                runTop = Math.min(runTop, inkTop);
-                runBottom = Math.max(runBottom, inkBottom);
-            } else if (runStart >= 0) {
-                int span = x - runStart, glyphHeight = runBottom - runTop + 1;
-                if (span >= gap * .33f && span <= gap * 1.6f
-                        && glyphHeight >= (bottom - top + 1) * .72f
-                        && Math.abs(runBottom - bottom) <= gap * .45f) {
-                    if (x <= left) before++;
-                    if (runStart > right) after++;
-                }
-                runStart = -1;
-                runTop = height;
-                runBottom = -1;
-            }
-        }
-        return before > 0 && after > 0 && before + after >= 3;
-    }
 
     /** A repeated numeral must remain attached to all three sounding attack columns. */
     private static boolean joinedBeamOwnsNumeral(
@@ -3765,7 +2725,7 @@ final class TripletRhythmDetector {
             float gap,
             List<OwnedPrintedThree> proven) {
         if (group.size() != 3 || first.beamCount() < 1 || first.stemDirection() == 0) return false;
-        if (joinedNumeralSharesCaption(gray, width, height,
+        if (JoinedTupletEvidence.joinedNumeralSharesCaption(gray, width, height,
                 glyph.left(), glyph.top(), glyph.right(), glyph.bottom(), gap)) return false;
         List<ScoreNoteEvent> attacks = new ArrayList<>();
         for (Onset onset : group) {
@@ -3821,192 +2781,12 @@ final class TripletRhythmDetector {
                         glyph.right(),
                         glyph.bottom());
         return Float.isFinite(distance)
-                && !hasCompetingJoinedBeamOwner(
+                && !JoinedTupletEvidence.hasCompetingJoinedBeamOwner(
                         glyph, first, heads, bar, gray, width, height, gap, distance, proven);
     }
 
-    private static boolean hasCompetingJoinedBeamOwner(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> heads,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float gap,
-            float ownDistance,
-            List<OwnedPrintedThree> proven) {
-        float cx = (glyph.left() + glyph.right()) * .5f;
-        for (var a : heads) {
-            if (a.measureIndex() != first.measureIndex()
-                    || a.staffCount() != first.staffCount()
-                    || a.staffIndex() == first.staffIndex()
-                    || a.beamCount() < 1
-                    || a.stemDirection() == 0) continue;
-            float ax = (bar.left() + a.positionInMeasure() * (bar.right() - bar.left())) * width;
-            if (ax >= cx || cx - ax > gap * 26) continue;
-            for (var b : heads) {
-                if (b.measureIndex() != a.measureIndex()
-                        || b.staffCount() != a.staffCount()
-                        || b.staffIndex() != a.staffIndex()
-                        || b.beamCount() != a.beamCount()
-                        || b.stemDirection() != a.stemDirection()) continue;
-                float bx =
-                        (bar.left() + b.positionInMeasure() * (bar.right() - bar.left())) * width;
-                if (bx <= cx || bx - ax > gap * 26) continue;
-                float other =
-                        PrintedTupletBeamOwner.joinedDistance(
-                                gray,
-                                width,
-                                height,
-                                ax,
-                                a.pageY() * height,
-                                bx,
-                                b.pageY() * height,
-                                gap,
-                                a.stemDirection(),
-                                glyph.left(),
-                                glyph.top(),
-                                glyph.right(),
-                                glyph.bottom());
-                if (Float.isFinite(other) && other <= ownDistance + gap * .1f) {
-                    boolean alreadyOwned = false;
-                    for (var proof : proven) {
-                        if (proof.measure() != a.measureIndex()
-                                || proof.staff() != a.staffIndex()
-                                || proof.count() != a.staffCount()
-                                || proof.direction() != a.stemDirection()
-                                || proof.beams() != a.beamCount()
-                                || Math.abs(proof.firstX() - ax) > gap * .4f
-                                || Math.abs(proof.lastX() - bx) > gap * .4f
-                                || a.pageY() * height < proof.firstTop() - gap * .4f
-                                || a.pageY() * height > proof.firstBottom() + gap * .4f
-                                || b.pageY() * height < proof.lastTop() - gap * .4f
-                                || b.pageY() * height > proof.lastBottom() + gap * .4f) continue;
-                        var known = proof.glyph();
-                        boolean separate =
-                                Math.abs(
-                                                        (known.left()
-                                                                        + known.right()
-                                                                        - glyph.left()
-                                                                        - glyph.right())
-                                                                * .5f)
-                                                > gap * .35f
-                                        || Math.abs(
-                                                        (known.top()
-                                                                        + known.bottom()
-                                                                        - glyph.top()
-                                                                        - glyph.bottom())
-                                                                * .5f)
-                                                > gap * .35f;
-                        if (separate && proof.distance() + gap * .1f < other) {
-                            alreadyOwned = true;
-                            break;
-                        }
-                    }
-                    if (!alreadyOwned) return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /** A nearer foreign beam prevents borrowing its numeral across piano staves. */
-    private static boolean hasCompetingBeamOwner(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> heads,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float gap,
-            float ownDistance) {
-        float numeralX = (glyph.left() + glyph.right()) * .5f;
-        for (var a : heads) {
-            if (a.measureIndex() != first.measureIndex()
-                    || a.staffCount() != first.staffCount()
-                    || a.staffIndex() == first.staffIndex()
-                    || a.beamCount() < 1
-                    || a.stemDirection() == 0) continue;
-            float ax = (bar.left() + a.positionInMeasure() * (bar.right() - bar.left())) * width;
-            if (ax >= numeralX || numeralX - ax > gap * 26) continue;
-            for (var b : heads) {
-                if (b.measureIndex() != a.measureIndex()
-                        || b.staffIndex() != a.staffIndex()
-                        || b.staffCount() != a.staffCount()
-                        || b.beamCount() != a.beamCount()
-                        || b.stemDirection() != a.stemDirection()) continue;
-                float bx =
-                        (bar.left() + b.positionInMeasure() * (bar.right() - bar.left())) * width;
-                if (bx <= numeralX || bx - ax > gap * 26) continue;
-                float other =
-                        PrintedTupletBeamOwner.distance(
-                                gray,
-                                width,
-                                height,
-                                ax,
-                                a.pageY() * height,
-                                bx,
-                                b.pageY() * height,
-                                gap,
-                                a.stemDirection(),
-                                glyph.left(),
-                                glyph.top(),
-                                glyph.right(),
-                                glyph.bottom());
-                if (Float.isFinite(other) && other <= ownDistance + gap * .1f) return true;
-            }
-        }
-        return false;
-    }
-
-    private static float attachedBeamDistance(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> heads,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float gap) {
-        float x = (bar.left() + first.positionInMeasure() * (bar.right() - bar.left())) * width;
-        if (first.beamCount() < 1 || first.stemDirection() == 0 || Math.abs(x - firstX) > gap * .4f)
-            return Float.POSITIVE_INFINITY;
-        float nearest = Float.POSITIVE_INFINITY;
-        for (var last : heads) {
-            if (last.measureIndex() != first.measureIndex()
-                    || last.staffIndex() != first.staffIndex()
-                    || last.staffCount() != first.staffCount()
-                    || last.beamCount() < 1
-                    || last.stemDirection() != first.stemDirection()) continue;
-            float lx = (bar.left() + last.positionInMeasure() * (bar.right() - bar.left())) * width;
-            if (Math.abs(lx - lastX) > gap * .4f) continue;
-            nearest =
-                    Math.min(
-                            nearest,
-                            PrintedTupletBeamOwner.distance(
-                                    gray,
-                                    width,
-                                    height,
-                                    x,
-                                    first.pageY() * height,
-                                    lx,
-                                    last.pageY() * height,
-                                    gap,
-                                    first.stemDirection(),
-                                    glyph.left(),
-                                    glyph.top(),
-                                    glyph.right(),
-                                    glyph.bottom()));
-        }
-        return nearest;
-    }
-
     /** A next-system numeral may sit outside its staff box but still own a physical beam. */
-    private static boolean otherSystemBeamOwns(
+    static boolean otherSystemBeamOwns(
             Glyph glyph,
             ScoreNoteEvent first,
             List<ScoreNoteEvent> heads,
@@ -4092,68 +2872,6 @@ final class TripletRhythmDetector {
                 && distance + gap * .25f < ownDistance;
     }
 
-    private static boolean ownsNumeral(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> notes,
-            MeasureRegion bar,
-            float gap,
-            int width,
-            int height) {
-        if (first.staffCount() < 2 || first.crossStaffBeam()) return true;
-        float center = (glyph.top() + glyph.bottom()) * .5f;
-        float x = (glyph.left() + glyph.right()) * .5f / width;
-        float position = (x - bar.left()) / (bar.right() - bar.left());
-        double own = Double.POSITIVE_INFINITY, other = Double.POSITIVE_INFINITY;
-        for (ScoreNoteEvent note : notes) {
-            if (note.measureIndex() != first.measureIndex()
-                    || note.staffCount() != first.staffCount()
-                    || Math.abs(note.positionInMeasure() - position) > .3f) continue;
-            if (note.crossStaffBeam() && note.staffIndex() == first.staffIndex()) return true;
-            float bottom = note.pageY() * height + note.staffStep() * gap * .5f;
-            double distance = Math.max(0, Math.max(bottom - 4 * gap - center, center - bottom));
-            if (note.staffIndex() == first.staffIndex()) own = Math.min(own, distance);
-            else other = Math.min(other, distance);
-        }
-        return own <= other + gap * .35;
-    }
-
-    /** Two explicitly labelled six-note groups may be adjacent without a spacing gap. */
-    private static boolean adjacentTuplet(
-            List<Onset> groups,
-            List<ScoreNoteEvent> notes,
-            int start,
-            ScoreNoteEvent first,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float gap, int divisor) {
-        if (start < 0 || start + divisor > groups.size()) return false;
-        float top = Float.MAX_VALUE, bottom = 0, min = Float.MAX_VALUE, max = 0;
-        for (int j = 0; j < divisor; j++) {
-            Onset onset = matching(groups.get(start + j), notes, first, divisor == 7);
-            if (onset == null) return false;
-            top = Math.min(top, onset.top() * height);
-            bottom = Math.max(bottom, onset.bottom() * height);
-            if (j > 0) {
-                float d = onset.position() - groups.get(start + j - 1).position();
-                min = Math.min(min, d);
-                max = Math.max(max, d);
-            }
-        }
-        if (min < .012f || max > min * 1.6f) return false;
-        float x1 = (bar.left() + groups.get(start).position() * (bar.right() - bar.left())) * width;
-        float x2 =
-                (bar.left() + groups.get(start + divisor - 1).position() * (bar.right() - bar.left()))
-                        * width;
-        if (x2 - x1 < gap * 3 || x2 - x1 > gap * 26) return false;
-        Glyph glyph =
-                findContrastedNumeral(
-                        gray, width, height, x1, x2, top, bottom, gap, true, Float.NaN, Float.NaN,
-                        divisor);
-        return glyph != null;
-    }
 
     /** Complete printed numeral evidence overrides spurious head/beam predictions on that glyph. */
     static List<ScoreNoteEvent> withoutNumeralHeads(
@@ -4232,7 +2950,7 @@ final class TripletRhythmDetector {
                     final ScoreNoteEvent ownedA = a.withStemDirection(direction);
                     final ScoreNoteEvent ownedB = b.withStemDirection(direction);
                     Glyph glyph =
-                            findContrastedNumeral(
+                            TupletNumeralSearch.findContrastedNumeral(
                                     gray,
                                     width,
                                     height,
@@ -4247,7 +2965,7 @@ final class TripletRhythmDetector {
                                     3,
                                     false,
                                     found ->
-                                            printedBracketOwnsPair(
+                                            TupletBracketEvidence.printedBracketOwnsPair(
                                                     found, ownedA, ownedB, voice, region, measures,
                                                     gray, width, height, x1, x2, gap));
                     if (glyph != null) {
@@ -4264,7 +2982,7 @@ final class TripletRhythmDetector {
 
             for (int i = 0; i + 2 < groups.size(); i++) {
                 for (List<Onset> group :
-                        triples(groups.get(i), groups.get(i + 1), groups.get(i + 2), voice, true)) {
+                        TripletOnsetOwnership.triples(groups.get(i), groups.get(i + 1), groups.get(i + 2), voice, true)) {
                     Onset a = group.get(0), b = group.get(1), c = group.get(2);
                     float x1 =
                             (region.left() + a.position() * (region.right() - region.left()))
@@ -4303,24 +3021,6 @@ final class TripletRhythmDetector {
         return List.copyOf(result);
     }
 
-    /** A numeral printed inside another system cannot change this row's rhythm. */
-    private static boolean insideOtherSystem(
-            Glyph numeral,
-            MeasureRegion current,
-            List<MeasureRegion> measures,
-            int width,
-            int height) {
-        float x = (numeral.left() + numeral.right()) * .5f / width;
-        float y = (numeral.top() + numeral.bottom()) * .5f / height;
-        if (y >= current.top() && y <= current.bottom()) return false;
-        for (var other : measures)
-            if ((other.top() > current.bottom() || other.bottom() < current.top())
-                    && x >= other.left()
-                    && x <= other.right()
-                    && y >= other.top()
-                    && y <= other.bottom()) return true;
-        return false;
-    }
 
     /** The literal that owns the three attacks cannot also name a finger. */
     static boolean ownsTripletFingeringBox(
@@ -4345,12 +3045,12 @@ final class TripletRhythmDetector {
         if (gap < 5 || gap > 32 || x3 - x1 < gap * 2 || x3 - x1 > gap * 16
                 || Math.abs((left + right) / 2 - (x1 + x3) / 2) > gap * 1.25f
                 || stem * ((top + bottom) / 2 - y2) >= 0) return false;
-        var glyph = findOwnedNumeral(gray, width, height, x1, x3,
+        var glyph = TupletNumeralOwnership.findOwnedNumeral(gray, width, height, x1, x3,
                 Math.min(y1, Math.min(y2,y3)), Math.max(y1, Math.max(y2,y3)), gap, true,
                 Float.NaN, Float.NaN, 3, true, beams >= 2, a, notes, bar, score.measures());
         return glyph != null && glyph.left() >= left - 1 && glyph.right() <= right + 1
                 && glyph.top() >= top - 1 && glyph.bottom() <= bottom + 1
-                && beamOwnsNumeral(glyph, a, notes, bar, gray, width, height, x1, x3, gap);
+                && TupletNumeralOwnership.beamOwnsNumeral(glyph, a, notes, bar, gray, width, height, x1, x3, gap);
     }
 
     private static boolean sameBeamedTriplet(ScoreNoteEvent n, int stem, int beams) {
@@ -4359,7 +3059,7 @@ final class TripletRhythmDetector {
                 && !n.crossStaffBeam() && (n.articulations() & NoteOrnament.GRACE) == 0;
     }
 
-    private record Glyph(int left, int top, int right, int bottom) {}
+    record Glyph(int left, int top, int right, int bottom) {}
 
     private static Glyph findPrintedThree(
             byte[] gray,
@@ -4373,7 +3073,7 @@ final class TripletRhythmDetector {
             boolean shortNotes,
             float headX,
             float headY) {
-        return findContrastedNumeral(
+        return TupletNumeralSearch.findContrastedNumeral(
                 gray,
                 width,
                 height,
@@ -4388,429 +3088,13 @@ final class TripletRhythmDetector {
                 3);
     }
 
-    private static Glyph findContrastedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number) {
-        return findContrastedNumeral(
-                gray,
-                width,
-                height,
-                firstX,
-                lastX,
-                firstY,
-                lastY,
-                gap,
-                shortNotes,
-                headX,
-                headY,
-                number,
-                false);
-    }
 
-    private static Glyph findContrastedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean boundedSecondary) {
-        return findContrastedNumeral(
-                gray,
-                width,
-                height,
-                firstX,
-                lastX,
-                firstY,
-                lastY,
-                gap,
-                shortNotes,
-                headX,
-                headY,
-                number,
-                boundedSecondary,
-                glyph -> true);
-    }
 
-    private static Glyph findContrastedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean boundedSecondary,
-            java.util.function.Predicate<Glyph> ownership) {
-        return findContrastedNumeral(
-                gray,
-                width,
-                height,
-                firstX,
-                lastX,
-                firstY,
-                lastY,
-                gap,
-                shortNotes,
-                headX,
-                headY,
-                number,
-                boundedSecondary,
-                ownership,
-                glyph -> false);
-    }
 
-    private static Glyph findContrastedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean boundedSecondary,
-            java.util.function.Predicate<Glyph> ownership,
-            java.util.function.Predicate<Glyph> physicalGroupContext) {
-        return findContrastedNumeral(
-                gray,
-                width,
-                height,
-                firstX,
-                lastX,
-                firstY,
-                lastY,
-                gap,
-                shortNotes,
-                headX,
-                headY,
-                number,
-                boundedSecondary,
-                ownership,
-                physicalGroupContext,
-                null);
-    }
 
-    private static Glyph findContrastedNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float firstY,
-            float lastY,
-            float gap,
-            boolean shortNotes,
-            float headX,
-            float headY,
-            int number,
-            boolean boundedSecondary,
-            java.util.function.Predicate<Glyph> ownership,
-            java.util.function.Predicate<Glyph> physicalGroupContext,
-            PrintedTupletBeamOwner.LiteralProof literal) {
-        boolean[] fourCandidate = number == 3 ? new boolean[1] : null;
-        Glyph normal =
-                findPrintedNumeral(
-                        gray,
-                        width,
-                        height,
-                        firstX,
-                        lastX,
-                        firstY,
-                        lastY,
-                        gap,
-                        shortNotes,
-                        headX,
-                        headY,
-                        number,
-                        boundedSecondary,
-                        ownership, 8, glyph -> false, fourCandidate);
-        if (normal != null
-                && TupletNumeralInk.hasGlyphContrast(
-                        gray,
-                        width,
-                        height,
-                        normal.left(),
-                        normal.top(),
-                        normal.right(),
-                        normal.bottom(),
-                        gap)
-                && (boundedSecondary
-                        || validNumeralContext(
-                                gray, width, height, normal, firstX, lastX, gap, number)))
-            return normal;
-        // Photometric retries may remove a four's pale crossbar. Keep the complete
-        // original component and its unchanged physical ownership authoritative.
-        Glyph originalFour =
-                number == 3 && (normal != null || fourCandidate[0])
-                        ? findPrintedNumeral(
-                                gray,
-                                width,
-                                height,
-                                firstX,
-                                lastX,
-                                firstY,
-                                lastY,
-                                gap,
-                                shortNotes,
-                                headX,
-                                headY,
-                                4,
-                                boundedSecondary,
-                                ownership)
-                        : null;
-        Glyph candidate = null;
-        int candidateLevel = -1;
-        // Keep legacy successful returns first. A noisy first accepted outline must
-        // not hide agreement between two later, independently thresholded outlines.
-        int[] levels = {165, 140, 120, 190, 210, 150};
-        Glyph[] admitted = new Glyph[2 * levels.length];
-        int[] admittedLevels = new int[admitted.length];
-        int admittedCount = 0;
-        Glyph deferredConsensus = null;
-        boolean pendingEnabled = literal != null && literal.reserve(64);
-        Glyph[] pending = pendingEnabled ? new Glyph[admitted.length] : null;
-        int[] pendingLevels = pendingEnabled ? new int[admitted.length] : null;
-        int pendingCount = 0;
-        var crop = TupletNumeralInk.crop(gray, width, height, firstX, lastX, firstY, lastY, gap);
-        var retryMemo = crop == null ? null : TupletNumeralInk.activeRetryMemo(crop.gray());
-        var search = retryMemo == null ? null : new TupletNumeralInk.RetryGeometry(width,
-                crop.left(), crop.top(), crop.width(), crop.height(), firstX, lastX, firstY,
-                lastY, gap, headX, headY, shortNotes, number, boundedSecondary);
-        // Equal effective thresholds have the same binary ink. Keep the requested
-        // levels and ownership call order for consensus and budget accounting.
-        int[] thresholds = new int[levels.length];
-        if (crop != null)
-            for (int i = 0; i < levels.length; i++) thresholds[i] = crop.effectiveThreshold(levels[i]);
-        // Keep cross-pass masks only for small crops to bound retained pixel storage.
-        var unchanged = crop != null && (long) crop.width() * crop.height() <= 16_384
-                ? new TupletNumeralInk.Window[levels.length] : null;
-        boolean[] consultedOwner = {false};
-        int crossPassMisses = 0;
-        int paperIndex = -1;
-        if (crop != null)
-            for (int i = 0; i < levels.length; i++)
-                if (levels[i] >= crop.paperLimit()) {
-                    paperIndex = i;
-                    break;
-                }
-        for (int pass = 0; crop != null && crop.paperLimit() >= 100 && pass < 2; pass++) {
-            TupletNumeralInk.Window paperLimited = null;
-            int misses = 0;
-            for (int retryIndex = 0; retryIndex < levels.length; retryIndex++) {
-                int level = levels[retryIndex], threshold = thresholds[retryIndex];
-                if (threshold < 0) continue;
-                int key = 0;
-                while (thresholds[key] != threshold) key++;
-                int retryBit = 1 << key;
-                if ((misses & retryBit) != 0 || (pass != 0 && (crossPassMisses & retryBit) != 0))
-                    continue;
-                var retryKey = search == null ? null : new TupletNumeralInk.RetryKey(
-                        search, threshold, pass != 0);
-                if (retryMemo != null) {
-                    var known = retryMemo.find(retryKey);
-                    if (known != null) {
-                        misses |= retryBit;
-                        if (pass == 0 && known == TupletNumeralInk.RetryMiss.UNCHANGED_EDGES)
-                            crossPassMisses |= retryBit;
-                        continue;
-                    }
-                }
-                var saved = unchanged == null ? null : unchanged[key];
-                TupletNumeralInk.Window local;
-                if (paperIndex >= 0 && threshold == thresholds[paperIndex]) {
-                    if (paperLimited == null)
-                        paperLimited = saved != null ? saved : crop.window(level, pass != 0);
-                    local = paperLimited;
-                } else {
-                    local = saved != null ? saved : crop.window(level, pass != 0);
-                }
-                if (local == null) continue;
-                if (pass == 0 && unchanged != null && !local.hasRuleEdges()) unchanged[key] = local;
-                consultedOwner[0] = false;
-                Glyph retry =
-                        findPrintedNumeral(
-                                local.pixels(),
-                                local.width(),
-                                local.height(),
-                                firstX - local.left(),
-                                lastX - local.left(),
-                                firstY - local.top(),
-                                lastY - local.top(),
-                                gap,
-                                shortNotes,
-                                headX - local.left(),
-                                headY - local.top(),
-                                number,
-                                boundedSecondary,
-                                glyph -> {
-                                    consultedOwner[0] = true;
-                                    return ownership.test(
-                                                new Glyph(
-                                                        glyph.left() + local.left(),
-                                                                glyph.top() + local.top(),
-                                                        glyph.right() + local.left(),
-                                                                glyph.bottom() + local.top()));
-                                });
-                if (retry == null && !consultedOwner[0]) {
-                    if (retryMemo != null) retryMemo.record(retryKey, local.hasRuleEdges());
-                    misses |= retryBit;
-                    if (pass == 0 && !local.hasRuleEdges()) crossPassMisses |= retryBit;
-                    continue;
-                }
-                if (retry != null
-                        && TupletNumeralInk.hasGlyphContrast(
-                                gray,
-                                width,
-                                height,
-                                retry.left() + local.left(),
-                                retry.top() + local.top(),
-                                retry.right() + local.left(),
-                                retry.bottom() + local.top(),
-                                gap)) {
-                    Glyph found =
-                            new Glyph(
-                                    retry.left() + local.left(),
-                                    retry.top() + local.top(),
-                                    retry.right() + local.left(),
-                                    retry.bottom() + local.top());
-                    if (originalFour != null
-                            && originalFourOwnsRetry(gray, width, originalFour, found)) continue;
-                    if (pendingEnabled) {
-                        pending[pendingCount] = found;
-                        pendingLevels[pendingCount++] = level;
-                    }
-                    boolean legacyContext =
-                            boundedSecondary
-                                    || validNumeralContext(
-                                            gray, width, height, found, firstX, lastX, gap, number);
-                    if (!legacyContext && !physicalGroupContext.test(found)) continue;
-                    // A single threshold can turn antialiased rest ink into two apparent
-                    // bowls. A recovered numeral needs the same outline at another level;
-                    // two masking passes at one threshold are not independent evidence.
-                    if (legacyContext
-                            && candidate != null
-                            && candidateLevel != level
-                            && Math.abs(candidate.left() - found.left()) <= gap * .25f
-                            && Math.abs(candidate.right() - found.right()) <= gap * .25f
-                            && Math.abs(candidate.top() - found.top()) <= gap * .25f
-                            && Math.abs(candidate.bottom() - found.bottom()) <= gap * .25f)
-                        return found;
-                    if (deferredConsensus == null)
-                        for (int earlier = 0; earlier < admittedCount; earlier++) {
-                            Glyph previous = admitted[earlier];
-                            if (admittedLevels[earlier] != level
-                                    && Math.abs(previous.left() - found.left()) <= gap * .25f
-                                    && Math.abs(previous.right() - found.right()) <= gap * .25f
-                                    && Math.abs(previous.top() - found.top()) <= gap * .25f
-                                    && Math.abs(previous.bottom() - found.bottom()) <= gap * .25f) {
-                                deferredConsensus = found;
-                                break;
-                            }
-                        }
-                    admitted[admittedCount] = found;
-                    admittedLevels[admittedCount++] = level;
-                    if (legacyContext && candidate == null) {
-                        candidate = found;
-                        candidateLevel = level;
-                    }
-                }
-            }
-        }
-        if (deferredConsensus != null) return deferredConsensus;
-        return pendingEnabled
-                ? literalFallback(
-                        literal,
-                        pending,
-                        pendingLevels,
-                        pendingCount,
-                        firstX,
-                        lastX,
-                        firstY,
-                        lastY,
-                        gap,
-                        shortNotes,
-                        headX,
-                        headY,
-                        number,
-                        boundedSecondary)
-                : null;
-    }
 
-    /** The retry must be ink from this same complete raw four, not a neighboring glyph. */
-    private static boolean originalFourOwnsRetry(byte[] gray, int width, Glyph four, Glyph retry) {
-        if (retry.left() < four.left()
-                || retry.right() > four.right()
-                || retry.top() < four.top()
-                || retry.bottom() > four.bottom()) return false;
-        int w = four.right() - four.left() + 1, h = four.bottom() - four.top() + 1;
-        int seed = -1;
-        for (int y = retry.top(); y <= retry.bottom() && seed < 0; y++)
-            for (int x = retry.left(); x <= retry.right(); x++)
-                if (dark(gray, width, x, y)) {
-                    seed = (y - four.top()) * w + x - four.left();
-                    break;
-                }
-        if (seed < 0) return false;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[seen.length];
-        byte[] component = new byte[seen.length];
-        java.util.Arrays.fill(component, (byte) 255);
-        int begin = 0, end = 1, minX = w, maxX = -1, minY = h, maxY = -1;
-        queue[0] = seed;
-        seen[seed] = true;
-        while (begin < end) {
-            int p = queue[begin++], x = p % w, y = p / w;
-            component[p] = 0;
-            minX = Math.min(minX, x);
-            maxX = Math.max(maxX, x);
-            minY = Math.min(minY, y);
-            maxY = Math.max(maxY, y);
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++) {
-                    int nx = x + dx, ny = y + dy;
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                    int next = ny * w + nx;
-                    if (!seen[next] && dark(gray, width, four.left() + nx, four.top() + ny)) {
-                        seen[next] = true;
-                        queue[end++] = next;
-                    }
-                }
-        }
-        if (minX != 0 || maxX != w - 1 || minY != 0 || maxY != h - 1) return false;
-        for (int y = retry.top(); y <= retry.bottom(); y++)
-            for (int x = retry.left(); x <= retry.right(); x++)
-                if (dark(gray, width, x, y) && !seen[(y - four.top()) * w + x - four.left()])
-                    return false;
-        return completeFourCrossbar(component, w, end, 0, 0, w, h);
-    }
 
-    private static Glyph findPrintedNumeral(
+    static Glyph findPrintedNumeral(
             byte[] gray,
             int width,
             int height,
@@ -4839,7 +3123,7 @@ final class TripletRhythmDetector {
                 false);
     }
 
-    private static Glyph findPrintedNumeral(
+    static Glyph findPrintedNumeral(
             byte[] gray,
             int width,
             int height,
@@ -4870,7 +3154,7 @@ final class TripletRhythmDetector {
                 glyph -> true);
     }
 
-    private static Glyph findPrintedNumeral(
+    static Glyph findPrintedNumeral(
             byte[] gray,
             int width,
             int height,
@@ -4904,7 +3188,7 @@ final class TripletRhythmDetector {
                 glyph -> false);
     }
 
-    private static Glyph findPrintedNumeral(
+    static Glyph findPrintedNumeral(
             byte[] gray,
             int width,
             int height,
@@ -4925,7 +3209,7 @@ final class TripletRhythmDetector {
                 shortNotes, headX, headY, number, boundedSecondary, ownership, searchGaps, extendedOwnership, null);
     }
 
-    private static Glyph findPrintedNumeral(
+    static Glyph findPrintedNumeral(
             byte[] gray,
             int width,
             int height,
@@ -4993,7 +3277,7 @@ final class TripletRhythmDetector {
                 maxY += top;
                 if (rescueBracket && minX <= left && maxX >= right && minY < upperNumeralLimit) {
                     Glyph joined =
-                            bracketedCurveThree(
+                            TupletBracketEvidence.bracketedCurveThree(
                                     gray, width, height, left, right, minY, firstX, lastX, firstY, gap,
                                     ownership);
                     if (joined != null
@@ -5027,17 +3311,17 @@ final class TripletRhythmDetector {
                 // A complete three scan with no such component also rules out a raw four.
                 if (fourCandidate != null) fourCandidate[0] = true;
                 if (!(number == 2
-                        ? looksLikeTwo(gray, width, count, minX, maxX, minY, maxY)
+                        ? TupletNumeralShapes.looksLikeTwo(gray, width, count, minX, maxX, minY, maxY)
                         : number == 4
-                                ? looksLikeFingerFour(gray, width, count, minX, maxX, minY, maxY)
+                                ? TupletNumeralShapes.looksLikeFingerFour(gray, width, count, minX, maxX, minY, maxY)
                                 : number == 7
-                                        ? looksLikeSeven(gray, width, minX, minY, gw, gh)
+                                        ? TupletNumeralShapes.looksLikeSeven(gray, width, minX, minY, gw, gh)
                                         : number == 5
-                                                ? looksLikeFive(gray, width, minX, minY, gw, gh)
+                                                ? TupletNumeralShapes.looksLikeFive(gray, width, minX, minY, gw, gh)
                                                 : number == 6
                                                         ? TupletSixGlyph.matches(
                                                                 gray, width, minX, minY, gw, gh)
-                                                        : looksLikeComponentThree(
+                                                        : TupletNumeralShapes.looksLikeComponentThree(
                                                                 component,
                                                                 count,
                                                                 localWidth,
@@ -5052,7 +3336,7 @@ final class TripletRhythmDetector {
                 // Quarter-note tuplets need the two bracket arms. For beamed/flagged short notes,
                 // publishers routinely print only the numeral, so its shape/group alignment suffices.
                 boolean bracket =
-                        bracketArm(
+                        TupletBracketEvidence.bracketArm(
                                         gray,
                                         width,
                                         height,
@@ -5061,7 +3345,7 @@ final class TripletRhythmDetector {
                                         minY,
                                         maxY,
                                         gap)
-                                && bracketArm(
+                                && TupletBracketEvidence.bracketArm(
                                         gray,
                                         width,
                                         height,
@@ -5076,7 +3360,7 @@ final class TripletRhythmDetector {
                 if (number == 3
                         && !boundedSecondary
                         && !bracket
-                        && insideFiveLineStaff(gray, width, height, minX, minY, maxX, maxY, gap))
+                        && TupletNumeralSearch.insideFiveLineStaff(gray, width, height, minX, minY, maxX, maxY, gap))
                     continue;
                 if ((minY <= normalTop || maxY >= normalBottom)
                         && !bracket
@@ -5202,7 +3486,7 @@ final class TripletRhythmDetector {
         }
     }
 
-    private static final int NUMERAL_INK_LIMIT = 165;
+    static final int NUMERAL_INK_LIMIT = 165;
     private static final java.lang.invoke.VarHandle NUMERAL_WORDS =
             java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
                     long[].class, java.nio.ByteOrder.nativeOrder());
@@ -5240,146 +3524,9 @@ final class TripletRhythmDetector {
         return java.util.Arrays.copyOf(buffer, buffer.length + Math.min(buffer.length, limit - buffer.length));
     }
 
-    /** Validate against the untouched raster, not a retry with its staff rules erased. */
-    private static boolean validNumeralContext(
-            byte[] gray,
-            int width,
-            int height,
-            Glyph glyph,
-            float firstX,
-            float lastX,
-            float gap,
-            int number) {
-        if (number != 3
-                || !insideFiveLineStaff(
-                        gray,
-                        width,
-                        height,
-                        glyph.left(),
-                        glyph.top(),
-                        glyph.right(),
-                        glyph.bottom(),
-                        gap)) return true;
-        return bracketHook(gray, width, height, firstX, glyph.top(), glyph.bottom(), gap)
-                && bracketHook(gray, width, height, lastX, glyph.top(), glyph.bottom(), gap);
-    }
 
-    private static boolean bracketHook(
-            byte[] gray, int width, int height, float x, int top, int bottom, float gap) {
-        for (int xx = Math.max(0, Math.round(x - gap * .4f));
-                xx <= Math.min(width - 1, Math.round(x + gap * .4f));
-                xx++) {
-            int run = 0;
-            for (int y = Math.max(0, Math.round(top - gap * .5f));
-                    y <= Math.min(height - 1, Math.round(bottom + gap * .5f));
-                    y++) {
-                run = dark(gray, width, xx, y) ? run + 1 : 0;
-                if (run >= Math.max(3, Math.round(gap * .65f))) return true;
-            }
-        }
-        return false;
-    }
 
-    private static boolean insideFiveLineStaff(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int top,
-            int right,
-            int bottom,
-            float gap) {
-        float center = (top + bottom) * .5f;
-        int x0 = Math.max(0, Math.round(left - gap * 5)),
-                x1 = Math.min(width - 1, Math.round(right + gap * 5));
-        if (x1 - x0 < gap * 6) return false;
-        var rules = new ArrayList<Integer>();
-        boolean previous = false;
-        for (int y = Math.max(0, Math.round(center - gap * 6));
-                y <= Math.min(height - 1, Math.round(center + gap * 6));
-                y++) {
-            int count = 0, total = 0;
-            for (int x = x0; x <= x1; x++)
-                if (x < left - 1 || x > right + 1) {
-                    total++;
-                    if (dark(gray, width, x, y)) count++;
-                }
-            boolean rule = total > 0 && count >= total * .8f;
-            if (rule && !previous) rules.add(y);
-            previous = rule;
-        }
-        for (int i = 0; i + 4 < rules.size(); i++) {
-            float spacing = (rules.get(i + 4) - rules.get(i)) / 4f;
-            if (spacing < 3
-                    || spacing < gap * .4f
-                    || spacing > gap * 2
-                    || center < rules.get(i)
-                    || center > rules.get(i + 4)) continue;
-            boolean regular = true;
-            for (int j = 1; j <= 4; j++)
-                if (Math.abs(rules.get(i + j) - rules.get(i) - j * spacing) > spacing * .2f)
-                    regular = false;
-            if (regular) return true;
-        }
-        return false;
-    }
 
-    /**
-     * Look for a separate, similarly sized upright glyph stacked over or under this 3. The caller
-     * requires chord tones at all three candidate attacks.
-     */
-    private static boolean hasStackedFingering(
-            byte[] gray, int width, int height, Glyph three, float gap) {
-        float cx = (three.left() + three.right()) * .5f;
-        int gh = three.bottom() - three.top() + 1;
-        int left = Math.max(0, Math.round(cx - gap)),
-                right = Math.min(width - 1, Math.round(cx + gap));
-        int top = Math.max(0, Math.round(three.top() - gap * 2.4f));
-        int bottom = Math.min(height - 1, Math.round(three.bottom() + gap * 2.4f));
-        int w = right - left + 1, h = bottom - top + 1;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        for (int seed = 0; seed < w * h; seed++) {
-            if (seen[seed] || !dark(gray, width, left + seed % w, top + seed / w)) continue;
-            int take = 0, size = 1, minX = width, maxX = -1, minY = height, maxY = -1;
-            queue[0] = seed;
-            seen[seed] = true;
-            while (take < size) {
-                int at = queue[take++], x = at % w, y = at / w;
-                minX = Math.min(minX, left + x);
-                maxX = Math.max(maxX, left + x);
-                minY = Math.min(minY, top + y);
-                maxY = Math.max(maxY, top + y);
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = x + dx, ny = y + dy;
-                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                        int next = ny * w + nx;
-                        if (!seen[next] && dark(gray, width, left + nx, top + ny)) {
-                            seen[next] = true;
-                            queue[size++] = next;
-                        }
-                    }
-            }
-            if (minX <= left || maxX >= right || minY <= top || maxY >= bottom) continue;
-            int cw = maxX - minX + 1, ch = maxY - minY + 1;
-            if (ch < gap * .7f
-                    || ch > gap * 2.3f
-                    || ch < gh * .65f
-                    || ch > gh * 1.4f
-                    || cw < ch * .2f
-                    || cw > ch * .95f
-                    || size < cw * ch * .15f
-                    || size > cw * ch * .7f
-                    || Math.abs((minX + maxX) * .5f - cx) > gap * .35f) continue;
-            int separation =
-                    maxY < three.top()
-                            ? three.top() - maxY
-                            : minY > three.bottom() ? minY - three.bottom() : -1;
-            if (separation >= Math.max(2, gap * .2f) && separation <= gap) return true;
-        }
-        return false;
-    }
 
     /** Opposite-side digits follow individual heads even when a curved staff crosses the beam. */
     static boolean openingFingerParenthesis(byte[] gray, int width, int height,
@@ -5637,9 +3784,9 @@ final class TripletRhythmDetector {
             if (!staffJoinedFingeringParenthesis(gray, width, height, gap, glyph, closing, 165)) continue;
             int before = Math.round(barLeft + length * heads.get(first).positionInMeasure() - gap * .3f);
             int after = Math.round(barLeft + length * heads.get(first + 2).positionInMeasure() + gap * .3f);
-            if (bracketArm(gray, width, height, before, glyph.left() - 2,
+            if (TupletBracketEvidence.bracketArm(gray, width, height, before, glyph.left() - 2,
                         glyph.top(), glyph.bottom(), gap * .25f)
-                    && bracketArm(gray, width, height, glyph.right() + 2, after,
+                    && TupletBracketEvidence.bracketArm(gray, width, height, glyph.right() + 2, after,
                         glyph.top(), glyph.bottom(), gap * .25f))
                 return null;
             if (result != null) return null;
@@ -5676,7 +3823,7 @@ final class TripletRhythmDetector {
         PrintedBeamShafts.Shaft previous = null;
         float precedingX = 0;
         for (int slot = 0; slot < 6; slot++) {
-            Onset onset = matching(groups.get(position - 2 + slot), notes, first);
+            Onset onset = TripletOnsetOwnership.matching(groups.get(position - 2 + slot), notes, first);
             if (onset == null || onset.indices().size() != 1 || onset.indices().get(0) >= virtualStart)
                 return false;
             var note = notes.get(onset.indices().get(0));
@@ -5718,7 +3865,7 @@ final class TripletRhythmDetector {
         var right = detachedFingerNear(gray, width, height, xs[2], upperTop, upperBottom, glyphHeight, gap);
         var repeat = detachedFingerNear(gray, width, height, xs[1], lowerTop, lowerBottom, glyphHeight, gap);
         return left != null && (fingerTwo(gray, width, left) || fingerOne(gray, width, left))
-                && right != null && looksLikeFingerFour(gray, width, right.size(),
+                && right != null && TupletNumeralShapes.looksLikeFingerFour(gray, width, right.size(),
                         right.left, right.right, right.top, right.bottom)
                 && repeat != null && isIsolatedThree(repeat, width)
                 && pairedFingeringRails(gray, width, height, gap, xs, ys, -1);
@@ -5766,9 +3913,9 @@ final class TripletRhythmDetector {
                         || Math.abs(digit.bottom - numeral.bottom()) > .39f * gap
                         || h < glyphHeight * .73f || h > glyphHeight * 1.27f
                         || w < h * .28f || w > h * .98f) continue;
-                boolean otherFinger = looksLikeTwo(gray, width, digit.size(), digit.left, digit.right,
+                boolean otherFinger = TupletNumeralShapes.looksLikeTwo(gray, width, digit.size(), digit.left, digit.right,
                         digit.top, digit.bottom)
-                        || looksLikeFingerFour(gray, width, digit.size(), digit.left, digit.right,
+                        || TupletNumeralShapes.looksLikeFingerFour(gray, width, digit.size(), digit.left, digit.right,
                                 digit.top, digit.bottom)
                         || fingerOne(gray, width, digit);
                 if (!otherFinger && !isIsolatedThree(digit, width)) continue;
@@ -5830,7 +3977,7 @@ final class TripletRhythmDetector {
                         || ch > glyphHeight * 1.25f
                         || cw < ch * .28f
                         || cw > ch * .9f) continue;
-                if (looksLikeTwo(gray, width, component.size(), component.left, component.right,
+                if (TupletNumeralShapes.looksLikeTwo(gray, width, component.size(), component.left, component.right,
                                 component.top, component.bottom)
                         || fingerOne(gray, width, component)) {
                     otherDigits++;
@@ -5877,7 +4024,7 @@ final class TripletRhythmDetector {
                         || w < h * .28f || w > h * .95f) continue;
                 if (i < 2 && (fingerOne(gray, width, mark) || fingerTwo(gray, width, mark)))
                     earlierDigit = true;
-                if (i == 3 && looksLikeFingerFour(
+                if (i == 3 && TupletNumeralShapes.looksLikeFingerFour(
                         gray, width, mark.size(), mark.left, mark.right, mark.top, mark.bottom))
                     terminalFour = true;
             }
@@ -5898,261 +4045,16 @@ final class TripletRhythmDetector {
         return spine >= h * .80f;
     }
 
-    private static boolean hasNearbyFour(
-            byte[] gray, int width, int height, Glyph three, float gap) {
-        float cx = (three.left() + three.right()) * .5f;
-        int gh = three.bottom() - three.top() + 1;
-        int left = Math.max(0, Math.round(cx - gap * 11)),
-                right = Math.min(width - 1, Math.round(cx + gap * 11));
-        int top = Math.max(0, Math.round(three.top() - gap * .4f));
-        int bottom = Math.min(height - 1, Math.round(three.bottom() + gap * .4f));
-        int w = right - left + 1, h = bottom - top + 1;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        for (int seed = 0; seed < w * h; seed++) {
-            if (seen[seed] || !dark(gray, width, left + seed % w, top + seed / w)) continue;
-            int take = 0, size = 1, minX = width, maxX = -1, minY = height, maxY = -1;
-            queue[0] = seed;
-            seen[seed] = true;
-            while (take < size) {
-                int at = queue[take++], x = at % w, y = at / w;
-                minX = Math.min(minX, left + x);
-                maxX = Math.max(maxX, left + x);
-                minY = Math.min(minY, top + y);
-                maxY = Math.max(maxY, top + y);
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = x + dx, ny = y + dy;
-                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                        int next = ny * w + nx;
-                        if (!seen[next] && dark(gray, width, left + nx, top + ny)) {
-                            seen[next] = true;
-                            queue[size++] = next;
-                        }
-                    }
-            }
-            if (minX <= left || maxX >= right || minY <= top || maxY >= bottom) continue;
-            int cw = maxX - minX + 1, ch = maxY - minY + 1;
-            if (ch < gap * .7f
-                    || ch > gap * 2.3f
-                    || ch < gh * .65f
-                    || ch > gh * 1.4f
-                    || cw < ch * .2f
-                    || cw > ch * .95f
-                    || size < cw * ch * .15f
-                    || size > cw * ch * .7f
-                    || Math.abs((minY + maxY - three.top() - three.bottom()) * .5f) > gap * .3f)
-                continue;
-            if (Math.abs((minX + maxX) * .5f - cx) > gap * 1.5f
-                    && looksLikeFingerFour(gray, width, size, minX, maxX, minY, maxY)) return true;
-        }
-        return false;
-    }
 
-    private static boolean looksLikeFingerFour(
-            byte[] gray, int width, int area, int minX, int maxX, int minY, int maxY) {
-        int glyphWidth = maxX - minX + 1, glyphHeight = maxY - minY + 1;
-        float fill = area / (float) (glyphWidth * glyphHeight);
-        if (fill < .14f || fill > .66f) return false;
-        int[] rows = new int[glyphHeight];
-        int[] columns = new int[glyphWidth];
-        int upperLeft = 0, lowerLeft = 0;
-        for (int y = minY; y <= maxY; y++)
-            for (int x = minX; x <= maxX; x++) {
-                if ((gray[y * width + x] & 0xff) > 165) continue;
-                int localX = x - minX, localY = y - minY;
-                rows[localY]++;
-                columns[localX]++;
-                if (localX < glyphWidth * .55f && localY < glyphHeight * .58f) upperLeft++;
-                if (localX < glyphWidth * .45f && localY > glyphHeight * .72f) lowerLeft++;
-            }
-        int rightSpine = 0;
-        for (int x = Math.max(0, Math.round(glyphWidth * .52f)); x < glyphWidth; x++)
-            rightSpine = Math.max(rightSpine, columns[x]);
-        int middleCrossbar = 0;
-        for (int y = Math.max(0, Math.round(glyphHeight * .36f));
-                y <= Math.min(glyphHeight - 1, Math.round(glyphHeight * .74f));
-                y++) middleCrossbar = Math.max(middleCrossbar, rows[y]);
-        int topBar = 0;
-        for (int y = 0; y < Math.max(1, Math.round(glyphHeight * .28f)); y++)
-            topBar = Math.max(topBar, rows[y]);
-        return rightSpine >= glyphHeight * .58f
-                && middleCrossbar >= glyphWidth * .50f
-                && topBar < glyphWidth * .68f
-                && upperLeft >= Math.max(2, Math.round(area * .10f))
-                && lowerLeft <= Math.max(2, Math.round(area * .16f));
-    }
 
     static boolean fingerTwo(byte[] gray, int width, RawNumeralComponents.Component glyph) {
-        return looksLikeTwo(gray, width, glyph.size(), glyph.left, glyph.right, glyph.top, glyph.bottom);
+        return TupletNumeralShapes.looksLikeTwo(gray, width, glyph.size(), glyph.left, glyph.right, glyph.top, glyph.bottom);
     }
 
-    private static boolean looksLikeTwo(
-            byte[] gray, int width, int area, int minX, int maxX, int minY, int maxY) {
-        int glyphWidth = maxX - minX + 1, glyphHeight = maxY - minY + 1;
-        float fill = area / (float) (glyphWidth * glyphHeight);
-        if (fill < .13f || fill > .66f) return false;
-        int[] rows = new int[glyphHeight];
-        int upperRight = 0, lowerLeft = 0, lowerDiagonal = 0;
-        for (int y = minY; y <= maxY; y++)
-            for (int x = minX; x <= maxX; x++) {
-                if ((gray[y * width + x] & 0xff) > 165) continue;
-                int localX = x - minX, localY = y - minY;
-                rows[localY]++;
-                if (localX >= glyphWidth * .52f && localY <= glyphHeight * .48f) upperRight++;
-                if (localX <= glyphWidth * .48f && localY >= glyphHeight * .52f) lowerLeft++;
-                if (localX <= glyphWidth * .42f
-                        && localY >= glyphHeight * .52f
-                        && localY <= glyphHeight * .82f) lowerDiagonal++;
-            }
-        int topStroke = 0, bottomStroke = 0, rightSpine = 0, leftSpine = 0;
-        for (int y = 0; y <= Math.min(glyphHeight - 1, Math.round(glyphHeight * .30f)); y++)
-            topStroke = Math.max(topStroke, rows[y]);
-        for (int y = Math.max(0, Math.round(glyphHeight * .70f)); y < glyphHeight; y++)
-            bottomStroke = Math.max(bottomStroke, rows[y]);
-        for (int x = Math.max(0, Math.round(glyphWidth * .58f)); x < glyphWidth; x++) {
-            int run = 0;
-            for (int y = minY; y <= maxY; y++) {
-                run = (gray[y * width + minX + x] & 255) <= 165 ? run + 1 : 0;
-                rightSpine = Math.max(rightSpine, run);
-            }
-        }
-        for (int x = 0; x < Math.round(glyphWidth * .42f); x++) {
-            int run = 0;
-            for (int y = minY; y <= maxY; y++) {
-                run = (gray[y * width + minX + x] & 255) <= 165 ? run + 1 : 0;
-                leftSpine = Math.max(leftSpine, run);
-            }
-        }
-        // A two has separated left terminals, not the long left spine of a
-        // mirrored digit. Serifs must not manufacture diagonal evidence.
-        return topStroke >= glyphWidth * .46f
-                && bottomStroke >= glyphWidth * .52f
-                && (rightSpine < glyphHeight * .90f
-                        || descendingTwoStroke(gray, width, minX, minY, glyphWidth, glyphHeight))
-                && leftSpine < glyphHeight * .50f
-                && upperRight >= Math.max(2, Math.round(area * .10f))
-                && lowerLeft >= Math.max(2, Math.round(area * .10f))
-                && lowerDiagonal >= Math.max(2, (int) (area * .06f));
-    }
 
-    /** Bold twos may share one right-hand column while their middle stroke still descends left. */
-    private static boolean descendingTwoStroke(
-            byte[] gray, int width, int left, int top, int w, int h) {
-        double upper = 0, lower = 0;
-        int upperCount = 0, lowerCount = 0;
-        for (int y = 0; y < h; y++)
-            for (int x = 0; x < w; x++)
-                if ((gray[(top + y) * width + left + x] & 255) <= 165) {
-                    if (y >= h * .25 && y < h * .45) {
-                        upper += x;
-                        upperCount++;
-                    }
-                    if (y >= h * .55 && y < h * .75) {
-                        lower += x;
-                        lowerCount++;
-                    }
-                }
-        return upperCount >= h * .2
-                && lowerCount >= h * .2
-                && upper / upperCount - lower / lowerCount >= w * .20;
-    }
 
-    private static boolean looksLikeSeven(byte[] gray, int width, int left, int top, int w, int h) {
-        // Broad top bar followed by one descending diagonal, without the lower
-        // bowl/base of 2, closed counters of 8, or two lobes of 3.
-        int broad = 0, upper = 0, lower = 0, upperRows = 0, lowerRows = 0;
-        int previous = Integer.MAX_VALUE, reverse = 0;
-        for (int y = 0; y < h; y++) {
-            int min = w, max = -1, count = 0;
-            for (int x = 0; x < w; x++)
-                if (dark(gray, width, left + x, top + y)) {
-                    min = Math.min(min, x);
-                    max = x;
-                    count++;
-                }
-            if (max < 0) return false;
-            if (y < h * .3f && max - min >= w * .65f) broad++;
-            if (y >= h * .35f) {
-                if (max - min > w * .55f
-                        || y < h * .8f && count < Math.max(1, Math.round(w * .12f))) return false;
-                int center = min + max;
-                if (previous != Integer.MAX_VALUE && center > previous + 2) reverse++;
-                previous = center;
-                if (y < h * .55f) {
-                    upper += center;
-                    upperRows++;
-                }
-                if (y >= h * .8f) {
-                    lower += center;
-                    lowerRows++;
-                }
-            }
-        }
-        return broad >= Math.max(1, h / 12)
-                && upperRows > 0
-                && lowerRows > 0
-                && reverse <= h / 10
-                && upper / (float) upperRows - lower / (float) lowerRows >= w * .45f;
-    }
 
-    private static boolean looksLikeFive(byte[] gray, int width, int left, int top, int w, int h) {
-        int bars = 0, leftStem = 0, lowerOpen = 0, lowerPocket = 0, lowerEdge = -1, foot = -1;
-        for (int y = 0; y < h; y++) {
-            int min = w, max = -1;
-            for (int x = 0; x < w; x++)
-                if (dark(gray, width, left + x, top + y)) {
-                    min = Math.min(min, x);
-                    max = Math.max(max, x);
-                }
-            // Italic fives can have a narrower cap than their lower bowl.
-            if (y < h * .28f && max >= min && max - min + 1 >= w * .45f) bars++;
-            if (y >= h * .18f && y < h * .42f && min <= w * .4f && max <= w * .6f && max >= min)
-                leftStem++;
-            if (y >= h * .48f && y < h * .82f) {
-                lowerEdge = Math.max(lowerEdge, max);
-                if (min >= w * .45f && max >= w * .7f) lowerOpen++;
-                if (hasLobePocket(gray, width, left, top + y, w)) lowerPocket++;
-            }
-            // Include the final pixel band even when the glyph is shorter than 17 rows.
-            if (y >= Math.min(h - 1, (int) Math.ceil(h * .94f))) foot = Math.max(foot, max);
-        }
-        return bars >= Math.max(2, h / 12)
-                && leftStem >= Math.max(1, h / 12)
-                && lowerOpen >= 1
-                && lowerOpen + lowerPocket >= Math.max(2, h / 8)
-                // A descending accent stroke may satisfy the cap and open-right rows,
-                // but a five must curve back into a lower bowl at its foot.
-                && foot >= 0
-                && lowerEdge - foot >= Math.max(2, Math.round(w * .20f));
-    }
 
-    /** Neighboring disconnected ink cannot supply the lobes of this component. */
-    private static boolean looksLikeComponentThree(
-            int[] component,
-            int count,
-            int sourceWidth,
-            int sourceLeft,
-            int sourceTop,
-            int left,
-            int top,
-            int w,
-            int h) {
-        byte[] pixels = new byte[w * h];
-        java.util.Arrays.fill(pixels, (byte) 255);
-        int[] min = new int[h], max = new int[h];
-        java.util.Arrays.fill(min, w);
-        java.util.Arrays.fill(max, -1);
-        for (int i = 0; i < count; i++) {
-            int index = component[i], row = index / sourceWidth;
-            int x = sourceLeft + index - row * sourceWidth - left;
-            int y = sourceTop + row - top;
-            pixels[y * w + x] = 0;
-            min[y] = Math.min(min[y], x);
-            max[y] = Math.max(max[y], x);
-        }
-        return looksLikeThree(pixels, w, 0, 0, w, h, min, max, count);
-    }
 
     /** Shared optical identity only. No tuplet or fingering ownership follows from shape. */
     static boolean isIsolatedThree(RawNumeralComponents.Component glyph, int sourceWidth) {
@@ -6163,183 +4065,16 @@ final class TripletRhythmDetector {
             int pixel = glyph.pixel(i);
             pixels[(pixel / sourceWidth - glyph.top) * w + pixel % sourceWidth - glyph.left] = 0;
         }
-        return looksLikeThree(pixels, w, 0, 0, w, h);
+        return TupletNumeralShapes.looksLikeThree(pixels, w, 0, 0, w, h);
     }
 
     static boolean looksLikeThree(byte[] gray, int width, int left, int top, int w, int h) {
-        int[] min = new int[h], max = new int[h];
-        int area = 0;
-        for (int y = 0; y < h; y++) {
-            min[y] = w;
-            max[y] = -1;
-            for (int x = 0; x < w; x++)
-                if (dark(gray, width, left + x, top + y)) {
-                    area++;
-                    min[y] = Math.min(min[y], x);
-                    max[y] = x;
-                }
-        }
-        return looksLikeThree(gray, width, left, top, w, h, min, max, area);
+        return TupletNumeralShapes.looksLikeThree(gray, width, left, top, w, h);
     }
 
-    private static boolean looksLikeThree(byte[] gray, int width, int left, int top, int w, int h,
-            int[] min, int[] max, int area) {
-        int upperOpen = 0, lowerOpen = 0, upperPocket = 0, lowerPocket = 0;
-        int upperRasterPocket = 0, lowerRasterPocket = 0;
-        int upperLobe = -1, lowerLobe = -1, waist = w, waistLeft = w, lowerOpenLeft = w;
-        float upperEnd = .36f + 1f / h;
-        int pocketStart = Math.round(w * .25f), pocketWidth = Math.max(2, Math.round(w * .22f));
-        float pocketEnd = w * .55f;
-        for (int y = 0; y < h; y++) {
-            // Staff-rule removal can leave a blank scanline through a rest hook.
-            // No ink is not an opening or an indented waist of a printed 3.
-            if (max[y] < 0) continue;
-            float fraction = y / (float) h;
-            // A row occupies a whole pixel band; include a short opening that
-            // crosses a lobe boundary instead of discarding it at small sizes.
-            float nextFraction = (y + 1) / (float) h;
-            if (nextFraction > .15f && fraction <= upperEnd) {
-                upperLobe = Math.max(upperLobe, max[y]);
-                if (min[y] >= w * .40f) upperOpen++;
-                int pocket = lobePocket(gray, (top + y) * width + left,
-                        pocketStart, max[y], pocketWidth, pocketEnd);
-                if (pocket == 2) upperPocket++;
-                if (pocket != 0) upperRasterPocket++;
-            }
-            if (nextFraction > .60f && fraction <= .82f) {
-                // The lower curve must bulge before the baseline; a 2 only widens at its foot.
-                if (fraction <= .75f) lowerLobe = Math.max(lowerLobe, max[y]);
-                // An italic lower bowl sits left of the upper bowl. Its opening
-                // is relative to its own right edge, not the whole glyph width.
-                if (max[y] >= w * .5f && min[y] >= Math.min(w * .40f, max[y] * .50f)) {
-                    lowerOpen++;
-                    lowerOpenLeft = Math.min(lowerOpenLeft, min[y]);
-                }
-                int pocket = lobePocket(gray, (top + y) * width + left,
-                        pocketStart, max[y], pocketWidth, pocketEnd);
-                if (pocket == 2) lowerPocket++;
-                if (pocket != 0) lowerRasterPocket++;
-            }
-            if (fraction >= .37f && fraction <= .55f) {
-                waist = Math.min(waist, max[y]);
-                waistLeft = Math.min(waistLeft, min[y]);
-            }
-        }
-        int required = Math.max(2, h / 12);
-        // Curled terminals put ink on the left of an otherwise open lobe. Allow
-        // that ink only with a wide interior pocket and a truly open row in each
-        // lobe: a closed 8 and the solid upper-left stem of a 5 still fail.
-        boolean upper = upperOpen >= required || upperOpen >= 1 && upperPocket >= required;
-        boolean lower = lowerOpen >= required || lowerOpen >= 1 && lowerPocket >= required;
-        int indentation = Math.max(1, (int) Math.floor(w * .08f));
-        int foot = -1;
-        for (int y = (int) Math.ceil(h * .92); y < h; y++) foot = Math.max(foot, max[y]);
-        if (lowerLobe - foot < indentation || upperLobe - waist < indentation) return false;
-        int capLeft = w;
-        for (int y = 0, capEnd = Math.max(2, (int) Math.ceil(h * .10)); y < capEnd; y++)
-            capLeft = Math.min(capLeft, min[y]);
-        boolean capIndented = upperLobe - capLeft >= Math.max(2, (int) Math.ceil(w * .25f));
-        int diagonalReach = Math.max(2, Math.round(h * .15f));
-        double diagonalGrowth = Math.max(2, Math.ceil(w * .2f));
-        int extendedSolidFoot = 0;
-        for (int y = (int) Math.ceil(h * .55f); y < (int) Math.ceil(h * .92f); y++) {
-            if (min[y] > w * .4f || max[y] - min[y] + 1 < w * .6f) continue;
-            boolean growsFromDiagonal = false;
-            for (int prior = Math.max(0, y - diagonalReach); prior < y; prior++)
-                if (max[prior] >= 0
-                        && max[y] - max[prior] >= diagonalGrowth
-                        && min[y] <= min[prior] + indentation) {
-                    growsFromDiagonal = true;
-                    break;
-                }
-            if (!growsFromDiagonal) continue;
-            int occupied = 0;
-            for (int x = min[y]; x <= max[y]; x++)
-                if (dark(gray, width, left + x, top + y)) occupied++;
-            if (occupied >= (max[y] - min[y] + 1) * .9f && ++extendedSolidFoot == required)
-                return false;
-        }
-        // A tilted 2's full terminal can end above the last antialiased rows.
-        // Its solid foot extends beyond the preceding diagonal, not around a lower bowl.
-        boolean strictLower =
-                lowerLobe - waist >= indentation
-                        || lowerLobe >= w * .5f
-                                && lowerOpen >= required
-                                && lowerOpenLeft - waistLeft >= indentation
-                                && capIndented;
-        // Reject a complete four before accepting either three recognition path.
-        if (upper && lower && strictLower)
-            return !completeFourCrossbar(gray, width, area, left, top, w, h);
-        boolean rasterUpper =
-                upperOpen >= required || upperOpen >= 1 && upperRasterPocket >= required;
-        boolean rasterLower =
-                lowerOpen >= required || lowerOpen >= 1 && lowerRasterPocket >= required;
-        boolean curledLower =
-                lowerLobe - waist >= indentation
-                        || lowerLobe >= w * .5f
-                                && rasterLower
-                                && lowerOpenLeft - waistLeft >= indentation
-                                && capIndented;
-        if (!(rasterUpper && rasterLower && curledLower)) return false;
-        // A four's complete spine and crossbar contradict the added two-bowl proposal.
-        // Do not reinterpret a four's narrow diagonal paper pocket as a curled terminal.
-        return !completeFourCrossbar(gray, width, area, left, top, w, h);
-    }
 
-    /** Return 2 for a pocket meeting both cutoffs, 1 for the pixel-center cutoff alone. */
-    private static int lobePocket(byte[] gray, int row, int first, int last,
-            int minimumWidth, float minimumEnd) {
-        int run = 0, result = 0;
-        for (int x = first; x <= last; x++) {
-            if ((gray[row + x] & 255) > NUMERAL_INK_LIMIT) {
-                run++;
-            } else {
-                if (run >= minimumWidth) {
-                    if (x >= minimumEnd) return 2;
-                    if (x + .5f >= minimumEnd) result = 1;
-                }
-                run = 0;
-            }
-        }
-        return result;
-    }
 
-    /** A four needs a separately inked crossbar, not a terminal and bowl separated by paper. */
-    private static boolean completeFourCrossbar(
-            byte[] gray, int width, int area, int left, int top, int w, int h) {
-        if (!looksLikeFingerFour(gray, width, area, left, left + w - 1, top, top + h - 1))
-            return false;
-        // A waist joining two bowls is not a four's bar above a single lower stem.
-        int lastLowerBowl = -1;
-        for (int y = 0; y < h; y++) {
-            if ((y + 1) / (float) h <= .60f || y / (float) h > .82f) continue;
-            boolean leftInk = false;
-            int paper = 0;
-            for (int x = 0; x < w; x++) {
-                if (dark(gray, width, left + x, top + y)) {
-                    if (leftInk && paper >= Math.max(2, Math.round(w * .22f))) lastLowerBowl = y;
-                    leftInk = true;
-                    paper = 0;
-                } else if (leftInk) paper++;
-            }
-        }
-        for (int y = Math.max(0, Math.round(h * .36f));
-                y <= Math.min(h - 1, Math.round(h * .74f));
-                y++) {
-            if (y < lastLowerBowl) continue;
-            int run = 0;
-            for (int x = 0; x < w; x++) {
-                run = dark(gray, width, left + x, top + y) ? run + 1 : 0;
-                if (run >= w * .50f) return true;
-            }
-        }
-        return false;
-    }
 
-    private static boolean hasLobePocket(byte[] gray, int width, int left, int y, int w) {
-        return lobePocket(gray, y * width + left, Math.round(w * .25f), w - 1,
-                Math.max(2, Math.round(w * .22f)), w * .55f) == 2;
-    }
 
     private static boolean staffRuleBracket(
             byte[] gray,
@@ -6483,516 +4218,10 @@ final class TripletRhythmDetector {
         return staffColumns >= .90f * columns && independentColumns <= .22f * columns;
     }
 
-    private static boolean bracketArm(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int right,
-            int top,
-            int bottom,
-            float gap) {
-        left = Math.max(0, left);
-        right = Math.min(width - 1, right);
-        if (right - left < gap) return false;
-        int occupied = 0;
-        for (int x = left; x <= right; x++) {
-            // Sloped brackets can rise above the numeral at their outer ends.
-            // Allow half a staff space while still requiring both long arms.
-            for (int y = Math.max(0, top - Math.round(gap * .5f));
-                    y <= Math.min(height - 1, bottom + Math.round(gap * .5f));
-                    y++)
-                if (dark(gray, width, x, y)) {
-                    occupied++;
-                    break;
-                }
-        }
-        return occupied >= (right - left + 1) * .76f;
-    }
 
 
-    private static boolean dark(byte[] gray, int width, int x, int y) {
+    static boolean dark(byte[] gray, int width, int x, int y) {
         return (gray[y * width + x] & 0xff) <= NUMERAL_INK_LIMIT;
     }
 
-    private static float printedRestTupletGap(
-            List<RawStaffLineDetector.StaffLines> printed,
-            MeasureRegion bar,
-            ScoreNoteEvent note,
-            int height,
-            float fallback) {
-        List<RawStaffLineDetector.StaffLines> inside = new ArrayList<>();
-        for (var staff : printed)
-            if (staff.center() >= bar.top() * height && staff.center() <= bar.bottom() * height)
-                inside.add(staff);
-        if (inside.size() != note.staffCount()
-                || note.staffIndex() < 0
-                || note.staffIndex() >= inside.size()) return fallback;
-        float gap = inside.get(note.staffIndex()).gap();
-        return gap >= fallback * .65f && gap <= fallback * 1.35f ? gap : fallback;
-    }
-
-    /**
-     * Separate a numeral above a proved thin crossing rule; brackets and original ownership remain
-     * mandatory.
-     */
-    private static Glyph bracketedCurveThree(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int right,
-            int top,
-            float firstX,
-            float lastX,
-            float firstY,
-            float gap,
-            java.util.function.Predicate<Glyph> ownership) {
-        // Both passes probe the same columns at the same rounded rows.
-        int[] probes = new int[512];
-        int margin = Math.max(right - (left + right) / 2, (left + right) / 2 - left) / 2 + 2;
-        int denseTop = Math.max(2, Math.round(top + gap * .7f) - margin);
-        int denseBottom = Math.min(height - 3,
-                (int) Math.floor(Math.min(firstY - 1, top + gap * 2.3f)) + margin);
-        long cells = (long) (right - left + 1) * (denseBottom - denseTop + 1);
-        byte[] dense = cells > 0 && cells <= 65_536 ? new byte[(int) cells] : null;
-        int firstCenter = Math.round(top + gap * .7f);
-        float lastCenter = Math.min(firstY - 1, top + gap * 2.3f);
-        // Bound the optional replay index. Oversize inputs keep the ordinary scan.
-        java.util.BitSet admitted = lastCenter - firstCenter < 3_000
-                ? new java.util.BitSet(0) : null;
-        Glyph plain =
-                bracketedCurveThreePass(
-                        gray, width, height, left, right, top, firstX, lastX, firstY, gap,
-                        ownership, false, probes, dense, denseTop, admitted);
-        return plain != null || (admitted != null && admitted.isEmpty())
-                ? plain
-                : bracketedCurveThreePass(
-                        gray, width, height, left, right, top, firstX, lastX, firstY, gap,
-                        ownership, true, probes, dense, denseTop, admitted);
-    }
-
-    private static int curveProbe(byte[] gray, int width, int height, int x, int y,
-            int radius, float maximumInk) {
-        int flags = 0;
-        if (dark(gray, width, x, y - 1) || dark(gray, width, x, y)
-                || dark(gray, width, x, y + 1)) flags = 1;
-        int ink = 0;
-        int last = Math.min(height - 1, y + radius);
-        for (int yy = Math.max(0, y - radius); yy <= last; yy++)
-            if (dark(gray, width, x, yy) && ++ink > maximumInk) break;
-        return ink <= maximumInk ? flags | 2 : flags;
-    }
-
-    private static Glyph bracketedCurveThreePass(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int right,
-            int top,
-            float firstX,
-            float lastX,
-            float firstY,
-            float gap,
-            java.util.function.Predicate<Glyph> ownership,
-            boolean occluded,
-            int[] probes, byte[] dense, int denseTop, java.util.BitSet admitted) {
-        int center = (left + right) / 2, span = right - left + 1;
-        int radius = Math.round(gap * .4f);
-        float maximumInk = Math.max(3, gap * .35f);
-        float requiredHits = span * .94f, requiredThin = span * .90f;
-        BracketPrefix prefix = null;
-        int ordinal = 0;
-        for (int cy = Math.round(top + gap * .7f);
-                cy <= Math.min(firstY - 1, top + gap * 2.3f);
-                cy++) {
-            slopeCandidate:
-            for (int angle = -10; angle <= 10; angle++, ordinal++) {
-                float slope = angle * .05f;
-                if (occluded && admitted != null) {
-                    if (!admitted.get(ordinal)) continue;
-                } else {
-                    int hits = 0, thin = 0;
-                    for (int x = left; x <= right; x++) {
-                        int y = Math.round(cy + slope * (x - center));
-                        if (y >= 2 && y < height - 2) {
-                            int cell = (y - denseTop) * span + x - left;
-                            int probe;
-                            if (dense != null && cell >= 0 && cell < dense.length) {
-                                probe = dense[cell];
-                                if (probe == 0) {
-                                    probe = 4 | curveProbe(gray, width, height, x, y, radius, maximumInk);
-                                    dense[cell] = (byte) probe;
-                                }
-                            } else {
-                                int pixel = y * width + x;
-                                int key = (pixel + 1) << 2;
-                                int slot = (pixel ^ (pixel >>> 9)) & (probes.length - 1);
-                                probe = probes[slot];
-                                if ((probe & ~3) != key) {
-                                    probe = key | curveProbe(gray, width, height, x, y, radius, maximumInk);
-                                    probes[slot] = probe;
-                                }
-                            }
-                            hits += probe & 1;
-                            thin += (probe >>> 1) & 1;
-                        }
-                        // A later column can contribute at most one vote to either threshold.
-                        int remaining = right - x;
-                        if (hits + remaining < requiredHits || thin + remaining < requiredThin)
-                            continue slopeCandidate;
-                    }
-                    if (admitted != null) admitted.set(ordinal);
-                }
-                int cut =
-                        (int)
-                                        Math.floor(
-                                                cy
-                                                        - Math.abs(slope)
-                                                                * (occluded
-                                                                        ? (span - 1) * .5f
-                                                                        : gap * .7f))
-                                - 2;
-                int rows = cut - top + 1;
-                if (rows < gap * .7f || rows > gap * 2.3f) continue;
-                if (prefix == null)
-                    prefix = new BracketPrefix(gray, width, left, right, top, span, gap, firstY);
-                for (var box : prefix.at(rows)) {
-                    int l = box.left(), t = box.top(), r = box.right(), b = box.bottom();
-                    int gw = r - l + 1, gh = b - t + 1;
-                    // A slur can obscure the lower terminal of an italic numeral. The
-                    // isolated upper component bounds the crop; all pixels remain original,
-                    // and both bracket arms, the complete three shape and ownership still apply.
-                    if (occluded) {
-                        l = Math.max(left + 1, l - Math.round(gap * .15f));
-                        b = Math.round(cy + slope * ((l + r) * .5f - center)) + 1;
-                        gw = r - l + 1;
-                        gh = b - t + 1;
-                        if (gh > gap * 2.3f || b >= firstY - gap || gw > gh * .95f) continue;
-                    }
-                    // A two's detached baseline serif is not the continuous lower bowl of three.
-                    if (occluded) {
-                        int previousRight = -1;
-                        boolean detachedFoot = false;
-                        for (int yy = (int) Math.ceil(gh * .55f);
-                                yy <= (int) Math.floor(gh * .82f);
-                                yy++) {
-                            int edge = -1;
-                            for (int xx = 0; xx < gw; xx++)
-                                if (dark(gray, width, l + xx, t + yy)) edge = xx;
-                            if (edge >= 0
-                                    && previousRight >= 0
-                                    && edge - previousRight > Math.max(2, gw * .25f))
-                                detachedFoot = true;
-                            previousRight = edge;
-                        }
-                        if (detachedFoot) continue;
-                    }
-                    if (!looksLikeThree(gray, width, l, t, gw, gh)) continue;
-                    if (!bracketArm(
-                                    gray,
-                                    width,
-                                    height,
-                                    Math.round(firstX - gap * .3f),
-                                    l - 2,
-                                    t,
-                                    t,
-                                    gap)
-                            || !bracketArm(
-                                    gray,
-                                    width,
-                                    height,
-                                    r + 2,
-                                    Math.round(lastX + gap * .3f),
-                                    t,
-                                    t,
-                                    gap)) continue;
-                    if (TupletNumeralNeighbors.joinedText(gray, width, height, l, t, r, b))
-                        continue;
-                    Glyph glyph = new Glyph(l, t, r, b);
-                    if (ownership.test(glyph)) return glyph;
-                }
-            }
-        }
-        return null;
-    }
-
-    /** Builds eight-connected runs once and retains ordered glyph bounds at each cut. */
-    private static final class BracketPrefix {
-        private static final int NO_TOP = Integer.MAX_VALUE;
-        private final byte[] gray;
-        private final int width, left, right, top, span;
-        private final float gap, firstY;
-        private final List<List<Glyph>> snapshots = new ArrayList<>();
-        private int[] previous, current;
-        private int previousCount, runCount;
-        private boolean exhausted;
-        private int[] parent = new int[32], area = new int[32], runStart = new int[32],
-                runEnd = new int[32], minX = new int[32], maxX = new int[32],
-                firstTop = new int[32], seenRow = new int[32];
-
-        BracketPrefix(byte[] gray, int width, int left, int right, int top, int span, float gap, float firstY) {
-            this.gray = gray;
-            this.width = width;
-            this.left = left;
-            this.right = right;
-            this.top = top;
-            this.span = span;
-            this.gap = gap;
-            this.firstY = firstY;
-            previous = new int[(span + 1) / 2];
-            current = new int[previous.length];
-        }
-
-        List<Glyph> at(int rows) {
-            while (!exhausted && snapshots.size() < rows) advance(snapshots.size());
-            return snapshots.size() < rows ? List.of() : snapshots.get(rows - 1);
-        }
-
-        private void advance(int y) {
-            int scan = (top + y) * width + left;
-            int x = 0, skip = 0, count = 0;
-            while (x < span) {
-                if ((gray[scan + x] & 255) > NUMERAL_INK_LIMIT) {
-                    x++;
-                    continue;
-                }
-                int start = x++;
-                while (x < span && (gray[scan + x] & 255) <= NUMERAL_INK_LIMIT) x++;
-                int stop = x - 1;
-                int run = add(start, stop, y);
-                current[count++] = run;
-                while (skip < previousCount && runEnd[previous[skip]] < start - 1) skip++;
-                for (int at = skip; at < previousCount && runStart[previous[at]] <= stop + 1; at++)
-                    join(run, previous[at]);
-            }
-            snapshots.add(snapshot(y, count));
-            int[] swap = previous;
-            previous = current;
-            current = swap;
-            previousCount = count;
-        }
-
-        private int add(int start, int stop, int y) {
-            int id = runCount++;
-            if (id == parent.length) {
-                int capacity = id * 2;
-                parent = java.util.Arrays.copyOf(parent, capacity);
-                area = java.util.Arrays.copyOf(area, capacity);
-                runStart = java.util.Arrays.copyOf(runStart, capacity);
-                runEnd = java.util.Arrays.copyOf(runEnd, capacity);
-                minX = java.util.Arrays.copyOf(minX, capacity);
-                maxX = java.util.Arrays.copyOf(maxX, capacity);
-                firstTop = java.util.Arrays.copyOf(firstTop, capacity);
-                seenRow = java.util.Arrays.copyOf(seenRow, capacity);
-            }
-            parent[id] = id;
-            area[id] = stop - start + 1;
-            runStart[id] = minX[id] = start;
-            runEnd[id] = maxX[id] = stop;
-            firstTop[id] = y == 0 ? start : NO_TOP;
-            return id;
-        }
-
-        private int root(int id) {
-            while (parent[id] != id) {
-                parent[id] = parent[parent[id]];
-                id = parent[id];
-            }
-            return id;
-        }
-
-        private void join(int a, int b) {
-            a = root(a);
-            b = root(b);
-            if (a == b) return;
-            if (area[a] < area[b]) {
-                int swap = a;
-                a = b;
-                b = swap;
-            }
-            parent[b] = a;
-            area[a] += area[b];
-            minX[a] = Math.min(minX[a], minX[b]);
-            maxX[a] = Math.max(maxX[a], maxX[b]);
-            firstTop[a] = Math.min(firstTop[a], firstTop[b]);
-        }
-
-        private List<Glyph> snapshot(int y, int count) {
-            int rows = y + 1, cut = top + y;
-            boolean fitsHeight = !(rows < gap * .7f || rows > gap * 2.3f || cut >= firstY - gap);
-            boolean reachesCut = false;
-            ArrayList<Integer> found = null;
-            for (int i = 0; i < count; i++) {
-                int id = root(current[i]);
-                if (firstTop[id] == NO_TOP || seenRow[id] == rows) continue;
-                seenRow[id] = rows;
-                if (minX[id] == 0 || left + maxX[id] >= right) continue;
-                reachesCut = true;
-                if (!fitsHeight) continue;
-                int w = maxX[id] - minX[id] + 1;
-                if (w < rows * .3f || w > rows * .95f
-                        || area[id] < w * rows * .15f || area[id] > w * rows * .7f) continue;
-                if (found == null) found = new ArrayList<>();
-                found.add(id);
-            }
-            // Adding rows cannot reconnect a top seed past the current bottom edge
-            // or detach it from either side of the crop.
-            exhausted = !reachesCut;
-            if (found == null) return List.of();
-            found.sort(Comparator.comparingInt(id -> firstTop[id]));
-            List<Glyph> boxes = new ArrayList<>(found.size());
-            for (int id : found)
-                boxes.add(new Glyph(left + minX[id], top, left + maxX[id], cut));
-            return boxes;
-        }
-    }
-
-    /**
-     * Extra search height requires a connected ledger-note beam and independently printed staff.
-     */
-    private static boolean ledgerBeamOwns(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            List<ScoreNoteEvent> heads,
-            MeasureRegion bar,
-            byte[] gray,
-            int width,
-            int height,
-            float firstX,
-            float lastX,
-            float gap,
-            List<MeasureRegion> measures) {
-        boolean upper = first.stemDirection() == -1;
-        ScoreNoteEvent last = null;
-        for (var n : heads) {
-            float x = (bar.left() + n.positionInMeasure() * (bar.right() - bar.left())) * width;
-            if (n.measureIndex() == first.measureIndex()
-                    && n.staffIndex() == first.staffIndex()
-                    && n.staffCount() == first.staffCount()
-                    && (upper ? n.staffStep() >= 11 : n.staffStep() <= -3)
-                    && n.stemDirection() == first.stemDirection()
-                    && n.beamCount() > 0
-                    && Math.abs(x - lastX) < gap * .4f) last = n;
-        }
-        if (last == null
-                || !PrintedTupletBeamOwner.connectedHeads(
-                        gray,
-                        width,
-                        height,
-                        firstX,
-                        first.pageY() * height,
-                        lastX,
-                        last.pageY() * height,
-                        gap,
-                        first.stemDirection())) return false;
-        float expectedBottom = first.pageY() * height + first.staffStep() * gap * .5f;
-        float expectedTop = expectedBottom - 4 * gap;
-        int left = Math.max(0, Math.round(upper ? bar.left() * width : firstX - gap)),
-                right = Math.min(width - 1, Math.round(upper ? bar.right() * width : lastX + gap));
-        int top = Math.max(0, Math.round(expectedTop - gap)),
-                bottom = Math.min(height - 1, Math.round(expectedBottom + gap));
-        int w = right - left + 1, h = bottom - top + 1;
-        if (w < 24 || h < 1) return false;
-        byte[] crop = new byte[w * h];
-        for (int y = 0; y < h; y++)
-            System.arraycopy(gray, (top + y) * width + left, crop, y * w, w);
-        int matches = 0;
-        for (var staff : RawStaffLineDetector.detect(crop, w, h)) {
-            float staffTop = top + staff.top(), staffBottom = top + staff.bottom();
-            if (staff.gap() < gap * .8f
-                    || staff.gap() > gap * 1.2f
-                    || Math.abs(staffTop - expectedTop) > gap * .7f) continue;
-            if (upper) {
-                if (glyph.top() <= staffBottom + gap * .15f
-                        || glyph.bottom() > staffBottom + gap * 2.5f
-                        || first.pageY() * height > staffTop - gap
-                        || last.pageY() * height > staffTop - gap) continue;
-            } else if (glyph.bottom() >= staffTop - gap * .15f
-                    || glyph.top() < staffTop - gap * 2.5f
-                    || first.pageY() * height < staffBottom + gap
-                    || last.pageY() * height < staffBottom + gap) continue;
-            matches++;
-        }
-        if (matches != 0) return matches == 1;
-        return ledgerRowStaffOwns(
-                glyph, first, last, heads, bar, measures, gray, width, height, gap);
-    }
-
-    /** A dense beam can merge rules in a group projection; separate head columns prove the row. */
-    private static boolean ledgerRowStaffOwns(
-            Glyph glyph,
-            ScoreNoteEvent first,
-            ScoreNoteEvent last,
-            List<ScoreNoteEvent> heads,
-            MeasureRegion bar,
-            List<MeasureRegion> measures,
-            byte[] gray,
-            int width,
-            int height,
-            float gap) {
-        if (first.staffCount() != 1 || first.crossStaffBeam() || last.crossStaffBeam())
-            return false;
-        float rowLeft = bar.left() * width, rowRight = bar.right() * width;
-        for (int pass = 0; pass < measures.size(); pass++) {
-            float beforeLeft = rowLeft, beforeRight = rowRight;
-            for (var next : measures) {
-                if (Math.abs(next.top() - bar.top()) * height > gap * .7f
-                        || Math.abs(next.bottom() - bar.bottom()) * height > gap * .7f) continue;
-                float left = next.left() * width, right = next.right() * width;
-                if (left > rowRight + gap * 2 || right < rowLeft - gap * 2) continue;
-                rowLeft = Math.min(rowLeft, left);
-                rowRight = Math.max(rowRight, right);
-            }
-            if (rowLeft == beforeLeft && rowRight == beforeRight) break;
-        }
-        float expectedBottom = first.pageY() * height + first.staffStep() * gap * .5f;
-        float proofX = Float.NaN, proofBottom = 0, proofGap = 0;
-        boolean separated = false;
-        for (var head : heads) {
-            if (head.measureIndex() == first.measureIndex()
-                    || head.measureIndex() < 0
-                    || head.measureIndex() >= measures.size()) continue;
-            var region = measures.get(head.measureIndex());
-            if (Math.abs(region.top() - bar.top()) * height > gap * .7f
-                    || Math.abs(region.bottom() - bar.bottom()) * height > gap * .7f) continue;
-            float x =
-                    (region.left() + head.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            if (x < rowLeft || x > rowRight) continue;
-            if (head.staffIndex() != first.staffIndex()
-                    || head.staffCount() != first.staffCount()
-                    || head.crossStaffBeam()) return false;
-            if (head.kind() == ScoreNoteEvent.Kind.UNPITCHED
-                    || (head.articulations() & NoteOrnament.GRACE) != 0) continue;
-            float bottom = head.pageY() * height + head.staffStep() * gap * .5f;
-            if (Math.abs(bottom - expectedBottom) > gap * .7f) continue;
-            float[] rules = PrintedDirectionStaff.printedRules(gray, width, height, x, bottom, gap);
-            if (rules == null) continue;
-            if (Math.abs(rules[0] - expectedBottom) > gap * .7f
-                    || rules[1] < gap * .8f
-                    || rules[1] > gap * 1.2f) return false;
-            if (!Float.isFinite(proofX)) {
-                proofX = x;
-                proofBottom = rules[0];
-                proofGap = rules[1];
-            } else {
-                if (Math.abs(proofBottom - rules[0]) > gap * .2f
-                        || Math.abs(proofGap - rules[1]) > gap * .08f) return false;
-                separated |= Math.abs(proofX - x) >= gap * 3;
-            }
-        }
-        if (!separated) return false;
-        float staffTop = proofBottom - proofGap * 4;
-        if (first.stemDirection() == -1)
-            return glyph.top() > proofBottom + gap * .15f
-                    && glyph.bottom() <= proofBottom + gap * 2.5f
-                    && first.pageY() * height <= staffTop - gap
-                    && last.pageY() * height <= staffTop - gap;
-        return glyph.bottom() < staffTop - gap * .15f
-                && glyph.top() >= staffTop - gap * 2.5f
-                && first.pageY() * height >= proofBottom + gap
-                && last.pageY() * height >= proofBottom + gap;
-    }
 }

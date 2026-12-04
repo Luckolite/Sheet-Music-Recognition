@@ -191,7 +191,8 @@ public final class MeterComponentSeedsTest {
             for (int x = 228; x <= 231; x++) p.pixel(x, y, 0, 5);
         var boundary = new MeasureRegion(235f / W, .6f, .2f, .7f);
         var hints = List.of(new MeterComponentSeeds.Hint(FIRST + 8, GAP, 0));
-        var crops = MeterComponentSeeds.boundaryCrops(p.labels, p.gray, W, H, hints, List.of(boundary));
+        var crops = MeterComponentSeeds.boundaryCrops(p.labels, p.gray, W, H, hints, List.of(boundary),
+                MeterComponentSeeds.OpeningEdgePhase.LOCAL_RETRY);
         assertEquals(1, crops.size());
         var crop = crops.get(0);
         assertTrue(crop.left() <= 228 && crop.right() >= 255);
@@ -203,7 +204,8 @@ public final class MeterComponentSeedsTest {
         var p = new Page();
         var opening = new MeasureRegion(235f / W, .6f, .2f, .7f);
         var hints = List.of(new MeterComponentSeeds.Hint(FIRST + 20, GAP, 0));
-        var crops = MeterComponentSeeds.boundaryCrops(p.labels, p.gray, W, H, hints, List.of(opening));
+        var crops = MeterComponentSeeds.boundaryCrops(p.labels, p.gray, W, H, hints, List.of(opening),
+                MeterComponentSeeds.OpeningEdgePhase.LOCAL_RETRY);
         assertTrue(crops.stream().anyMatch(c -> c.left() <= 235 && c.right() >= 255
                 && Math.abs(c.firstLine() - FIRST) <= 1));
     }
@@ -215,6 +217,7 @@ public final class MeterComponentSeedsTest {
             for (int x = 232; x < 260; x++) p.labels[y * W + x] = 0;
         var boundary = new MeasureRegion(235f / W, .6f, .2f, .7f);
         var hints = List.of(new MeterComponentSeeds.Hint(FIRST, GAP, 0));
-        assertTrue(MeterComponentSeeds.boundaryCrops(p.labels, p.gray, W, H, hints, List.of(boundary)).isEmpty());
+        assertTrue(MeterComponentSeeds.boundaryCrops(p.labels, p.gray, W, H, hints, List.of(boundary),
+                MeterComponentSeeds.OpeningEdgePhase.LOCAL_RETRY).isEmpty());
     }
 }

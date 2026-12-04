@@ -39,7 +39,7 @@ public class SymbolHeadBarlineOwnershipTest {
     }
 
     private static boolean ownsColumn(byte[] labels) throws Exception {
-        var ownership = OmrMeasurePostProcessor.class.getDeclaredMethod(
+        var ownership = BarlineHeadOwnership.class.getDeclaredMethod(
                 "symbolHeadTouchesColumn", byte[].class, int.class, int.class,
                 int.class, int.class, int.class, float.class);
         ownership.setAccessible(true);

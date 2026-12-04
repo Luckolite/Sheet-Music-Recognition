@@ -54,10 +54,10 @@ final class LocalTieStaffAlignment {
         float gap = (ag + bg) * .5f;
         if (Math.abs(ay - by) > gap * 3 || Math.abs(ag - bg) > gap * .12f) return false;
         float[] a =
-                StaffPitchTrack.localRules(
+                StaffLocalRules.localRules(
                         labels, gray, width, height, ax, al, ar, ay + step * ag * .5f, ag);
         float[] b =
-                StaffPitchTrack.localRules(
+                StaffLocalRules.localRules(
                         labels, gray, width, height, bx, bl, br, by + step * bg * .5f, bg);
         if (matching(gray, width, height, ax, ay, bx, by, gap, step, a, b)) return true;
         // A photographed staff may lose a labelled outer rule. Retain the ordinary

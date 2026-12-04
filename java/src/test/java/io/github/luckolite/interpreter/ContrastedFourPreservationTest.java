@@ -20,7 +20,7 @@ public class ContrastedFourPreservationTest {
             for (int yy = 96; yy <= 152; yy++) g[yy * 400 + xx] = 0;
         byte[] before = g.clone();
         var m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralSearch.class.getDeclaredMethod(
                         "findContrastedNumeral",
                         byte[].class,
                         int.class,

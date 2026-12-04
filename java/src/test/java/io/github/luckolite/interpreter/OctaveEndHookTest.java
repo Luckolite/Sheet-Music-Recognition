@@ -60,7 +60,7 @@ public class OctaveEndHookTest {
             for (int y = 55; y <= 56; y++) gray[y * W + x] = 0;
         for (int y = 55; y <= 66; y++) gray[y * W + 366] = 0;
         var ink = new java.util.BitSet();
-        var detect = OctaveMarkDetector.class.getDeclaredMethod("dashEnd", byte[].class,
+        var detect = OctaveDashInk.class.getDeclaredMethod("dashEnd", byte[].class,
                 int.class, int.class, float.class, float.class, float.class, float.class,
                 int.class, java.util.BitSet.class);
         detect.setAccessible(true);
@@ -103,7 +103,7 @@ public class OctaveEndHookTest {
             for (int y = top; y < top + 5; y++)
                 for (int x = 366; x <= 368; x++) gray[y * W + x] = 0;
         var hook =
-                OctaveMarkDetector.class.getDeclaredMethod(
+                OctaveDashInk.class.getDeclaredMethod(
                         "displacedDownwardDottedHook",
                         byte[].class,
                         int.class,

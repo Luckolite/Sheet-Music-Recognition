@@ -40,14 +40,16 @@ public final class ExpressiveDirectionText {
     static final String FASTER_RESTORATION = "ma piu mosso";
     static final String SECTION_SLOWER = "slower";
     static final String SECTION_MOSSO = "mosso";
+    static final String SECTION_QUICKLY = "quickly";
     private static final Pattern MODERATED_ALLEGRO = Pattern.compile("alle[gq]ro n[oe]n molto");
     private static final Pattern TEMPO_PART_CAPTION = Pattern.compile(
             "([a-z]+) (?:solo|soto|tutti|iutti)");
     private static final Pattern REHEARSAL_TEMPO_CAPTION = Pattern.compile(
             "^[A-Z] +([A-Z][a-z]+) +[A-Z][a-z].*$");
     private static final Set<String> TEMPO_MARKINGS = Set.of(
-            "adagiosissimo", "molto adagio", "largo", "lento", "adagio",
+            "adagiosissimo", "molto adagio", "largo", "lento", "adagio", "andante",
             "allegro", "presto", "prestissimo");
+    private static final Pattern TRAILING_CAPTION_PUNCTUATION = Pattern.compile("[.!]$");
     private static final Pattern RESTORATION_CAPTION = Pattern.compile(
             "(?:(?:ppp|pp|p|mp|mf|f|ff|fff)\\s+)?a\\s*tempo"
                     + "(\\s+ma\\s+pi[u�]\\s+mosso)?[.!]?");
@@ -126,30 +128,26 @@ public final class ExpressiveDirectionText {
     }
 
     private static String normalized(String printed) {
-        return COMBINING_MARKS
-                .matcher(Normalizer.normalize(printed, Normalizer.Form.NFD))
-                .replaceAll("")
-                .toLowerCase(Locale.ROOT)
-                .replace('’', '\'');
+        return COMBINING_MARKS.matcher(Normalizer.normalize(printed, Normalizer.Form.NFD))
+                .replaceAll("").toLowerCase(Locale.ROOT).replace('’', '\'');
     }
 
     static boolean changingTempo(Kind kind) {
-        return kind == Kind.RITARDANDO
-                || kind == Kind.RALLENTANDO
-                || kind == Kind.RITENUTO
-                || kind == Kind.ACCELERANDO;
+        return kind == Kind.RITARDANDO || kind == Kind.RALLENTANDO
+                || kind == Kind.RITENUTO || kind == Kind.ACCELERANDO;
     }
 
     public static List<Direction> parse(String printed) {
         if (printed == null || printed.isBlank()) return List.of();
-        var restoration = restorationCaption(printed);
+        String normalized = normalized(printed);
+        String caption = normalized.strip();
+        var restoration = restorationCaption(printed, caption);
         if (restoration != null) return List.of(restoration);
-        var sectional = sectionalTempoCaption(printed);
+        var sectional = sectionalTempoCaption(printed, caption);
         if (sectional != null) return List.of(sectional);
         if (SuddenDynamicText.parse(printed).isPresent())
             return List.of(
                     new Direction(Kind.UNRESOLVED_DIRECTION, Strength.UNSPECIFIED, printed, ""));
-        String normalized = normalized(printed);
         var result = new ArrayList<Direction>();
         int progression = -1;
         for (var rule : RULES) {
@@ -184,8 +182,7 @@ public final class ExpressiveDirectionText {
                 strength = Strength.UNSPECIFIED;
             }
             if (kind != Kind.UNRESOLVED_DIRECTION
-                    || result.stream()
-                            .noneMatch(value -> value.kind() == Kind.UNRESOLVED_DIRECTION))
+                    || result.stream().noneMatch(value -> value.kind() == Kind.UNRESOLVED_DIRECTION))
                 result.add(new Direction(kind, strength, printed, qualifiers));
         }
         MetricModulationText.parse(printed)
@@ -201,8 +198,11 @@ public final class ExpressiveDirectionText {
     }
 
     static Direction restorationCaption(String printed) {
-        if (printed == null) return null;
-        var match = RESTORATION_CAPTION.matcher(normalized(printed).strip());
+        return printed == null ? null : restorationCaption(printed, normalized(printed).strip());
+    }
+
+    private static Direction restorationCaption(String printed, String caption) {
+        var match = RESTORATION_CAPTION.matcher(caption);
         if (!match.matches()) return null;
         return new Direction(Kind.A_TEMPO, Strength.UNSPECIFIED, printed,
                 match.group(1) == null ? "" : FASTER_RESTORATION);
@@ -218,13 +218,19 @@ public final class ExpressiveDirectionText {
 
     static boolean tempoPartCaption(String printed) {
         return printed != null && TEMPO_PART_CAPTION
-                .matcher(normalized(printed).strip().replaceFirst("[.!]$", "")).matches();
+                .matcher(stripCaptionPunctuation(normalized(printed).strip())).matches();
     }
 
     static Direction sectionalTempoCaption(String printed) {
-        if (printed == null) return null;
-        String caption = normalized(printed).strip();
-        String label = caption.replaceFirst("[.!]$", "");
+        return printed == null ? null : sectionalTempoCaption(printed, normalized(printed).strip());
+    }
+
+    private static String stripCaptionPunctuation(String caption) {
+        return TRAILING_CAPTION_PUNCTUATION.matcher(caption).replaceFirst("");
+    }
+
+    private static Direction sectionalTempoCaption(String printed, String caption) {
+        String label = stripCaptionPunctuation(caption);
         if (MODERATED_ALLEGRO.matcher(label).matches()) label = "allegro non molto";
         else {
             var part = TEMPO_PART_CAPTION.matcher(label);
@@ -232,8 +238,10 @@ public final class ExpressiveDirectionText {
         }
         if (TEMPO_MARKINGS.contains(label) || label.equals("allegro non molto"))
             return new Direction(Kind.TEMPO_MARKING, Strength.UNSPECIFIED, printed, label);
-        if (caption.matches("mosso[.!]?"))
+        if (caption.equals("mosso") || caption.equals("mosso.") || caption.equals("mosso!"))
             return new Direction(Kind.A_TEMPO, Strength.UNSPECIFIED, printed, SECTION_MOSSO);
+        if (label.equals(SECTION_QUICKLY))
+            return new Direction(Kind.A_TEMPO, Strength.UNSPECIFIED, printed, SECTION_QUICKLY);
         if (label.equals("slightly slower"))
             return new Direction(Kind.RITENUTO, Strength.POCO, printed, SECTION_SLOWER);
         if (!label.equals("slower")) {

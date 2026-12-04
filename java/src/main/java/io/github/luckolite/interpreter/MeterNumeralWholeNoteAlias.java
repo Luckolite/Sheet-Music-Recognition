@@ -225,7 +225,7 @@ final class MeterNumeralWholeNoteAlias {
         float systemHeight = (region.bottom() - region.top()) * height;
         if (inset < systemHeight * .01f || inset > systemHeight * .25f) return null;
         var retained = notes.stream().filter(note -> note != alias).toList();
-        var seedCrops = MeterChangeDetector.pageCandidates(labels, gray, width, height, measures, retained).crops();
+        var seedCrops = MeterCandidateSourcePolicy.pageCandidates(labels, gray, width, height, measures, retained).crops();
         var seeds = new ArrayList<MeterChangeDetector.Crop>();
         for (var crop : seedCrops) {
             float gap = crop.gap();

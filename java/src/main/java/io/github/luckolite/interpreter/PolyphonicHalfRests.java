@@ -88,7 +88,7 @@ final class PolyphonicHalfRests {
                             c.staffIndex(),
                             c.staffCount());
             var inkDots =
-                    SixteenthRestDetector.augmentationDots(
+                    PrintedRestDotEvidence.augmentationDots(
                             gray,
                             w,
                             h,

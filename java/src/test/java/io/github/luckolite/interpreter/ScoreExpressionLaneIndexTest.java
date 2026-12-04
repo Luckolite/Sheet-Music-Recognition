@@ -150,12 +150,12 @@ public final class ScoreExpressionLaneIndexTest {
                         .toArray();
         var input = score(notes);
         var indexMethod =
-                ScoreExpressionDetector.class.getDeclaredMethod(
+                ExpressionColumns.class.getDeclaredMethod(
                         "indexNoteLanes", ScorePageInterpretation.class);
         indexMethod.setAccessible(true);
         var lanes = indexMethod.invoke(null, input);
         var columnMethod =
-                ScoreExpressionDetector.class.getDeclaredMethod(
+                ExpressionColumns.class.getDeclaredMethod(
                         "column", ScoreExpressiveEvent.class);
         columnMethod.setAccessible(true);
         var queries =
@@ -172,7 +172,7 @@ public final class ScoreExpressionLaneIndexTest {
         for (var query : queries) {
             var column = ((Optional<?>) columnMethod.invoke(null, query)).orElseThrow();
             var indexedMethod =
-                    ScoreExpressionDetector.class.getDeclaredMethod(
+                    ExpressionColumns.class.getDeclaredMethod(
                             "targetIndicesForColumn",
                             ScorePageInterpretation.class,
                             column.getClass(),

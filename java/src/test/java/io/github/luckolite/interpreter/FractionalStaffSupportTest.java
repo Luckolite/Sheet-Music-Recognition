@@ -24,7 +24,7 @@ public class FractionalStaffSupportTest {
 
     boolean proof(byte[] gray) throws Exception {
         var method =
-                OmrScoreInterpreter.class.getDeclaredMethod(
+                PrintedStaffRuleEvidence.class.getDeclaredMethod(
                         "completeContrastedFadedStaff",
                         byte[].class,
                         int.class,

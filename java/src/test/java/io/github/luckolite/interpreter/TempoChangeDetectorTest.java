@@ -44,8 +44,8 @@ public final class TempoChangeDetectorTest {
         var ledgerNote = new ScoreNoteEvent(0, .60f, 12, 0, 1, .24f, false, 0, 0, 1, 1);
         var notes = List.of(alias, entry, ledgerNote);
         assertEquals(List.of(entry.withLeadingRest(2), ledgerNote),
-                TempoChangeDetector.withoutBeatGlyphs(notes, bars, List.of(glyph), 100, 100));
-        assertEquals(notes, TempoChangeDetector.withoutBeatGlyphs(notes, bars, List.of(), 100, 100));
+                TempoEquationInk.withoutBeatGlyphs(notes, bars, List.of(glyph), 100, 100));
+        assertEquals(notes, TempoEquationInk.withoutBeatGlyphs(notes, bars, List.of(), 100, 100));
     }
 
     @Test

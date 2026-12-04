@@ -225,7 +225,7 @@ public final class TerminalDirectionRailsOriginalTest {
                         mark.left(),
                         mark.top(),
                         mark.bottom()));
-        assertEquals(3.5, ScoreRestFermataDetector.provedOnset(rest, input.rests(), notes, 4), 0);
+        assertEquals(3.5, RestFermataClock.provedOnset(rest, input.rests(), notes, 4), 0);
         var output = ScoreExpressionDetector.apply(input, List.of(), STAFFS, raw, W, H, glyphs);
         assertEquals(input, output.withExpressiveEvents(input.expressiveEvents()));
         assertArrayEquals(before, raw);

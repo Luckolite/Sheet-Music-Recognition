@@ -13,6 +13,30 @@ import java.util.zip.GZIPInputStream;
 public final class Main {
     private Main() {}
 
+    private record CameraRecovery(
+            CameraPaperBoundary.MaskedRasters rasters, TablaturePlatform.Prepared tabs,
+            SheetInterpreter.AnalyzedPage decoded) implements CameraPaperBoundary.Recovery {
+        public ScorePageInterpretation score() {
+            return decoded.score();
+        }
+    }
+
+    private static CameraRecovery retryCameraPage(
+            CameraPaperBoundary paper, ScorePageInterpretation original,
+            byte[] labels, byte[] gray, byte[] decoderGray, int width, int height,
+            SheetInterpreter.Annotations annotations, int physicalPage,
+            ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
+        return paper.retry(original, labels, gray, decoderGray, gray, width, height, rasters -> {
+            var tabs = TablaturePlatform.prepare(
+                    rasters.gray(), width, height, annotations.words(), annotations.tabWords());
+            if (!tabs.recognized().isEmpty()) return null;
+            var decoded = SheetInterpreter.analyzeWithPrintedSources(
+                    rasters.labels(), rasters.gray(), width, height, annotations, null, physicalPage,
+                    rasters.companion(), tabs, initialMeter, initialKey, standardViolin);
+            return new CameraRecovery(rasters, tabs, decoded);
+        });
+    }
+
     public static void main(String[] args) throws Exception {
         if (args.length < 5 || args.length > 11 || args.length % 2 != 1)
             throw new IllegalArgumentException(
@@ -131,7 +155,7 @@ public final class Main {
             byte[] decoderGray, int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
             ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
         if (camera == null || !annotations.tabWords().isEmpty()) return null;
-        if (!TablatureDecoder.prepare(gray, width, height, annotations.words(), annotations.tabWords())
+        if (!TablaturePlatform.prepare(gray, width, height, annotations.words(), annotations.tabWords())
                 .recognized().isEmpty()) return null;
         var rectified = camera.rectify(labels, gray, decoderGray == null ? gray : decoderGray, width, height);
         if (rectified == null) return null;
@@ -155,7 +179,7 @@ public final class Main {
             ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
         var camera = CameraCurvedPaper.detect(gray, width, height);
         if (camera == null || !annotations.tabWords().isEmpty()) return null;
-        if (!TablatureDecoder.prepare(gray, width, height, annotations.words(), annotations.tabWords())
+        if (!TablaturePlatform.prepare(gray, width, height, annotations.words(), annotations.tabWords())
                 .recognized().isEmpty()) return null;
         var rectified = camera.rectify(labels, gray, decoderGray == null ? gray : decoderGray, width, height);
         if (rectified == null) return null;
@@ -176,7 +200,7 @@ public final class Main {
     private static Map<String, Object> decodePage(byte[] labels, byte[] gray, byte[] decoderGray,
             int width, int height, SheetInterpreter.Annotations annotations, int physicalPage,
             ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
-        var preparedTabs = TablatureDecoder.prepare(
+        var preparedTabs = TablaturePlatform.prepare(
                 gray, width, height, annotations.words(), annotations.tabWords());
         var decoded =
                 SheetInterpreter.analyzeWithPrintedSources(
@@ -186,27 +210,14 @@ public final class Main {
             var paper = CameraPaperBoundary.detect(gray, width, height);
             if (paper != null) paper = paper.recoveryBoundary(decoded.score());
             if (paper != null) {
-                byte[] cleanLabels = labels.clone();
-                byte[] cleanGray = gray.clone();
-                byte[] cleanDecoderGray = decoderGray == null ? null : decoderGray.clone();
-                paper.maskOutside(cleanLabels, cleanGray, cleanDecoderGray, width, height);
-                try {
-                    var cleanTabs = TablatureDecoder.prepare(
-                            cleanGray, width, height, annotations.words(), annotations.tabWords());
-                    if (cleanTabs.recognized().isEmpty()) {
-                        var clean = SheetInterpreter.analyzeWithPrintedSources(
-                                cleanLabels, cleanGray, width, height, annotations, null, physicalPage,
-                                cleanDecoderGray, cleanTabs, initialMeter, initialKey, standardViolin);
-                        if (paper.preservesInterior(decoded.score(), clean.score(), labels, gray, width, height)) {
-                            labels = cleanLabels;
-                            gray = cleanGray;
-                            decoderGray = cleanDecoderGray;
-                            preparedTabs = cleanTabs;
-                            decoded = clean;
-                        }
-                    }
-                } catch (IllegalArgumentException unusableGeometry) {
-                    // This optional retry must leave the completed first pass available.
+                var clean = retryCameraPage(paper, decoded.score(), labels, gray, decoderGray,
+                        width, height, annotations, physicalPage, initialMeter, initialKey, standardViolin);
+                if (clean != null) {
+                    labels = clean.rasters().labels();
+                    gray = clean.rasters().gray();
+                    decoderGray = clean.rasters().companion();
+                    preparedTabs = clean.tabs();
+                    decoded = clean.decoded();
                 }
             }
         }
@@ -740,7 +751,7 @@ public final class Main {
                 }
                 fingerings = List.copyOf(combined);
             }
-            var extraTwos = ParentheticalFingerings.staffCrossedTwos(
+            var extraTwos = ParentheticalStaffFingering.staffCrossedTwos(
                     parenthetical, fingerings, score, gray, decoderGray == null ? gray : decoderGray,
                     width, height);
             var retained = new ArrayList<>(fingerings);

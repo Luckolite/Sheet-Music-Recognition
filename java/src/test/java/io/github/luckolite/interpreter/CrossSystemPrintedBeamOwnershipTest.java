@@ -53,7 +53,7 @@ public class CrossSystemPrintedBeamOwnershipTest {
         if (foreignRegion)
             regions.add(new MeasureRegion(0, 1, sameSystem ? .4f : .68f, sameSystem ? .65f : .95f));
         Method m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralOwnership.class.getDeclaredMethod(
                         "findOwnedNumeral",
                         byte[].class,
                         int.class,
@@ -133,7 +133,7 @@ public class CrossSystemPrintedBeamOwnershipTest {
                             .withStemDirection(-1));
         var bar = new MeasureRegion(0, 1, .45f, .7f);
         Method m =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralOwnership.class.getDeclaredMethod(
                         "findOwnedNumeral",
                         byte[].class,
                         int.class,

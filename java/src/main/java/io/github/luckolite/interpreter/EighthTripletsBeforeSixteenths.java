@@ -327,10 +327,10 @@ final class EighthTripletsBeforeSixteenths {
                     var bar = bars.get(i);
                     var rows = UnnumberedTripletInk.sourceRows(bar, bars, height);
                     var music = ordered.stream().map(notes::get).toList();
-                    unnumbered = ClosedArpeggioTriplets.unnumberedOpenings(
+                    unnumbered = ClosedArpeggioTripletPolicy.unnumberedOpenings(
                             source, width, height, bar, rows, music);
                     if (normalized != source && unnumbered != 0)
-                        unnumbered &= ClosedArpeggioTriplets.unnumberedOpenings(
+                        unnumbered &= ClosedArpeggioTripletPolicy.unnumberedOpenings(
                                 normalized, width, height, bar, rows, music);
                 }
                 if (wideOpening || detachedTerminal || ledgerHandoff || detachedQuartet || unnumbered != 0) {

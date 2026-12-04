@@ -26,16 +26,16 @@ public class BeamTipStaffLineTest {
 
     @Test
     public void thickerSingleBeamStillHasAStraightTip() {
-        assertTrue(OmrScoreInterpreter.narrowBeamTip(page(false, false), 300, 180, 100, 80, 16));
+        assertTrue(RawBeamShapeEvidence.narrowBeamTip(page(false, false), 300, 180, 100, 80, 16));
     }
 
     @Test
     public void horizontalStaffRuleDoesNotMakeABeamTipANote() {
-        assertTrue(OmrScoreInterpreter.narrowBeamTip(page(true, false), 300, 180, 100, 80, 16));
+        assertTrue(RawBeamShapeEvidence.narrowBeamTip(page(true, false), 300, 180, 100, 80, 16));
     }
 
     @Test
     public void roundedHeadBulgeRemainsANote() {
-        assertFalse(OmrScoreInterpreter.narrowBeamTip(page(true, true), 300, 180, 100, 80, 16));
+        assertFalse(RawBeamShapeEvidence.narrowBeamTip(page(true, true), 300, 180, 100, 80, 16));
     }
 }

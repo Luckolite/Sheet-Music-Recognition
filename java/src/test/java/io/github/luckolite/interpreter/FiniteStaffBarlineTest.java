@@ -71,12 +71,12 @@ public class FiniteStaffBarlineTest {
                 ink(raster, x, y);
                 labels[y * WIDTH + x] = OmrMeasurePostProcessor.NOTEHEAD;
             }
-        return OmrMeasurePostProcessor.provesFiniteBarline(
+        return FiniteBarlineEvidence.provesFiniteBarline(
                 labels, raster, WIDTH, HEIGHT, X, ROWS, GAP, 0);
     }
 
     private static boolean detect(byte[] raster) {
-        return OmrMeasurePostProcessor.provesFiniteBarline(null, raster, WIDTH, HEIGHT, X, ROWS, GAP, 0);
+        return FiniteBarlineEvidence.provesFiniteBarline(null, raster, WIDTH, HEIGHT, X, ROWS, GAP, 0);
     }
 
     private static byte[] staff() {

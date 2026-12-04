@@ -63,9 +63,9 @@ public class ParentheticalFingeringShapeTest {
                 List.of(new MeasureRegion(0, 1, .2f, .8f)),
                 List.of(opening, closing), 1, List.of(), List.of());
         var ink = paper();
-        assertEquals(List.of(two), ParentheticalFingerings.staffCrossedTwos(
+        assertEquals(List.of(two), ParentheticalStaffFingering.staffCrossedTwos(
                 groups, List.of(two), score, ink, ink, WIDTH, HEIGHT));
-        assertEquals(List.of(), ParentheticalFingerings.staffCrossedTwos(
+        assertEquals(List.of(), ParentheticalStaffFingering.staffCrossedTwos(
                 groups, List.of(), score, ink, ink, WIDTH, HEIGHT));
     }
 
@@ -80,7 +80,7 @@ public class ParentheticalFingeringShapeTest {
     }
 
     private static boolean tracesRuledCurve(byte[] ink, boolean opening) throws ReflectiveOperationException {
-        Method method = FingeringAnnotationFilter.class.getDeclaredMethod("opposingFingerCurve",
+        Method method = FingeringStaffRuleEvidence.class.getDeclaredMethod("opposingFingerCurve",
                 byte[].class, int.class, int.class, float.class, float.class, float.class, boolean.class);
         method.setAccessible(true);
         return (boolean) method.invoke(null, ink, WIDTH, HEIGHT, 39f, 34f, 16f, opening);
@@ -105,9 +105,6 @@ public class ParentheticalFingeringShapeTest {
     private static int direction(byte[] ink, BitSet rule) throws ReflectiveOperationException {
         var component = RawNumeralComponents.capture(ink, WIDTH, HEIGHT, 0, 0, WIDTH - 1, HEIGHT - 1,
                 () -> {}, () -> {}).components().get(0);
-        Method method = ParentheticalFingerings.class.getDeclaredMethod("curve",
-                RawNumeralComponents.Component.class, int.class, float.class, BitSet.class);
-        method.setAccessible(true);
-        return (int)method.invoke(null, component, WIDTH, 16f, rule);
+        return ParentheticalFingeringGlyphs.curve(component, WIDTH, 16f, rule, false);
     }
 }

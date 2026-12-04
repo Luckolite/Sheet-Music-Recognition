@@ -31,7 +31,7 @@ public final class ShiftedPrintedBoundaryTest {
     }
 
     static List<MeasureRegion> run(byte[] g) {
-        return PrintedMeasureRhythmGuard.preserveShiftedBoundary(RAW, FIT, g, W, H);
+        return WrittenMeasureRowPreservation.preserveShiftedBoundary(RAW, FIT, g, W, H);
     }
 
     @Test
@@ -72,7 +72,7 @@ public final class ShiftedPrintedBoundaryTest {
         var different = List.of(new MeasureRegion(.06f, .496f, .22f, .82f), FIT.get(1));
         assertEquals(
                 different,
-                PrintedMeasureRhythmGuard.preserveShiftedBoundary(RAW, different, page(), W, H));
+                WrittenMeasureRowPreservation.preserveShiftedBoundary(RAW, different, page(), W, H));
     }
 
     @Test
@@ -80,6 +80,6 @@ public final class ShiftedPrintedBoundaryTest {
         var repeated = List.of(RAW.get(0), RAW.get(0));
         assertEquals(
                 FIT,
-                PrintedMeasureRhythmGuard.preserveShiftedBoundary(repeated, FIT, page(), W, H));
+                WrittenMeasureRowPreservation.preserveShiftedBoundary(repeated, FIT, page(), W, H));
     }
 }

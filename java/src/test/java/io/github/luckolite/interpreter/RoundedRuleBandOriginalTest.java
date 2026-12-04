@@ -26,7 +26,7 @@ public class RoundedRuleBandOriginalTest {
 
     float[] refined() throws Exception {
         var m =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                FiniteBarlineEvidence.class.getDeclaredMethod(
                         "connectionStaffRows",
                         byte[].class,
                         int.class,

@@ -2,10 +2,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
-import java.lang.invoke.MethodHandles;
-import java.lang.invoke.VarHandle;
-import java.nio.ByteOrder;
-
 /** Small local contrast/rule-cleaned windows for retrying an already bounded numeral search. */
 final class TupletNumeralInk {
     private static final byte PAPER = (byte) 255;
@@ -13,8 +9,6 @@ final class TupletNumeralInk {
 
     private TupletNumeralInk() {}
 
-    private static final VarHandle PIXEL_WORD = MethodHandles.byteArrayViewVarHandle(
-            long[].class, ByteOrder.LITTLE_ENDIAN);
     private static final long LOW_BITS = 0x7f7f7f7f7f7f7f7fL;
     private static final long HIGH_BIT = 0x8080808080808080L;
     private static final long ONE_PER_BYTE = 0x0101010101010101L;
@@ -137,7 +131,7 @@ final class TupletNumeralInk {
         int count = 1;
         while (count < remaining) {
             int next = offset + count * stride;
-            if (!java.util.Arrays.equals(gray, offset, offset + width, gray, next, next + width)) break;
+            if (!PackedRasterBytes.sameRange(gray, offset, next, width)) break;
             count++;
         }
         return count;
@@ -249,12 +243,13 @@ final class TupletNumeralInk {
             int repeat = matchingRows(gray, source, ww, w, hh - y);
             int inkCount = 0;
             int x = 0;
-            for (; x <= ww - Long.BYTES; x += Long.BYTES) {
-                long grayWord = (long) PIXEL_WORD.get(gray, source + x);
+            for (; PackedRasterBytes.PREFER_PACKED_TUPLET_WINDOW && x <= ww - Long.BYTES;
+                    x += Long.BYTES) {
+                long grayWord = PackedRasterBytes.readLittleEndian(gray, source + x);
                 // The high bit in every minuend prevents borrowing across bytes.
                 long ink = (thresholdWord - (grayWord & LOW_BITS)) & HIGH_BIT;
                 ink = upperHalf ? ink | (~grayWord & HIGH_BIT) : ink & ~grayWord;
-                PIXEL_WORD.set(pixels, target + x, ((HIGH_BIT ^ ink) >>> 7) * 255);
+                PackedRasterBytes.writeLittleEndian(pixels, target + x, ((HIGH_BIT ^ ink) >>> 7) * 255);
                 inkCount += Long.bitCount(ink);
             }
             for (; x < ww; x++) {
@@ -307,7 +302,7 @@ final class TupletNumeralInk {
         if (!ruleEdges && possibleEdges)
             possibleEdges = levelRuleEdges(pixels, ww, hh, maxEdgeStroke, occupancy, true);
         if (changed) restorePaper(pixels);
-        removeSlopedRulesWithThickness(pixels, ww, hh, maxEdgeStroke);
+        removeSlopedRules(pixels, ww, hh, gap);
         return new Window(pixels, ww, hh, left, top, possibleEdges);
     }
 
@@ -318,9 +313,10 @@ final class TupletNumeralInk {
     // A removed byte still encodes the original dark pixel until both level passes end.
     private static void restorePaper(byte[] pixels) {
         int at = 0;
-        for (; at <= pixels.length - Long.BYTES; at += Long.BYTES) {
-            long word = (long) PIXEL_WORD.get(pixels, at);
-            PIXEL_WORD.set(pixels, at, word | ((word & HIGH_BIT) >>> 7));
+        for (; PackedRasterBytes.PREFER_PACKED_TUPLET_WINDOW && at <= pixels.length - Long.BYTES;
+                at += Long.BYTES) {
+            long word = PackedRasterBytes.readLittleEndian(pixels, at);
+            PackedRasterBytes.writeLittleEndian(pixels, at, word | ((word & HIGH_BIT) >>> 7));
         }
         for (; at < pixels.length; at++) {
             if (pixels[at] == ERASED_RULE) pixels[at] = PAPER;
@@ -373,10 +369,7 @@ final class TupletNumeralInk {
     }
 
     private static void removeSlopedRules(byte[] pixels, int w, int h, float gap) {
-        removeSlopedRulesWithThickness(pixels, w, h, levelRuleThickness(gap));
-    }
-
-    private static void removeSlopedRulesWithThickness(byte[] pixels, int w, int h, int max) {
+        int max = levelRuleThickness(gap);
         int first = max + 2, end = h - max - 2;
         if (first >= end || w <= 2) return;
         int missingLimit = w - (int) Math.ceil(w * .90f);
@@ -386,34 +379,46 @@ final class TupletNumeralInk {
         float center = w * .5f;
         int nonThinLimit = w - (int) Math.ceil(w * .82f);
         float[] shifts = new float[w];
-        int[] pixelOffsets = new int[w];
+        int[] shiftsByColumn = new int[w];
         int[] abovePixels = new int[w - 2], belowPixels = new int[w - 2];
         // An addition cannot move a shift across a half-pixel boundary by more
         // than this rounding bound over the entire candidate row range.
         float roundingMargin = Math.ulp(end + w * .1f);
         int maxStrokePixels = max * w, afterMaxStroke = maxStrokePixels + w;
+        final boolean linearOffsets = PackedRasterBytes.PREFER_PACKED_TUPLET_WINDOW;
         for (int angle = -4; angle <= 4; angle++) {
             if (angle == 0) continue;
             float slope = angle * .025f;
             for (int x = 0; x < w; x++) {
                 float shift = shifts[x] = slope * (x - center);
                 int rounded = Math.round(shift);
-                pixelOffsets[x] = .5f - Math.abs(shift - rounded) > roundingMargin
-                        ? rounded * w + x : Integer.MIN_VALUE;
+                shiftsByColumn[x] = .5f - Math.abs(shift - rounded) > roundingMargin
+                        ? linearOffsets ? rounded * w + x : rounded
+                        : Integer.MIN_VALUE;
             }
-            int firstValid = max * w, endValid = (lastValidRow + 1) * w;
-            // Rounded row offsets are monotone in x. If this interior sample is
-            // clipped, more than the allowed number of columns are clipped.
-            int lowSample = angle < 0 ? w - 1 - missingLimit : missingLimit;
-            int highSample = w - 1 - lowSample;
-            candidate: for (int cy = first, row = first * w; cy < end; cy++, row += w) {
-                if (projectedPixel(cy, row, w, lowSample, shifts, pixelOffsets) < firstValid
-                        || projectedPixel(cy, row, w, highSample, shifts, pixelOffsets) >= endValid)
+            int firstValid = linearOffsets ? max * w : 0;
+            int endValid = linearOffsets ? (lastValidRow + 1) * w : 0;
+            // Monotone projections beyond either interior sample cannot complete the rule.
+            int lowSample = linearOffsets ? (angle < 0 ? w - 1 - missingLimit : missingLimit) : 0;
+            int highSample = linearOffsets ? w - 1 - lowSample : 0;
+            candidate: for (int cy = first; cy < end; cy++) {
+                int row = linearOffsets ? cy * w : 0;
+                if (linearOffsets && (projectedPixel(cy, row, w, lowSample, shifts, shiftsByColumn) < firstValid
+                        || projectedPixel(cy, row, w, highSample, shifts, shiftsByColumn) >= endValid))
                     continue;
                 int missing = 0, nonThin = 0, spans = 0;
                 for (int x = 0; x < w; x++) {
-                    int offset = projectedPixel(cy, row, w, x, shifts, pixelOffsets);
-                    if (offset < firstValid || offset >= endValid || original[offset] != 0) {
+                    int y = 0;
+                    int offset;
+                    if (linearOffsets) {
+                        offset = projectedPixel(cy, row, w, x, shifts, shiftsByColumn);
+                    } else {
+                        int shift = shiftsByColumn[x];
+                        y = shift == Integer.MIN_VALUE ? Math.round(cy + shifts[x]) : cy + shift;
+                        offset = y * w + x;
+                    }
+                    if ((linearOffsets ? offset < firstValid || offset >= endValid : y < max || y > lastValidRow)
+                            || original[offset] != 0) {
                         if (++missing > missingLimit || ++nonThin > nonThinLimit)
                             continue candidate;
                         continue;
@@ -427,7 +432,8 @@ final class TupletNumeralInk {
                         if (++nonThin > nonThinLimit) continue candidate;
                         continue;
                     }
-                    if (x > 0 && x < w - 1 && offset >= firstValid + w && offset < endValid - w) {
+                    if (x > 0 && x < w - 1 && (linearOffsets
+                            ? offset >= firstValid + w && offset < endValid - w : y > max && y < lastValidRow)) {
                         abovePixels[spans] = above;
                         belowPixels[spans++] = below;
                     }

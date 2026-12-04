@@ -74,7 +74,7 @@ public class QuarterRestAttackOwnershipTest {
                     if (down ? (x <= 151 || x >= 211) : (x <= 169 || x >= 229)) gray[y * w + x] = 0;
         var target = notes.get(sameGroup ? 0 : 1);
         var rest = new ScoreRestEvent(0, position, 70 / (float) h, 46 / (float) h, 0, 2, duration);
-        return OmrScoreInterpreter.restIsSeparateAttack(
+        return WrittenRestAttackOwnership.restIsSeparateAttack(
                 rest, target, notes, new MeasureRegion(0, 1, 0, 1), gray, w, h, gap);
     }
 

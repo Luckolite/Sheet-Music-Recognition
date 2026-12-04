@@ -21,6 +21,39 @@ DEFAULT_DETAILS = dict(quarterBeatOffset=0, eventId='', targetId='', codaTargetI
                        afterJumpRepeats='DEFAULT', printedText='', evidence=[])
 
 
+# Positional note fields and their guide revisions are shared by the writer and readers.
+GUIDE_NOTE_FIELDS = (
+    ('measureIndex', 'i'), ('positionInMeasure', 'f'), ('staffStep', 'i'),
+    ('staffIndex', 'i'), ('staffCount', 'i'), ('pageY', 'f'),
+    ('tiedFromPrevious', '?'), ('augmentationDots', 'i'), ('beamCount', 'i'),
+    ('writtenAccidental', 'i'), ('unbeamedDurationBeats', 'f'), ('tupletDivisor', 'i'),
+    ('followingRestBeats', 'f'), ('articulations', 'i'), ('clefBottomDiatonic', 'i'),
+    ('crossStaffBeam', '?'), ('leadingRestBeats', 'f'), ('compactOpening', '?'),
+    ('octaveShift', 'i'),
+)
+GUIDE_NOTE_EXTENSIONS = (
+    (262, (('boundaryTies', 'i'),)),
+    (276, (('tupletNormalNotes', 'i'),)),
+    (281, (('stemDirection', 'i'),)),
+    (282, (('kind', 'B'),)),
+    (293, (('visualSize', 'B'),)),
+    (300, (('harmonicSemitones', 'B'),)),
+    (301, (('touchStep', 'b'), ('touchY', 'f'), ('touchAccidental', 'b'))),
+)
+
+
+def valid_boundary_ties(value):
+    if type(value) is not int or value < 0 or value & ~((1 << 22) - 1):
+        return False
+    if not value & 16:
+        return value <= 15
+    string = value >> 5 & 7
+    count = 6 + (value >> 8 & 1)
+    fret = value >> 9 & 63
+    effective_open = value >> 15 & 127
+    return bool(value & 15) and string < count and fret <= 36 and effective_open + fret <= 127
+
+
 def integer(value, minimum, maximum):
     if type(value) is not int or not minimum <= value <= maximum:
         raise ValueError('Invalid semantic integer')

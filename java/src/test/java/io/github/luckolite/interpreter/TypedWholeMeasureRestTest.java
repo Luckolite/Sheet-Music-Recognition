@@ -170,9 +170,9 @@ public class TypedWholeMeasureRestTest {
 
     @Test
     public void explicitFullRestNeverAddsSilenceToAnyOtherAttack() {
-        for (var n : moving(4)) assertFalse(OmrScoreInterpreter.restIsSeparateAttack(full(), n));
+        for (var n : moving(4)) assertFalse(WrittenRestAttackOwnership.restIsSeparateAttack(full(), n));
         var literal = new ScoreRestEvent(0, .5f, .15f, .03f, 0, 1, 4);
-        assertTrue(OmrScoreInterpreter.restIsSeparateAttack(literal, moving(4).get(3)));
+        assertTrue(WrittenRestAttackOwnership.restIsSeparateAttack(literal, moving(4).get(3)));
     }
 
     @Test
@@ -203,7 +203,7 @@ public class TypedWholeMeasureRestTest {
         span(4, ns);
         for (int i = 0; i < ns.size(); i++) {
             var n = ns.get(i);
-            assertFalse(OmrScoreInterpreter.restIsSeparateAttack(full(), n));
+            assertFalse(WrittenRestAttackOwnership.restIsSeparateAttack(full(), n));
             assertEquals(0, n.leadingRestBeats(), 0);
             assertEquals(0, n.followingRestBeats(), 0);
             assertEquals(

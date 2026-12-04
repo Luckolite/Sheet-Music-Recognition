@@ -202,7 +202,7 @@ public final class CurrentRestAudioContext {
                 owner = owners.get(0);
                 scope = Scope.REST;
             } else {
-                var target = ScoreExpressionDetector.currentRestTarget(current, event);
+                var target = ExpressionColumns.currentRestTarget(current, event);
                 if (target.isEmpty())
                     throw new IllegalArgumentException(
                             "Unsupported dependent Current rest evidence or grammar");
@@ -227,11 +227,11 @@ public final class CurrentRestAudioContext {
                                 new ScoreAnchor(measure, release)
                                         .canonical(frame, current.measures().size()));
             else {
-                if (PrintedTempoSpans.hasOpen(event))
+                if (PrintedTempoSpanOwnership.hasOpen(event))
                     throw new IllegalArgumentException(
                             "Open dependent Current rest direction span");
                 end =
-                        PrintedTempoSpans.preserveEnd(
+                        PrintedTempoSpanOwnership.preserveEnd(
                                 event,
                                 start,
                                 frame,

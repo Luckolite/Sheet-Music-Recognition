@@ -26,7 +26,7 @@ public class FadedStaffPhaseTest {
     private static float[] rules(boolean below, boolean omittedRule) {
         byte[][] p = page(below, omittedRule);
         assertTrue(StaffPitchTrack.needsContrast(p[1], W, H, 120, 160, 16));
-        return StaffPitchTrack.localRules(p[0], p[1], W, H, 120, 110, 130, 160, 16);
+        return StaffLocalRules.localRules(p[0], p[1], W, H, 120, 110, 130, 160, 16);
     }
 
     @Test
@@ -56,7 +56,7 @@ public class FadedStaffPhaseTest {
     @Test
     public void unambiguousShadedStaffKeepsItsOriginalPhase() {
         byte[][] p = page(false, false);
-        float[] found = StaffPitchTrack.localRules(p[0], p[1], W, H, 120, 110, 130, 144, 16);
+        float[] found = StaffLocalRules.localRules(p[0], p[1], W, H, 120, 110, 130, 144, 16);
         assertNotNull(found);
         assertEquals(144, found[0], .01f);
         assertEquals(16, found[1], .01f);

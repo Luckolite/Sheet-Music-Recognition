@@ -45,7 +45,7 @@ public final class SourceTempoClock {
                 if (event.kind() != ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
                         || event.scope() != ScoreExpressiveEvent.Scope.SCORE
                                 && event.scope() != ScoreExpressiveEvent.Scope.UNRESOLVED
-                        || !ScoreExpressionDetector.owns(event)) continue;
+                        || !ExpressionColumns.owns(event)) continue;
                 var words =
                         event.evidence().stream()
                                 .filter(e -> e.sourceId().equals("printed-expression-word"))

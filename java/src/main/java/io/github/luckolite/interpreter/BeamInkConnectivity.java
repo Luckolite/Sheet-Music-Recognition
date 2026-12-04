@@ -12,6 +12,89 @@ final class BeamInkConnectivity {
     }
 
     static boolean connected(
+            byte[] gray, int width, int height, int ax, int ay, int bx, int by, float gap,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        var memo = quarterBudget == null ? ACTIVE.get() : null;
+        if (memo != null && gray != null && memo.raster == gray && Float.isFinite(gap) && gap >= 2) {
+            var key = new Query(width, height, ax, ay, bx, by, radius(gap));
+            var previous = memo.results.get(key);
+            if (previous != null) return previous;
+            boolean connected = connectedUncached(gray, width, height, ax, ay, bx, by, gap, null, memo);
+            if (memo.results.size() < ConnectionMemo.MAX_CONNECTIONS) memo.results.put(key, connected);
+            return connected;
+        }
+        return connectedUncached(gray, width, height, ax, ay, bx, by, gap, quarterBudget, null);
+    }
+
+    private static int radius(float gap) {
+        return Math.max(2, Math.round(gap * .22f));
+    }
+
+    private static final ThreadLocal<ConnectionMemo> ACTIVE = new ThreadLocal<>();
+
+    static ConnectionMemo memoizeConnections() {
+        var memo = new ConnectionMemo(ACTIVE.get());
+        ACTIVE.set(memo);
+        return memo;
+    }
+
+    static void bindPreparedRaster(byte[] gray) {
+        var memo = ACTIVE.get();
+        if (memo != null) memo.select(gray);
+    }
+
+    static SeparateBeamGroups.TipMemo tipMemo(byte[] gray, int width, int height) {
+        var memo = ACTIVE.get();
+        if (memo == null || gray == null || gray != memo.raster) return null;
+        if (memo.tip == null || !memo.tip.matches(width, height))
+            memo.tip = new SeparateBeamGroups.TipMemo(width, height);
+        return memo.tip;
+    }
+
+    private record Query(int width, int height, int ax, int ay, int bx, int by, int radius) {}
+
+    /** The selected page raster remains read-only for this scope. */
+    static final class ConnectionMemo implements AutoCloseable {
+        private static final int MAX_CONNECTIONS = 4096;
+        private final ConnectionMemo previous;
+        private final java.util.Map<Query, Boolean> results = new java.util.HashMap<>();
+        private static final int MAX_SCRATCH_PIXELS = 65_536;
+        private boolean[] seen = new boolean[0];
+        private int[] queue = new int[0];
+        private int[] centerline = new int[0];
+        private byte[] raster;
+        private SeparateBeamGroups.TipMemo tip;
+
+        private ConnectionMemo(ConnectionMemo previous) {
+            this.previous = previous;
+        }
+
+        private void prepareSearch(int pixels, int columns) {
+            if (seen.length < pixels) {
+                seen = new boolean[pixels];
+                queue = new int[pixels];
+            } else {
+                java.util.Arrays.fill(seen, 0, pixels, false);
+            }
+            if (centerline.length < columns) centerline = new int[columns];
+        }
+
+        private void select(byte[] gray) {
+            if (raster != gray) {
+                raster = gray;
+                results.clear();
+                tip = null;
+            }
+        }
+
+        @Override
+        public void close() {
+            if (previous == null) ACTIVE.remove();
+            else ACTIVE.set(previous);
+        }
+    }
+
+    private static boolean connectedUncached(
             byte[] gray,
             int width,
             int height,
@@ -20,12 +103,12 @@ final class BeamInkConnectivity {
             int bx,
             int by,
             float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
+            FaintQuarterRestInk.Budget quarterBudget, ConnectionMemo memo) {
         if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
         if (gray == null || gray.length != (long) width * height || bx <= ax || gap < 2)
             return false;
-        int left = ax + 2, right = bx - 2, radius = Math.max(2, Math.round(gap * .22f));
+        int left = ax + 2, right = bx - 2, radius = radius(gap);
         int top = Math.max(0, Math.min(ay, by) - radius),
                 bottom = Math.min(height - 1, Math.max(ay, by) + radius);
         if (left < 0 || right >= width || right <= left) return false;
@@ -39,25 +122,25 @@ final class BeamInkConnectivity {
         }
 
         int w = right - left + 1, h = bottom - top + 1;
-        boolean[] seen =
-                (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        (Math.max(0L, (long) (w * h))) + 1,
-                                        32L * 1 + 8L * (Math.max(0L, (long) (w * h))))
-                        ? new boolean[w * h]
-                        : null);
-        int[] queue =
-                (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        (Math.max(0L, (long) (w * h))) + 1,
-                                        32L * 1 + 8L * (Math.max(0L, (long) (w * h))))
-                        ? new int[w * h]
-                        : null);
+        int pixels = w * h;
+        boolean[] seen;
+        int[] queue;
         int[] centerline = null;
-        if (quarterBudget == null) {
-            centerline = new int[w];
-            for (int i = 0; i < w; i++) centerline[i] = lineAt(left + i, ax, ay, bx, by);
+        if (memo != null && pixels > 0 && pixels <= ConnectionMemo.MAX_SCRATCH_PIXELS) {
+            memo.prepareSearch(pixels, w);
+            seen = memo.seen;
+            queue = memo.queue;
+            centerline = memo.centerline;
+        } else {
+            long boundedPixels = Math.max(0L, pixels);
+            seen = quarterBudget == null || quarterBudget.allocate(boundedPixels + 1, 32 + 8L * boundedPixels)
+                    ? new boolean[pixels] : null;
+            queue = quarterBudget == null || quarterBudget.allocate(boundedPixels + 1, 32 + 8L * boundedPixels)
+                    ? new int[pixels] : null;
+            if (quarterBudget == null) centerline = new int[w];
         }
+        if (centerline != null)
+            for (int i = 0; i < w; i++) centerline[i] = lineAt(left + i, ax, ay, bx, by);
         int size = 0, take = 0;
         {
             if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);

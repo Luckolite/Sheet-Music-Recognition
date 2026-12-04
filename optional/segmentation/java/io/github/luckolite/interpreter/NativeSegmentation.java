@@ -15,9 +15,11 @@ import java.security.MessageDigest;
 import java.util.List;
 import java.util.Map;
 
-/** Windows segmentation candidate using the app model converted to ONNX. */
+/** Stock segmentation using the pinned ONNX model. */
 public final class NativeSegmentation implements AutoCloseable {
-    private static final int WINDOW = SegmentationTiles.WINDOW;
+    private static final int WINDOW = SegmentationTileGeometry.WINDOW;
+    private static final byte[] TILE_EDGE_WEIGHTS = StockSegmentationPolicy.USE_ARRAY_PREDICTIONS
+            ? null : SegmentationTileGeometry.edgeScores();
     public static final String MODEL_SHA256 =
             "e436efe12ddc598add9540378d6772622a2ad9d7bdb1f9d4c0ab87e3144402a7";
     private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
@@ -67,15 +69,34 @@ public final class NativeSegmentation implements AutoCloseable {
         int plane = WINDOW * WINDOW;
         long[] whitePrediction = cachedWhitePrediction.get();
         if (whitePrediction == closedWhitePrediction) whitePrediction = null;
-        boolean verifiedWhite = whitePrediction != null;
-        List<Integer> yStarts = SegmentationTiles.tileStarts(height);
-        List<Integer> xStarts = SegmentationTiles.tileStarts(width);
+        boolean verifiedWhite;
+        if (StockSegmentationPolicy.USE_ARRAY_PREDICTIONS) verifiedWhite = whitePrediction != null;
+        List<Integer> yStarts = SegmentationTileGeometry.tileStarts(height);
+        List<Integer> xStarts = SegmentationTileGeometry.tileStarts(width);
         for (int top : yStarts) for (int left : xStarts) {
             boolean exactWhite = ExactWhiteTileInput.packReplicatedTile(
                     input, gray, width, height, left, top, WINDOW);
+            int rows, columns;
+            if (!StockSegmentationPolicy.USE_ARRAY_PREDICTIONS) {
+                rows = Math.min(WINDOW, height - top);
+                columns = Math.min(WINDOW, width - left);
+            }
             if (exactWhite && whitePrediction != null) {
-                if (!verifiedWhite) validate(whitePrediction, confidence, width, height, left, top);
-                SegmentationTiles.stitch(whitePrediction, labels, confidence, width, height, left, top);
+                if (StockSegmentationPolicy.USE_ARRAY_PREDICTIONS) {
+                    if (!verifiedWhite) validate(whitePrediction, confidence, width, height, left, top);
+                    SegmentationTiles.stitch(whitePrediction, labels, confidence, width, height, left, top);
+                } else {
+                    for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++) {
+                        int destination = (top + y) * width + left + x;
+                        int edge = TILE_EDGE_WEIGHTS[y * WINDOW + x] & 255;
+                        if (edge >= (confidence[destination] & 255)) {
+                            long value = whitePrediction[y * WINDOW + x];
+                            if (value < 0 || value > 5) throw new OrtException("Invalid segmentation class");
+                            labels[destination] = (byte) value;
+                            confidence[destination] = (byte) edge;
+                        }
+                    }
+                }
                 continue;
             }
             try (var tensor = OnnxTensor.createTensor(environment, FloatBuffer.wrap(input),
@@ -83,22 +104,40 @@ public final class NativeSegmentation implements AutoCloseable {
                  var output = session.run(Map.of(inputName, tensor))) {
                 LongBuffer prediction = ((OnnxTensor) output.get(0)).getLongBuffer();
                 if (prediction.remaining() != plane) throw new OrtException("Unexpected segmentation output");
-                long[] values;
-                if (prediction.hasArray() && prediction.arrayOffset() == 0 && prediction.position() == 0
-                        && prediction.array().length == plane) {
-                    values = prediction.array();
+                if (StockSegmentationPolicy.USE_ARRAY_PREDICTIONS) {
+                    long[] values;
+                    if (prediction.hasArray() && prediction.arrayOffset() == 0 && prediction.position() == 0
+                            && prediction.array().length == plane) {
+                        values = prediction.array();
+                    } else {
+                        values = new long[plane];
+                        prediction.get(0, values);
+                    }
+                    // Keep the actual model's output, never an assumed background class.
+                    boolean valid = ExactWhiteTileInput.cacheablePrediction(values, plane);
+                    if (!valid) validate(values, confidence, width, height, left, top);
+                    if (exactWhite) {
+                        whitePrediction = values;
+                        verifiedWhite = valid;
+                    }
+                    SegmentationTiles.stitch(values, labels, confidence, width, height, left, top);
                 } else {
-                    values = new long[plane];
-                    prediction.get(0, values);
+                    if (exactWhite) {
+                        // Keep the actual model's output, never an assumed background class.
+                        whitePrediction = new long[plane];
+                        prediction.duplicate().get(whitePrediction);
+                    }
+                    for (int y = 0; y < rows; y++) for (int x = 0; x < columns; x++) {
+                        int destination = (top + y) * width + left + x;
+                        int edge = TILE_EDGE_WEIGHTS[y * WINDOW + x] & 255;
+                        if (edge >= (confidence[destination] & 255)) {
+                            long value = prediction.get(y * WINDOW + x);
+                            if (value < 0 || value > 5) throw new OrtException("Invalid segmentation class");
+                            labels[destination] = (byte) value;
+                            confidence[destination] = (byte) edge;
+                        }
+                    }
                 }
-                // Keep the actual model's output, never an assumed background class.
-                boolean valid = ExactWhiteTileInput.cacheablePrediction(values, plane);
-                if (!valid) validate(values, confidence, width, height, left, top);
-                if (exactWhite) {
-                    whitePrediction = values;
-                    verifiedWhite = valid;
-                }
-                SegmentationTiles.stitch(values, labels, confidence, width, height, left, top);
             }
         }
         // Promote only after every tile and all tensor/result closes have succeeded.
@@ -117,7 +156,7 @@ public final class NativeSegmentation implements AutoCloseable {
     }
 
     private void clearWhitePredictionAfterFailure() {
-        for (; ; ) {
+        for (;;) {
             long[] current = cachedWhitePrediction.get();
             if (current == closedWhitePrediction) return;
             if (cachedWhitePrediction.compareAndSet(current, null)) return;

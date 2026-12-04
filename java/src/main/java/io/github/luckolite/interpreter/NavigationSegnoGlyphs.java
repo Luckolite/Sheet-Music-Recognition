@@ -44,12 +44,12 @@ final class NavigationSegnoGlyphs {
                 if (threshold == 140 && !hasIntermediateInk) break;
                 if (!fresh || threshold != 80) Arrays.fill(seen, 0, bandSize, false);
                 for (int seed = 0; seed < bandSize; seed++) {
-                    if (seen[seed]) continue;
                     int tone = gray[offset + seed] & 255;
                     if (tone > threshold) {
-                        if (threshold == 80 && tone <= 140) hasIntermediateInk = true;
+                        if (!hasIntermediateInk && tone <= 140) hasIntermediateInk = true;
                         continue;
                     }
+                    if (seen[seed]) continue;
                     int take = 0, size = 1, l = width, r = -1, t = seed / width, b = t;
                     queue[0] = seed;
                     seen[seed] = true;

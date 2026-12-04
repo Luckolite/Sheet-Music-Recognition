@@ -3,15 +3,25 @@
 package io.github.luckolite.interpreter;
 
 import java.util.*;
+import java.util.regex.Pattern;
 
 /** A complete metronome equation below a printed part header can own the opening staff. */
 final class OpeningPartTempo {
-    // Reuse ScoreCreditsDetector's instrument/voice label vocabulary and its short part aliases.
-    private static final java.util.regex.Pattern INSTRUMENT = java.util.regex.Pattern.compile(
-            "(?iu)^(?:for\\h+)?(?:(?:soprano|alto|tenor|bass|treble|descant)\\h+)?(?:violin|viola|cello|piano|harp|guitar|flute|clarinet|oboe|bassoon|trumpet|trombone|horn|tuba|saxophone|recorder|percussion|drums|voices?|vocals?|vln[.]|vla[.]|vc[.]|fl[.]|cl[.]|ob[.]|bsn[.]|pno[.])(?:\\h+(?:solo|duet|part|[1-9]|I{1,3}))?$");
+    private static final int MIN_PACKED_WIDTH = 48;
+    private static final int INK_THRESHOLD = 165;
+    private static final long BYTE_HIGH_BITS = 0x8080808080808080L;
+    private static final long THRESHOLD_LOW_BITS = 0x0101010101010101L * (INK_THRESHOLD - 128);
+
+
+    private static final class InstrumentLabels {
+        // Reuse ScoreCreditsDetector's instrument/voice label vocabulary and its short part aliases.
+        private static final Pattern INSTRUMENT = Pattern.compile(
+                "(?iu)^(?:for\\h+)?(?:(?:soprano|alto|tenor|bass|treble|descant)\\h+)?(?:violin|viola|cello|piano|harp|guitar|flute|clarinet|oboe|bassoon|trumpet|trombone|horn|tuba|saxophone|recorder|percussion|drums|voices?|vocals?|vln[.]|vla[.]|vc[.]|fl[.]|cl[.]|ob[.]|bsn[.]|pno[.])(?:\\h+(?:solo|duet|part|[1-9]|I{1,3}))?$");
+    }
 
     static boolean part(String value) {
-        return value != null && value.length() <= 80 && INSTRUMENT.matcher(value.strip()).matches();
+        return value != null && value.length() <= 80
+                && InstrumentLabels.INSTRUMENT.matcher(value.strip()).matches();
     }
 
     static boolean valid(PlayingTechniqueDetector.Word w) {
@@ -48,7 +58,7 @@ final class OpeningPartTempo {
             List<PlayingTechniqueDetector.Word> words, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<PlayingTechniqueDetector.Staff> staffs,
             List<ScoreNoteEvent> notes) {
-        if (!ScorePageTimeline.hasTitledOpening(words, gray, width, height, measures)) return null;
+        if (!TitledOpeningRecognition.hasTitledOpening(words, gray, width, height, measures)) return null;
         var first = measures.get(0);
         var staff = staffs.stream().filter(s -> s.count() == 1 && s.index() == 0 && s.gap() >= 8
                         && s.top() >= first.top() * height
@@ -132,20 +142,40 @@ final class OpeningPartTempo {
         long area = (long) (right - left + 1) * (bottom - top + 1);
         if (area < 9 || area > 500000) return false;
         float inkLimit = area * .75f;
+        // Narrow labels are faster with the scalar walk on the portable raster backend.
+        int packedEnd = right - left + 1 >= MIN_PACKED_WIDTH ? right - (Long.BYTES - 1) : left - 1;
         int ink = 0, minX = right, maxX = left, minY = bottom, maxY = top;
-        for (int y = top; y <= bottom; y++)
-            for (int x = left; x <= right; x++)
-                if ((gray[y * width + x] & 255) < 165) {
-                    if (++ink > inkLimit) return false;
-                    minX = Math.min(minX, x);
-                    maxX = Math.max(maxX, x);
-                    minY = Math.min(minY, y);
-                    maxY = Math.max(maxY, y);
+        for (int y = top; y <= bottom; y++) {
+            int row = y * width, x = left;
+            int count = 0, firstInk = right, lastInk = left;
+            for (; x <= packedEnd; x += Long.BYTES) {
+                long samples = PackedRasterBytes.readLittleEndian(gray, row + x);
+                // The high bit in each lane prevents borrow into an adjacent raster byte.
+                long dark = ~(((samples | BYTE_HIGH_BITS) - THRESHOLD_LOW_BITS) & samples) & BYTE_HIGH_BITS;
+                if (dark == 0) continue;
+                if (count == 0) firstInk = x + Long.numberOfTrailingZeros(dark) / 8;
+                lastInk = x + (63 - Long.numberOfLeadingZeros(dark)) / 8;
+                count += Long.bitCount(dark);
+            }
+            for (; x <= right; x++) {
+                if ((gray[row + x] & 255) < INK_THRESHOLD) {
+                    if (count++ == 0) firstInk = x;
+                    lastInk = x;
                 }
+            }
+            if (count == 0) continue;
+            ink += count;
+            if (ink > inkLimit) return false;
+            minX = Math.min(minX, firstInk);
+            maxX = Math.max(maxX, lastInk);
+            minY = Math.min(minY, y);
+            maxY = y;
+        }
         return ink >= Math.max(8, area * .015f)
                 && maxX - minX >= (right - left) * .5f
                 && maxY - minY >= (bottom - top) * .4f;
     }
+
 
     static int firstMeasure(List<MeasureRegion> measures) {
         if (measures == null || measures.isEmpty()) return -1;

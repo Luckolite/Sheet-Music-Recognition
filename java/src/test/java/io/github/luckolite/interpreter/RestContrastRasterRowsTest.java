@@ -23,7 +23,7 @@ public class RestContrastRasterRowsTest {
     }
 
     boolean read(float gap) {
-        return CompactQuarterRestContour.hasContrastedInk(gray, W, 30, 40, 0, 22, lines, 0, gap);
+        return QuarterRestRasterEvidence.hasContrastedInk(gray, W, 30, 40, 0, 22, lines, 0, gap);
     }
 
     @Test

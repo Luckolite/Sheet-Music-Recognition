@@ -40,7 +40,7 @@ public final class MeterOnlyCourtesyTailTest {
     }
 
     static boolean detect(Page p) {
-        return OmrMeasurePostProcessor.courtesySignatureTail(
+        return MeasureHeaderEvidence.courtesySignatureTail(
                 p.labels, p.gray, W, H, LEFT, RIGHT, TOP, BOTTOM, GAP, 35, 150);
     }
 

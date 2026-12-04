@@ -38,12 +38,12 @@ public final class EarlySlurRibbonTest {
         int width = 400, height = 170;
         var ink = new byte[width * height];
         Arrays.fill(ink, (byte) 255);
-        assertEquals(-1, OctaveMarkDetector.earlySlurRibbonEnd(
+        assertEquals(-1, OctaveDottedRibbonInk.earlySlurRibbonEnd(
                 ink, width, height, NUMERAL_RIGHT, NUMERAL_TOP, 24), 0);
     }
 
     private static float end(byte[] ink) {
-        return OctaveMarkDetector.earlySlurRibbonEnd(
+        return OctaveDottedRibbonInk.earlySlurRibbonEnd(
                 ink, WIDTH, HEIGHT, NUMERAL_RIGHT, NUMERAL_TOP, GAP);
     }
 

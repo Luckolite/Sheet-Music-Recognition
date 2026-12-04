@@ -8,14 +8,24 @@ import java.util.List;
 
 /** Conservative detector for printed note-equals-number tempo marks. */
 final class TempoChangeDetector {
-    private static final java.util.regex.Pattern ISOLATED_DIGITS =
+    static final boolean PROVES_SPLIT_DECIMALS = PrintedTempoSpanPolicy.PROVES_SPLIT_DECIMALS;
+    static final boolean CHECKS_LOW_RATE_TWICE = PrintedTempoSpanPolicy.CHECKS_LOW_RATE_TWICE;
+    static final boolean ACCEPTS_ROOT_EQUALS = PrintedTempoSpanPolicy.ACCEPTS_ROOT_EQUALS;
+    static final boolean SKIPS_EMPTY_TEMPO_SEARCH = PrintedTempoSpanPolicy.SKIPS_EMPTY_TEMPO_SEARCH;
+
+    static final java.util.regex.Pattern ISOLATED_DIGITS =
             java.util.regex.Pattern.compile("([0-9]{2,3})[)\\]]?");
-    private static final java.util.regex.Pattern DECIMAL_EQUATION =
+    static final java.util.regex.Pattern APPROXIMATE_EQUATION =
+                java.util.regex.Pattern.compile(
+                        "^[♩♪♫♬√J.•]?\\s*=\\s*(?:ca\\.?|c\\.|circa|~|\u2248)\\s*([0-9]{2,3})$",
+                        java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    static final java.util.regex.Pattern DECIMAL_EQUATION =
             java.util.regex.Pattern.compile("^[Jj♩♪.]?\\s*=\\s*([0-9]{2,3})\\.([0-9]{1,17})$");
-    private static final java.util.regex.Pattern RANGE_EQUATION =
+    static final java.util.regex.Pattern RANGE_EQUATION =
             java.util.regex.Pattern.compile("^[^=0-9]*=\\s*([0-9]{2,3})\\s*[-–—]\\s*([0-9]{2,3})\\s*[)\\]]?$");
 
-    private static final int MIN_HALF_NOTE_RATE = 20;
+    static final int MIN_HALF_NOTE_RATE = 20;
 
     private TempoChangeDetector() {}
 
@@ -26,189 +36,10 @@ final class TempoChangeDetector {
             byte[] gray,
             int width,
             int height) {
-        var result = new ArrayList<>(tokens);
-        if (gray == null || gray.length != width * height) return List.copyOf(result);
-        for (var word : words) {
-            String text = word.text().trim();
-            // A split OCR word can retain the equation's closing parenthesis or bracket.
-            // Its original raster box still has to prove both the equals sign and beat note.
-            var isolated = ISOLATED_DIGITS.matcher(text);
-            boolean merged = !isolated.matches();
-            MeasureNumberReconciler.NumberToken token;
-            if (merged) {
-                token = equalsPrefixedDigits(word, gray, width, height);
-                if (token == null) continue;
-            } else {
-                int value = Integer.parseInt(isolated.group(1));
-                if (value < MIN_HALF_NOTE_RATE || value > 400) continue;
-                token =
-                        new MeasureNumberReconciler.NumberToken(
-                                value, word.left(), word.top(), word.right(), word.bottom());
-            }
-            int value = token.value();
-            int equals = equalsSignLeft(token, gray, width, height);
-            if (equals < 0) continue;
-            var bounded = printedDigitBounds(token, gray, width, height);
-            {
-                int[] anchor = {-1};
-                int digitHeight = printedDigitHeight(bounded, gray, width, height);
-                double unit =
-                        printedBeatUnitWithDigitHeight(
-                                bounded, gray, width, height, equals, 200, digitHeight, anchor);
-                if (!Double.isFinite(unit))
-                    unit =
-                            printedBeatUnitWithDigitHeight(
-                                    bounded, gray, width, height, equals, 165, digitHeight, anchor);
-                if (!Double.isFinite(unit) || anchor[0] < 0 || value < 24 && unit < 2) continue;
-                // The printed beat note owns the direction start, before OCR's equals/digit edge.
-                token =
-                        new MeasureNumberReconciler.NumberToken(
-                                value,
-                                bounded.left(),
-                                bounded.top(),
-                                bounded.right(),
-                                bounded.bottom(),
-                                anchor[0] / (float) width);
-            }
-            final var accepted = token;
-            // Replace only an overlapping OCR estimate that cannot prove its equals sign.
-            result.removeIf(
-                    old ->
-                            old.value() == accepted.value()
-                                    && old.left() < word.right()
-                                    && old.right() > word.left()
-                                    && old.top() < word.bottom()
-                                    && old.bottom() > word.top()
-                                    && equalsSignLeft(old, gray, width, height) < 0);
-            if (result.stream()
-                    .noneMatch(
-                            old ->
-                                    old.value() == accepted.value()
-                                            && old.left() < word.right()
-                                            && old.right() > word.left()
-                                            && old.top() < word.bottom()
-                                            && old.bottom() > word.top())) result.add(accepted);
-        }
-        return List.copyOf(result);
+        return TempoEquationDetection.withIsolatedDigits(tokens, words, gray, width, height);
     }
 
     /** Merged OCR still needs separate printed digits and a complete optical tempo equation. */
-    private static MeasureNumberReconciler.NumberToken equalsPrefixedDigits(
-            PlayingTechniqueDetector.Word word, byte[] gray, int width, int height) {
-        String text = word.text().trim();
-        var match =
-                java.util.regex.Pattern.compile(
-                                "^(?:[Jj♩♪]\\s*\\.?\\s*)?=\\s*([0-9]{2,3})(?![0-9])")
-                        .matcher(text);
-        if (!match.find() || text.substring(match.end()).trim().matches("[-–—/].*|[.,]\\s*[0-9].*"))
-            return null;
-        int value = Integer.parseInt(match.group(1)), digits = match.group(1).length();
-        if (value < MIN_HALF_NOTE_RATE
-                || value > 400
-                || width < 1
-                || height < 1
-                || gray.length != (long) width * height
-                || !Float.isFinite(word.left())
-                || !Float.isFinite(word.right())
-                || !Float.isFinite(word.top())
-                || !Float.isFinite(word.bottom())
-                || word.left() < 0
-                || word.top() < 0
-                || word.right() > 1
-                || word.bottom() > 1) return null;
-        int left = Math.round(word.left() * width),
-                right = Math.min(width - 1, Math.round(word.right() * width));
-        int top = Math.round(word.top() * height),
-                bottom = Math.min(height - 1, Math.round(word.bottom() * height));
-        int w = right - left + 1, h = bottom - top + 1;
-        if (w < 1 || h < 3 || (long) w * h > 500_000) return null;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        List<int[]> parts = new ArrayList<>();
-        for (int sy = 0; sy < h; sy++)
-            for (int sx = 0; sx < w; sx++) {
-                int seed = sy * w + sx;
-                if (seen[seed] || (gray[(top + sy) * width + left + sx] & 255) > 155) continue;
-                int read = 0, count = 1, minX = sx, maxX = sx, minY = sy, maxY = sy;
-                seen[seed] = true;
-                queue[0] = seed;
-                while (read < count) {
-                    int at = queue[read++], x = at % w, y = at / w;
-                    minX = Math.min(minX, x);
-                    maxX = Math.max(maxX, x);
-                    minY = Math.min(minY, y);
-                    maxY = Math.max(maxY, y);
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = x + dx, ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-                            int next = ny * w + nx;
-                            if (!seen[next]
-                                    && (gray[(top + ny) * width + left + nx] & 255) <= 155) {
-                                seen[next] = true;
-                                queue[count++] = next;
-                            }
-                        }
-                }
-                if (count >= 3)
-                    parts.add(new int[] {left + minX, top + minY, left + maxX, top + maxY, count});
-            }
-        parts.sort(Comparator.comparingInt(p -> p[0]));
-        int[] first = null, previous = null;
-        int n = 0, l = width, r = -1, t = height, b = -1;
-        for (int[] part : parts) {
-            int pw = part[2] - part[0] + 1, ph = part[3] - part[1] + 1;
-            if (ph < h * .35f) continue;
-            if (first == null && beforePrintedEquals(part, parts, h)) continue;
-            if (pw > ph * .95f) return null;
-            if (first == null) first = part;
-            int fh = first[3] - first[1] + 1;
-            if (Math.abs(part[1] - first[1]) > Math.max(2, fh * .2f)
-                    || Math.abs(part[3] - first[3]) > Math.max(2, fh * .2f)
-                    || previous != null
-                            && (part[0] <= previous[2] || part[0] - previous[2] > fh * .65f))
-                return null;
-            l = Math.min(l, part[0]);
-            r = Math.max(r, part[2]);
-            t = Math.min(t, part[1]);
-            b = Math.max(b, part[3]);
-            previous = part;
-            if (++n == digits) break;
-        }
-        return n == digits
-                ? new MeasureNumberReconciler.NumberToken(
-                        value,
-                        l / (float) width,
-                        t / (float) height,
-                        r / (float) width,
-                        b / (float) height)
-                : null;
-    }
-
-    /** OCR can include the beat glyph even when its text begins at the equals sign. */
-    private static boolean beforePrintedEquals(int[] part, List<int[]> parts, int height) {
-        for (int i = 0; i < parts.size(); i++) {
-            var a = parts.get(i);
-            int aw = a[2] - a[0] + 1, ah = a[3] - a[1] + 1;
-            if (a[0] <= part[2]
-                    || a[0] - part[2] > height
-                    || aw < 3
-                    || aw < ah * 2
-                    || ah > height * .2f) continue;
-            for (int j = i + 1; j < parts.size(); j++) {
-                var b = parts.get(j);
-                int bw = b[2] - b[0] + 1, bh = b[3] - b[1] + 1;
-                if (bw < 3 || bw < bh * 2 || bh > height * .2f) continue;
-                float separation = Math.abs((a[1] + a[3] - b[1] - b[3]) * .5f);
-                int overlap = Math.min(a[2], b[2]) - Math.max(a[0], b[0]) + 1;
-                if (overlap >= Math.max(aw, bw) * .7f
-                        && separation >= 2
-                        && separation <= height * .5f) return true;
-            }
-        }
-        return false;
-    }
-
     static List<ScoreTempoChange> detect(
             List<MeasureNumberReconciler.NumberToken> tokens,
             byte[] gray,
@@ -216,243 +47,30 @@ final class TempoChangeDetector {
             int height,
             List<MeasureRegion> measures) {
         return detectProved(tokens, gray, width, height, measures, java.util.Map.of(),
-                java.util.Map.of(), new DirectionGeometry(gray, width, height, measures));
+                java.util.Map.of(), new TempoDirectionGeometry(gray, width, height, measures));
     }
 
-    private static List<ScoreTempoChange> detectProved(
+    static List<ScoreTempoChange> detectProved(
             List<MeasureNumberReconciler.NumberToken> tokens,
             byte[] gray, int width, int height, List<MeasureRegion> measures,
             java.util.Map<MeasureNumberReconciler.NumberToken, Integer> provedEquals,
             java.util.Map<MeasureNumberReconciler.NumberToken, Double> decimalRates,
-            DirectionGeometry geometry) {
-        return detectProved(tokens, gray, width, height, measures, provedEquals, decimalRates, geometry, null, List.of());
+            TempoDirectionGeometry geometry) {
+        return TempoEquationDetection.detectProved(tokens, gray, width, height, measures, provedEquals, decimalRates,
+                geometry, null, List.of(),
+                PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT ? java.util.Set.of() : null,
+                PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT ? List.of() : null,
+                PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT ? List.of() : null);
     }
 
-    private static List<ScoreTempoChange> detectProved(
-            List<MeasureNumberReconciler.NumberToken> tokens,
-            byte[] gray, int width, int height, List<MeasureRegion> measures,
-            java.util.Map<MeasureNumberReconciler.NumberToken, Integer> provedEquals,
-            java.util.Map<MeasureNumberReconciler.NumberToken, Double> decimalRates,
-            DirectionGeometry geometry, List<BeatGlyph> beatGlyphs,
-            List<PlayingTechniqueDetector.Word> words) {
-        if (tokens == null
-                || tokens.isEmpty()
-                || gray == null
-                || gray.length != width * height
-                || width <= 0
-                || height <= 0
-                || measures == null
-                || measures.isEmpty()) return List.of();
-        var result = new ArrayList<ProvedTempo>();
-        // Measure boxes include clefs and ledger ink above the actual staff.
-        // Use a verified five-line top for direction ownership, never for score geometry.
-        // The verified staff top is needed only after a token has an actual tempo equation.
-        // Keep the original eager failure route for malformed lists or overflow-sized rasters.
-        List<MeasureRegion> directionMeasures =
-                canDeferStaffSearch(tokens, gray, width, height, measures)
-                        ? null
-                        : geometry.measures();
-        for (MeasureNumberReconciler.NumberToken token : tokens) {
-            if (token.value() < MIN_HALF_NOTE_RATE || token.value() > 400) continue;
-            double rate = decimalRates.getOrDefault(token, (double) token.value());
-            boolean provedApproximation = provedEquals.containsKey(token);
-            int equalsLeft =
-                    provedApproximation
-                            ? provedEquals.get(token)
-                            : equalsSignLeft(token, gray, width, height);
-            if (equalsLeft < 0) continue;
-            if (directionMeasures == null)
-                directionMeasures = geometry.measures();
-            token = printedDigitBounds(token, gray, width, height);
-            float equationLeft = provedEquationLeft(token, gray, width, height, equalsLeft);
-            // A direction such as "Lento, poco rubato (quarter = c. 88)" starts at the
-            // change; the digits can extend to the next bar. Keep their ink box for symbol
-            // recognition, but attach the change to the start of its OCR direction line.
-            var anchor =
-                    new MeasureNumberReconciler.NumberToken(
-                            token.value(),
-                            token.annotationLeft(),
-                            token.top(),
-                            token.annotationLeft() + (token.right() - token.left()),
-                            token.bottom());
-            int measureIndex =
-                    nearestFollowingMeasure(
-                            anchor,
-                            directionMeasures,
-                            token.annotationLeft() >= token.left() - .001f);
-            // OCR may include the tempo note/equal sign in a line starting left of
-            // the first bar. The verified digits may still clearly belong to the
-            // opening staff. Do not relax ink checks or relocate later directions.
-            if (measureIndex < 0 && nearestFollowingMeasure(token, directionMeasures, true) == 0)
-                measureIndex = 0;
-            // A section label can enlarge the original direction area above the verified staff.
-            // Only a complete OCR/optical equation may use that retained measure envelope.
-            if (measureIndex < 0 && provedApproximation)
-                measureIndex = approximateFollowingMeasure(anchor, measures);
-            if (measureIndex < 0)
-                measureIndex =
-                        provedOpeningTempo(
-                                token, gray, width, height, equalsLeft, directionMeasures, geometry, false);
-            if (measureIndex < 0)
-                measureIndex =
-                        provedElevatedSystemTempo(
-                                token, gray, width, height, equalsLeft, directionMeasures, geometry);
-            boolean heading = measureIndex < 0;
-            if (heading)
-                measureIndex = sectionHeadingOwner(token, gray, width, height, equalsLeft, words, directionMeasures, geometry);
-            if (measureIndex < 0) continue;
-            int afterCountedRest = followingRestEquation(
-                    token, gray, width, height, equalsLeft, measureIndex, directionMeasures);
-            if (afterCountedRest >= 0) measureIndex = afterCountedRest;
-            int namedBoundary = namedTempoBoundary(
-                    token, equalsLeft, measureIndex, words, directionMeasures, gray, width, height);
-            if (namedBoundary >= 0) measureIndex = namedBoundary;
-            MeasureRegion measure = directionMeasures.get(measureIndex);
-            float position =
-                    (Math.min(anchor.left(), equationLeft) - measure.left())
-                            / Math.max(.0001f, measure.right() - measure.left());
-            // Engravers place the number to the right of the note/equal sign. Snap a mark printed
-            // near the barline to beat zero instead of delaying the change by the text width.
-            position = Math.max(0f, Math.min(1f, position));
-            if (measureIndex == 0 && token.bottom() <= measure.top()) position = 0f;
-            if (heading || afterCountedRest >= 0 || namedBoundary >= 0 || position < .22f) position = 0f;
-            double unit = printedBeatUnit(token, gray, width, height, equalsLeft);
-
-            // A low printed rate must independently prove a hollow beat note at both thresholds.
-            if (rate < 30 && (unit != 2 && unit != 3
-                    || printedBeatUnit(token, gray, width, height, equalsLeft, 200) != unit
-                    || printedBeatUnit(token, gray, width, height, equalsLeft, 165) != unit)) continue;
-            BeatGlyph glyph = null;
-            if (beatGlyphs != null) {
-                int digitHeight = printedDigitHeight(token, gray, width, height);
-                int[] light = new int[8], dark = new int[8];
-                double a = printedBeatUnitWithDigitHeight(token, gray, width, height, equalsLeft, 200, digitHeight, light);
-                double b = printedBeatUnitWithDigitHeight(token, gray, width, height, equalsLeft, 165, digitHeight, dark);
-                if (Double.isFinite(a) && Math.abs(a - b) < .001
-                        && Math.abs(light[2] - dark[2]) <= 2 && Math.abs(light[3] - dark[3]) <= 2
-                        && light[7] < measure.top() * height)
-                    glyph = new BeatGlyph(
-                            measureIndex, light[4], light[5], light[6], light[7], light[2], light[3]);
-            }
-            result.add(new ProvedTempo(
-                    new ScoreTempoChange(measureIndex, position, rate * unit, unit),
-                    token, equalsLeft, glyph));
-        }
-        result.sort(Comparator.comparingInt((ProvedTempo mark) -> mark.change().measureIndex())
-                .thenComparingDouble(mark -> mark.change().positionInMeasure()));
-        List<ScoreTempoChange> deduplicated = new ArrayList<>();
-        for (int first = 0; first < result.size();) {
-            int measure = result.get(first).change().measureIndex();
-            int end = first + 1;
-            while (end < result.size() && result.get(end).change().measureIndex() == measure) end++;
-            var sameMeasure = result.subList(first, end);
-            for (int index = first; index < end; index++) {
-                var mark = result.get(index);
-                if (sameMeasure.size() > 1 && isPartialTempoAlias(mark, sameMeasure, width, height))
-                    continue;
-                if (mark.glyph() != null) beatGlyphs.add(mark.glyph());
-                var change = mark.change();
-                if (!deduplicated.isEmpty()) {
-                    var previous = deduplicated.get(deduplicated.size() - 1);
-                    if (previous.measureIndex() == measure && previous.bpm() == change.bpm()) continue;
-                }
-                deduplicated.add(change);
-            }
-            first = end;
-        }
-        return List.copyOf(deduplicated);
-    }
-
-    /** A combined rest direction can cross the barline before its separate printed equation. */
-    private static int followingRestEquation(
-            MeasureNumberReconciler.NumberToken digits, byte[] gray, int width, int height,
-            int equals, int measure, List<MeasureRegion> regions) {
-        var rest = regions.get(measure);
-        int after = measure + 1;
-        while (after < regions.size() && regions.get(after).equals(rest)) after++;
-        if (after == measure + 1 || after >= regions.size()) return -1;
-        var end = regions.get(after);
-        if (Math.abs(rest.top() - end.top()) > .003f
-                || end.left() <= rest.right() || digits.annotationLeft() < rest.left()
-                || digits.annotationLeft() > rest.right()) return -1;
-        int dh = printedDigitHeight(digits, gray, width, height);
-        int[] light = new int[8], dark = new int[8];
-        double a = printedBeatUnitWithDigitHeight(digits, gray, width, height, equals, 200, dh, light);
-        if (!Double.isFinite(a) || a != printedBeatUnitWithDigitHeight(
-                digits, gray, width, height, equals, 165, dh, dark)
-                || Math.abs(light[0] - dark[0]) > 2 || light[7] >= end.top() * height) return -1;
-        float x = light[0] / (float) width;
-        return x >= end.left() && x - end.left() <= (end.right() - end.left()) * .22f ? after : -1;
-    }
-
-    private static final java.util.regex.Pattern NAMED_TEMPO_HEADING =
+    static final java.util.regex.Pattern NAMED_TEMPO_HEADING =
             java.util.regex.Pattern.compile("(?iu)^(?:agitato|vivace|allegro|presto|prestissimo|"
                     + "andante|adagio|largo|lento|moderato)(?:\\h+(?:assai|molto|non molto|con brio|"
                     + "ma non troppo))?\\b");
 
-    /** A named heading near a bar edge owns the equation printed to its right. */
-    private static int namedTempoBoundary(
-            MeasureNumberReconciler.NumberToken digits, int equals, int detected,
-            List<PlayingTechniqueDetector.Word> words, List<MeasureRegion> measures,
-            byte[] gray, int width, int height) {
-        if (words.isEmpty() || words.size() > 10000) return -1;
-        int unit = printedDigitHeight(digits, gray, width, height);
-        var existing = measures.get(detected);
-        int result = -1;
-        float distance = Float.POSITIVE_INFINITY;
-        for (var word : words) {
-            if (word == null || word.text() == null || word.left() > digits.annotationLeft() + .003f
-                    || Math.abs(word.top() - digits.top()) * height > unit * .85f
-                    || Math.abs(word.bottom() - digits.bottom()) * height > unit * .85f) continue;
-            String text = word.text().strip();
-            var name = NAMED_TEMPO_HEADING.matcher(text);
-            if (!name.find()) continue;
-            String tail = text.substring(name.end()).strip();
-            boolean merged = !tail.isEmpty();
-            if (merged) {
-                if (!tail.matches("[^=0-9]*=\\h*" + digits.value() + "[.)\\]]?$")
-                        || word.right() < digits.right() - .002f) continue;
-            } else if (word.right() < digits.annotationLeft() - unit * .5f / width
-                    || equals - word.right() * width > unit * 1.75f
-                    || word.right() * width > equals + unit * .2f) continue;
-            for (int i = 0; i < measures.size(); i++) {
-                var bar = measures.get(i);
-                float adjusted = Math.abs(word.left() - bar.left()) * width;
-                if (Math.abs(bar.top() - existing.top()) > .003f || adjusted > unit * 1.7f
-                        || word.right() <= bar.left() || equals < bar.left() * width) continue;
-                if (adjusted < distance) {
-                    distance = adjusted;
-                    result = i;
-                } else if (adjusted == distance && !bar.equals(measures.get(result))) return -1;
-            }
-        }
-        return result;
-    }
-
-    private record ProvedTempo(
+    record ProvedTempo(
             ScoreTempoChange change, MeasureNumberReconciler.NumberToken digits,
             int equalsLeft, BeatGlyph glyph) {}
-
-    private static boolean isPartialTempoAlias(
-            ProvedTempo mark, List<ProvedTempo> alternatives, int width, int height) {
-        var partial = mark.digits();
-        for (var alternative : alternatives) {
-            var complete = alternative.digits();
-            if (partial.value() == complete.value()) continue;
-            float digitHeight = (complete.bottom() - complete.top()) * height;
-            float extraWidth = (complete.right() - complete.left()
-                    - partial.right() + partial.left()) * width;
-            // A contained digit read with the same equals sign belongs to the wider OCR numeral.
-            if (digitHeight >= 3 && extraWidth >= digitHeight * .2f
-                    && Math.abs(mark.equalsLeft() - alternative.equalsLeft()) <= digitHeight * .6f
-                    && (complete.left() - partial.left()) * width <= 2
-                    && (partial.right() - complete.right()) * width <= 2
-                    && Math.min(complete.bottom(), partial.bottom())
-                            - Math.max(complete.top(), partial.top())
-                            >= (partial.bottom() - partial.top()) * .8f) return true;
-        }
-        return false;
-    }
 
     /** A proved equation may sit high above the rails to clear an elevated notehead. */
     static ScorePageInterpretation recoverAboveLedgerTempos(
@@ -464,26 +82,42 @@ final class TempoChangeDetector {
         List<ScoreTempoChange> added = new ArrayList<>();
         var meter = new ScoreMeterMap(Float.NaN, score.meterChanges());
         for (var token : withIsolatedDigits(List.of(), words, gray, width, height)) {
-            var digits = printedDigitBounds(token, gray, width, height);
-            int equals = equalsSignLeft(digits, gray, width, height);
+            var digits = TempoEquationInk.printedDigitBounds(token, gray, width, height);
+            int equals = TempoEquationInk.equalsSignLeft(digits, gray, width, height);
             if (equals < 0) continue;
-            int digitHeight = printedDigitHeight(digits, gray, width, height);
+            int digitHeight = TempoEquationInk.printedDigitHeight(digits, gray, width, height);
             int[] light = new int[8], dark = new int[8];
-            double pulse = printedBeatUnitWithDigitHeight(
+            double pulse = TempoEquationInk.printedBeatUnitWithDigitHeight(
                     digits, gray, width, height, equals, 200, digitHeight, light);
-            if (!Double.isFinite(pulse) || pulse != printedBeatUnitWithDigitHeight(
+            if (!Double.isFinite(pulse) || pulse != TempoEquationInk.printedBeatUnitWithDigitHeight(
                     digits, gray, width, height, equals, 165, digitHeight, dark)
                     || Math.abs(light[2] - dark[2]) > 2 || Math.abs(light[7] - dark[7]) > 2) continue;
             double bpm = pulse * token.value();
-            var note = highTempoOwner(score, staffs, light[2], light[7], width, height);
-            if (note == null || score.tempoChanges().stream()
-                    .anyMatch(mark -> mark.measureIndex() == note.measureIndex() && mark.bpm() == bpm)) continue;
+            RaisedTempoOwner owner;
+            ScoreNoteEvent note;
+            if (PrintedTempoSpanPolicy.RESTORES_ELEVATED_OPENINGS) {
+                owner = highTempoOwner(score, staffs, gray, light[2], light[7], width, height);
+                if (owner == null) continue;
+                note = owner.note();
+                if (score.tempoChanges().stream()
+                        .anyMatch(mark -> mark.measureIndex() == note.measureIndex() && mark.bpm() == bpm)) continue;
+            } else {
+                note = highTempoOwner(score, staffs, light[2], light[7], width, height);
+                if (note == null || score.tempoChanges().stream()
+                        .anyMatch(mark -> mark.measureIndex() == note.measureIndex() && mark.bpm() == bpm)) continue;
+            }
             float beats = meter.beatsInMeasure(note.measureIndex());
             if (!Float.isFinite(beats) || beats <= 0) continue;
             try (var timing = ScoreNoteTiming.beginTimingSession(score)) {
                 var placement = ScoreNoteTiming.writtenPlacement(note, score.notes(), beats).orElse(null);
-                if (placement == null || placement.grace() || placement.onsetBeats() < 0
-                        || placement.onsetBeats() >= beats) continue;
+                if (PrintedTempoSpanPolicy.RESTORES_ELEVATED_OPENINGS) {
+                    if (placement == null || placement.grace() || placement.onsetBeats() < 0
+                            || placement.onsetBeats() >= beats
+                            || owner.requiresBarStart() && placement.onsetBeats() != 0) continue;
+                } else {
+                    if (placement == null || placement.grace() || placement.onsetBeats() < 0
+                            || placement.onsetBeats() >= beats) continue;
+                }
                 var change = new ScoreTempoChange(note.measureIndex(),
                         (float) (placement.onsetBeats() / beats), bpm, pulse);
                 if (!added.contains(change)) added.add(change);
@@ -495,6 +129,58 @@ final class TempoChangeDetector {
                 .thenComparingDouble(ScoreTempoChange::positionInMeasure));
         return score.withTempoChanges(added);
     }
+
+    private record RaisedTempoOwner(ScoreNoteEvent note, boolean requiresBarStart) {}
+
+    private static RaisedTempoOwner highTempoOwner(
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] gray, int glyphX, int glyphBottom, int width, int height) {
+        RaisedTempoOwner selected = null;
+        float nearest = Float.POSITIVE_INFINITY;
+        boolean ambiguous = false;
+        for (var staff : staffs) {
+            float gap = staff.gap();
+            float clearance = staff.top() - glyphBottom;
+            if (gap < 6 || clearance < gap * 6.25f || clearance > gap * 13) continue;
+            float center = (staff.top() + staff.bottom()) * .5f / height;
+            for (var note : score.notes()) {
+                if (note.staffIndex() != staff.index() || note.staffCount() != staff.count()
+                        || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()) continue;
+                var bar = score.measures().get(note.measureIndex());
+                float y = note.pageY() * height;
+                float elevation = staff.top() - y;
+                if (center < bar.top() || center > bar.bottom()
+                        || elevation < gap * 3.25f || y - glyphBottom < gap * 1.5f
+                        || y - glyphBottom > gap * 6) continue;
+                float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+                if (x < glyphX - gap * .3f || x - glyphX > gap * 2.4f) continue;
+                boolean closerToStaff = clearance < gap * 7 || elevation < gap * 4;
+                if (closerToStaff) {
+                    // A closer equation must sit over the opening of a bar with proved staff rails.
+                    float edge = bar.left() * width;
+                    if (staff.index() != 0 || x - edge > gap * 1.9f
+                            || glyphX < edge - gap * .3f || glyphX - edge > gap * 1.5f
+                            || Math.abs(x - glyphX) > gap * 1.2f
+                            || PrintedDirectionStaff.printedRules(
+                                    gray, width, height, x, staff.bottom(), gap) == null) continue;
+                }
+                float distance = Math.abs(x - glyphX);
+                if (distance < nearest - 1) {
+                    selected = new RaisedTempoOwner(note, closerToStaff);
+                    nearest = distance;
+                    ambiguous = false;
+                } else if (Math.abs(distance - nearest) <= 1
+                        && (note.measureIndex() != selected.note().measureIndex()
+                            || note.staffIndex() != selected.note().staffIndex()
+                            || Math.abs(note.positionInMeasure()
+                                    - selected.note().positionInMeasure()) > .003f)) {
+                    ambiguous = true;
+                }
+            }
+        }
+        return ambiguous ? null : selected;
+    }
+
 
     private static ScoreNoteEvent highTempoOwner(
             ScorePageInterpretation score, List<PlayingTechniqueDetector.Staff> staffs,
@@ -533,226 +219,15 @@ final class TempoChangeDetector {
         return ambiguous ? null : selected;
     }
 
-    /** Retain an earlier verbal prefix, but never let OCR padding move a proved equation right. */
-    private static float provedEquationLeft(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equals) {
-        int digitHeight = printedDigitHeight(token, gray, width, height);
-        int[] light = {-1, -1}, dark = {-1, -1};
-        double a =
-                printedBeatUnitWithDigitHeight(
-                        token, gray, width, height, equals, 200, digitHeight, light);
-        double b =
-                printedBeatUnitWithDigitHeight(
-                        token, gray, width, height, equals, 165, digitHeight, dark);
-        if (!Double.isFinite(a)
-                || !Double.isFinite(b)
-                || Math.abs(a - b) > .001
-                || light[0] < 0
-                || dark[0] < 0
-                || Math.abs(light[0] - dark[0]) > 2) return token.annotationLeft();
-        return Math.min(token.annotationLeft(), Math.min(light[0], dark[0]) / (float) width);
-    }
-
-    /** A complete equation may precede the playable edge of the opening system. */
-    private static int provedOpeningTempo(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equals,
-            List<MeasureRegion> measures, DirectionGeometry geometry, boolean provedBeat) {
-        if (measures.isEmpty()) return -1;
-        int first = 0;
-        for (int i = 1; i < measures.size(); i++) {
-            var a = measures.get(i);
-            var b = measures.get(first);
-            if (a.top() < b.top() - .002f
-                    || Math.abs(a.top() - b.top()) <= .002f && a.left() < b.left()) first = i;
-        }
-        var opening = measures.get(first);
-        for (var staff : geometry.staffs()) {
-            if (Math.abs(staff.top() - opening.top() * height) > staff.gap() * .3f
-                    || staff.bottom() > opening.bottom() * height) continue;
-            float y = token.bottom() * height;
-            if (y >= staff.top() || staff.top() - y > staff.gap() * 8) continue;
-            float left = opening.left() * width - staff.gap() * 10;
-            float right = opening.right() * width;
-            for (var m : measures)
-                if (Math.abs(m.top() - opening.top()) * height < staff.gap())
-                    right = Math.max(right, m.right() * width);
-            if (token.annotationLeft() * width < left || token.right() * width > right) continue;
-            if (provedBeat || Double.isFinite(printedBeatUnit(token, gray, width, height, equals, 200))
-                    || Double.isFinite(printedBeatUnit(token, gray, width, height, equals, 165)))
-                return first;
-        }
-        return -1;
-    }
-
     /** A complete tempo equation may sit above a chord row at a later system start. */
     private static int provedElevatedSystemTempo(
             MeasureNumberReconciler.NumberToken token,
             byte[] gray, int width, int height, int equals, List<MeasureRegion> measures) {
-        return provedElevatedSystemTempo(token, gray, width, height, equals, measures,
-                new DirectionGeometry(gray, width, height, measures));
-    }
-
-    private static int provedElevatedSystemTempo(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equals,
-            List<MeasureRegion> measures, DirectionGeometry geometry) {
-        float cx = (token.left() + token.right()) * .5f, cy = (token.top() + token.bottom()) * .5f;
-        for (var m : measures)
-            if (cx >= m.left() - .025f
-                    && cx <= m.right() + .025f
-                    && cy > m.top() + .002f
-                    && cy < m.bottom()) return -1;
-        if (!Double.isFinite(printedBeatUnit(token, gray, width, height, equals, 200))
-                && !Double.isFinite(printedBeatUnit(token, gray, width, height, equals, 165)))
-            return -1;
-        int found = -1;
-        for (var staff : geometry.staffs()) {
-            float gap = staff.gap(), y = token.bottom() * height;
-            if (y >= staff.top() || staff.top() - y > gap * 8) continue;
-            int first = -1;
-            for (int i = 0; i < measures.size(); i++) {
-                var m = measures.get(i);
-                if (Math.abs(m.top() * height - staff.top()) > gap * .3f
-                        || staff.bottom() > m.bottom() * height) continue;
-                if (first < 0 || m.left() < measures.get(first).left()) first = i;
-            }
-            if (first < 0) continue;
-            var m = measures.get(first);
-            if (Math.abs(token.annotationLeft() - m.left()) * width > gap * 3
-                    || token.right() > m.right()) continue;
-            if (found >= 0 && found != first) return -1;
-            found = first;
-        }
-        return found;
-    }
-
-    /** A stacked section heading can start left of the first playable bar. */
-    private static int sectionHeadingOwner(
-            MeasureNumberReconciler.NumberToken digits, byte[] gray, int width, int height,
-            int equals, List<PlayingTechniqueDetector.Word> words, List<MeasureRegion> measures,
-            DirectionGeometry geometry) {
-        if (words.isEmpty() || words.size() > 10000 || digits.annotationLeft() >= digits.left()) return -1;
-        var equation = java.util.regex.Pattern.compile(
-                "^\\p{L}[^=]*=\\h*" + digits.value() + "[)\\]]?$");
-        PlayingTechniqueDetector.Word caption = null;
-        for (var word : words) {
-            if (word == null || word.text() == null
-                    || Math.abs(word.left() - digits.annotationLeft()) * width > 2
-                    || word.right() < digits.right() - 2f / width
-                    || word.top() > digits.top() || word.bottom() < digits.bottom()
-                    || !equation.matcher(word.text().strip()).matches()) continue;
-            caption = word;
-            break;
-        }
-        if (caption == null) return -1;
-        double light = printedBeatUnit(digits, gray, width, height, equals, 200);
-        if (!Double.isFinite(light) || printedBeatUnit(digits, gray, width, height, equals, 165) != light)
-            return -1;
-        RawStaffLineDetector.StaffLines next = null;
-        for (var staff : geometry.staffs()) {
-            if (staff.top() > caption.bottom() * height) {
-                next = staff;
-                break;
-            }
-            if (staff.bottom() >= caption.top() * height) return -1;
-        }
-        if (next == null || next.top() - caption.bottom() * height > next.gap() * 12) return -1;
-        float gap = next.gap();
-        int first = -1;
-        for (int i = 0; i < measures.size(); i++) {
-            var bar = measures.get(i);
-            if (Math.abs(bar.top() * height - next.top()) <= gap * .3f
-                    && next.bottom() <= bar.bottom() * height
-                    && (first < 0 || bar.left() < measures.get(first).left())) first = i;
-        }
-        if (first <= 0 || caption.left() >= measures.get(first).left()
-                || (measures.get(first).left() - caption.left()) * width > gap * 7) return -1;
-        for (var number : words) {
-            if (number == null || number.text() == null || !number.text().strip().matches("[0-9]{1,4}")
-                    || number.top() <= caption.bottom()
-                    || next.top() - number.bottom() * height < 0
-                    || next.top() - number.bottom() * height > gap * 2.5f
-                    || Math.abs(number.left() - caption.left()) * width > gap * 2.75f) continue;
-            for (var title : words)
-                if (title != null && title.text() != null
-                        && title.text().strip().matches("\\p{L}+(?:[\\h'’-]+\\p{L}+)+")
-                        && Math.abs(title.left() - caption.left()) * width <= gap * 2
-                        && Math.abs(title.top() - caption.bottom()) * height <= gap
-                        && title.bottom() < number.top()) return first;
-        }
-        return -1;
-    }
-
-    private static int approximateFollowingMeasure(
-            MeasureNumberReconciler.NumberToken anchor, List<MeasureRegion> measures) {
-        int best = nearestFollowingMeasure(anchor, measures, false);
-        if (best < 0) return -1;
-        var row = measures.get(best);
-        float distance = Float.MAX_VALUE;
-        for (int i = 0; i < measures.size(); i++) {
-            var m = measures.get(i);
-            if (Math.abs(m.top() - row.top()) > .002f
-                    || Math.abs(m.bottom() - row.bottom()) > .002f
-                    || nearestFollowingMeasure(anchor, List.of(m), false) < 0) continue;
-            float horizontal =
-                    Math.max(0, Math.max(m.left() - anchor.left(), anchor.left() - m.right()));
-            if (horizontal < distance) {
-                distance = horizontal;
-                best = i;
-            }
-        }
-        return best;
+        return TempoEquationDetection.provedElevatedSystemTempo(token, gray, width, height, equals, measures,
+                new TempoDirectionGeometry(gray, width, height, measures));
     }
 
     record BeatGlyph(int measure, int left, int right, int top, int bottom, int headX, int headY) {}
-
-    static List<ScoreNoteEvent> withoutBeatGlyphs(
-            List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
-            List<BeatGlyph> glyphs, int width, int height) {
-        if (glyphs.isEmpty()) return notes;
-        var filtered = new ArrayList<>(notes);
-        for (var glyph : glyphs) {
-            int owner = -1;
-            for (int i = 0; i < filtered.size(); i++) {
-                var note = filtered.get(i);
-                if (note.measureIndex() != glyph.measure()
-                        || note.kind() != ScoreNoteEvent.Kind.PITCHED
-                        || note.staffStep() < 9 || note.tiedFromPrevious() || note.beamCount() != 0
-                        || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
-                var bar = measures.get(note.measureIndex());
-                float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
-                float y = note.pageY() * height;
-                if (x < glyph.left() || x > glyph.right() || y < glyph.top() || y > glyph.bottom()
-                        || Math.abs(x - glyph.headX()) > (glyph.right() - glyph.left()) * .46f
-                        || Math.abs(y - glyph.headY()) > (glyph.bottom() - glyph.top()) * .23f) continue;
-                if (owner >= 0) { owner = -1; break; }
-                owner = i;
-            }
-            if (owner < 0) continue;
-            var alias = filtered.remove(owner);
-            float rests = alias.leadingRestBeats() + alias.followingRestBeats();
-            if (rests > 0 && owner < filtered.size()) {
-                var next = filtered.get(owner);
-                if (next.measureIndex() == alias.measureIndex()
-                        && next.staffIndex() == alias.staffIndex()
-                        && next.staffCount() == alias.staffCount()
-                        && next.leadingRestBeats() < rests)
-                    filtered.set(owner, next.withLeadingRest(rests));
-            }
-        }
-        return filtered.size() == notes.size() ? notes : List.copyOf(filtered);
-    }
 
     static List<ScoreTempoChange> detectWithWords(
             List<MeasureNumberReconciler.NumberToken> tokens,
@@ -771,933 +246,23 @@ final class TempoChangeDetector {
             int width,
             int height,
             List<MeasureRegion> measures, List<BeatGlyph> beatGlyphs) {
-        if (words == null
-                || gray == null
-                || width <= 0
-                || height <= 0
-                || (long) width * height != gray.length)
-            return detect(tokens, gray, width, height, measures);
-        var all = new ArrayList<MeasureNumberReconciler.NumberToken>();
-        if (tokens != null) all.addAll(tokens);
-        var proved = new java.util.HashMap<MeasureNumberReconciler.NumberToken, Integer>();
-        var decimalRates = new java.util.HashMap<MeasureNumberReconciler.NumberToken, Double>();
-        for (var word : words) {
-            if (word == null || word.text() == null) continue;
-            var range = printedTempoRange(word, gray, width, height);
-            if (range != null) {
-                // A whole OCR line owns both endpoints. Do not let a split numeral create
-                // an independent tempo event inside the same printed equation.
-                all.removeIf(token -> token != null && token.left() < word.right() && token.right() > word.left()
-                        && token.top() < word.bottom() && token.bottom() > word.top());
-                all.add(range.lower());
-                proved.put(range.lower(), range.equalsLeft());
-                continue;
-            }
-            var decimal = DECIMAL_EQUATION.matcher(word.text().trim());
-            if (decimal.matches()) {
-                double rate = Double.parseDouble(decimal.group(1) + "." + decimal.group(2));
-                var integerPart = equalsPrefixedDigits(
-                        new PlayingTechniqueDetector.Word("=" + decimal.group(1),
-                                word.left(), word.top(), word.right(), word.bottom()),
-                        gray, width, height);
-                if (integerPart != null && rate >= 30 && rate <= 400
-                        && hasPrintedDecimalPoint(integerPart, gray, width, height)) {
-                    all.add(integerPart);
-                    decimalRates.put(integerPart, rate);
-                }
-                continue;
-            }
-            String text = word.text().strip();
-            int open = text.indexOf('(');
-            boolean wrapped = open > 0 && text.endsWith(")")
-                    && open <= 96 && Character.isLetter(text.codePointAt(0));
-            var match = APPROXIMATE_EQUATION.matcher(wrapped ? text.substring(open + 1, text.length() - 1).strip() : text);
-            if (!match.matches()) continue;
-            int value = Integer.parseInt(match.group(1)), count = match.group(1).length();
-            if (value < 30
-                    || value > 400
-                    || !Float.isFinite(word.left())
-                    || !Float.isFinite(word.right())
-                    || !Float.isFinite(word.top())
-                    || !Float.isFinite(word.bottom())
-                    || word.left() < 0
-                    || word.top() < 0
-                    || word.right() > 1
-                    || word.bottom() > 1) continue;
-            int left = Math.round(word.left() * width),
-                    right = Math.min(width - 1, Math.round(word.right() * width));
-            int top = Math.round(word.top() * height),
-                    bottom = Math.min(height - 1, Math.round(word.bottom() * height));
-            int h = bottom - top + 1;
-            if (h < 3
-                    || right <= left
-                    || right - left > 12 * h
-                    || (long) (right - left + 1) * h > 500_000) continue;
-            // The final numeral is a bounded sequence of separate vertical ink groups.
-            if (wrapped) {
-                while (right >= left && !tempoColumnHasInk(gray, width, right, top, bottom)) right--;
-                int closing = right;
-                while (right >= left && tempoColumnHasInk(gray, width, right, top, bottom)) right--;
-                if (right <= left || closing - right > h / 3) continue;
-            }
-            int groups = 0, digitLeft = -1, digitRight = -1;
-            boolean inside = false;
-            for (int x = right; x >= left; x--) {
-                boolean ink = false;
-                for (int y = top; y <= bottom; y++)
-                    if ((gray[y * width + x] & 255) <= 155) {
-                        ink = true;
-                        break;
-                    }
-                if (ink) {
-                    if (!inside) {
-                        groups++;
-                        if (groups > count) break;
-                    }
-                    if (digitRight < 0) digitRight = x;
-                    digitLeft = x;
-                } else if (inside && groups == count) break;
-                inside = ink;
-            }
-            if (groups != count || digitLeft <= left || digitRight < digitLeft) continue;
-            var digits =
-                    equalsPrefixedDigits(
-                            new PlayingTechniqueDetector.Word(
-                                    "=" + value,
-                                    digitLeft / (float) width,
-                                    word.top(),
-                                    digitRight / (float) width,
-                                    word.bottom()),
-                            gray,
-                            width,
-                            height);
-            if (digits == null) continue;
-            int dh = printedDigitHeight(digits, gray, width, height);
-            if (!wrapped && digitLeft - left > dh * 7) continue;
-            int equationLeft = wrapped ? Math.max(left, digitLeft - dh * 7) : left;
-            int eq = equalsSignLeft(digits, gray, width, height, 125, equationLeft);
-            if (eq < 0) eq = equalsSignLeft(digits, gray, width, height, 175, equationLeft);
-            if (eq < equationLeft || digitLeft - eq > dh * 6) continue;
-            int[] anchor = {-1, -1};
-            double unit =
-                    printedBeatUnitWithDigitHeight(
-                            digits, gray, width, height, eq, 200, dh, anchor);
-            if (!Double.isFinite(unit))
-                unit =
-                        printedBeatUnitWithDigitHeight(
-                                digits, gray, width, height, eq, 165, dh, anchor);
-            if (!Double.isFinite(unit) || anchor[0] < Math.max(0, left - 2 * dh) || anchor[0] >= eq)
-                continue;
-            var accepted =
-                    new MeasureNumberReconciler.NumberToken(
-                            value,
-                            digits.left(),
-                            digits.top(),
-                            digits.right(),
-                            digits.bottom(),
-                            wrapped ? word.left() : anchor[1] / (float) width);
-            all.add(accepted);
-            proved.put(accepted, eq);
+        if (PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT) {
+            return detectWithWords(tokens, words, gray, width, height, measures, beatGlyphs,
+                    List.of(), List.of());
         }
-        var geometry = new DirectionGeometry(gray, width, height, measures);
-        var ordinary = detectProved(all, gray, width, height, measures, proved, decimalRates, geometry, beatGlyphs, words);
-        if (measures == null || measures.isEmpty() || words.isEmpty()
-                || all.size() > 10000 || words.size() > 10000) return ordinary;
-        if (all.isEmpty()) {
-            int first = OpeningPartTempo.firstMeasure(measures);
-            if (first < 0) return ordinary;
-            float openingTop = measures.get(first).top();
-            if (words.stream().noneMatch(word -> word != null && word.text() != null
-                    && word.top() < openingTop
-                    && ISOLATED_DIGITS.matcher(word.text().trim()).matches())) return ordinary;
-        }
-        var contextualMeasures = geometry.measures();
-        int physicalOpening = OpeningPartTempo.firstMeasure(contextualMeasures);
-        if (ordinary.stream()
-                .anyMatch(
-                        event ->
-                                event.measureIndex() == physicalOpening
-                                        && event.positionInMeasure() == 0f)) return ordinary;
-        var crossedFlag = crossedFlagOpening(words, gray, width, height, contextualMeasures,
-                physicalOpening, geometry);
-        if (crossedFlag != null) {
-            var result = new ArrayList<>(ordinary);
-            result.add(crossedFlag.change());
-            result.sort(Comparator.comparingInt(ScoreTempoChange::measureIndex)
-                    .thenComparingDouble(ScoreTempoChange::positionInMeasure));
-            if (beatGlyphs != null) beatGlyphs.add(crossedFlag.glyph());
-            return List.copyOf(result);
-        }
-        if (all.isEmpty()) return ordinary;
-        var ownedLaterEquations = new java.util.HashSet<PlayingTechniqueDetector.Word>();
-        for (var token : all)
-            for (var word : words) {
-                if (!OpeningPartTempo.equationWord(word, token)) continue;
-                int equals = equalsSignLeft(token, gray, width, height);
-                if (equals < 0) continue;
-                var bounded = printedDigitBounds(token, gray, width, height);
-                if (!Double.isFinite(printedBeatUnit(bounded, gray, width, height, equals, 200))
-                        && !Double.isFinite(
-                                printedBeatUnit(bounded, gray, width, height, equals, 165)))
-                    continue;
-                var literal = detectProved(List.of(token), gray, width, height, measures,
-                        proved, java.util.Map.of(), geometry);
-                if (literal.stream()
-                        .anyMatch(
-                                event ->
-                                        event.measureIndex() == physicalOpening
-                                                && event.positionInMeasure() > 0f
-                                                && ordinary.contains(event)))
-                    ownedLaterEquations.add(word);
-            }
-        var contextual = new ArrayList<ScoreTempoChange>();
-        for (var token : all)
-            for (var word : words) {
-                if (!OpeningPartTempo.equationWord(word, token)) continue;
-                int equals = equalsSignLeft(token, gray, width, height);
-                if (equals < 0) continue;
-                var bounded = printedDigitBounds(token, gray, width, height);
-                double unit = printedBeatUnit(bounded, gray, width, height, equals, 200);
-                if (!Double.isFinite(unit))
-                    unit = printedBeatUnit(bounded, gray, width, height, equals, 165);
-                if (!Double.isFinite(unit)) continue;
-                int owner =
-                        OpeningPartTempo.owner(
-                                word,
-                                words,
-                                gray,
-                                width,
-                                height,
-                                contextualMeasures,
-                                ownedLaterEquations,
-                                geometry.staffs());
-                if (owner < 0) continue;
-                double rate = decimalRates.getOrDefault(token, (double) token.value());
-                var event = new ScoreTempoChange(owner, 0, rate * unit, unit);
-                if (!contextual.contains(event)) contextual.add(event);
-            }
-        if (contextual.size() != 1 || ordinary.contains(contextual.get(0))) return ordinary;
-        var result = new ArrayList<ScoreTempoChange>(ordinary);
-        result.add(contextual.get(0));
-        result.sort(
-                Comparator.comparingInt(ScoreTempoChange::measureIndex)
-                        .thenComparingDouble(ScoreTempoChange::positionInMeasure));
-        return List.copyOf(result);
+        return TempoEquationDetection.detectWithWords(tokens, words, gray, width, height, measures, beatGlyphs,
+                null, null);
     }
 
-    private static final java.util.regex.Pattern APPROXIMATE_EQUATION =
-            java.util.regex.Pattern.compile(
-                        "^[♩♪♫♬√J.•]?\\s*=\\s*(?:ca\\.?|c\\.|circa|~|\u2248)\\s*([0-9]{2,3})$",
-                        java.util.regex.Pattern.CASE_INSENSITIVE);
-
-    private static boolean tempoColumnHasInk(byte[] gray, int width, int x, int top, int bottom) {
-        for (int y = top; y <= bottom; y++) if ((gray[y * width + x] & 255) <= 155) return true;
-        return false;
-    }
-
-    /** A large printed eighth-note flag may cross both equals strokes at an opening. */
-    private static ProvedTempo crossedFlagOpening(
-            List<PlayingTechniqueDetector.Word> words, byte[] gray, int width, int height,
-            List<MeasureRegion> measures, int opening, DirectionGeometry geometry) {
-        if (opening < 0) return null;
-        ProvedTempo selected = null;
-        var bar = measures.get(opening);
-        for (var word : words) {
-            if (word == null || word.text() == null || word.bottom() >= bar.top()
-                    || word.right() > bar.right() || word.left() < 0 || word.top() < 0
-                    || word.bottom() <= word.top() || word.right() <= word.left()) continue;
-            var digits = ISOLATED_DIGITS.matcher(word.text().trim());
-            if (!digits.matches()) continue;
-            int value = Integer.parseInt(digits.group(1));
-            if (value < 30 || value > 400) continue;
-            var token = printedDigitBounds(new MeasureNumberReconciler.NumberToken(
-                    value, word.left(), word.top(), word.right(), word.bottom()), gray, width, height);
-            if (equalsSignLeft(token, gray, width, height) >= 0) continue;
-            int digitHeight = printedDigitHeight(token, gray, width, height);
-            if (digitHeight < 8 || digitHeight > 60) continue;
-            int digitLeft = Math.round(token.left() * width);
-            int pulseScale = Math.round(digitHeight * 1.55f);
-            for (int clip = digitLeft - Math.round(digitHeight * .85f);
-                    clip <= digitLeft - Math.round(digitHeight * .7f); clip++) {
-                if (clip < 0) continue;
-                int equals = equalsSignLeft(token, gray, width, height, 175, clip);
-                if (equals < 0) continue;
-                int[] light = new int[8], dark = new int[8];
-                if (printedBeatUnitWithDigitHeight(token, gray, width, height, equals, 200,
-                            pulseScale, light) != .5
-                        || printedBeatUnitWithDigitHeight(token, gray, width, height, equals, 165,
-                            pulseScale, dark) != .5
-                        || light[5] != equals - 1 || Math.abs(light[1] - dark[1]) > 2
-                        || Math.abs(light[2] - dark[2]) > 2 || light[7] >= bar.top() * height)
-                    continue;
-                // Two surviving stroke ends must have an independent flagged stem and head.
-                var owned = new MeasureNumberReconciler.NumberToken(value, token.left(), token.top(),
-                        token.right(), token.bottom(), light[0] / (float) width);
-                if (provedOpeningTempo(owned, gray, width, height, equals, measures, geometry, true) != opening)
-                    continue;
-                var mark = new ScoreTempoChange(opening, 0, value * .5, .5);
-                if (selected != null && !selected.change().equals(mark)) return null;
-                var glyph = new BeatGlyph(opening, light[4], light[5], light[6], light[7],
-                        light[2], light[3]);
-                selected = new ProvedTempo(mark, owned, equals, glyph);
-                break;
-            }
-        }
-        return selected;
-    }
-
-    private record TempoRange(MeasureNumberReconciler.NumberToken lower, int equalsLeft) { }
-
-    private record InkRun(int left, int right, int top, int bottom) {
-        int height() { return bottom - top + 1; }
-    }
-
-    /** A range is one tempo direction. Use its lower bound and verify the printed dash and equation. */
-    private static TempoRange printedTempoRange(
-            PlayingTechniqueDetector.Word word, byte[] gray, int width, int height) {
-        var syntax = RANGE_EQUATION.matcher(word.text().trim());
-        if (!syntax.matches() || !Float.isFinite(word.left()) || !Float.isFinite(word.right())
-                || !Float.isFinite(word.top()) || !Float.isFinite(word.bottom())
-                || word.left() < 0 || word.top() < 0 || word.right() > 1 || word.bottom() > 1)
-            return null;
-        int lower = Integer.parseInt(syntax.group(1)), upper = Integer.parseInt(syntax.group(2));
-        if (lower < 30 || upper < lower || upper > 400) return null;
-        int left = Math.round(word.left() * width), right = Math.round(word.right() * width);
-        int top = Math.round(word.top() * height), bottom = Math.round(word.bottom() * height);
-        if (left >= right || top >= bottom || (long) (right - left) * (bottom - top) > 500_000)
-            return null;
-        var runs = new ArrayList<InkRun>();
-        int start = -1, runTop = bottom, runBottom = top;
-        for (int x = left; x <= right; x++) {
-            int first = bottom, last = -1;
-            if (x < right) for (int y = top; y < bottom; y++) {
-                if ((gray[y * width + x] & 255) < 155) {
-                    first = Math.min(first, y);
-                    last = y;
-                }
-            }
-            if (last >= 0) {
-                if (start < 0) start = x;
-                runTop = Math.min(runTop, first);
-                runBottom = Math.max(runBottom, last);
-            } else if (start >= 0) {
-                runs.add(new InkRun(start, x - 1, runTop, runBottom));
-                start = -1;
-                runTop = bottom;
-                runBottom = top;
-            }
-        }
-        TempoRange result = null;
-        for (int index = 1; index + 1 < runs.size(); index++) {
-            var dash = runs.get(index);
-            var lastDigit = runs.get(index - 1);
-            var firstUpper = runs.get(index + 1);
-            int digitHeight = Math.min(lastDigit.height(), firstUpper.height());
-            if (digitHeight < 6 || dash.height() > digitHeight * .25f
-                    || dash.right() - dash.left() + 1 < dash.height() * 2
-                    || dash.top() <= Math.max(lastDigit.top(), firstUpper.top())
-                    || dash.bottom() >= Math.min(lastDigit.bottom(), firstUpper.bottom())) continue;
-            TempoRange candidate = null;
-            int digitTop = lastDigit.top(), digitBottom = lastDigit.bottom();
-            for (int i = index - 1; i >= 0 && i >= index - syntax.group(1).length(); i--) {
-                var firstDigit = runs.get(i);
-                if (firstDigit.height() < digitHeight * .65f) break;
-                digitTop = Math.min(digitTop, firstDigit.top());
-                digitBottom = Math.max(digitBottom, firstDigit.bottom());
-                var token = new MeasureNumberReconciler.NumberToken(lower,
-                        firstDigit.left() / (float) width, digitTop / (float) height,
-                        (lastDigit.right() + 1) / (float) width, (digitBottom + 1) / (float) height,
-                        word.left());
-                int equals = equalsSignLeft(token, gray, width, height);
-                if (equals < left || equals >= firstDigit.left()) continue;
-                double unit = printedBeatUnit(token, gray, width, height, equals, 200);
-                if (!Double.isFinite(unit)) unit = printedBeatUnit(token, gray, width, height, equals, 165);
-                if (Double.isFinite(unit)) candidate = new TempoRange(token, equals);
-            }
-            if (candidate == null) continue;
-            if (result != null) return null;
-            result = candidate;
-        }
-        return result;
-    }
-
-    private static boolean hasPrintedDecimalPoint(
-            MeasureNumberReconciler.NumberToken integerPart, byte[] gray, int width, int height) {
-        int edge = Math.round(integerPart.right() * width);
-        int top = Math.round(integerPart.top() * height);
-        int bottom = Math.round(integerPart.bottom() * height);
-        int digitHeight = bottom - top + 1;
-        int limit = Math.min(width - 1, edge + Math.round(digitHeight * .5f));
-        int first = -1, last = -1;
-        for (int x = edge + 1; x <= limit; x++) {
-            boolean hasInk = false;
-            for (int y = top; y <= bottom; y++) {
-                if ((gray[y * width + x] & 255) > 155) continue;
-                if (y < bottom - digitHeight * .35f) return false;
-                hasInk = true;
-            }
-            if (!hasInk) {
-                if (first >= 0) break;
-                continue;
-            }
-            if (first < 0) first = x;
-            last = x;
-        }
-        return first > edge + 1 && last < limit && last - first + 1 >= 2
-                && last - first + 1 <= digitHeight * .35f;
-    }
-
-    private static boolean canDeferStaffSearch(
+    static List<ScoreTempoChange> detectWithWords(
             List<MeasureNumberReconciler.NumberToken> tokens,
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures) {
-        if ((long) width * height != gray.length) return false;
-        for (Object measure : measures) if (!(measure instanceof MeasureRegion)) return false;
-        for (Object token : tokens)
-            if (!(token instanceof MeasureNumberReconciler.NumberToken)) return false;
-        return true;
+            List<PlayingTechniqueDetector.Word> words,
+            byte[] gray, int width, int height, List<MeasureRegion> measures,
+            List<BeatGlyph> beatGlyphs, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests) {
+        return TempoEquationDetection.detectWithWords(tokens, words, gray, width, height, measures, beatGlyphs,
+                notes, rests);
     }
 
-    private static final class DirectionGeometry {
-        private final byte[] gray;
-        private final int width, height;
-        private final List<MeasureRegion> original;
-        private List<RawStaffLineDetector.StaffLines> staffs;
-        private List<MeasureRegion> measures;
+    record TempoRange(MeasureNumberReconciler.NumberToken lower, int equalsLeft) { }
 
-        DirectionGeometry(byte[] gray, int width, int height, List<MeasureRegion> original) {
-            this.gray = gray;
-            this.width = width;
-            this.height = height;
-            this.original = original;
-        }
-
-        List<RawStaffLineDetector.StaffLines> staffs() {
-            if (staffs == null) staffs = RawStaffLineDetector.detect(gray, width, height);
-            return staffs;
-        }
-
-        List<MeasureRegion> measures() {
-            if (measures == null) measures = directionMeasures(original, staffs(), height);
-            return measures;
-        }
-    }
-
-    private static List<MeasureRegion> directionMeasures(
-            List<MeasureRegion> measures, List<RawStaffLineDetector.StaffLines> staffs, int height) {
-        List<MeasureRegion> result = new ArrayList<>();
-        for (var measure : measures) {
-            float top = measure.top();
-            for (var staff : staffs) {
-                float delta = staff.top() - measure.top() * height;
-                if (delta >= 0
-                        && delta <= staff.gap() * 3
-                        && staff.bottom() < measure.bottom() * height) {
-                    top = staff.top() / (float) height;
-                    break;
-                }
-            }
-            result.add(new MeasureRegion(measure.left(), measure.right(), top, measure.bottom()));
-        }
-        return result;
-    }
-
-    /** OCR direction padding may cross the staff even though the actual digits do not. */
-    private static MeasureNumberReconciler.NumberToken printedDigitBounds(
-            MeasureNumberReconciler.NumberToken token, byte[] gray, int width, int height) {
-        int top = height, bottom = -1, count = 0;
-        for (int y = Math.max(0, Math.round(token.top() * height));
-                y <= Math.min(height - 1, Math.round(token.bottom() * height));
-                y++)
-            for (int x = Math.max(0, Math.round(token.left() * width));
-                    x <= Math.min(width - 1, Math.round(token.right() * width));
-                    x++)
-                if ((gray[y * width + x] & 255) <= 125) {
-                    top = Math.min(top, y);
-                    bottom = Math.max(bottom, y);
-                    count++;
-                }
-        if (count < 6 || bottom - top < 3) return token;
-        // Generous OCR padding can include a separated slur or staff stroke.
-        // Retain the dominant tall digit band only when every other band is thin.
-        List<int[]> bands = new ArrayList<>();
-        int start = -1;
-        for (int y = top; y <= bottom + 1; y++) {
-            boolean ink = false;
-            if (y <= bottom)
-                for (int x = Math.max(0, Math.round(token.left() * width));
-                        x <= Math.min(width - 1, Math.round(token.right() * width));
-                        x++)
-                    if ((gray[y * width + x] & 255) <= 125) {
-                        ink = true;
-                        break;
-                    }
-            if (ink && start < 0) start = y;
-            if (!ink && start >= 0) {
-                bands.add(new int[] {start, y - 1});
-                start = -1;
-            }
-        }
-        if (bands.size() > 1) {
-            int[] main =
-                    bands.stream()
-                            .max(Comparator.comparingInt(b -> b[1] - b[0]))
-                            .orElseThrow(java.util.NoSuchElementException::new);
-            int span = main[1] - main[0] + 1;
-            boolean separate = span >= 6;
-            for (int[] band : bands)
-                if (band != main) {
-                    int clearance = Math.max(main[0] - band[1] - 1, band[0] - main[1] - 1);
-                    if (band[1] - band[0] + 1 > span * .3f || clearance < span * .3f)
-                        separate = false;
-                }
-            if (separate) {
-                top = main[0];
-                bottom = main[1];
-            }
-        }
-        return new MeasureNumberReconciler.NumberToken(
-                token.value(),
-                token.left(),
-                top / (float) height,
-                token.right(),
-                (bottom + 1) / (float) height,
-                token.annotationLeft());
-    }
-
-    private static int nearestFollowingMeasure(
-            MeasureNumberReconciler.NumberToken token,
-            List<MeasureRegion> measures,
-            boolean inferOpening) {
-        float centerX = (token.left() + token.right()) * .5f;
-        float centerY = (token.top() + token.bottom()) * .5f;
-        for (MeasureRegion staff : measures) {
-            if (centerX >= staff.left() - .025f
-                    && centerX <= staff.right() + .025f
-                    && centerY > staff.top() + .002f
-                    && centerY < staff.bottom()) return -1;
-        }
-        int best = -1;
-        float bestDistance = Float.MAX_VALUE, bestHorizontal = Float.MAX_VALUE;
-        for (int index = 0; index < measures.size(); index++) {
-            MeasureRegion measure = measures.get(index);
-            float rowHeight = measure.bottom() - measure.top();
-            if (centerX < measure.left() - .025f
-                    || centerX > measure.right() + .025f
-                    // Clefs, accidentals and ledger lines can OCR as digits with a spurious
-                    // nearby '='. A tempo annotation belongs above the staff, not inside it.
-                    // Take Flight's treble clef became 47 BPM at measure 13 on the phone.
-                    || token.bottom() > measure.top() + Math.min(.002f, rowHeight * .05f)
-                    || token.bottom() < measure.top() - Math.max(.015f, rowHeight * 1.1f)) continue;
-            float distance = Math.abs(measure.top() - token.bottom());
-            float horizontal =
-                    Math.max(
-                            0,
-                            Math.max(
-                                    measure.left() - token.left(), token.left() - measure.right()));
-            // Equal staff-row distances must not let a neighboring bar's margin steal the start.
-            if (distance < bestDistance
-                    || distance == bestDistance && horizontal < bestHorizontal) {
-                bestDistance = distance;
-                bestHorizontal = horizontal;
-                best = index;
-            }
-        }
-        if (best < 0) return -1;
-        MeasureRegion target = measures.get(best);
-        float topmost = Float.MAX_VALUE;
-        for (MeasureRegion measure : measures) topmost = Math.min(topmost, measure.top());
-        float tolerance = Math.max(.012f, (target.bottom() - target.top()) * .22f);
-        if (inferOpening
-                && Math.abs(target.top() - topmost) <= tolerance
-                && token.bottom() <= target.top()) {
-            for (int index = 0; index < measures.size(); index++) {
-                MeasureRegion measure = measures.get(index);
-                if (Math.abs(measure.top() - target.top()) <= tolerance
-                        && measure.left() < measures.get(best).left()) best = index;
-            }
-        }
-        return best;
-    }
-
-    /** Two separated, short horizontal ink bands immediately left of the BPM digits. */
-    private static int equalsSignLeft(
-            MeasureNumberReconciler.NumberToken token, byte[] gray, int width, int height) {
-        int strong = equalsSignLeft(token, gray, width, height, 125);
-        if (strong >= 0) return strong;
-        // Faded scans may retain two separated rules only at a lighter level.
-        // Require pale paper first; do not turn shadow texture into an equals sign.
-        int unit = Math.max(3, Math.round((token.bottom() - token.top()) * height));
-        int left = Math.max(0, Math.round(token.left() * width) - unit * 2);
-        int right = Math.min(width - 1, Math.round(token.right() * width));
-        int top = Math.max(0, Math.round(token.top() * height)),
-                bottom = Math.min(height - 1, Math.round(token.bottom() * height));
-        int total = 0, paper = 0;
-        for (int y = top; y <= bottom; y++)
-            for (int x = left; x <= right; x++) {
-                total++;
-                if ((gray[y * width + x] & 255) >= 230) paper++;
-            }
-        return total > 0 && paper >= total * .6f
-                ? equalsSignLeft(token, gray, width, height, 175)
-                : -1;
-    }
-
-    private static int equalsSignLeft(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int inkLimit) {
-        return equalsSignLeft(token, gray, width, height, inkLimit, -1);
-    }
-
-    private static int equalsSignLeft(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int inkLimit,
-            int provedTextLeft) {
-        int tokenLeft = Math.max(0, Math.round(token.left() * width));
-        int tokenRight = Math.min(width - 1, Math.round(token.right() * width));
-        int tokenTop = Math.max(0, Math.round(token.top() * height));
-        int tokenBottom = Math.min(height - 1, Math.round(token.bottom() * height));
-        int tokenWidth = Math.max(2, tokenRight - tokenLeft + 1);
-        int tokenHeight = Math.max(3, tokenBottom - tokenTop + 1);
-        // Whole-line OCR can pad small tempo digits with the taller direction
-        // text or parentheses. Size the equals strokes from the digits' ink,
-        // not that padding, while preserving the original search/anchor bounds.
-        int inkTop = height, inkBottom = -1;
-        for (int y = tokenTop; y <= tokenBottom; y++)
-            for (int x = tokenLeft; x <= tokenRight; x++)
-                if ((gray[y * width + x] & 255) <= inkLimit) {
-                    inkTop = Math.min(inkTop, y);
-                    inkBottom = Math.max(inkBottom, y);
-                }
-        if (inkBottom >= inkTop) tokenHeight = Math.max(3, inkBottom - inkTop + 1);
-        int left = Math.max(0, tokenLeft - Math.max(tokenWidth, tokenHeight * 2));
-        if (provedTextLeft >= 0) left = Math.max(0, provedTextLeft);
-        int right = Math.min(width - 1, tokenLeft - 1);
-        int top = Math.max(0, tokenTop - tokenHeight / 4);
-        int bottom = Math.min(height - 1, tokenBottom + tokenHeight / 4);
-        if (right < left || bottom < top) return -1;
-        // An equals sign is two disconnected, aligned horizontal strokes. Counting arbitrary
-        // dark scanlines also counts letter tops/bottoms in titles such as "Op. 101".
-        int rw = right - left + 1, rh = bottom - top + 1;
-        boolean[] visited = new boolean[rw * rh];
-        int[] queue = new int[rw * rh];
-        List<int[]> bands = new ArrayList<>();
-        for (int sy = 0; sy < rh; sy++)
-            for (int sx = 0; sx < rw; sx++) {
-                int seed = sy * rw + sx;
-                if (visited[seed] || (gray[(top + sy) * width + left + sx] & 0xff) > inkLimit)
-                    continue;
-                int read = 0, size = 1, minX = sx, maxX = sx, minY = sy, maxY = sy;
-                queue[0] = seed;
-                visited[seed] = true;
-                while (read < size) {
-                    int point = queue[read++], x = point % rw, y = point / rw;
-                    minX = Math.min(minX, x);
-                    maxX = Math.max(maxX, x);
-                    minY = Math.min(minY, y);
-                    maxY = Math.max(maxY, y);
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = x + dx, ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= rw || ny >= rh) continue;
-                            int next = ny * rw + nx;
-                            if (!visited[next]
-                                    && (gray[(top + ny) * width + left + nx] & 0xff) <= inkLimit) {
-                                visited[next] = true;
-                                queue[size++] = next;
-                            }
-                        }
-                }
-                int bw = maxX - minX + 1, bh = maxY - minY + 1;
-                if (bw >= Math.max(3, Math.round(tokenHeight * .22f))
-                        && bw >= bh * 2
-                        && bw <= tokenHeight * 1.5f
-                        && bh <= Math.max(2, tokenHeight * .28f))
-                    bands.add(new int[] {minX, maxX, minY, maxY});
-            }
-        int minimumSeparation = Math.max(2, Math.round(tokenHeight * .12f));
-        int maximumSeparation = Math.max(minimumSeparation, Math.round(tokenHeight * .82f));
-        for (int first = 0; first < bands.size(); first++)
-            for (int second = first + 1; second < bands.size(); second++) {
-                int[] a = bands.get(first), b = bands.get(second);
-                float separation = Math.abs((b[2] + b[3] - a[2] - a[3]) * .5f);
-                int overlap = Math.min(a[1], b[1]) - Math.max(a[0], b[0]) + 1;
-                int wider = Math.max(a[1] - a[0] + 1, b[1] - b[0] + 1);
-                if (overlap >= wider * .7f
-                        && separation >= minimumSeparation
-                        && separation <= maximumSeparation) return left + Math.min(a[0], b[0]);
-            }
-        return -1;
-    }
-
-    /** Quarter-beat length of a tempo note, retaining hollow heads, flags and augmentation dots. */
-    private static double printedBeatUnit(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equalsLeft) {
-        int digitHeight = printedDigitHeight(token, gray, width, height);
-        int[] light = {-1, -1};
-        double normal =
-                printedBeatUnitWithDigitHeight(
-                        token, gray, width, height, equalsLeft, 200, digitHeight, light);
-        double core =
-                printedBeatUnitWithDigitHeight(
-                        token, gray, width, height, equalsLeft, 165, digitHeight);
-        if ((normal == .5 || normal == .75) && equalsLeft - light[1] > digitHeight) {
-            int[] dark = {-1, -1};
-            double separated = printedBeatUnitWithDigitHeight(
-                    token, gray, width, height, equalsLeft, 125, digitHeight, dark);
-            // Dark ink can separate a closer beat note from an abutting tempo word.
-            // Require a different stem near the equals sign before replacing a flag.
-            if ((separated == 1 || separated == 1.5)
-                    && dark[1] - light[1] >= digitHeight * .65f
-                    && equalsLeft - dark[1] <= digitHeight * .75f) return separated;
-        }
-        if (!Double.isFinite(normal)) normal = Double.isFinite(core) ? core : 1;
-        if (!Double.isFinite(core)) core = normal;
-        // A light scan bridge can attach the dot to its notehead. Only use the
-        // darker segmentation to recover a complete dot, not to erase faint ink.
-        return core == normal * 1.5 || normal == 1 && (core == 2 || core == 3) ? core : normal;
-    }
-
-    private static double printedBeatUnit(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equalsLeft,
-            int inkLimit) {
-        return printedBeatUnitWithDigitHeight(
-                token,
-                gray,
-                width,
-                height,
-                equalsLeft,
-                inkLimit,
-                printedDigitHeight(token, gray, width, height));
-    }
-
-    private static int printedDigitHeight(
-            MeasureNumberReconciler.NumberToken token, byte[] gray, int width, int height) {
-        int unit = Math.max(3, Math.round((token.bottom() - token.top()) * height));
-        // OCR boxes may include generous vertical padding (ML Kit's 38px box surrounds
-        // 23px digits here). Measure the printed ink before comparing note/dot geometry.
-        int inkTop = height, inkBottom = -1;
-        for (int y = Math.max(0, Math.round(token.top() * height));
-                y <= Math.min(height - 1, Math.round(token.bottom() * height));
-                y++)
-            for (int x = Math.max(0, Math.round(token.left() * width));
-                    x <= Math.min(width - 1, Math.round(token.right() * width));
-                    x++)
-                if ((gray[y * width + x] & 255) <= 125) {
-                    inkTop = Math.min(inkTop, y);
-                    inkBottom = Math.max(inkBottom, y);
-                }
-        if (inkBottom >= inkTop) unit = Math.max(3, inkBottom - inkTop + 1);
-        return unit;
-    }
-
-    private static double printedBeatUnitWithDigitHeight(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equalsLeft,
-            int inkLimit,
-            int unit) {
-        return printedBeatUnitWithDigitHeight(
-                token, gray, width, height, equalsLeft, inkLimit, unit, null);
-    }
-
-    private static double printedBeatUnitWithDigitHeight(
-            MeasureNumberReconciler.NumberToken token,
-            byte[] gray,
-            int width,
-            int height,
-            int equalsLeft,
-            int inkLimit,
-            int unit,
-            int[] anchor) {
-        int left = Math.max(0, equalsLeft - unit * 3), right = equalsLeft - 1;
-        int top = Math.max(0, Math.round(token.top() * height) - unit);
-        int bottom = Math.min(height - 1, Math.round(token.bottom() * height) + unit / 3);
-        int rw = right - left + 1, rh = bottom - top + 1;
-        if (rw <= 0 || rh <= 0) return Double.NaN;
-        boolean[] seen = new boolean[rw * rh];
-        int[] queue = new int[seen.length];
-        List<int[]> parts = new ArrayList<>();
-        for (int sy = 0; sy < rh; sy++)
-            for (int sx = 0; sx < rw; sx++) {
-                int seed = sy * rw + sx;
-                if (seen[seed] || (gray[(top + sy) * width + left + sx] & 255) > inkLimit) continue;
-                int count = 1, read = 0, minX = sx, maxX = sx, minY = sy, maxY = sy;
-                seen[seed] = true;
-                queue[0] = seed;
-                while (read < count) {
-                    int at = queue[read++], x = at % rw, y = at / rw;
-                    minX = Math.min(minX, x);
-                    maxX = Math.max(maxX, x);
-                    minY = Math.min(minY, y);
-                    maxY = Math.max(maxY, y);
-                    for (int dy = -1; dy <= 1; dy++)
-                        for (int dx = -1; dx <= 1; dx++) {
-                            int nx = x + dx, ny = y + dy;
-                            if (nx < 0 || ny < 0 || nx >= rw || ny >= rh) continue;
-                            int next = ny * rw + nx;
-                            if (!seen[next]
-                                    && (gray[(top + ny) * width + left + nx] & 255) <= inkLimit) {
-                                seen[next] = true;
-                                queue[count++] = next;
-                            }
-                        }
-                }
-                parts.add(new int[] {left + minX, left + maxX, top + minY, top + maxY, count});
-            }
-        // The beat note sits closest to the equals sign. An adjacent tempo word
-        // can contain a tall filled letter that otherwise satisfies the glyph bounds.
-        parts.sort(Comparator.<int[]>comparingInt(part -> part[1]).reversed());
-        for (int[] note : parts) {
-            int nw = note[1] - note[0] + 1, nh = note[3] - note[2] + 1;
-            if (nh < unit * .85f || nh > unit * 2.8f || nw < unit * .25f || nw > unit * 1.5f)
-                continue;
-            // Small metronome glyphs can be shorter than adjacent bold BPM digits.
-            // Admit the smaller silhouette only when its head encloses a paper pocket.
-            int[] pocket = closedTempoHead(gray, width, note, unit, inkLimit);
-            if (nh < unit * 1.2f && pocket == null) continue;
-            // The head's centre is dark for a quarter; a half-note centre remains paper.
-            int cy = note[3] - Math.max(1, Math.round(unit * .12f));
-            int headLeft = note[1], headRight = note[0];
-            for (int x = note[0]; x <= note[1]; x++)
-                if ((gray[cy * width + x] & 255) <= 200) {
-                    headLeft = Math.min(headLeft, x);
-                    headRight = Math.max(headRight, x);
-                }
-            int cx = (headLeft + headRight) / 2;
-            boolean hollow = pocket != null;
-            if (hollow) {
-                cx = pocket[0];
-                cy = pocket[1];
-            } else if ((gray[cy * width + cx] & 255) > 125) continue;
-            // Locate the long upright stem independently of the flag's bounding box.
-            int stem = -1, best = 0;
-            for (int x = note[0]; x <= note[1]; x++) {
-                int ink = 0;
-                for (int y = note[2]; y < note[2] + nh * 2 / 3; y++)
-                    if ((gray[y * width + x] & 255) <= inkLimit) ink++;
-                if (ink >= best) {
-                    best = ink;
-                    stem = x;
-                }
-            }
-            if (stem < 0 || best < nh * .5f) continue;
-            int flaggedRows = 0, firstFlagRow = note[3];
-            for (int y = note[2]; y < note[2] + nh * 2 / 3; y++) {
-                boolean protrudes = false;
-                for (int x = stem + Math.max(2, Math.round(unit * .2f)); x <= note[1]; x++)
-                    if ((gray[y * width + x] & 255) <= inkLimit) {
-                        protrudes = true;
-                        break;
-                    }
-                if (protrudes) {
-                    if (flaggedRows == 0) firstFlagRow = y;
-                    flaggedRows++;
-                }
-            }
-            // A flag branches near the stem tip. Lower protrusions can be the
-            // light edge of the equals sign joined to the stem in a small glyph.
-            boolean flagged = flaggedRows >= Math.max(3, Math.round(unit * .25f))
-                    && firstFlagRow - note[2] <= nh * .4f;
-            if (hollow && flagged) continue;
-            double beat = hollow ? 2 : flagged ? .5 : 1;
-            if (anchor != null) {
-                anchor[0] = note[0];
-                if (anchor.length > 1) anchor[1] = stem;
-                if (anchor.length >= 8) {
-                    anchor[2] = cx;
-                    anchor[3] = cy;
-                    System.arraycopy(note, 0, anchor, 4, 4);
-                }
-            }
-            for (int[] dot : parts) {
-                int dw = dot[1] - dot[0] + 1, dh = dot[3] - dot[2] + 1;
-                float gap = dot[0] - note[1], dy = Math.abs((dot[2] + dot[3]) * .5f - cy);
-                boolean closeDot = gap < unit * .6f && dy <= unit * .22f;
-                boolean spacedRoundDot =
-                        gap <= unit * .8f
-                                && dy <= unit * .3f
-                                && equalsLeft - dot[1] >= unit * .2f
-                                && Math.abs(dw - dh) <= Math.max(dw, dh) * .3f;
-                // The light fringe of '=' can extend left of its dark-core bound.
-                // It is clipped by this search window, unlike a complete printed dot.
-                // A score stem clipped at a vertical edge is not a complete tempo dot.
-                if (dot[1] < right
-                        && dot[2] > top
-                        && dot[3] < bottom
-                        && gap > 0
-                        && (closeDot || spacedRoundDot)
-                        && dw >= 2
-                        && dh >= 2
-                        && dw <= unit * .35f
-                        && dh <= unit * .35f
-                        && dot[4] >= dw * dh * .45f) return beat * 1.5;
-            }
-            return beat;
-        }
-        return Double.NaN;
-    }
-
-    /** A half head needs a paper pocket enclosed by ink, not merely a light letter edge. */
-    private static int[] closedTempoHead(
-            byte[] gray, int width, int[] note, int unit, int inkLimit) {
-        int w = note[1] - note[0] + 1, h = note[3] - note[2] + 1;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        for (int start = 0; start < seen.length; start++) {
-            if (seen[start]
-                    || (gray[(note[2] + start / w) * width + note[0] + start % w] & 255)
-                            <= inkLimit) continue;
-            int size = 1, take = 0, minX = w, maxX = 0, minY = h, maxY = 0;
-            boolean edge = false;
-            queue[0] = start;
-            seen[start] = true;
-            while (take < size) {
-                int p = queue[take++], x = p % w, y = p / w;
-                minX = Math.min(minX, x);
-                maxX = Math.max(maxX, x);
-                minY = Math.min(minY, y);
-                maxY = Math.max(maxY, y);
-                if (x == 0 || x == w - 1 || y == 0 || y == h - 1) edge = true;
-                for (int[] d : new int[][] {{-1, 0}, {1, 0}, {0, -1}, {0, 1}}) {
-                    int nx = x + d[0], ny = y + d[1];
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                    int next = ny * w + nx;
-                    if (!seen[next]
-                            && (gray[(note[2] + ny) * width + note[0] + nx] & 255) > inkLimit) {
-                        seen[next] = true;
-                        queue[size++] = next;
-                    }
-                }
-            }
-            if (!edge
-                    && size >= Math.max(2, unit * unit * .008f)
-                    && size <= unit * unit * .18f
-                    && maxX - minX + 1 >= unit * .12f
-                    && maxY - minY + 1 >= unit * .08f
-                    && maxX - minX + 1 <= unit * .8f
-                    && maxY - minY + 1 <= Math.round(unit * .45f)
-                    && minY >= h - unit * .6f)
-                return new int[] {note[0] + (minX + maxX) / 2, note[2] + (minY + maxY) / 2};
-        }
-        return null;
-    }
 }

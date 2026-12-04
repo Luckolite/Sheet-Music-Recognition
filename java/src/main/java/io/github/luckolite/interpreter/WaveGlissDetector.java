@@ -29,7 +29,7 @@ final class WaveGlissDetector {
                 NoteSlideDetector.removeStaffLines(gray, width, height, staffs));
     }
 
-    /** Consumes an owned raster: flood traversal replaces its ink with white. */
+    /** Scans the staff-line-removed raster while preserving its pixels. */
     static List<Link> detectWithRemovedStaffLines(
             int width, int height, List<NoteSlideDetector.Head> heads, byte[] clean) {
         var components = new PackedInkFlood(clean, width, height, 150, 1, 0);

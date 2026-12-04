@@ -51,7 +51,7 @@ public class CompetingPrintedBeamOwnerTest {
         var ctor = glyph.getDeclaredConstructor(int.class, int.class, int.class, int.class);
         ctor.setAccessible(true);
         var method =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralOwnership.class.getDeclaredMethod(
                         "beamOwnsNumeral",
                         glyph,
                         ScoreNoteEvent.class,

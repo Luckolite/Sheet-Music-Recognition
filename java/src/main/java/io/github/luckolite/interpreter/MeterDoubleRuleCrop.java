@@ -15,9 +15,26 @@ final class MeterDoubleRuleCrop {
     static List<MeterChangeDetector.Crop> supplement(
             List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        return supplement(existing, labels, gray, width, height, measures, notes, null);
+    }
+
+    static List<MeterChangeDetector.Crop> supplement(
+            List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            List<RawStaffLineDetector.StaffLines> rawStaffs) {
+        return supplement(existing, labels, gray, width, height, measures, notes,
+                rawStaffs, TrimMode.CONNECTED_PAIR);
+    }
+
+    private static List<MeterChangeDetector.Crop> supplement(
+            List<MeterChangeDetector.Crop> existing, byte[] labels, byte[] gray, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            List<RawStaffLineDetector.StaffLines> rawStaffs, TrimMode mode) {
         if (gray == null || labels == null || gray.length != (long) width * height
                 || labels.length != gray.length || measures.size() < 2 || notes.isEmpty())
             return existing;
+        var result = new ArrayList<>(existing);
+        if (result.size() >= 48) return List.copyOf(result);
         var first = new ScoreNoteEvent[measures.size()];
         for (var note : notes) {
             int bar = note.measureIndex();
@@ -25,8 +42,7 @@ final class MeterDoubleRuleCrop {
             if (first[bar] == null || note.positionInMeasure() < first[bar].positionInMeasure())
                 first[bar] = note;
         }
-        var result = new ArrayList<>(existing);
-        List<RawStaffLineDetector.StaffLines> staffs = null;
+        var staffs = rawStaffs;
         for (int i = 1; i < measures.size() && result.size() < 48; i++) {
             var note = first[i];
             if (note == null || note.staffStep() < -2 || note.staffStep() > 10) continue;
@@ -55,14 +71,13 @@ final class MeterDoubleRuleCrop {
                         Math.max(0, Math.round(boundary - gap * .44f)),
                         Math.max(0, Math.round(top - gap * .4f)), cropRight,
                         Math.min(height, Math.round(rails[0] + gap * .4f)), top, gap);
-                var crop = trimPair(seed, gray, width, height, left);
-                if (crop == seed || !hasStackedSymbols(crop, labels, width)
+                var crop = trim(seed, gray, width, height, left, mode);
+                if (crop == seed
+                        || overlapsRetained(crop, result)
+                        || !hasStackedSymbols(crop, labels, width)
                         || MeterChangeDetector.followingMeasure(crop, width, height, measures) != i
                         || !MeterChangeDetector.precedesNotes(
-                                crop, labels, gray, width, height, i, measures, notes)
-                        || result.stream().anyMatch(
-                        old -> Math.abs(old.firstLine() - crop.firstLine()) < crop.gap()
-                                && old.left() < crop.right() && old.right() > crop.left()))
+                                crop, labels, gray, width, height, i, measures, notes))
                     continue;
                 result.add(crop);
                 break;
@@ -71,37 +86,53 @@ final class MeterDoubleRuleCrop {
         return List.copyOf(result);
     }
 
+    private static boolean overlapsRetained(
+            MeterChangeDetector.Crop crop, List<MeterChangeDetector.Crop> retained) {
+        for (var other : retained)
+            if (Math.abs(other.firstLine() - crop.firstLine()) < crop.gap()
+                    && other.left() < crop.right() && other.right() > crop.left()) return true;
+        return false;
+    }
+
     private static boolean hasStackedSymbols(MeterChangeDetector.Crop crop, byte[] labels, int width) {
         int min = Math.max(5, Math.round(crop.gap() * crop.gap() * .24f));
         int middle = Math.round(crop.firstLine() + crop.gap() * 2);
-        int upper = 0, lower = 0;
-        for (int y = crop.top(); y < crop.bottom(); y++)
-            for (int x = crop.left(); x < crop.right(); x++)
-                if (labels[y * width + x] == OmrMeasurePostProcessor.SYMBOL) {
-                    if (y < middle) upper++;
-                    else lower++;
-                }
-        return upper >= min && lower >= min;
+        return hasSymbols(crop, labels, width, crop.top(), Math.min(middle, crop.bottom()), min)
+                && hasSymbols(crop, labels, width, Math.max(middle, crop.top()), crop.bottom(), min);
     }
 
-    static MeterChangeDetector.Crop trim(MeterChangeDetector.Crop crop,byte[] gray,
-            int width,int height,float ownerLeft) {
-        return trim(crop, gray, width, height, ownerLeft, false);
+    private static boolean hasSymbols(
+            MeterChangeDetector.Crop crop, byte[] labels, int width, int top, int bottom, int min) {
+        for (int y = top; y < bottom; y++) {
+            int row = y * width;
+            for (int x = crop.left(); x < crop.right(); x++)
+                if (labels[row + x] == OmrMeasurePostProcessor.SYMBOL && --min == 0) return true;
+        }
+        return false;
+    }
+
+    static MeterChangeDetector.Crop trim(
+            MeterChangeDetector.Crop crop, byte[] gray, int width, int height, float ownerLeft) {
+        return trim(crop, gray, width, height, ownerLeft, TrimMode.CONNECTED_RULE);
     }
 
     static MeterChangeDetector.Crop trimPair(
             MeterChangeDetector.Crop crop, byte[] gray, int width, int height, float ownerLeft) {
-        return trim(crop, gray, width, height, ownerLeft, true);
+        return trim(crop, gray, width, height, ownerLeft, TrimMode.CONNECTED_PAIR);
+    }
+
+    private enum TrimMode {
+        STRICT_PAIR, CONNECTED_PAIR, CONNECTED_RULE
     }
 
     private static MeterChangeDetector.Crop trim(MeterChangeDetector.Crop crop, byte[] gray,
-            int width, int height, float ownerLeft, boolean requiresPair) {
+            int width, int height, float ownerLeft, TrimMode mode) {
         if (gray==null || gray.length!=(long)width*height || !Float.isFinite(ownerLeft)
                 || crop==null || crop.gap()<8 || crop.gap()>32
                 || crop.left()<0 || crop.right()>width || crop.top()<0 || crop.bottom()>height)
             return crop;
         if (ownerLeft<crop.left() || ownerLeft>crop.right()) return crop;
-        var trimmed = trimRules(crop, gray, width, height, ownerLeft, requiresPair);
+        var trimmed = trimRules(crop, gray, width, height, ownerLeft, mode);
         if (trimmed != crop) return trimmed;
 
         // A wide crop can begin in verified paper before both bars. Discard only
@@ -112,13 +143,14 @@ final class MeterDoubleRuleCrop {
             if (!paperBetweenRules(gray, width, height, x, crop.firstLine(), crop.gap())) return crop;
         var narrowed = new MeterChangeDetector.Crop(
                 left, crop.top(), crop.right(), crop.bottom(), crop.firstLine(), crop.gap());
-        var recovered = trimRules(narrowed, gray, width, height, ownerLeft, true);
+        var recovered = trimRules(narrowed, gray, width, height, ownerLeft,
+                mode == TrimMode.STRICT_PAIR ? mode : TrimMode.CONNECTED_PAIR);
         return recovered == narrowed ? crop : recovered;
     }
 
     private static MeterChangeDetector.Crop trimRules(
             MeterChangeDetector.Crop crop, byte[] gray, int width, int height,
-            float ownerLeft, boolean requiresPair) {
+            float ownerLeft, TrimMode mode) {
         float gap=crop.gap();
         int end=Math.min(crop.right()-Math.round(1.3f*gap),
                 Math.min(crop.left()+Math.round(gap*1.28f),Math.round(ownerLeft+gap*.3f)));
@@ -139,11 +171,12 @@ final class MeterDoubleRuleCrop {
             if(first==null) first=stroke;
             else if(second==null) second=stroke;
             else return crop;
+            x++; // This column already failed the staff-span check.
         }
         if (first == null || first.left - crop.left() > gap * .42f) return crop;
         int boundary;
         if (second == null) {
-            if (requiresPair) return crop;
+            if (mode != TrimMode.CONNECTED_RULE) return crop;
             float distance = ownerLeft - first.right;
             if (first.right - first.left > maxSingleWidth
                     || distance < gap * .24f || distance > gap * .76f) return crop;
@@ -159,19 +192,19 @@ final class MeterDoubleRuleCrop {
             boundary = second.right;
         }
         if (boundary + 2 >= crop.right()) return crop;
-        // Prefer the paper immediately beside the established rule. A displaced edge
-        // of a verified pair can taper for a few more connected columns.
-        if (!paperBetweenRules(gray, width, height, boundary, crop.firstLine(), gap)
-                || !paperBetweenRules(gray, width, height, boundary + 1, crop.firstLine(), gap)) {
-            int next = boundary + 1;
-            if (paperBetweenRules(gray, width, height, next, crop.firstLine(), gap)
-                    && paperBetweenRules(gray, width, height, next + 1, crop.firstLine(), gap))
-                boundary = next;
-            else if (second != null)
+        // A separating paper column is evidence that this is a rule and not a numeral stroke.
+        if (!paperBetweenRules(gray, width, height, boundary, crop.firstLine(), gap)) {
+            if (paperBetweenRules(gray, width, height, boundary + 1, crop.firstLine(), gap)
+                    && paperBetweenRules(gray, width, height, boundary + 2, crop.firstLine(), gap)) {
+                boundary++;
+            } else if (mode != TrimMode.STRICT_PAIR && second != null) {
                 boundary = pairedRuleFringe(gray, width, height, crop, boundary);
-            else return crop;
-            if (boundary < 0) return crop;
+            } else return crop;
+        } else if (!paperBetweenRules(gray, width, height, boundary + 1, crop.firstLine(), gap)) {
+            if (mode == TrimMode.STRICT_PAIR || second == null) return crop;
+            boundary = pairedRuleFringe(gray, width, height, crop, boundary);
         }
+        if (boundary < 0) return crop;
         return new MeterChangeDetector.Crop(
                 boundary, crop.top(), crop.right(), crop.bottom(), crop.firstLine(), gap);
     }
@@ -219,9 +252,11 @@ final class MeterDoubleRuleCrop {
             int first=Math.round(top+(space+.22f)*gap);
             int last=Math.round(top+(space+.80f)*gap);
             if (first<0 || last>=height) return false;
-            int hit=0;
-            for (int y=first;y<=last;y++) if ((gray[y*width+x]&255)<155) hit++;
-            if (hit<(last-first+1)*.86f) return false;
+            int rows = last - first + 1;
+            int lightLimit = rows - (int) Math.ceil(rows * .86f);
+            int light = 0;
+            for (int y = first, at = first * width + x; y <= last; y++, at += width)
+                if ((gray[at] & 255) >= 155 && ++light > lightLimit) return false;
         }
         return true;
     }

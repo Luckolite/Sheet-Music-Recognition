@@ -30,23 +30,6 @@ final class ScoreMeterProducerSource {
         }
     }
 
-    static void recordRasterReading(
-            AcceptedMeterHeaderBounds.Source source, List<Observation> observations,
-            ScoreMeterChange change) {
-        observations.add(new Observation(source, observations.size(), change.measureIndex(), null,
-                change.numerator() + "/" + change.denominator(), 1,
-                "RASTER_READING_WITHOUT_RETAINED_BOUNDS"));
-    }
-
-    static void recordIneligibleHeader(
-            AcceptedMeterHeaderBounds.Source source, List<Observation> observations,
-            int measure, MeterChangeDetector.Crop crop) {
-        observations.add(new Observation(source, observations.size(), measure, crop, "", 0,
-                "UNREAD_INELIGIBLE_CANDIDATE"));
-        var excluded = headerExclusion(source, observations.size(), measure, crop);
-        if (excluded != null) observations.add(excluded);
-    }
-
     static Observation headerExclusion(
             AcceptedMeterHeaderBounds.Source source,
             int ordinal,
@@ -186,16 +169,8 @@ final class ScoreMeterProducerSource {
         int remaining = 1_000_000;
         for (int i = 0; i < observations.size(); i++) {
             var observed = observations.get(i);
-            boolean chosen =
-                    accepted.stream()
-                            .anyMatch(
-                                    v ->
-                                            v.measureIndex() == observed.measure()
-                                                    && observed.text()
-                                                            .equals(
-                                                                    v.numerator()
-                                                                            + "/"
-                                                                            + v.denominator()));
+            boolean chosen = AcceptedMeterHeaderBounds.findAcceptedText(
+                    accepted, observed.measure(), observed.text()) != null;
             String status = "UNKNOWN_SOURCE_FRAME", model = "";
             int[] members = null;
             if (bound

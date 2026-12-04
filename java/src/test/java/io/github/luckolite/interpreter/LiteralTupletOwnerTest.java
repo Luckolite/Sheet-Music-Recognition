@@ -437,7 +437,7 @@ public class LiteralTupletOwnerTest {
         Object pending = java.lang.reflect.Array.newInstance(glyph, 1);
         java.lang.reflect.Array.set(pending, 0, constructor.newInstance(229, 187, 243, 209));
         var method =
-                TripletRhythmDetector.class.getDeclaredMethod(
+                TupletNumeralSearch.class.getDeclaredMethod(
                         "literalFallback",
                         PrintedTupletBeamOwner.LiteralProof.class,
                         pending.getClass(),

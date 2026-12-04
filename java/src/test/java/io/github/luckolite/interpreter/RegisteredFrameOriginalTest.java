@@ -67,7 +67,7 @@ public class RegisteredFrameOriginalTest {
 
     private static boolean completePair(byte[] g, float[] r) throws Exception {
         var m =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                BarlineCounterWallInk.class.getDeclaredMethod(
                         "completeCounterRulePair",
                         byte[].class,
                         int.class,

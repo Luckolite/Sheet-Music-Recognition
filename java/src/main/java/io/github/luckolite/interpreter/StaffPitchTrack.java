@@ -10,6 +10,8 @@ import java.util.Optional;
 
 /** Follows complete printed five-line groups across a curved page. */
 final class StaffPitchTrack {
+    static final boolean USES_STRIDED_TRACK_WINDOWS = true;
+
     private static final float[] LOCAL_SLOPES = {0, .04f, -.04f, .08f, -.08f, .12f, -.12f, .16f, -.16f};
 
     private static final ThreadLocal<RuleProjection> RETRY_PROJECTION =
@@ -235,7 +237,7 @@ final class StaffPitchTrack {
             tailBottom,
             tailGap;
 
-    private StaffPitchTrack(List<float[]> points) {
+    StaffPitchTrack(List<float[]> points) {
         this(points, false);
     }
 
@@ -307,7 +309,7 @@ final class StaffPitchTrack {
             // Dense note ink can spoil small strips while all five long contrasted
             // rules still prove one flat staff. Preserve the existing scale/phase caps
             // and independently reject a sixth neighboring rule before transport.
-            float[] flat = broadStraightPitch(gray, width, height, bottom, gap, false);
+            float[] flat = StaffPitchRasterEvidence.broadStraightPitch(gray, width, height, bottom, gap, false);
             if (flat != null) {
                 int[] rows = new int[5];
                 for (int i = 0; i < 5; i++) rows[i] = Math.round(flat[0] - (4 - i) * flat[1]);
@@ -355,11 +357,11 @@ final class StaffPitchTrack {
             boolean measures) {
         var memo = RegionalStaffSeeds.boundGray(gray, width, height);
         if (memo == null || !Float.isFinite(top) || !Float.isFinite(bottom) || !Float.isFinite(gap))
-            return detectUncached(gray, width, height, top, bottom, gap, subtle, measures);
+            return StaffPitchTracking.detect(gray, width, height, top, bottom, gap, subtle, measures);
         var query = new Query(top, bottom, gap, subtle, measures);
         var cached = memo.pitchTracks.get(query);
         if (cached != null) return cached.orElse(null);
-        var result = detectUncached(gray, width, height, top, bottom, gap, subtle, measures);
+        var result = StaffPitchTracking.detect(gray, width, height, top, bottom, gap, subtle, measures);
         if (memo.pitchTracks.size() < RegionalStaffSeeds.PageMemo.MAX_PITCH_TRACKS)
             memo.pitchTracks.put(query, Optional.ofNullable(result));
         return result;
@@ -367,307 +369,12 @@ final class StaffPitchTrack {
 
     record Query(float top, float bottom, float gap, boolean subtle, boolean measures) {}
 
-    private static StaffPitchTrack detectUncached(
-            byte[] gray,
-            int width,
-            int height,
-            float top,
-            float bottom,
-            float gap,
-            boolean subtle,
-            boolean measures) {
-        if (gray == null || gap < 3) return null;
-
-        int stripWidth = Math.min(width, Math.max(80, Math.round(gap * 10)));
-        boolean validFrame = width > 0 && height > 0 && gray.length == (long) width * height
-                && Float.isFinite(top) && Float.isFinite(bottom) && Float.isFinite(gap)
-                && top >= 0 && bottom < height && bottom > top;
-        int minimumSamples = subtle ? 6 : 4;
-        float minimumSpan = width * (subtle ? .6f : .36f);
-        float lastCenter = stripLeft(width, stripWidth, 12) + stripWidth * .5f;
-        float firstCenter = stripLeft(width, stripWidth, 0) + stripWidth * .5f;
-        if (validFrame && lastCenter - firstCenter < minimumSpan) return null;
-        if (!subtle && straightRules(gray, width, height, bottom, gap, true)) return null;
-        boolean broadlyStraight = straightRules(gray, width, height, bottom, gap);
-        int first = Math.max(0, Math.round(top - gap * 6)),
-                last = Math.min(height, Math.round(bottom + gap * 6));
-        if (last <= first) return null;
-        List<float[]> samples = new ArrayList<>();
-        byte[] local = subtle ? null : new byte[stripWidth * (last - first)];
-        int[] symbolStrength = subtle ? new int[last - first] : null;
-        int contrastFlank = Math.max(2, Math.round(gap * .32f));
-        byte[] contrasted = null;
-        int previousLeft = -1;
-        // Sample between the broad windows too: beams can obscure one rule
-        // across several windows while clear intervening ink still proves a curve.
-        for (int strip = 0; strip < 13; strip++) {
-            int left = stripLeft(width, stripWidth, strip);
-            float center = left + stripWidth * .5f;
-            // Later geometry checks can only discard points or shorten their span.
-            if (validFrame && (samples.size() + 13 - strip < minimumSamples
-                    || samples.isEmpty() && lastCenter - center < minimumSpan))
-                return null;
-            if (!subtle) copyStrip(gray, width, first, last, left, local, stripWidth);
-            RawStaffLineDetector.StaffLines best = null;
-            float distance = Float.MAX_VALUE;
-            // A shaded photograph can put the paper itself below the fixed ink
-            // threshold. Project only locally contrasted strokes in that case;
-            // still validate every proposed rule against the original pixels.
-            byte[] projection = local;
-            if (subtle) {
-                int delta = left - previousLeft;
-                boolean sliding = previousLeft >= 0 && 2L * delta < stripWidth;
-                if (!sliding || delta != 0) {
-                    int flankOffset = contrastFlank * width;
-                    for (int y = contrastFlank; y < symbolStrength.length - contrastFlank; y++) {
-                        int start = (first + y) * width + left;
-                        if (sliding) {
-                            symbolStrength[y] += contrastCount(gray, start + stripWidth - delta, delta, flankOffset)
-                                    - contrastCount(gray, start - delta, delta, flankOffset);
-                        } else {
-                            symbolStrength[y] = contrastCount(gray, start, stripWidth, flankOffset);
-                        }
-                    }
-                }
-                previousLeft = left;
-            } else if (needsContrast(
-                            local,
-                            stripWidth,
-                            last - first,
-                            stripWidth * .5f,
-                            bottom - first,
-                            gap)) {
-                if (contrasted == null) contrasted = new byte[local.length];
-                projection = contrasted;
-                Arrays.fill(projection, (byte) 255);
-                int flank = contrastFlank;
-                for (int y = flank; y < last - first - flank; y++)
-                    for (int x = 0; x < stripWidth; x++) {
-                        int at = y * stripWidth + x, ink = local[at] & 255;
-                        if (ink <= 170
-                                && (local[at - flank * stripWidth] & 255) >= ink + 12
-                                && (local[at + flank * stripWidth] & 255) >= ink + 12)
-                            projection[at] = local[at];
-                    }
-            }
-            var candidates =
-                    subtle
-                            ? RawStaffLineDetector.detectFromStrength(
-                                    symbolStrength,
-                                    Math.max(24, Math.round(stripWidth * .25f)),
-                                    last - first)
-                            : RawStaffLineDetector.detect(projection, stripWidth, last - first);
-            for (var lines : candidates) {
-                // A four-rule semantic group can be divided into four intervals,
-                // compressing its seed to about three quarters of the true gap.
-                // Complete raw rules, nearby phase and broad track agreement below
-                // must still independently establish any larger spacing.
-                if (lines.gap() < gap * (subtle ? .88f : .8f)
-                        || lines.gap() > gap * (subtle ? 1.12f : 1.45f)) continue;
-                float d = Math.abs(lines.bottom() + first - bottom);
-                if (subtle && d > gap * .65f) continue;
-                // Broad straight-rule evidence anchors the physical staff phase.
-                // A locally shifted group must be unambiguous before replacing
-                // it; nearby tilted groups can safely keep their existing track.
-                if (!completeRules(gray, stripWidth, last - first, lines,
-                        subtle || broadlyStraight && d > gap * .6f, subtle ? 225 : 170,
-                        first * width + left, width)) continue;
-                // Incomplete semantic stripes can compress or widen the seed's
-                // spacing. A complete raw group may recalibrate that seed only
-                // while its outer rule remains close to the same physical staff.
-                if ((lines.gap() < gap * .88f || lines.gap() > gap * 1.12f) && d > gap * 1.5f)
-                    continue;
-                if (d < distance) {
-                    distance = d;
-                    best = lines;
-                }
-            }
-            if (best != null)
-                samples.add(
-                        new float[] {center, best.bottom() + first, best.gap()});
-        }
-        if (samples.size() < 4) return null;
-        List<Float> gaps = new ArrayList<>();
-        for (float[] sample : samples) gaps.add(sample[2]);
-        float typicalGap = median(gaps);
-        samples.removeIf(a -> Math.abs(a[2] - typicalGap) > typicalGap * .08f);
-        if (samples.size() < 4) return null;
-        List<Float> slopes = new ArrayList<>();
-        for (int i = 0; i < samples.size(); i++)
-            for (int j = i + 1; j < samples.size(); j++) {
-                float[] a = samples.get(i), b = samples.get(j);
-                slopes.add((b[1] - a[1]) / (b[0] - a[0]));
-            }
-        float slope = median(slopes);
-        if (Math.abs(slope) * width > typicalGap * 8 + (measures ? 1 : 0)) return null;
-        List<Float> intercepts = new ArrayList<>();
-        for (float[] sample : samples) intercepts.add(sample[1] - slope * sample[0]);
-        float intercept = median(intercepts);
-        samples.removeIf(a -> Math.abs(a[1] - intercept - slope * a[0]) > typicalGap * .8f);
-        if (samples.size() < 4) return null;
-        samples.sort(Comparator.comparingDouble(a -> a[0]));
-        if (samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .36f) return null;
-        if (subtle
-                && (samples.size() < 6
-                        || samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .6f))
-            return null;
-        float min = Float.MAX_VALUE, max = -Float.MAX_VALUE;
-        for (float[] p : samples) {
-            min = Math.min(min, p[1]);
-            max = Math.max(max, p[1]);
-        }
-        if (subtle && max - min > typicalGap * 1.25f) return null;
-        if (max - min < typicalGap * .8f) {
-            // Even a sub-line tilt can move the local search onto the adjacent
-            // rule near a page edge. Accept it only with dense, broadly spaced
-            // five-rule samples agreeing on a smooth trend; sparse ledger ink
-            // or alternating offsets must not create a new pitch reference.
-            if (!subtle && max - min < typicalGap * .4f
-                    || samples.size() < 6
-                    || samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .6f)
-                return null;
-            float variation = 0;
-            for (int i = 1; i < samples.size(); i++) {
-                float change = Math.abs(samples.get(i)[1] - samples.get(i - 1)[1]);
-                // Missing windows increase the distance between valid samples;
-                // constrain the slope rather than treating that gap as an abrupt jump.
-                float distance = samples.get(i)[0] - samples.get(i - 1)[0];
-                if (change > typicalGap * .35f * distance / (width * .12f)) return null;
-                variation += change;
-            }
-            if (variation > max - min + typicalGap * .25f) return null;
-        }
-        return new StaffPitchTrack(samples);
-    }
-
-    /** Recalibrate a straight semantic seed only when widely separated complete
-     * printed groups agree on the same staff. Faded rules need contrast evidence,
-     * not a darker global ink threshold. */
-    static float[] straightPitch(
-            byte[] labels, byte[] gray, int width, int height, float bottom, float gap) {
-        if (labels == null || gray == null || gap < 3) return null;
-        float[] broad = broadStraightPitch(gray, width, height, bottom, gap);
-        if (broad != null) return broad;
-        if (!straightRules(gray, width, height, bottom, gap)) return null;
-        List<float[]> samples = new ArrayList<>();
-        for (int i = 0; i < 13; i++) {
-            float x = width * (.15f + i * .06f);
-            float[] rules =
-                    localRulesWithSlope(
-                            labels,
-                            gray,
-                            width,
-                            height,
-                            x,
-                            Math.round(x - gap * .6f),
-                            Math.round(x + gap * .6f),
-                            bottom,
-                            gap,
-                            0,
-                            true);
-            if (rules != null) samples.add(new float[] {x, rules[0], rules[1]});
-        }
-        if (samples.size() < 6
-                || samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .6f)
-            return null;
-        List<Float> bottoms = new ArrayList<>(), gaps = new ArrayList<>();
-        for (float[] sample : samples) {
-            bottoms.add(sample[1]);
-            gaps.add(sample[2]);
-        }
-        float base = median(bottoms), spacing = median(gaps);
-        for (float[] sample : samples)
-            if (Math.abs(sample[1] - base) > gap * .16f
-                    || Math.abs(sample[2] - spacing) > gap * .035f) return null;
-        // Do not change staff phase or perturb an already accurate seed.
-        if (Math.abs(base - bottom) > gap * .4f
-                || Math.max(Math.abs(base - bottom), Math.abs(spacing - gap) * 8) < gap * .5f)
-            return null;
-        return new float[] {base, spacing};
-    }
-
-    /** Dense beams may block the small probes while each printed rule remains
-     * visible across most of the page. Keep the established phase and require
-     * all five thin, straight rules before correcting accumulated ledger error. */
-    static float[] broadStraightPitch(byte[] gray, int width, int height, float bottom, float gap) {
-        return broadStraightPitch(gray, width, height, bottom, gap, true);
-    }
-
-    static float[] broadStraightPitch(
-            byte[] gray, int width, int height, float bottom, float gap, boolean correctionOnly) {
-        return broadStraightPitch(gray, width, height, bottom, gap, correctionOnly, null);
-    }
-
-    // A caller probing several hints can reuse the row counts for one unchanged crop.
-    // Zero denotes an unscanned row. A known count is stored as count + 1.
-    static float[] broadStraightPitch(
-            byte[] gray, int width, int height, float bottom, float gap, boolean correctionOnly,
-            int[] rowCounts) {
-        return broadStraightPitch(gray, width, height, bottom, gap, correctionOnly, rowCounts, 169, 20);
-    }
-
-    static float[] broadStraightPitch(
-            byte[] gray, int width, int height, float bottom, float gap, boolean correctionOnly,
-            int[] rowCounts, int darkestAllowedCenter, int minimumContrast) {
-        if (gray == null || gap < 8) return null;
-        float[] rows = new float[5];
-        int flank = Math.max(2, Math.round(gap * .3f));
-        int flankStride = flank * width;
-        int radius = Math.max(2, Math.round(gap * .35f));
-        int[] support = null;
-        for (int line = 0; line < 5; line++) {
-            int center = Math.round(bottom - line * gap),
-                    first = center - radius,
-                    last = center + radius;
-            if (first < flank || last >= height - flank) return null;
-            if (support == null) support = new int[last - first + 1];
-            int peak = 0, at = 0;
-            for (int y = first; y <= last; y++) {
-                int count = rowCounts == null ? -1 : rowCounts[y] - 1;
-                if (count < 0) {
-                    count = 0;
-                    int rowStart = y * width;
-                    for (int pixel = rowStart; pixel < rowStart + width; pixel++) {
-                        int ink = gray[pixel] & 255;
-                        if (ink <= darkestAllowedCenter
-                                && (gray[pixel - flankStride] & 255) > ink + minimumContrast
-                                && (gray[pixel + flankStride] & 255) > ink + minimumContrast) count++;
-                    }
-                    if (rowCounts != null) rowCounts[y] = count + 1;
-                }
-                support[y - first] = count;
-                if (count > peak) {
-                    peak = count;
-                    at = y - first;
-                }
-            }
-            if (peak < width * .55f) return null;
-            int lo = at, hi = at;
-            while (lo > 0 && support[lo - 1] >= peak * .85f) lo--;
-            while (hi + 1 < support.length && support[hi + 1] >= peak * .85f) hi++;
-            if (hi - lo > Math.max(2, gap * .25f)) return null;
-            double weight = 0, total = 0;
-            for (int i = lo; i <= hi; i++) {
-                weight += support[i];
-                total += (first + i) * (double) support[i];
-            }
-            rows[line] = (float) (total / weight);
-        }
-        float spacing = (rows[0] - rows[4]) / 4;
-        if (correctionOnly && Math.abs(spacing - gap) < gap * .035f
-                || Math.abs(spacing - gap) > gap * .08f
-                || Math.abs(rows[0] - bottom) > gap * .3f) return null;
-        for (int i = 1; i < 5; i++)
-            if (Math.abs(rows[i] - (rows[0] - spacing * i)) > gap * .12f) return null;
-        return new float[] {rows[0], spacing};
-    }
-
-    private static boolean straightRules(
+    static boolean straightRules(
             byte[] gray, int width, int height, float bottom, float gap) {
         return straightRules(gray, width, height, bottom, gap, false);
     }
 
-    private static boolean straightRules(
+    static boolean straightRules(
             byte[] gray, int width, int height, float bottom, float gap, boolean throughout) {
         int radius = Math.max(2, Math.round(gap * .3f)),
                 flank = Math.max(2, Math.round(gap * .32f));
@@ -730,7 +437,7 @@ final class StaffPitchTrack {
         return completeRules(gray, width, height, lines, requireUnambiguousPhase, 170);
     }
 
-    private static boolean completeRules(
+    static boolean completeRules(
             byte[] gray,
             int width,
             int height,
@@ -740,7 +447,7 @@ final class StaffPitchTrack {
         return completeRules(gray, width, height, lines, requireUnambiguousPhase, threshold, 0, width);
     }
 
-    private static boolean completeRules(byte[] gray, int width, int height,
+    static boolean completeRules(byte[] gray, int width, int height,
             RawStaffLineDetector.StaffLines lines, boolean requireUnambiguousPhase,
             int threshold, int origin, int stride) {
         int radius = Math.max(1, Math.round(lines.gap() * .2f)),
@@ -857,45 +564,7 @@ final class StaffPitchTrack {
         return false;
     }
 
-    static float[] localRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return localRules(
-                labels, gray, width, height, x, headLeft, headRight, referenceBottom, gap, false);
-    }
-
-    static float[] localRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap,
-            boolean curved) {
-        // Curled paper can turn sharply after the final reliable wide sample.
-        // Compare complete rules in a sloped window instead of extrapolating
-        // the last wide-strip slope past the printed note.
-        // Require page-level curvature evidence before trying inclined rules:
-        // beams on a flat staff can otherwise form a competing tilted pattern.
-        if (!curved) {
-            return localRulesWithSlope(labels, gray, width, height, x, headLeft, headRight,
-                    referenceBottom, gap, 0);
-        }
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, false, false, 205);
-    }
-
-    private static float[] retryLocalRules(
+    static float[] retryLocalRules(
             byte[] labels, byte[] gray, int width, int height, float x, int headLeft,
             int headRight, float referenceBottom, float gap, boolean bilateral,
             boolean occluded, int threshold) {
@@ -917,22 +586,6 @@ final class StaffPitchTrack {
             if (found != null) return found;
         }
         return null;
-    }
-
-    /** White paper can curl beyond the last broad sample. Require all five rules
-     * on both sides of the head before replacing that broad pitch reference. */
-    static float[] localPrintedRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, true, false, 205);
     }
 
     /** A flat main staff can curl only after the broad sampling windows end.
@@ -1007,7 +660,7 @@ final class StaffPitchTrack {
                 if (found == null) continue;
                 int ruleLeft = Math.max(0, Math.round(x - left - gap * 3.5f)),
                         ruleRight = Math.min(w - 1, Math.round(x - left + gap * 3.5f));
-                if (printedRuleOnBothSides(
+                if (StaffPitchRasterEvidence.printedRuleOnBothSides(
                                 local,
                                 w,
                                 h,
@@ -1022,7 +675,7 @@ final class StaffPitchTrack {
                                 band,
                                 flank,
                                 170)
-                        || printedRuleOnBothSides(
+                        || StaffPitchRasterEvidence.printedRuleOnBothSides(
                                 local,
                                 w,
                                 h,
@@ -1045,40 +698,7 @@ final class StaffPitchTrack {
         return best;
     }
 
-    /** A pale local group still needs all five contrasted rules on both sides
-     * and the same semantic staff support as the ordinary printed-rule path. */
-    static float[] localFadedRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, true, false, 225);
-    }
-
-    /** A beam may cover one rule beside a head near the printed staff edge.
-     * Keep nine independently contrasted side/rule observations and require
-     * thick ink plus a staff label at the single covered observation. */
-    static float[] localOccludedRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, true, true, 205);
-    }
-
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -1103,7 +723,7 @@ final class StaffPitchTrack {
                 false);
     }
 
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -1130,7 +750,7 @@ final class StaffPitchTrack {
                 false);
     }
 
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -1159,7 +779,7 @@ final class StaffPitchTrack {
                 205);
     }
 
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -1354,7 +974,7 @@ final class StaffPitchTrack {
                 float expected =
                         base < referenceBottom ? referenceBottom : referenceBottom - 4 * gap;
                 if (Math.abs(outside - expected) < gap * .35f
-                        && printedRuleOnBothSides(
+                        && StaffPitchRasterEvidence.printedRuleOnBothSides(
                                 gray,
                                 width,
                                 height,
@@ -1374,7 +994,7 @@ final class StaffPitchTrack {
             if (consistent == 5
                     && Math.abs(base - referenceBottom) <= gap * 1.5f
                     && (!bilateral
-                            || supportedOnBothSides(
+                            || StaffPitchRasterEvidence.supportedOnBothSides(
                                     labels,
                                     gray,
                                     width,
@@ -1396,149 +1016,7 @@ final class StaffPitchTrack {
         return null;
     }
 
-    private static boolean printedRuleOnBothSides(
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float row,
-            float slope,
-            int left,
-            int right,
-            int exclusion,
-            int band,
-            int flank,
-            int inkThreshold) {
-        int flankOffset = flank * width;
-        for (int side = 0; side < 2; side++) {
-            int first = Math.max(0, side == 0 ? left : headRight + exclusion + 1);
-            int last = Math.min(width - 1, side == 0 ? headLeft - exclusion - 1 : right);
-            int samples = last - first + 1;
-            if (samples < 8) return false;
-            float required = samples * .6f;
-            int supported = 0;
-            for (int xx = first; xx <= last && supported < required; xx++) {
-                if (supported + last - xx + 1 < required) return false;
-                int center = Math.round(row + (xx - x) * slope);
-                int start = Math.max(flank, center - band);
-                int end = Math.min(height - 1 - flank, center + band);
-                for (int y = start, pixel = start * width + xx; y <= end; y++, pixel += width) {
-                    int value = gray[pixel] & 255;
-                    if (value <= inkThreshold
-                            && (gray[pixel - flankOffset] & 255) >= value + 12
-                            && (gray[pixel + flankOffset] & 255) >= value + 12) {
-                        supported++;
-                        break;
-                    }
-                }
-            }
-            if (supported < required) return false;
-        }
-        return true;
-    }
-
-    private static boolean supportedOnBothSides(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float base,
-            float gap,
-            float slope,
-            int left,
-            int right,
-            int exclusion,
-            int band,
-            int flank,
-            boolean occluded,
-            int inkThreshold) {
-        int covered = 0;
-        int flankOffset = flank * width, lastFlankRow = height - 1 - flank;
-        int thick = Math.max(2, Math.round(gap * .25f));
-        boolean horizontal = slope == 0f && Float.isFinite(x);
-        for (int side = 0; side < 2; side++) {
-            int first = Math.max(0, side == 0 ? left : headRight + exclusion + 1);
-            int last = Math.min(width - 1, side == 0 ? headLeft - exclusion - 1 : right);
-            int samples = last - first + 1;
-            if (samples < 8) return false;
-            float requiredInk = samples * .5f, requiredLabels = samples * .35f;
-            float requiredThick = samples * .6f;
-            for (int line = 0; line < 5; line++) {
-                int inkColumns = 0, labelColumns = 0;
-                float lineCenter = base - line * gap;
-                int fixedCenter = Math.round(lineCenter);
-                int fixedRow = fixedCenter * width;
-                boolean probeCenter = horizontal && band >= 0
-                        && fixedCenter >= flank && fixedCenter <= lastFlankRow;
-                for (int xx = first; xx <= last; xx++) {
-                    int remaining = last - xx + 1;
-                    if (labelColumns + remaining < requiredLabels
-                            || ((!occluded || covered > 0)
-                                    && inkColumns + remaining < requiredInk)) return false;
-                    // Once a quorum is met, only the remaining kind of evidence matters.
-                    boolean ink = inkColumns >= requiredInk, label = labelColumns >= requiredLabels;
-                    int center = horizontal ? fixedCenter : Math.round(lineCenter + (xx - x) * slope);
-                    int start = Math.max(flank, center - band);
-                    int end = Math.min(lastFlankRow, center + band);
-                    if (probeCenter) {
-                        int pixel = fixedRow + xx;
-                        if (!ink) ink = isContrastedStaffPixel(gray, pixel, flankOffset, inkThreshold);
-                        if (!label) label = labels[pixel] == 4;
-                    }
-                    if (!ink || !label) {
-                        for (int yy = start, pixel = start * width + xx;
-                                yy <= end; yy++, pixel += width) {
-                            if (!ink) ink = isContrastedStaffPixel(gray, pixel, flankOffset, inkThreshold);
-                            if (!label && labels[pixel] == 4) label = true;
-                            if (ink && label) break;
-                        }
-                    }
-                    if (ink) inkColumns++;
-                    if (label) labelColumns++;
-                    if (labelColumns >= requiredLabels && inkColumns >= requiredInk) break;
-                }
-                if (labelColumns < requiredLabels) return false;
-                if (inkColumns >= requiredInk) continue;
-                // Thick ink is only a fallback for one occluded staff side.
-                if (!occluded || ++covered > 1) return false;
-                int thickColumns = 0, thickOffset = thick * width;
-                for (int xx = first; xx <= last && thickColumns < requiredThick; xx++) {
-                    int center = Math.round(lineCenter + (xx - x) * slope);
-                    int start = Math.max(thick, center - band);
-                    int end = Math.min(height - 1 - thick, center + band);
-                    for (int yy = start, pixel = start * width + xx;
-                            yy <= end; yy++, pixel += width) {
-                        if ((gray[pixel] & 255) < 140
-                                && ((gray[pixel - thickOffset] & 255) < 140
-                                        || (gray[pixel + thickOffset] & 255) < 140)) {
-                            thickColumns++;
-                            break;
-                        }
-                    }
-                }
-                if (thickColumns < requiredThick) return false;
-            }
-        }
-        return true;
-    }
-
-    private static int stripLeft(int width, int stripWidth, int strip) {
-        return Math.max(0, Math.min(width - stripWidth,
-                Math.round(width * (.15f + strip * .06f) - stripWidth * .5f)));
-    }
-
-    private static void copyStrip(byte[] gray, int width, int first, int last, int left,
-                                  byte[] local, int stripWidth) {
-        for (int y = first; y < last; y++)
-            System.arraycopy(gray, y * width + left, local, (y - first) * stripWidth, stripWidth);
-    }
-
-    private static int contrastCount(byte[] gray, int start, int length, int flank) {
+    static int contrastCount(byte[] gray, int start, int length, int flank) {
         int count = 0, at = start, end = start + length;
         // Preserve scalar short-circuit reads for partial or malformed rasters.
         int wordEnd = flank >= 0 && start >= flank && end >= start && end <= (long) gray.length - flank
@@ -1555,34 +1033,12 @@ final class StaffPitchTrack {
             if (center == above) continue;
             long below = (long) RuleProjection.GRAY_WORDS.get(gray, at + flank);
             if (center == below) continue;
-            count += Long.bitCount(contrastedLanes(center, above, below)
-                    | (contrastedLanes(center >>> 8, above >>> 8, below >>> 8) >>> 8));
+            count += Long.bitCount(StaffPitchRasterEvidence.contrastedLanes(center, above, below)
+                    | (StaffPitchRasterEvidence.contrastedLanes(center >>> 8, above >>> 8, below >>> 8) >>> 8));
         }
         for (; at < end; at++)
-            if (isContrastedStaffPixel(gray, at, flank, 225)) count++;
+            if (StaffPitchRasterEvidence.isContrastedStaffPixel(gray, at, flank, 225)) count++;
         return count;
     }
 
-    private static long contrastedLanes(long center, long above, long below) {
-        // The spare high byte prevents borrows between four independent samples.
-        long samples = 0x00ff00ff00ff00ffL, high = 0x8000800080008000L;
-        long ink = center & samples;
-        long needed = ink + 0x000c000c000c000cL;
-        return high & (0x80e180e180e180e1L - ink)
-                & (((above & samples) | high) - needed)
-                & (((below & samples) | high) - needed);
-    }
-
-    private static boolean isContrastedStaffPixel(byte[] gray, int pixel, int flank, int threshold) {
-        int value = gray[pixel] & 255;
-        return value <= threshold && (gray[pixel - flank] & 255) >= value + 12
-                && (gray[pixel + flank] & 255) >= value + 12;
-    }
-
-    private static float median(List<Float> values) {
-        float[] sorted = new float[values.size()];
-        for (int i = 0; i < sorted.length; i++) sorted[i] = values.get(i);
-        Arrays.sort(sorted);
-        return sorted[sorted.length / 2];
-    }
 }

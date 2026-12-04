@@ -54,7 +54,7 @@ final class TerminalDirectionRails {
             // Every allowed reference offset must still converge on the same complete raw rails.
             for (float shift : new float[] {0, -gap * .2f, gap * .2f}) {
                 var found =
-                        StaffPitchTrack.broadStraightPitch(
+                        StaffPitchRasterEvidence.broadStraightPitch(
                                 crop, w, h, hint - top + shift, gap, false, rowCounts);
                 if (found == null) continue;
                 int flank = Math.max(2, Math.round(gap * .3f)),

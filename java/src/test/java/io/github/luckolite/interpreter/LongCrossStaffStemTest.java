@@ -47,7 +47,7 @@ public class LongCrossStaffStemTest {
                 if ((x - cx) * (x - cx) / 36d + (y - 60) * (y - 60) / 16d <= 1)
                     labels[y * w + x] = 2;
         var m =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                FiniteBarlineEvidence.class.getDeclaredMethod(
                         "distantHeadOnSameStem",
                         byte[].class,
                         int.class,

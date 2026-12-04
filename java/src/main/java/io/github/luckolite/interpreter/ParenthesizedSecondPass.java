@@ -200,19 +200,85 @@ final class ParenthesizedSecondPass {
                         || Math.abs(bar.left() - word.left()) * width > gap) continue;
                 var notes = bottomNotesInOpeningPattern(score.notes(), m, bar, owner, width);
                 if (notes.size() < 2) continue;
-                String id = BOTTOM_SOURCE + ":" + page + ":" + m + ":" + owner.index();
-                if (events.stream().anyMatch(event -> event.eventId().equals(id))) continue;
-                String positions = notes.stream().map(ParenthesizedSecondPass::headKey)
-                        .collect(java.util.stream.Collectors.joining(","));
-                events.add(new ScoreExpressiveEvent(id, ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION,
-                        Optional.of(new ScoreAnchor(m, 0)), Optional.of(new ScoreAnchor(m + 1, 0)),
-                        ScoreExpressiveEvent.Scope.NOTE, owner.index(), owner.count(),
-                        Optional.of(positions), ScoreExpressiveEvent.Strength.UNSPECIFIED, "",
-                        List.of(new ScoreExpressiveEvent.Evidence(BOTTOM_SOURCE, page, word.left(),
-                                owner.index(), owner.count(), word.text()))));
+                addBottomMark(events, page, m, owner.index(), owner.count(), word.left(), word.text(), notes);
             }
         }
         return events.size() == score.expressiveEvents().size() ? score : score.withExpressiveEvents(events);
+    }
+
+    /** A second-violin caption may label a distinct down-stem voice on the same staff. */
+    static ScorePageInterpretation captureSecondViolin(ScorePageInterpretation score,
+            List<PlayingTechniqueDetector.Word> words, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] gray, int width, int height, int page) {
+        if (page < 0 || gray == null || gray.length != (long) width * height) return score;
+        var marks = new ArrayList<>(score.expressiveEvents());
+        for (var word : words) {
+            String text = word.text().toLowerCase(Locale.ROOT).strip().replaceAll("\\s+", " ");
+            if (!text.matches("(second|2nd) violin (second|2nd) time only[.!]?")) continue;
+            int entrance = -1;
+            for (var staff : staffs) {
+                if (staff.index() != 0 || staff.count() != 1 || staff.gap() < 6) continue;
+                float clearance = staff.top() - word.bottom() * height;
+                if (clearance < staff.gap() * .25f || clearance > staff.gap() * 6) continue;
+                float center = (staff.top() + staff.bottom()) * .5f / height;
+                for (int m = 0; m < score.measures().size(); m++) {
+                    var bar = score.measures().get(m);
+                    if (center < bar.top() || center > bar.bottom() || word.right() >= bar.right()
+                            || Math.abs(word.left() - bar.left()) * width > staff.gap() * 1.5f) continue;
+                    if (!PrintedStaffSecondPass.printedRails(gray, width, height, bar, staff)) continue;
+                    if (entrance >= 0 && entrance != m) {
+                        entrance = -2;
+                        break;
+                    }
+                    entrance = m;
+                }
+                if (entrance == -2) break;
+            }
+            if (entrance < 0) continue;
+            for (int bar = entrance; bar < score.measures().size(); bar++) {
+                var lower = provedSecondViolin(score, bar, width, height);
+                if (lower.isEmpty()) break;
+                addBottomMark(marks, page, bar, 0, 1, word.left(), bar == entrance ? word.text() : "", lower);
+            }
+        }
+        return marks.size() == score.expressiveEvents().size() ? score : score.withExpressiveEvents(marks);
+    }
+
+    private static List<ScoreNoteEvent> provedSecondViolin(ScorePageInterpretation score, int measure,
+            int width, int height) {
+        var bar = score.measures().get(measure);
+        float gap = (bar.bottom() - bar.top()) * height / 8;
+        if (gap < 6 || gap > 32) return List.of();
+        var upper = new ArrayList<ScoreNoteEvent>();
+        var lower = new ArrayList<ScoreNoteEvent>();
+        for (var note : score.notes()) {
+            if (note.measureIndex() != measure) continue;
+            if (note.staffIndex() != 0 || note.staffCount() != 1
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()
+                    || note.stemDirection() == 0 || (note.articulations() & NoteOrnament.GRACE) != 0)
+                return List.of();
+            if (note.stemDirection() < 0 && note.tiedFromPrevious()) return List.of();
+            (note.stemDirection() < 0 ? lower : upper).add(note);
+        }
+        if (lower.size() < 2 || upper.size() < 2) return List.of();
+        long paired = lower.stream().filter(low -> upper.stream().anyMatch(high ->
+                high.staffStep() - low.staffStep() >= 2
+                && Math.abs(noteX(bar, high, width) - noteX(bar, low, width)) <= gap * .4f)).count();
+        // Unpaired notes and a voice crossing can belong to an otherwise proved lower line.
+        return paired >= 2 && paired * 2 >= lower.size() ? List.copyOf(lower) : List.of();
+    }
+
+    private static void addBottomMark(List<ScoreExpressiveEvent> events, int page, int measure,
+            int staff, int count, float visualX, String printedText, List<ScoreNoteEvent> notes) {
+        String id = BOTTOM_SOURCE + ":" + page + ":" + measure + ":" + staff;
+        if (events.stream().anyMatch(event -> event.eventId().equals(id))) return;
+        String positions = notes.stream().map(ParenthesizedSecondPass::headKey)
+                .collect(java.util.stream.Collectors.joining(","));
+        events.add(new ScoreExpressiveEvent(id, ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION,
+                Optional.of(new ScoreAnchor(measure, 0)), Optional.of(new ScoreAnchor(measure + 1, 0)),
+                ScoreExpressiveEvent.Scope.NOTE, staff, count, Optional.of(positions),
+                ScoreExpressiveEvent.Strength.UNSPECIFIED, "",
+                List.of(new ScoreExpressiveEvent.Evidence(BOTTOM_SOURCE, page, visualX, staff, count, printedText))));
     }
 
     private static List<ScoreNoteEvent> bottomNotesInOpeningPattern(

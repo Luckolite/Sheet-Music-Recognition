@@ -18,7 +18,7 @@ final class PageTrillEvidence {
             int height,
             List<PortableNoteOrnaments.Bounds> boxes,
             List<PlayingTechniqueDetector.Word> words) {
-        Map<PortableNoteOrnaments.Bounds, Boolean> trillBoxes = null;
+        byte[] trillMatches = null;
         for (var word : words) {
             if (!word.text().equals("tr")
                     || !ScoreDynamicsDetector.containsInk(word, gray, width, height)) continue;
@@ -29,7 +29,9 @@ final class PageTrillEvidence {
             float wordArea = (right - left) * (bottom - top);
             PortableNoteOrnaments.Bounds best = null;
             float area = 0;
+            int index = -1;
             for (var box : boxes) {
+                index++;
                 float size = box.width() * box.height();
                 if (size <= area || wordArea > size * 3.5f) continue;
                 float overlap =
@@ -37,14 +39,14 @@ final class PageTrillEvidence {
                                 * Math.max(
                                         0, Math.min(bottom, box.bottom) - Math.max(top, box.top));
                 if (overlap < size * .9f) continue;
-                if (trillBoxes == null) trillBoxes = new HashMap<>();
-                Boolean trill = trillBoxes.get(box);
-                if (trill == null) {
+                // 0 means untested, 1 a confirmed template family, and -1 a rejection.
+                if (trillMatches == null) trillMatches = new byte[boxes.size()];
+                if (trillMatches[index] == 0) {
                     var weak = recognizer.match(gray, width, box);
-                    trill = weak.kind() == NoteOrnament.TRILL && !(weak.score() < .30f);
-                    trillBoxes.put(box, trill);
+                    trillMatches[index] = weak.kind() == NoteOrnament.TRILL && !(weak.score() < .30f)
+                            ? (byte) 1 : (byte) -1;
                 }
-                if (!trill) continue;
+                if (trillMatches[index] < 0) continue;
                 area = size;
                 best = box;
             }

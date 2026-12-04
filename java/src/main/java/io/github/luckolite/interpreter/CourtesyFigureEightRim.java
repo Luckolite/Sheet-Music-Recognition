@@ -29,6 +29,26 @@ final class CourtesyFigureEightRim {
             float gap,
             int headTop,
             int headBottom) {
+        return capture(labels, gray, width, height, left, right, gap, headTop, headBottom, false);
+    }
+
+    static Proof capture(
+            byte[] labels, byte[] gray, int width, int height, int left, int right,
+            float gap, int headTop, int headBottom, boolean compoundPreview) {
+        return capture(labels, gray, width, height, left, right, gap, headTop, headBottom,
+                compoundPreview, false);
+    }
+
+    static Proof captureOpening(
+            byte[] labels, byte[] gray, int width, int height,
+            int left, int right, float gap, int top, int bottom) {
+        return capture(labels, gray, width, height, left, right, gap, top, bottom, false, true);
+    }
+
+    private static Proof capture(
+            byte[] labels, byte[] gray, int width, int height,
+            int left, int right, float gap, int headTop, int headBottom,
+            boolean compoundPreview, boolean opening) {
         int top = Math.max(0, headTop), bottom = Math.min(height - 1, headBottom);
         int w = right - left + 1, h = bottom - top + 1;
         if (labels == null
@@ -153,7 +173,7 @@ final class CourtesyFigureEightRim {
             for (int member : a.members) seen[member] = true;
             for (int member : b.members) seen[member] = true;
             int paper = 0, rows = 0, headPixels = 0, rimHeads = 0, fringe = 0;
-            boolean outside = false;
+            boolean outside = false, onlyUpperLobe = true, onlyLowerLobe = true;
             for (int y = y0; y <= y1; y++) {
                 if (!ruleRows[y - top]) {
                     rows++;
@@ -165,6 +185,10 @@ final class CourtesyFigureEightRim {
                 for (int x = x0; x <= x1; x++)
                     if (labels[y * width + x] == 2) {
                         headPixels++;
+                        if (compoundPreview) {
+                            onlyUpperLobe = onlyUpperLobe && insideLobe(a, x, y, gap);
+                            onlyLowerLobe = onlyLowerLobe && insideLobe(b, x, y, gap);
+                        }
                         if (!seen[(y - top) * w + x - left]) {
                             rimHeads++;
                             if ((gray[y * width + x] & 255) >= 180) fringe++;
@@ -172,15 +196,18 @@ final class CourtesyFigureEightRim {
                         }
                     }
             }
+            // A dense false head can fill one entire loop of a verified compound-meter eight.
+            // Constrain that exception to one optical lobe with both counters still intact.
+            boolean denseLobe = compoundPreview && (onlyUpperLobe || onlyLowerLobe);
             // Closed paper counters can be mislabeled along with their printed rims.
             // The existing limits still apply to every head pixel outside those counters.
             if (outside
                     || rows < gap
                     || paper < rows * .8f
                     || headPixels == 0
-                    || headPixels > gap * gap * .33f
-                    || rimHeads > gap * gap * .2f
-                    || fringe > Math.max(2, gap * gap * .04f)) continue;
+                    || headPixels > gap * gap * (denseLobe ? .88f : opening ? .45f : .33f)
+                    || rimHeads > gap * gap * (denseLobe ? .70f : opening ? .27f : .2f)
+                    || fringe > Math.max(2, gap * gap * (denseLobe ? .12f : .04f))) continue;
             for (int y = y0; y <= y1; y++)
                 for (int x = x0; x <= x1; x++)
                     // Outside the closed counters, the validation scan already proved rim ink.
@@ -197,6 +224,11 @@ final class CourtesyFigureEightRim {
             queue[end++] = at;
         }
         return end;
+    }
+
+    private static boolean insideLobe(Hole hole, int x, int y, float gap) {
+        return x >= hole.left - gap * .55f && x <= hole.right + gap * .55f
+                && y >= hole.top - gap * .45f && y <= hole.bottom + gap * .45f;
     }
 
     /** A model halo can extend one pixel into antialiased paper beside the proved raw rim. */

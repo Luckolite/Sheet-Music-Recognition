@@ -439,7 +439,8 @@ final class PortableNoteOrnaments {
                 owner = upperTrillUnison(notes, owner, box);
             var anchor = notes.get(owner);
             int marks = match.kind() | (delayed ? NoteOrnament.DELAYED : 0);
-            if (NoteOrnament.type(marks) == NoteOrnament.TRILL && box.trillWaveRight > 0)
+            if (ConnectedTrillPolicy.RETAIN_PEER_PREFIX_AND_WAVE
+                    && NoteOrnament.type(marks) == NoteOrnament.TRILL && box.trillWaveRight > 0)
                 marks |= NoteOrnament.TRILL_WAVE;
             // Accidentals beside/above/below an ornament modify its auxiliary pitch only.
             for (Bounds other : boxes) {
@@ -568,7 +569,7 @@ final class PortableNoteOrnaments {
             PortableOrnamentGlyphs recognizer) {
         if (staffs.isEmpty()) return new ArrayList<>();
         List<Bounds> parts = new ArrayList<>();
-        List<Bounds> peerCandidates = new ArrayList<>();
+        List<Bounds> peerCandidates = ConnectedTrillPolicy.RETAIN_PEER_PREFIX_AND_WAVE ? new ArrayList<>() : null;
         new PrintedInkComponents().scan(gray, w, 0, 0, w, h, 149, (l, t, endX, endY, count) -> {
             if (count < 5) return true;
             int r = endX - 1, b = endY - 1;
@@ -595,15 +596,17 @@ final class PortableNoteOrnaments {
                         s.gap(), recognizer);
                 if (head != null) {
                     if (!head.connectedTrillNeedsPeer) parts.add(head);
-                    else if (s.count() == 2 && s.index() == 0) peerCandidates.add(head);
+                    else if (peerCandidates != null && s.count() == 2 && s.index() == 0)
+                        peerCandidates.add(head);
                     else continue;
                     break;
                 }
             }
             return true;
         });
-        for (var head : peerCandidates)
-            if (hasMatchingTrillPrefix(gray, w, head, peerCandidates)) parts.add(head);
+        if (peerCandidates != null)
+            for (var head : peerCandidates)
+                if (hasMatchingTrillPrefix(gray, w, head, peerCandidates)) parts.add(head);
         // The letters in tr may be separate components. Merge only letters on the same
         // baseline; dots and vertically placed auxiliary accidentals remain separate.
         parts.sort(Comparator.comparingInt(r -> r.left));
@@ -673,7 +676,9 @@ final class PortableNoteOrnaments {
                 var note = notes.get(j);
                 if (note.staff == lead.staff && note.stemDirection > 0 && note.staffStep == lead.staffStep
                         && note.x > lead.x + lead.gap * .8f && note.x < end && !owned.get(j)) {
-                      found.add(new Found(mark.bounds(), mark.marks() & ~NoteOrnament.TRILL_WAVE, j));
+                    int marks = ConnectedTrillPolicy.RETAIN_PEER_PREFIX_AND_WAVE
+                            ? mark.marks() & ~NoteOrnament.TRILL_WAVE : mark.marks();
+                    found.add(new Found(mark.bounds(), marks, j));
                     owned.set(j);
                 }
             }
@@ -706,7 +711,8 @@ final class PortableNoteOrnaments {
             if (match.accepted() && match.score() > score) {
                 best = head;
                 score = match.score();
-            } else if (match.score() >= .43f && match.margin() >= .11f && match.score() > weakScore) {
+            } else if (ConnectedTrillPolicy.RETAIN_PEER_PREFIX_AND_WAVE
+                    && match.score() >= .43f && match.margin() >= .11f && match.score() > weakScore) {
                 weak = head;
                 weakScore = match.score();
             }

@@ -12,7 +12,7 @@ public class CorroboratedStaffBarTest {
     List<Integer> merge(List<Integer> original, List<Integer> raw, List<Integer> tracked, float gap)
             throws Exception {
         var m =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                MeasureBoundaryColumns.class.getDeclaredMethod(
                         "corroboratedInnerBars", List.class, List.class, List.class, float.class);
         m.setAccessible(true);
         return (List<Integer>) m.invoke(null, original, raw, tracked, gap);

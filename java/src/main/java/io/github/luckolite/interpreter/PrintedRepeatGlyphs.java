@@ -25,15 +25,93 @@ final class PrintedRepeatGlyphs {
         int[] queue;
     }
 
-    private static final java.lang.invoke.VarHandle PIXEL_WORDS =
-            java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
-                    long[].class, java.nio.ByteOrder.nativeOrder());
     private static final long HIGH_BITS = 0x8080808080808080L;
     private static final long DOT_BIAS = 0x0101010101010101L * (140 - 128);
 
     private static final int[] JOINED_DOT_CORE_THRESHOLDS = {110, 35};
 
     private PrintedRepeatGlyphs() {}
+
+    /** Restore the first playable region when curvature hid an incoming repeat and its notes. */
+    static List<MeasureRegion> restoreClippedOpening(
+            List<MeasureRegion> measures, byte[] labels, byte[] gray, byte[] original, int width, int height) {
+        if (measures.isEmpty() || gray == original || original == null
+                || gray.length != (long) width * height || original.length != gray.length
+                || labels.length != gray.length) return measures;
+        var opening = measures.get(0);
+        float top = opening.top() * height, bottom = opening.bottom() * height;
+        float gap = (bottom - top) / 8.2f;
+        int oldLeft = Math.round(opening.left() * width);
+        int anchor = Math.round(oldLeft - gap * 6);
+        int right = Math.round(opening.right() * width);
+        if (gap < 6 || gap > 30 || anchor < gap * 3 || right - oldLeft < gap * 8
+                || !openingHeads(labels, original, width, height, anchor, oldLeft, top, bottom, gap))
+            return measures;
+        var track = StaffPitchTrack.detectForMeasures(original, width, height,
+                top + gap * 2.1f, bottom - gap * 2.1f, gap);
+        if (track == null || !track.activeAt(anchor)) return measures;
+        var local = track.at(anchor);
+        var staff = List.of(new PlayingTechniqueDetector.Staff(local[0] - 4 * local[1],
+                local[0], local[1], 0, 1));
+        var trial = List.of(new MeasureRegion(anchor / (float) width,
+                opening.right(), opening.top(), opening.bottom()));
+        var source = detect(original, width, height, staff, trial).stream()
+                .filter(mark -> !mark.outgoing && mark.boundary == 0).toList();
+        if (source.size() != 1) return measures;
+        float rawRail = source.get(0).x * width;
+        boolean repeatsInBoth = detect(gray, width, height, staff, trial).stream().anyMatch(
+                mark -> !mark.outgoing && mark.boundary == 0 && Math.abs(mark.x * width - rawRail) <= gap * .3f);
+        int left = Math.round(rawRail + gap * .75f);
+        if (!repeatsInBoth || oldLeft - left < gap * 2
+                || !openingHeads(labels, original, width, height, left, oldLeft, top, bottom, gap)
+                || interveningRule(original, width, height, left, oldLeft, track))
+            return measures;
+        var restored = new ArrayList<>(measures);
+        restored.set(0, new MeasureRegion(left / (float) width, opening.right(),
+                opening.top(), opening.bottom(), opening.cadenceQuarterBeats()));
+        return List.copyOf(restored);
+    }
+
+    private static boolean openingHeads(byte[] labels, byte[] source, int width, int height,
+            int left, int right, float top, float bottom, float gap) {
+        int runs = 0, span = 0;
+        int y0 = Math.max(0, Math.round(top + gap)), y1 = Math.min(height, Math.round(bottom - gap));
+        for (int x = left; x <= right; x++) {
+            int ink = 0;
+            if (x < right)
+                for (int y = y0; y < y1; y++) {
+                    int at = y * width + x;
+                    if (labels[at] == OmrMeasurePostProcessor.NOTEHEAD && (source[at] & 255) < 170) ink++;
+                }
+            if (ink >= gap * .3f) {
+                span++;
+            } else {
+                if (span >= gap * .4f) runs++;
+                span = 0;
+            }
+        }
+        return runs >= 2;
+    }
+
+    private static boolean interveningRule(
+            byte[] gray, int width, int height, int left, int right, StaffPitchTrack track) {
+        for (int x = left; x <= right; x++) {
+            var at = track.at(x);
+            int top = Math.round(at[0] - 4 * at[1]), bottom = Math.round(at[0]);
+            if (top < 0 || bottom >= height) return true;
+            int quarter = Math.max(1, (bottom - top) / 4);
+            int dark = 0, upper = 0, lower = 0;
+            for (int y = top; y <= bottom; y++) {
+                if ((gray[y * width + x] & 255) >= 170) continue;
+                dark++;
+                if (y < top + quarter) upper++;
+                if (y > bottom - quarter) lower++;
+            }
+            if (dark >= (bottom - top + 1) * .8f && upper >= quarter * .75f
+                    && lower >= quarter * .75f) return true;
+        }
+        return false;
+    }
 
     /** Raw repeat proof used before semantic notehead fragments can veto its rails. */
     static BitSet provedColumns(
@@ -298,9 +376,74 @@ final class PrintedRepeatGlyphs {
                     }
                     result.add(mark);
                 }
+            var slurredOpening = openingWithJoinedUpperDot(gray, width, height, staff, measures, dots);
+            if (slurredOpening != null && result.stream().noneMatch(mark ->
+                    mark.boundary == slurredOpening.boundary && !mark.outgoing
+                            && mark.staffIndex == slurredOpening.staffIndex))
+                result.add(slurredOpening);
         }
         result.sort(Comparator.comparingInt(Mark::boundary).thenComparing(Mark::outgoing));
         return List.copyOf(result);
+    }
+
+    /** A slur can touch the upper dot immediately after a narrow opening measure. */
+    private static Mark openingWithJoinedUpperDot(
+            byte[] gray, int width, int height, PlayingTechniqueDetector.Staff staff,
+            List<MeasureRegion> measures, List<Dot> dots) {
+        if (measures.size() < 2) return null;
+        var first = measures.get(0);
+        var following = measures.get(1);
+        float gap = staff.gap(), middle = (staff.top() + staff.bottom()) * .5f;
+        if (middle < first.top() * height || middle > first.bottom() * height
+                || Math.abs(following.top() - first.top()) * height > gap
+                || first.right() - first.left() > (following.right() - following.left()) * .4f)
+            return null;
+        float leadingBar = following.left() * width;
+        for (var lower : dots) {
+            float offset = lower.y - middle;
+            if (offset < gap * .3f || offset > gap * .72f
+                    || lower.x - leadingBar < gap * .4f || lower.x - leadingBar > gap * 1.2f)
+                continue;
+            float y = lower.y - gap * .5f;
+            var pair = bars(gray, width, height, lower.x, y, gap, gap, -1);
+            if (pair.size() != 2) continue;
+            var outer = pair.get(0);
+            var inner = pair.get(1);
+            if (inner.width() > gap * .35f || outer.width() < Math.max(2, inner.width() * 1.5f)
+                    || outer.width() > gap * .85f || Math.abs(inner.center() - leadingBar) > gap * .4f
+                    || !staffRails(gray, width, height, lower.x, y, gap, -1)
+                    || !staffRails(gray, width, height, lower.x, y, gap, 1)
+                    || !joinedDotCrown(gray, width, height, lower, gap)) continue;
+            return new Mark(1, false, inner.center() / width, staff.index(), staff.count());
+        }
+        return null;
+    }
+
+    /** Corroborate the unobstructed part of the upper dot against the isolated lower dot. */
+    private static boolean joinedDotCrown(byte[] gray, int width, int height, Dot lower, float gap) {
+        int x = Math.round(lower.x);
+        int lowerTop = Math.round(lower.y - gap * .12f);
+        int upperTop = lowerTop - Math.round(gap);
+        int radius = Math.max(2, Math.round(gap * .22f));
+        int rows = Math.max(2, Math.round(gap * .22f));
+        int bridgeRow = upperTop + Math.round(gap * .38f);
+        if (x - radius - 1 < 0 || x + radius + 2 >= width || upperTop < 1
+                || lowerTop + rows > height || bridgeRow >= height
+                || (gray[bridgeRow * width + x + radius + 2] & 255) >= 140) return false;
+        int overlap = 0, union = 0;
+        for (int row = 0; row < rows; row++) {
+            int upper = (upperTop + row) * width + x;
+            int bottom = (lowerTop + row) * width + x;
+            if ((gray[upper - radius - 1] & 255) < 170
+                    || (gray[upper + radius + 1] & 255) < 170) return false;
+            for (int dx = -radius; dx <= radius; dx++) {
+                boolean a = (gray[upper + dx] & 255) < 140;
+                boolean b = (gray[bottom + dx] & 255) < 140;
+                if (a && b) overlap++;
+                if (a || b) union++;
+            }
+        }
+        return overlap >= gap * gap * .052f && overlap >= union * .73f;
     }
 
     /** Merge nearby column buckets in the original dot order. */
@@ -591,8 +734,9 @@ final class PrintedRepeatGlyphs {
         var result = new ArrayList<Dot>();
         for (int seed = 0; seed < bandSize; seed++) {
             if ((gray[offset + seed] & 255) >= threshold) {
-                if (threshold == 140 && seed <= bandSize - Long.BYTES) {
-                    long tones = (long) PIXEL_WORDS.get(gray, offset + seed);
+                if (PackedRasterBytes.PREFER_PACKED_REPEAT_DOT_SCAN
+                        && threshold == 140 && seed <= bandSize - Long.BYTES) {
+                    long tones = PackedRasterBytes.readLittleEndian(gray, offset + seed);
                     if ((((tones | HIGH_BITS) - DOT_BIAS) & tones & HIGH_BITS) == HIGH_BITS)
                         seed += Long.BYTES - 1;
                 }

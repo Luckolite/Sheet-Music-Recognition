@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** Restricts unsupported margins only when sustained printed staff rules prove their extent. */
 final class PrintedStaffExtent {
     interface Rule {
@@ -17,6 +20,85 @@ final class PrintedStaffExtent {
     static int right(
             byte[] gray, int width, int height, int left, int right, float gap, Rule rule) {
         return edge(gray, null, width, height, left, right, left, gap, rule, true);
+    }
+
+    /** A prepared tail can end at a stem while the source still has a head and closing bar. */
+    static List<MeasureRegion> restoreClippedClosing(
+            List<MeasureRegion> measures, byte[] labels, byte[] gray, byte[] source, int width, int height) {
+        if (measures.size() < 3 || source == null || gray == source
+                || source.length != (long) width * height || labels.length != source.length
+                || gray.length != source.length) return measures;
+        int last = measures.size() - 1;
+        var end = measures.get(last);
+        float gap = (end.bottom() - end.top()) * height / 8.2f;
+        int right = Math.round(end.right() * width);
+        int x0 = right + Math.round(gap * 1.1f), x1 = Math.min(width, right + Math.round(gap * 8f));
+        int y0 = Math.max(0, Math.round(end.top() * height + gap));
+        int y1 = Math.min(height, Math.round(end.bottom() * height + gap * .5f));
+        if (gap < 6 || gap > 30 || !hasClippedHead(labels, source, width, x0, x1, y0, y1, gap))
+            return measures;
+
+        var original = OmrMeasurePostProcessor.detectSystems(labels, source, width, height, null)
+                .measures(labels, null);
+        if (original.size() < 3) return measures;
+        int rawLast = original.size() - 1;
+        for (int back = 0; back < 3; back++) {
+            var preparedBar = measures.get(last - back);
+            var sourceBar = original.get(rawLast - back);
+            if (Math.abs(sourceBar.left() - preparedBar.left()) * width > gap * .8f
+                    || Math.abs(sourceBar.top() - preparedBar.top()) * height > gap
+                    || back > 0 && Math.abs(sourceBar.right() - preparedBar.right()) * width > gap * .8f)
+                return measures;
+        }
+        var raw = original.get(rawLast);
+        int restored = Math.round(raw.right() * width);
+        if (restored - right < gap * 2.5f || restored - right > gap * 8f
+                || !hasClippedHead(labels, source, width, x0, restored - Math.round(gap), y0, y1, gap))
+            return measures;
+        var track = StaffPitchTrack.detectForMeasures(source, width, height,
+                raw.top() * height + gap * 2.1f, raw.bottom() * height - gap * 2.1f, gap);
+        if (track == null || !track.activeAt(restored)) return measures;
+        boolean closingBar = false;
+        int begin = restored + 1;
+        int endColumn = Math.min(width - 1, restored + Math.round(gap));
+        for (int x = begin; x <= endColumn && !closingBar; x++) {
+            var at = track.at(x);
+            int top = Math.round(at[0] - 4 * at[1]), bottom = Math.round(at[0]);
+            closingBar = fullRule(gray, width, height, x, top, bottom)
+                    && fullRule(source, width, height, x, top, bottom);
+        }
+        if (!closingBar) return measures;
+        var result = new ArrayList<>(measures);
+        result.set(last, new MeasureRegion(end.left(), raw.right(), Math.min(end.top(), raw.top()),
+                Math.max(end.bottom(), raw.bottom()), end.cadenceQuarterBeats()));
+        return List.copyOf(result);
+    }
+
+    private static boolean hasClippedHead(
+            byte[] labels, byte[] source, int width, int x0, int x1, int y0, int y1, float gap) {
+        int run = 0;
+        for (int x = x0; x < x1; x++) {
+            int ink = 0;
+            for (int y = y0; y < y1; y++) {
+                int at = y * width + x;
+                if (labels[at] == OmrMeasurePostProcessor.NOTEHEAD && (source[at] & 255) < 170) ink++;
+            }
+            run = ink >= gap * .38f ? run + 1 : 0;
+            if (run >= gap * .52f) return true;
+        }
+        return false;
+    }
+
+    private static boolean fullRule(byte[] gray, int width, int height, int x, int top, int bottom) {
+        if (top < 0 || bottom >= height) return false;
+        int quarter = Math.max(1, (bottom - top) / 4), upper = 0, lower = 0, dark = 0;
+        for (int y = top; y <= bottom; y++) {
+            if ((gray[y * width + x] & 255) >= 175) continue;
+            dark++;
+            if (y < top + quarter) upper++;
+            if (y > bottom - quarter) lower++;
+        }
+        return dark >= (bottom - top + 1) * .8f && upper >= quarter * .75f && lower >= quarter * .75f;
     }
 
     private static int edge(

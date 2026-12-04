@@ -72,7 +72,7 @@ public class GlyphAcceptanceControlsTest {
     }
 
     private static List<PlayingTechniqueDetector.Word> recognize(byte[] p) throws Exception {
-        return new NativeDynamicGlyphs().recognize(p, W, H, STAFFS, List.of());
+        return GlyphResources.dynamics().recognize(p, W, H, STAFFS, List.of());
     }
 
     @Test

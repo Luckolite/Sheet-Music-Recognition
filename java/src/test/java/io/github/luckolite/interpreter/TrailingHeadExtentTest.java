@@ -12,7 +12,7 @@ public class TrailingHeadExtentTest {
         for (int y = 108; y < 116; y++)
             for (int x = headLeft; x < headLeft + headWidth; x++) labels[y * w + x] = 2;
         var method =
-                OmrMeasurePostProcessor.class.getDeclaredMethod(
+                StaffEndpointInk.class.getDeclaredMethod(
                         "clippedClosingHead",
                         byte[].class,
                         int.class,

@@ -73,7 +73,7 @@ public final class ScoreArpeggioDetector {
                         distance = d;
                     }
                 }
-            if (chosen == null || chosen.gap() < 4 || distance > chosen.gap() * 4) continue;
+            if (chosen == null || chosen.gap() < 4 || distance > chosen.gap() * ArpeggioEvidencePolicy.STAFF_RADIUS) continue;
             float gap = chosen.gap();
             if (bottom - top < gap * 1.5f) continue;
             var m = score.measures().get(n.measureIndex());
@@ -85,6 +85,12 @@ public final class ScoreArpeggioDetector {
                             m.right() * width,
                             chosen,
                             chord.stream().map(score.notes()::get).toList());
+            if (ArpeggioEvidencePolicy.ACCEPTS_RAISED_LEDGER_CHORD && distance > gap * 4) {
+                if (ArpeggioEvidencePolicy.ownsRaisedLedgerChord(owner, annotationGray, width, height))
+                    score = ArpeggioEvidencePolicy.raisedLedgerArpeggio(score, chord, owner, staffs,
+                            annotationGray, width, height, sourcePage, top, bottom);
+                continue;
+            }
             var cross = grandStaff(score, chord, staffs, chosen, m, x, top, bottom,
                     annotationGray, width, height, sourcePage);
             if (cross != score) {
@@ -234,7 +240,7 @@ public final class ScoreArpeggioDetector {
         return rows > gap;
     }
 
-    private record ColumnOwner(
+    record ColumnOwner(
             float headX,
             float measureLeft,
             float measureRight,
@@ -247,7 +253,7 @@ public final class ScoreArpeggioDetector {
         }
     }
 
-    private record Extent(int left, int right, int top, int bottom) {}
+    record Extent(int left, int right, int top, int bottom) {}
 
     private record InkRow(int left, int right, boolean rule, boolean valid) {
         boolean empty() {
@@ -256,7 +262,7 @@ public final class ScoreArpeggioDetector {
     }
 
     /** The wave window supplies a seed, never a physical component boundary. */
-    private static Extent finiteExtent(
+    static Extent finiteExtent(
             byte[] ink,
             int width,
             int height,
@@ -266,6 +272,12 @@ public final class ScoreArpeggioDetector {
             int bottom,
             float gap,
             ColumnOwner owner) {
+        return finiteExtent(ink, width, height, left, right, top, bottom, gap, owner, 3.5f);
+    }
+
+    static Extent finiteExtent(
+            byte[] ink, int width, int height, int left, int right, int top, int bottom, float gap,
+            ColumnOwner owner, float minStaffGaps) {
         int seed = -1;
         InkRow seedRow = null;
         int middle = (top + bottom) / 2;
@@ -358,7 +370,7 @@ public final class ScoreArpeggioDetector {
                 else last = y;
             }
         }
-        if (last - first < gap * 3.5f) return null;
+        if (last - first < gap * minStaffGaps) return null;
         return new Extent(minX, maxX, first, last);
     }
 
@@ -647,7 +659,7 @@ public final class ScoreArpeggioDetector {
         return (ink[y * width + x] & 255) < 185;
     }
 
-    private static boolean ownedExtent(
+    static boolean ownedExtent(
             Extent extent,
             float chordTop,
             float chordBottom,
@@ -678,6 +690,12 @@ public final class ScoreArpeggioDetector {
             int bottom,
             float gap) {
         return wave(ink, width, height, left, right, top, bottom, gap, 3.5f, null);
+    }
+
+    static boolean wave(
+            byte[] ink, int width, int height, int left, int right, int top, int bottom, float gap,
+            float minStaffGaps) {
+        return wave(ink, width, height, left, right, top, bottom, gap, minStaffGaps, null);
     }
 
     private static boolean wave(
@@ -815,7 +833,7 @@ public final class ScoreArpeggioDetector {
         }
     }
 
-    private static boolean dark(byte[] ink, int width, int x, int y) {
+    static boolean dark(byte[] ink, int width, int x, int y) {
         return (ink[y * width + x] & 255) < 150;
     }
 }

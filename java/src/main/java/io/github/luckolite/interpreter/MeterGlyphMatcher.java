@@ -19,6 +19,7 @@ public final class MeterGlyphMatcher {
 
     private static final int[] NUMERATORS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16};
     private static final int[] DENOMINATORS = {2, 4, 8, 16, 32};
+    private static final int[] WHOLE_DENOMINATORS = {1, 2, 4, 8, 16, 32};
     private static final int[] CORE_THRESHOLDS = {60, 75, 90};
     private static final float[] COMPACT_RATIOS = {.8f, .9f};
 
@@ -105,9 +106,9 @@ public final class MeterGlyphMatcher {
     /** Used only after the same complete numeral pair is proved on a second staff. */
     Reading readPairedDuple(int[] pixels, int width, int height, int middle, int firstLine, float gap) {
         var upper = matches(pixels, width, height, 0, middle, firstLine, gap,
-                NUMERATORS, "", null, false);
+                NUMERATORS, null, false);
         var lower = matches(pixels, width, height, middle, height, firstLine, gap,
-                DENOMINATORS, "", null, false);
+                DENOMINATORS, null, false);
         var top = upper.winner();
         var bottom = lower.winner();
         boolean proved = top.value() == 2 && bottom.value() == 4
@@ -195,6 +196,23 @@ public final class MeterGlyphMatcher {
             String upperEvidence,
             String lowerEvidence,
             boolean[] ignored) {
+        return readAt(pixels, width, height, middle, firstLine, gap, upperEvidence,
+                lowerEvidence, ignored, DENOMINATORS);
+    }
+
+    Reading readWholeDenominator(
+            int[] pixels, int width, int height, int middle, int firstLine, float gap,
+            boolean[] ignored, String expectedNumerator) {
+        var reading = readAt(
+                pixels, width, height, middle, firstLine, gap,
+                expectedNumerator, "1", ignored, WHOLE_DENOMINATORS);
+        return reading.text().endsWith("/1") && Math.min(reading.topScore(), reading.bottomScore()) >= .84f
+                ? reading : new Reading("", reading.topScore(), reading.bottomScore());
+    }
+
+    private Reading readAt(
+            int[] pixels, int width, int height, int middle, int firstLine, float gap,
+            String upperEvidence, String lowerEvidence, boolean[] ignored, int[] denominators) {
         if (ignored != null && ignored.length != pixels.length)
             throw new IllegalArgumentException("Meter exclusion size");
         if (width < gap * 1.35f || height < 12 || middle < 6 || middle > height - 6)
@@ -220,7 +238,7 @@ public final class MeterGlyphMatcher {
                         height,
                         firstLine,
                         gap,
-                        DENOMINATORS,
+                        denominators,
                         lowerEvidence,
                         ignored);
         if (top.value() == 0 || bottom.value() == 0)
@@ -249,7 +267,6 @@ public final class MeterGlyphMatcher {
                         firstLine,
                         gap,
                         values,
-                        corroborated,
                         ignored,
                         false);
         Match winner = normal.winner();
@@ -267,7 +284,6 @@ public final class MeterGlyphMatcher {
                             firstLine,
                             gap,
                             values,
-                            corroborated,
                             ignored,
                             true);
             Match retry = weighted.winner();
@@ -291,7 +307,6 @@ public final class MeterGlyphMatcher {
                                 firstLine,
                                 gap,
                                 values,
-                                corroborated,
                                 ignored,
                                 false,
                                 ratio);
@@ -317,7 +332,6 @@ public final class MeterGlyphMatcher {
             int firstLine,
             float gap,
             int[] values,
-            String corroborated,
             boolean[] ignored,
             boolean bold) {
         return matches(
@@ -329,7 +343,6 @@ public final class MeterGlyphMatcher {
                 firstLine,
                 gap,
                 values,
-                corroborated,
                 ignored,
                 bold,
                 1f);
@@ -344,45 +357,30 @@ public final class MeterGlyphMatcher {
             int firstLine,
             float gap,
             int[] values,
-            String corroborated,
             boolean[] ignored,
             boolean bold,
             float widthRatio) {
         int h = last - first;
-        // Row prefix counts score each translated ink run with two differences.
-        int stride = width + 1;
-        int[] source = new int[stride * h], valid = new int[source.length];
-        int sourceCount = 0;
         int railRadius = Math.max(1, Math.round(gap * .12f));
         int[] rails = new int[5];
         for (int n = 0; n < rails.length; n++) rails[n] = Math.round(firstLine + n * gap);
-        for (int y = 0, dest = 0, page = first * width; y < h;
-                y++, dest += stride, page += width) {
-            boolean onLine = false;
-            for (int rail : rails) {
-                if (Math.abs(first + y - rail) <= railRadius) {
-                    onLine = true;
-                    break;
-                }
-            }
-            if (onLine) continue;
-            int rowInk = 0, rowValid = 0;
-            for (int x = 0; x < width; x++) {
-                if (ignored == null || !ignored[page + x]) {
-                    rowValid++;
-                    if ((pixels[page + x] & 255) < 150) rowInk++;
-                }
-                source[dest + x + 1] = rowInk;
-                valid[dest + x + 1] = rowValid;
-            }
-            sourceCount += rowInk;
+
+        int words = (width + Long.SIZE - 1) / Long.SIZE;
+        boolean packed = words == 1 || words == 2;
+        long[] sourceBits = packed ? new long[words * h] : null;
+        long[] validBits = packed ? new long[words * h] : null;
+        PrefixRows prefix = null;
+        int sourceCount;
+        if (packed) {
+            sourceCount = packRows(pixels, ignored, width, first, h, rails, railRadius,
+                    words, sourceBits, validBits);
+        } else {
+            prefix = prefixRows(pixels, ignored, width, first, h, rails, railRadius);
+            sourceCount = prefix.inkCount();
         }
         if (sourceCount < gap * 3) return new Ranking(new Match(0, 0), 0);
-        long[] sourceBits = width <= Long.SIZE ? packedRows(source, width, h) : null;
-        long[] validBits = width <= Long.SIZE ? packedRows(valid, width, h) : null;
-        boolean wide = width > Long.SIZE && width <= Long.SIZE * 2;
-        long[] wideSource = wide ? packedRowsWide(source, width, h) : null;
-        long[] wideValid = wide ? packedRowsWide(valid, width, h) : null;
+        long[] glyphRows = packed ? new long[words * (h + 8)] : null;
+        long[] shiftedRows = packed ? new long[glyphRows.length] : null;
         int winner = 0;
         float winningScore = -1, runnerScore = 0;
         int minSize = Math.round(gap * 2.1f), maxSize = Math.round(gap * 5.15f);
@@ -396,35 +394,17 @@ public final class MeterGlyphMatcher {
                 if (bold) glyph = weighted(glyph);
                 int gw = glyph.width(), gh = glyph.height();
                 if (gw < 1 || gh < 1 || gw > width + 8 || gh > h + 8) continue;
-                if (sourceBits != null && gw <= Long.SIZE) {
-                    best = Math.max(best, bestPacked(glyph, width, sourceCount, sourceBits, validBits));
+                if (words == 1 && gw <= Long.SIZE) {
+                    best = Math.max(best, bestPackedInk(glyph, width, sourceCount, sourceBits, validBits, glyphRows, shiftedRows));
                     continue;
                 }
-                if (wide && gw <= Long.SIZE * 2) {
-                    best = Math.max(best, bestPackedWide(glyph, width, sourceCount, wideSource, wideValid));
+                if (words == 2 && gw <= Long.SIZE * 2) {
+                    best = Math.max(best, bestPackedWideInk(glyph, width, sourceCount, sourceBits, validBits, glyphRows, shiftedRows));
                     continue;
                 }
-                var runs = GlyphRuns.from(glyph);
-                int[] rowRuns = runs.rows(), bounds = runs.bounds();
-                for (int dx = -4; dx <= width - gw + 4; dx++) {
-                    for (int dy = -4; dy <= h - gh + 4; dy++) {
-                        int tp = 0, targetCount = 0;
-                        int gyStart = Math.max(0, -dy), gyEnd = Math.min(gh, h - dy);
-                        int row = (gyStart + dy) * stride;
-                        for (int gy = gyStart; gy < gyEnd; gy++, row += stride) {
-                            if (valid[row + width] == 0) continue;
-                            for (int i = rowRuns[gy], end = rowRuns[gy + 1]; i < end; i += 2) {
-                                int left = Math.max(0, dx + bounds[i]);
-                                int right = Math.min(width, dx + bounds[i + 1]);
-                                if (left >= right) continue;
-                                tp += source[row + right] - source[row + left];
-                                targetCount += valid[row + right] - valid[row + left];
-                            }
-                        }
-                        float score = 2f * tp / Math.max(1, sourceCount + targetCount);
-                        if (score > best) best = score;
-                    }
-                }
+                if (prefix == null)
+                    prefix = prefixRows(pixels, ignored, width, first, h, rails, railRadius);
+                best = Math.max(best, bestRunGlyph(glyph, width, h, sourceCount, prefix));
             }
             if (best > winningScore) {
                 runnerScore = Math.max(0, winningScore);
@@ -437,20 +417,112 @@ public final class MeterGlyphMatcher {
         return new Ranking(new Match(winner, winningScore), runnerScore);
     }
 
-    private static long[] packedRows(int[] prefix, int width, int height) {
-        long[] bits = new long[height];
-        for (int y = 0, row = 0; y < height; y++, row += width + 1) {
-            for (int x = 0; x < width; x++) {
-                if (prefix[row + x] != prefix[row + x + 1]) bits[y] |= 1L << x;
+    private static float bestRunGlyph(
+            Glyph glyph, int width, int h, int sourceCount, PrefixRows prefix) {
+        int gw = glyph.width(), gh = glyph.height();
+        float best = 0;
+        var runs = GlyphRuns.from(glyph);
+        int[] rowRuns = runs.rows(), bounds = runs.bounds();
+        int[] source = prefix.source(), valid = prefix.valid();
+        int stride = width + 1;
+        for (int dx = -4; dx <= width - gw + 4; dx++) {
+            for (int dy = -4; dy <= h - gh + 4; dy++) {
+                int tp = 0, targetCount = 0;
+                int gyStart = Math.max(0, -dy), gyEnd = Math.min(gh, h - dy);
+                int row = (gyStart + dy) * stride;
+                for (int gy = gyStart; gy < gyEnd; gy++, row += stride) {
+                    if (valid[row + width] == 0) continue;
+                    for (int i = rowRuns[gy], end = rowRuns[gy + 1]; i < end; i += 2) {
+                        int left = Math.max(0, dx + bounds[i]);
+                        int right = Math.min(width, dx + bounds[i + 1]);
+                        if (left >= right) continue;
+                        tp += source[row + right] - source[row + left];
+                        targetCount += valid[row + right] - valid[row + left];
+                    }
+                }
+                float score = 2f * tp / Math.max(1, sourceCount + targetCount);
+                best = Math.max(best, score);
             }
         }
-        return bits;
+        return best;
     }
 
-    static float bestPacked(
-            Glyph glyph, int width, int sourceCount, long[] source, long[] valid) {
+    private static int packRows(
+            int[] pixels, boolean[] ignored, int width, int first, int h, int[] rails,
+            int railRadius, int words, long[] sourceBits, long[] validBits) {
+        int sourceCount = 0;
+        for (int y = 0, page = first * width; y < h; y++, page += width) {
+            if (onRail(first + y, rails, railRadius)) continue;
+            for (int word = 0; word < words; word++) {
+                long ink = 0, visible = 0;
+                int start = word * Long.SIZE;
+                int end = Math.min(width, start + Long.SIZE);
+                for (int x = start; x < end; x++) {
+                    if (ignored != null && ignored[page + x]) continue;
+                    long bit = 1L << x;
+                    visible |= bit;
+                    if ((pixels[page + x] & 255) < 150) ink |= bit;
+                }
+                int index = y * words + word;
+                sourceBits[index] = ink;
+                validBits[index] = visible;
+                sourceCount += Long.bitCount(ink);
+            }
+        }
+        return sourceCount;
+    }
+
+    private static boolean onRail(int row, int[] rails, int radius) {
+        for (int rail : rails) if (Math.abs(row - rail) <= radius) return true;
+        return false;
+    }
+
+    private record PrefixRows(int[] source, int[] valid, int inkCount) {}
+
+    // Cumulative counts let each translated ink run score in two subtractions.
+    private static PrefixRows prefixRows(
+            int[] pixels, boolean[] ignored, int width, int first, int height,
+            int[] rails, int railRadius) {
+        int stride = width + 1;
+        int[] source = new int[stride * height], valid = new int[source.length];
+        int inkCount = 0;
+        for (int y = 0, dest = 0, page = first * width; y < height;
+                y++, dest += stride, page += width) {
+            if (onRail(first + y, rails, railRadius)) continue;
+            int rowInk = 0, rowValid = 0;
+            for (int x = 0; x < width; x++) {
+                if (ignored == null || !ignored[page + x]) {
+                    rowValid++;
+                    if ((pixels[page + x] & 255) < 150) rowInk++;
+                }
+                source[dest + x + 1] = rowInk;
+                valid[dest + x + 1] = rowValid;
+            }
+            inkCount += rowInk;
+        }
+        return new PrefixRows(source, valid, inkCount);
+    }
+
+    private static long[] maskedInk(long[] source, long[] valid) {
+        long[] ink = new long[source.length];
+        for (int i = 0; i < ink.length; i++) ink[i] = source[i] & valid[i];
+        return ink;
+    }
+
+    static float bestPacked(Glyph glyph, int width, int sourceCount, long[] source, long[] valid) {
+        return bestPackedInk(glyph, width, sourceCount, maskedInk(source, valid), valid,
+                new long[glyph.height()], new long[glyph.height()]);
+    }
+
+    static float bestPackedWide(Glyph glyph, int width, int sourceCount, long[] source, long[] valid) {
+        return bestPackedWideInk(glyph, width, sourceCount, maskedInk(source, valid), valid,
+                new long[2 * glyph.height()], new long[2 * glyph.height()]);
+    }
+
+    private static float bestPackedInk(
+            Glyph glyph, int width, int sourceCount, long[] source, long[] valid,
+            long[] rows, long[] shifted) {
         int gw = glyph.width(), gh = glyph.height(), height = source.length;
-        long[] rows = new long[gh], shifted = new long[gh];
         for (int y = 0, i = 0; y < gh; y++) {
             long bits = 0;
             for (int x = 0; x < gw; x++, i++) {
@@ -477,57 +549,66 @@ public final class MeterGlyphMatcher {
     }
 
 
-    private static long[] packedRowsWide(int[] prefix, int width, int height) {
-        long[] bits = new long[height * 2];
-        for (int y = 0, row = 0; y < height; y++, row += width + 1) {
-            for (int x = 0; x < width; x++) {
-                if (prefix[row + x] != prefix[row + x + 1])
-                    bits[2 * y + (x >>> 6)] |= 1L << x;
-            }
-        }
-        return bits;
-    }
-
-    static float bestPackedWide(
-            Glyph glyph, int width, int sourceCount, long[] source, long[] valid) {
+    private static float bestPackedWideInk(
+            Glyph glyph, int width, int sourceCount, long[] source, long[] valid,
+            long[] rows, long[] shifted) {
         int gw = glyph.width(), gh = glyph.height(), height = source.length / 2;
-        long[] rows = new long[gh * 2], shifted = new long[gh * 2];
         for (int y = 0, i = 0; y < gh; y++) {
-            for (int x = 0; x < gw; x++, i++) {
-                if (glyph.ink()[i]) rows[2 * y + (x >>> 6)] |= 1L << x;
-            }
+            long low = 0, high = 0;
+            int lowEnd = Math.min(gw, Long.SIZE);
+            for (int x = 0; x < lowEnd; x++, i++)
+                if (glyph.ink()[i]) low |= 1L << x;
+            for (int x = lowEnd; x < gw; x++, i++)
+                if (glyph.ink()[i]) high |= 1L << x;
+            rows[2 * y] = low;
+            rows[2 * y + 1] = high;
         }
         float best = 0;
         for (int dx = -4; dx <= Math.min(width - 1, width - gw + 4); dx++) {
-            for (int y = 0; y < rows.length; y += 2) {
-                long low = rows[y], high = rows[y + 1];
-                if (dx < 0) {
-                    shifted[y] = (low >>> -dx) | (high << (64 + dx));
-                    shifted[y + 1] = high >>> -dx;
-                } else if (dx == 0) {
-                    shifted[y] = low;
-                    shifted[y + 1] = high;
-                } else if (dx < 64) {
-                    shifted[y] = low << dx;
-                    shifted[y + 1] = (high << dx) | (low >>> (64 - dx));
-                } else {
-                    shifted[y] = 0;
-                    shifted[y + 1] = low << (dx - 64);
-                }
-            }
+            shiftWideRows(rows, shifted, gh * 2, dx);
             for (int dy = -4; dy <= height - gh + 4; dy++) {
                 int tp = 0, targetCount = 0;
                 int end = 2 * Math.min(gh, height - dy);
                 int begin = 2 * Math.max(0, -dy);
-                int wordStep = dx + gw <= Long.SIZE ? 2 : 1;
-                for (int y = begin, src = begin + 2 * dy; y < end; y += wordStep, src += wordStep) {
-                    tp += Long.bitCount(shifted[y] & source[src]);
-                    targetCount += Long.bitCount(shifted[y] & valid[src]);
+                int offset = 2 * dy;
+                if (dx + gw <= Long.SIZE) {
+                    for (int y = begin; y < end; y += 2) {
+                        tp += Long.bitCount(shifted[y] & source[y + offset]);
+                        targetCount += Long.bitCount(shifted[y] & valid[y + offset]);
+                    }
+                } else {
+                    for (int y = begin; y < end; y++) {
+                        tp += Long.bitCount(shifted[y] & source[y + offset]);
+                        targetCount += Long.bitCount(shifted[y] & valid[y + offset]);
+                    }
                 }
                 best = Math.max(best, 2f * tp / Math.max(1, sourceCount + targetCount));
             }
         }
         return best;
+    }
+
+    private static void shiftWideRows(long[] rows, long[] shifted, int words, int dx) {
+        if (dx < 0) {
+            for (int y = 0; y < words; y += 2) {
+                long high = rows[y + 1];
+                shifted[y] = (rows[y] >>> -dx) | (high << (Long.SIZE + dx));
+                shifted[y + 1] = high >>> -dx;
+            }
+        } else if (dx == 0) {
+            System.arraycopy(rows, 0, shifted, 0, words);
+        } else if (dx < Long.SIZE) {
+            for (int y = 0; y < words; y += 2) {
+                long low = rows[y];
+                shifted[y] = low << dx;
+                shifted[y + 1] = (rows[y + 1] << dx) | (low >>> (Long.SIZE - dx));
+            }
+        } else {
+            for (int y = 0; y < words; y += 2) {
+                shifted[y] = 0;
+                shifted[y + 1] = rows[y] << (dx - Long.SIZE);
+            }
+        }
     }
 
     private record GlyphRuns(int[] rows, int[] bounds) {

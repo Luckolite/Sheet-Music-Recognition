@@ -23,7 +23,7 @@ public class CourtesySignatureTailTest {
     }
 
     private boolean tail() {
-        return OmrMeasurePostProcessor.courtesySignatureTail(
+        return MeasureHeaderEvidence.courtesySignatureTail(
                 labels, gray, w, h, 100, 135, 30, 70, 10, 20, 85);
     }
 
@@ -54,7 +54,7 @@ public class CourtesySignatureTailTest {
     @Test
     public void missingRasterCannotSuppressMeasure() {
         assertFalse(
-                OmrMeasurePostProcessor.courtesySignatureTail(
+                MeasureHeaderEvidence.courtesySignatureTail(
                         labels, null, w, h, 100, 135, 30, 70, 10, 20, 85));
     }
 }

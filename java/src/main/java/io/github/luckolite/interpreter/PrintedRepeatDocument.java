@@ -46,20 +46,16 @@ final class PrintedRepeatDocument {
             int count,
             ScoreMeterMap meter,
             IntPredicate adjacent) {
-        return validated(pages, existing, count, meter, adjacent, page -> false);
+        return validateCandidates(assemble(pages, adjacent, null, false), existing, count, meter);
     }
 
-    static Result validated(List<ScorePageInterpretation> pages, List<ScorePlaybackDirection> existing,
-            int count, ScoreMeterMap meter, IntPredicate adjacent, IntPredicate boundAdjacent) {
-        return validatedTransport(pages, existing, count, meter, adjacent, boundAdjacent, false);
-    }
-
+    /** Transport can carry authenticated adjacency without the original page witnesses. */
     static Result validatedTransport(
             List<ScorePageInterpretation> pages, List<ScorePlaybackDirection> existing,
             int count, ScoreMeterMap meter, IntPredicate adjacent, IntPredicate boundAdjacent,
             boolean legacySharedContinuity) {
-        return validateCandidates(
-                assemble(pages, adjacent, boundAdjacent, legacySharedContinuity), existing, count, meter);
+        return validateCandidates(assemble(pages, adjacent, Objects.requireNonNull(boundAdjacent),
+                legacySharedContinuity), existing, count, meter);
     }
 
     private static Result validateCandidates(
@@ -303,11 +299,12 @@ final class PrintedRepeatDocument {
     }
 
     static Result assemble(List<ScorePageInterpretation> pages) {
-        return assemble(pages, ScorePageTimeline.physicalAdjacency(pages, null), page -> false, false);
+        return assemble(pages, ScorePageTimeline.physicalAdjacency(pages, null), null, false);
     }
 
     private static Result assemble(List<ScorePageInterpretation> pages, IntPredicate adjacent,
             IntPredicate boundAdjacent, boolean legacySharedContinuity) {
+        boolean transported = boundAdjacent != null;
         var directions = new ArrayList<ScorePlaybackDirection>();
         var resolved = new HashSet<String>();
         int offset = 0;
@@ -320,10 +317,11 @@ final class PrintedRepeatDocument {
                     && previous != null && previous.firstMeasureNumber() == 0
                     && score.firstMeasureNumber() == 0 && group.isEmpty()
                     && score.expressiveEvents().stream().anyMatch(
-                            event -> sharesPrintedOpening(event, score.playbackDirections()));
+                            event -> sharesPrintedOpening(event, score.playbackDirections(), true));
             if (previous != null && (!adjacent.test(page)
-                    || !continues(previous, score, boundAdjacent.test(page) || transmittedOpening))) {
-                flush(group, directions, resolved, runStartsDocumentMusic);
+                    || !continues(previous, score, transported,
+                            transported && (boundAdjacent.test(page) || transmittedOpening)))) {
+                flush(group, directions, resolved, runStartsDocumentMusic, transported);
                 group.clear();
                 runStartsDocumentMusic = false;
             }
@@ -339,34 +337,48 @@ final class PrintedRepeatDocument {
                                     page,
                                     offset,
                                     offset + score.measures().size(),
-                                    sharesPrintedOpening(event, score.playbackDirections())));
+                                    sharesPrintedOpening(event, score.playbackDirections(), transported)));
             }
             offset += score.measures().size();
             previous = score;
         }
-        flush(group, directions, resolved, runStartsDocumentMusic);
+        flush(group, directions, resolved, runStartsDocumentMusic, transported);
         return new Result(List.copyOf(directions), Set.copyOf(resolved));
     }
 
     private static boolean sharesPrintedOpening(
-            ScoreExpressiveEvent event, List<ScorePlaybackDirection> directions) {
-        if (event.start().isEmpty() || event.start().get().quarterBeatOffset() != 0
-                || event.evidence().size() < 2
-                || event.evidence().stream().anyMatch(
-                        e -> !e.sourceId().startsWith("printed-repeat-end:v1:"))) return false;
+            ScoreExpressiveEvent event, List<ScorePlaybackDirection> directions, boolean transported) {
+        if (event.start().isEmpty() || event.start().get().quarterBeatOffset() != 0) return false;
+        var glyphEvidence = event.evidence();
+        if (!transported) {
+            for (var proof : glyphEvidence) {
+                if (proof.sourceId().startsWith(ScoreNavigationTraversal.AFTER_DS_PROOF)) {
+                    glyphEvidence = glyphEvidence.stream()
+                            .filter(e -> !ScoreNavigationTraversal.afterDsCaptionEvidence(e)).toList();
+                    break;
+                }
+            }
+        }
+        if (glyphEvidence.size() < 2) return false;
+        for (var proof : glyphEvidence)
+            if (!proof.sourceId().startsWith("printed-repeat-end:v1:")) return false;
         var start = event.start().get();
-        return directions.stream().anyMatch(direction ->
-                direction.kind() == ScorePlaybackDirection.Kind.REPEAT_START
-                        && direction.anchor().equals(start)
-                        && direction.details().repeatGroupId().startsWith("printed-repeat:")
-                        && direction.details().evidence().stream().anyMatch(open ->
-                                event.evidence().stream().anyMatch(close ->
-                                        close.pageIndex() == open.pageIndex()
-                                                && Math.abs(close.visualX() - open.visualX()) <= .003f)));
+        for (var direction : directions) {
+            if (direction.kind() != ScorePlaybackDirection.Kind.REPEAT_START
+                    || !direction.anchor().equals(start)
+                    || !direction.details().repeatGroupId().startsWith("printed-repeat:")) continue;
+            for (var open : direction.details().evidence()) {
+                for (var close : glyphEvidence) {
+                    if (close.pageIndex() == open.pageIndex()
+                            && Math.abs(close.visualX() - open.visualX()) <= .003f) return true;
+                }
+            }
+        }
+        return false;
     }
 
     private static boolean continues(ScorePageInterpretation previous, ScorePageInterpretation next,
-            boolean boundAdjacent) {
+            boolean transported, boolean boundAdjacent) {
         if (previous.measures().isEmpty() || next.measures().isEmpty()) return false;
         int previousNumber = previous.firstMeasureNumber();
         int nextNumber = next.firstMeasureNumber();
@@ -380,11 +392,34 @@ final class PrintedRepeatDocument {
                 || !first.documentSha256().equals(second.documentSha256())
                 || first.physicalPageCount() != second.physicalPageCount()
                 || first.physicalPageIndex() + 1 != second.physicalPageIndex())) return false;
-        if (previousNumber == 0 && nextNumber == 0) return true;
+        if (nextNumber == 0) {
+            if (previousNumber == 0) return true;
+            if (transported) return false;
+            boolean observed = next.clockContextSource().numbers().stream().anyMatch(
+                    n -> n.route() == ScoreClockContextSource.NumberRoute.UNASSIGNED_HEADER_OBSERVATION);
+            if (!observed && previousNumber == 1) return true;
+            return previousNumber > 0 && matchesContinuationHeader(next, previousNumber + detectedBars);
+        }
         // Split bars and a separately engraved volta can change the count of source regions.
         // Require source-identical adjacent pages and a forward printed number before bridging.
         return previousNumber > 0 && numberedAdvance > 0
                 && Math.abs(numberedAdvance - detectedBars) <= 2;
+    }
+
+    /**
+     * A lone first-system number stays an observation on the page. Exact agreement with the
+     * preceding page's counted bars can establish continuation for this repeat group.
+     */
+    private static boolean matchesContinuationHeader(ScorePageInterpretation next, int expected) {
+        var headers = next.clockContextSource().numbers().stream()
+                .filter(n -> n.system() == 0
+                        && n.route() == ScoreClockContextSource.NumberRoute.UNASSIGNED_HEADER_OBSERVATION)
+                .toList();
+        if (headers.size() != 1) return false;
+        var number = headers.get(0);
+        return number.status() == ScoreClockContextSource.Status.OBSERVATION
+                && number.value() == expected && number.originCandidate() == expected
+                && number.text().equals(Integer.toString(expected));
     }
 
     private static boolean validEnding(Witness w) {
@@ -402,7 +437,7 @@ final class PrintedRepeatDocument {
 
     private static void flush(
             List<Witness> group, List<ScorePlaybackDirection> directions,
-            Set<String> resolved, boolean runStartsDocumentMusic) {
+            Set<String> resolved, boolean runStartsDocumentMusic, boolean transported) {
         if (group.isEmpty()) return;
         if (runStartsDocumentMusic && appendImplicitOpening(group, directions, resolved)) {
             group = group.subList(1, group.size());
@@ -492,8 +527,30 @@ final class PrintedRepeatDocument {
             } else return; // Old caches have no span proof; keep their unresolved evidence intact.
         }
         var found = PrintedRepeatNavigation.assemble(repeats, endings, group.get(0).page());
-        if (!found.unresolved().isEmpty()) return;
+        if (!found.unresolved().isEmpty()
+                && (transported || !onlyTrailingStarts(found.directions(), repeats, endings))) return;
         appendProvedDirections(found.directions(), group, directions, resolved);
+    }
+
+    /** An independent opening after the last proved ending cannot invalidate the closed repeat. */
+    private static boolean onlyTrailingStarts(
+            List<ScorePlaybackDirection> proved, List<PrintedRepeatGlyphs.Mark> repeats,
+            List<PrintedEndingBrackets.Mark> endings) {
+        if (proved.isEmpty()) return false;
+        int end = proved.stream().mapToInt(direction -> direction.details().end()
+                .map(ScoreAnchor::measureIndex).orElse(direction.measureBoundary())).max().orElseThrow();
+        boolean trailing = false;
+        for (var mark : repeats) {
+            var kind = mark.outgoing() ? ScorePlaybackDirection.Kind.REPEAT_END : ScorePlaybackDirection.Kind.REPEAT_START;
+            if (proved.stream().anyMatch(d -> d.kind() == kind && d.measureBoundary() == mark.boundary())) continue;
+            if (mark.outgoing() || mark.boundary() < end) return false;
+            trailing = true;
+        }
+        return trailing && endings.stream().allMatch(mark -> proved.stream().anyMatch(
+                direction -> direction.kind() == ScorePlaybackDirection.Kind.ENDING
+                        && direction.measureBoundary() == mark.start()
+                        && direction.details().passes().equals(mark.passes())
+                        && direction.details().end().orElseThrow().measureIndex() == mark.end()));
     }
 
     /** A proved transition between the opening repeat and its successor stands on its own. */

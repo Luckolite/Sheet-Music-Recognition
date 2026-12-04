@@ -79,7 +79,7 @@ final class BeamedHeadQuarterRests {
                             .findFirst()
                             .orElseThrow();
             var inkDots =
-                    SixteenthRestDetector.augmentationDots(
+                    PrintedRestDotEvidence.augmentationDots(
                             gray,
                             w,
                             h,

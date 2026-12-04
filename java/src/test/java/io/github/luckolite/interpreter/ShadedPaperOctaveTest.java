@@ -94,7 +94,7 @@ public class ShadedPaperOctaveTest {
         expected[64 * width + 64] = 0;
         byte[] before = gray.clone();
         var contrast =
-                OctaveMarkDetector.class.getDeclaredMethod(
+                OctaveMarkInkEvidence.class.getDeclaredMethod(
                         "contrastedInk", byte[].class, int.class, int.class);
         contrast.setAccessible(true);
         byte[] once = (byte[]) contrast.invoke(null, gray, width, height);
@@ -108,7 +108,7 @@ public class ShadedPaperOctaveTest {
 
     @Test
     public void contrastKeepsBrightPaperOnlyAtTheRequiredRank() throws Exception {
-        var contrast = OctaveMarkDetector.class.getDeclaredMethod(
+        var contrast = OctaveMarkInkEvidence.class.getDeclaredMethod(
                 "contrastedInk", byte[].class, int.class, int.class);
         contrast.setAccessible(true);
         for (int start : new int[] {0, 84}) {

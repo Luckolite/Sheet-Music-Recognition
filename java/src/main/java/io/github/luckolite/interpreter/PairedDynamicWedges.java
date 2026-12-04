@@ -11,6 +11,8 @@ import java.util.function.IntUnaryOperator;
 final class PairedDynamicWedges {
     static final String SOURCE = "printed-alternative-hairpin";
 
+    static final boolean RETAIN_IN_DETECTOR = true;
+
     private PairedDynamicWedges() {}
 
     static void retain(List<ScoreExpressiveEvent> events, List<PrintedHairpinArrival.Level> levels,
