@@ -159,4 +159,24 @@ abstract class PrintedSystemNumberEvidence {
             float al, float at, float ar, float ab, float bl, float bt, float br, float bb) {
         return Math.max(al, bl) < Math.min(ar, br) && Math.max(at, bt) < Math.min(ab, bb);
     }
+
+    static OcrText.Element singleNumberElement(OcrText text, String fullText) {
+        OcrText.Element element = null;
+        int lineCount = 0;
+        for (var block : text.blocks()) {
+            lineCount += block.lines().size();
+            if (block.text().length() > 256 || !fullText.equals(block.text().trim())
+                    || lineCount > 32) return null;
+            for (var line : block.lines()) {
+                if (line.text().length() > 256 || !fullText.equals(line.text().trim()))
+                    return null;
+                if (line.elements().isEmpty()) continue;
+                if (element != null || line.elements().size() != 1) return null;
+                element = line.elements().get(0);
+                if (element.text().length() > 256 || !fullText.equals(element.text().trim()))
+                    return null;
+            }
+        }
+        return element;
+    }
 }
