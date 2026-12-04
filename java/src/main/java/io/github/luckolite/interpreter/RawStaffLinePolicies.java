@@ -9,9 +9,10 @@ import java.util.List;
 import static io.github.luckolite.interpreter.RawStaffLineDetector.DARK;
 import static io.github.luckolite.interpreter.RawStaffLineDetector.PRECOMPUTES_STAFF_BOUNDS;
 import static io.github.luckolite.interpreter.RawStaffLineDetector.detect;
-import static io.github.luckolite.interpreter.RawStaffLineDetector.detectFromStrength;
+import static io.github.luckolite.interpreter.RawStaffLineDetector.printedRuleCount;
 import static io.github.luckolite.interpreter.RawStaffLineDetector.rejectUnsupportedAliases;
 
+import io.github.luckolite.interpreter.RawStaffLineDetector.Candidate;
 import io.github.luckolite.interpreter.RawStaffLineDetector.StaffLines;
 
 /** Raw staff scale and printed system ownership checks. */
@@ -33,6 +34,133 @@ abstract class RawStaffLinePolicies {
         var copy = new ArrayList<StaffLines>(lines.size());
         for (var staff : lines) copy.add(new StaffLines(staff.rows().clone(), staff.gap()));
         return List.copyOf(copy);
+    }
+
+    /** Finds five-line groups in an already deskewed projection. Shared with the semantic
+     * postprocessor so stray staff-labelled notation between lines cannot merge a whole system
+     * into one continuous projection band. */
+    static List<StaffLines> detectFromStrength(int[] rowStrength, int minimumStrength, int height) {
+        return detectFromStrength(rowStrength, minimumStrength, height, null);
+    }
+
+    static List<StaffLines> detectFromStrength(
+            int[] rowStrength,
+            int minimumStrength,
+            int height,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        return detectFromStrength(rowStrength, minimumStrength, height, true, quarterBudget);
+    }
+
+    /** A few staff-labelled slurs can invent a sixth-to-tenth-rule group in the
+     * narrow whitespace between two independently printed staves. */
+    static List<StaffLines> detectFromStrength(
+            int[] strength, int minimum, int height, byte[] gray, int width) {
+        return detectFromStrength(strength, minimum, height, gray, width, null);
+    }
+
+    static List<StaffLines> detectFromStrength(
+            int[] strength,
+            int minimum,
+            int height,
+            byte[] gray,
+            int width,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+        if (quarterBudget != null && gray != null) throw new FaintQuarterRestInk.Refusal();
+
+        List<StaffLines> original = detectFromStrength(strength, minimum, height, quarterBudget);
+        if (gray == null || width <= 0 || gray.length != width * height) return original;
+        List<StaffLines> result =
+                (quarterBudget == null
+                                || quarterBudget.allocate(
+                                        1L + 4L * original.size(), 256L + 32L * original.size())
+                        ? new ArrayList<>(original)
+                        : null);
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int i = 1; i + 1 < original.size(); i++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                StaffLines a = original.get(i - 1), b = original.get(i), c = original.get(i + 1);
+                float gap = Math.max(b.gap(), Math.max(a.gap(), c.gap()));
+                int above = b.top() - a.bottom(), below = c.top() - b.bottom();
+                if (above <= 0 || below <= 0 || above > gap * 1.5f || below > gap * 1.5f) continue;
+                if (printedRuleCount(
+                                        (quarterBudget == null || quarterBudget.allocate(1, 256)
+                                                ? new Candidate(b.rows(), b.gap(), 0)
+                                                : null),
+                                        gray,
+                                        width,
+                                        height,
+                                        230)
+                                <= 1
+                        && printedRuleCount(
+                                        (quarterBudget == null || quarterBudget.allocate(1, 256)
+                                                ? new Candidate(a.rows(), a.gap(), 0)
+                                                : null),
+                                        gray,
+                                        width,
+                                        height)
+                                >= 4
+                        && printedRuleCount(
+                                        (quarterBudget == null || quarterBudget.allocate(1, 256)
+                                                ? new Candidate(c.rows(), c.gap(), 0)
+                                                : null),
+                                        gray,
+                                        width,
+                                        height)
+                                >= 4) FaintQuarterRestInk.remove(quarterBudget, result, b);
+            }
+        }
+
+        rejectUnsupportedAliases(result, gray, width, height);
+        return (quarterBudget == null
+                        || quarterBudget.allocate(
+                                1L + 4L * (result).size(), 128L + 32L * (result).size())
+                ? List.copyOf(result)
+                : null);
+    }
+
+    private static List<StaffLines> detectFromStrength(
+            int[] rowStrength, int minimumStrength, int height, boolean filterScale) {
+        return detectFromStrength(rowStrength, minimumStrength, height, filterScale, null);
+    }
+
+    private static List<StaffLines> detectFromStrength(
+            int[] rowStrength,
+            int minimumStrength,
+            int height,
+            boolean filterScale,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        return detectFromStrength(
+                rowStrength, minimumStrength, height, filterScale, null, 0, quarterBudget);
+    }
+
+    static List<StaffLines> detectFromStrength(
+            int[] rowStrength,
+            int minimumStrength,
+            int height,
+            boolean filterScale,
+            byte[] gray,
+            int width) {
+        return detectFromStrength(
+                rowStrength, minimumStrength, height, filterScale, gray, width, null);
+    }
+
+    private static List<StaffLines> detectFromStrength(
+            int[] rowStrength,
+            int minimumStrength,
+            int height,
+            boolean filterScale,
+            byte[] gray,
+            int width,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        return RawStaffLineDetector.detectFromStrength(
+                rowStrength, minimumStrength, height, filterScale, gray, width, quarterBudget, false);
     }
 
     /** Replace compressed semantic aliases corroborated by independent printed rules. */

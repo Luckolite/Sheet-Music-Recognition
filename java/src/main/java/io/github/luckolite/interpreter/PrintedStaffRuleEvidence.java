@@ -2,9 +2,114 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import static io.github.luckolite.interpreter.OmrScoreInterpreter.median;
+import static io.github.luckolite.interpreter.OmrScoreInterpreter.printedStaffPitch;
+
+import io.github.luckolite.interpreter.OmrScoreInterpreter.Staff;
+import java.util.ArrayList;
+import java.util.List;
+
 /** Checks raw staff rules through gaps, faded ink, and deskew. */
 final class PrintedStaffRuleEvidence {
     private PrintedStaffRuleEvidence() {}
+
+    /**
+     * Skew spreads page-wide peaks. Several short, independent strips can still establish the
+     * complete five-rule spacing without trusting semantic paint.
+     */
+    static float[] regionalStaffPitch(byte[] gray, int width, int height, Staff staff) {
+        if (gray == null) return null;
+        int stripWidth = Math.min(width, Math.max(80, Math.round(staff.gap * 10)));
+        int top = Math.max(0, Math.round(staff.top - staff.gap * 2));
+        int bottom = Math.min(height, Math.round(staff.bottom + staff.gap * 2));
+        List<float[]> pitches = new ArrayList<>();
+        int lastLeft = -1;
+        float[] best = null;
+        for (int strip = 0; strip < 7; strip++) {
+            int left =
+                    Math.max(
+                            0,
+                            Math.min(
+                                    width - stripWidth,
+                                    Math.round(width * (.15f + strip * .12f) - stripWidth * .5f)));
+            if (left != lastLeft) {
+                best = pitchInStrip(gray, width, left, top, bottom - top, stripWidth, staff);
+                lastLeft = left;
+            }
+            if (best != null) pitches.add(best);
+        }
+        if (pitches.isEmpty()) return null;
+        float[] gaps = new float[pitches.size()], bottoms = new float[pitches.size()];
+        for (int i = 0; i < pitches.size(); i++) {
+            gaps[i] = pitches.get(i)[1];
+            bottoms[i] = pitches.get(i)[0];
+        }
+        float gap = median(gaps), base = median(bottoms);
+        int consistent = 0;
+        for (float[] pitch : pitches)
+            if (Math.abs(pitch[1] - gap) <= gap * .08f && Math.abs(pitch[0] - base) <= gap * .6f)
+                consistent++;
+        float slope = 0;
+        if (consistent >= 3) {
+            double sx = 0, sy = 0, sxx = 0, sxy = 0;
+            int n = 0;
+            float first = width, last = 0;
+            for (float[] pitch : pitches)
+                if (Math.abs(pitch[1] - gap) <= gap * .08f
+                        && Math.abs(pitch[0] - base) <= gap * .6f) {
+                    sx += pitch[2];
+                    sy += pitch[0];
+                    sxx += pitch[2] * pitch[2];
+                    sxy += pitch[2] * pitch[0];
+                    n++;
+                    first = Math.min(first, pitch[2]);
+                    last = Math.max(last, pitch[2]);
+                }
+            if (last - first >= width * .25f && n * sxx - sx * sx > 0) {
+                float fitted = (float) ((n * sxy - sx * sy) / (n * sxx - sx * sx));
+                float intercept = (float) ((sy - fitted * sx) / n);
+                int fits = 0;
+                for (float[] pitch : pitches)
+                    if (Math.abs(pitch[0] - (intercept + fitted * pitch[2])) <= gap * .20f) fits++;
+                if (fits >= consistent && Math.abs(fitted) * width <= gap * 2) {
+                    slope = fitted;
+                    base = intercept + slope * width * .5f;
+                }
+            }
+        }
+        return consistent * 2 > pitches.size()
+                        && continuousPrintedRules(gray, width, height, base, gap, slope) >= 4
+                ? new float[] {base, gap, consistent, slope}
+                : null;
+    }
+
+    private static float[] pitchInStrip(byte[] gray, int width, int left, int top, int height,
+            int stripWidth, Staff staff) {
+        int offset = top * width + left;
+        int maxThickness = Math.max(3, Math.round(staff.gap * .4f));
+        int[] thinStrength = RawStaffRasterSupport.thinRowStrength(
+                gray, offset, width, stripWidth, height, maxThickness);
+        float[] best = null;
+        float distance = Float.MAX_VALUE;
+        for (var raw :
+                RawStaffLineDetector.detectFromStrength(
+                        thinStrength,
+                        Math.max(24, Math.round(stripWidth * .55f)),
+                        height)) {
+            if (Math.abs(raw.top() + top - staff.top) > staff.gap * 1.6f
+                    || Math.abs(raw.bottom() + top - staff.bottom) > staff.gap * 1.6f) continue;
+            float[] pitch = printedStaffPitch(gray, offset, width, stripWidth, height, raw, .55f);
+            if (pitch == null
+                    || pitch[1] < staff.gap * .75f
+                    || pitch[1] > staff.gap * 1.4f) continue;
+            float d = Math.abs(pitch[0] + top - staff.pitchBottom);
+            if (d < distance) {
+                distance = d;
+                best = new float[] {pitch[0] + top, pitch[1], left + stripWidth * .5f};
+            }
+        }
+        return best;
+    }
 
     static boolean completeInterruptedStaff(
             byte[] gray,

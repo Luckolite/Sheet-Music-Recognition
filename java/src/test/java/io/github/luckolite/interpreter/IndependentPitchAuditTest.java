@@ -318,14 +318,8 @@ public class IndependentPitchAuditTest {
         for (int x = 20; x < 380; x++)
             for (int line = 0; line < 5; line++)
                 p.rect(x, 80 + line * 16 + x / 150, 1, 2, (byte) 4);
-        float[] pitch =
-                (float[])
-                        call(
-                                "regionalStaffPitch",
-                                p.gray,
-                                p.w,
-                                p.h,
-                                construct("Staff", 96f, 148f, 13f));
+        float[] pitch = PrintedStaffRuleEvidence.regionalStaffPitch(
+                p.gray, p.w, p.h, new OmrScoreInterpreter.Staff(96f, 148f, 13f));
         assertNotNull(pitch);
         assertEquals(16, pitch[1], .2);
         assertEquals(148, pitch[0], 3);

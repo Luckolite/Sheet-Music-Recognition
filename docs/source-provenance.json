@@ -6334,11 +6334,16 @@
     },
     "OcrCtcDecoder.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OcrCtcDecoder.java",
-      "source_sha256": "507a7e204d72003a4646d35ae996c0a2ab830a5d8e57df70954e985bb033ba15",
-      "reviewed_app_commit": "38007cbb6226aedaea567cf64fc76cace4d3297c",
-      "source_normalized_sha256": "507a7e204d72003a4646d35ae996c0a2ab830a5d8e57df70954e985bb033ba15",
+      "source_sha256": "cf7126d97f4e41409dfae5abf00479206ab5470e5e249c83ef2ae19e8f19b538",
+      "reviewed_app_commit": "79ec6b47825ab651e65bf1dac75ec4d3c93af951",
+      "source_normalized_sha256": "cf7126d97f4e41409dfae5abf00479206ab5470e5e249c83ef2ae19e8f19b538",
       "review_note": "Completed CTC runs emit one immutable token instead of recreating it on every repeated nonblank model step. Exact per-step validation and lowest-index argmax, first-step confidence/clamping, float addition order, Unicode/whitespace, blank separation and spans remain unchanged. Existing five plus one original long-run/direct-transition/late-invalid-probability regression passed on app and standalone candidates (12 focused checks); independent source review passed. Models, dictionary, dependencies and record layouts unchanged.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OcrCtcDecoder.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OcrCtcDecoder.java",
+      "license": "Apache-2.0",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared greedy decoder caches the winning probability and preserves admission and tie order.",
+      "standalone_sha256": "e2a3eb7a06abafb76a13fcc92fe1af0f6a5b55dcc6b2f227ff21bf2612fe4299",
+      "standalone_normalized_sha256": "e2a3eb7a06abafb76a13fcc92fe1af0f6a5b55dcc6b2f227ff21bf2612fe4299"
     },
     "OcrText.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OcrText.java",
@@ -15438,13 +15443,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ArticulationStaffRules.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ArticulationStaffRules.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_app_commit": "79ec6b47825ab651e65bf1dac75ec4d3c93af951",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared staff and ledger ink geometry. The existing packed row scanners remain selected by each build.",
-      "source_sha256": "bc18f7b2bb6cb978d4f9a6742894ba0e4ebe69e3c9a71b9d242410ca21444167",
-      "source_normalized_sha256": "bc18f7b2bb6cb978d4f9a6742894ba0e4ebe69e3c9a71b9d242410ca21444167",
-      "standalone_sha256": "f9aa48ba77ab3c58ddb83f9c9d1ba98d762e3b150c13184eda335764a1cc8652",
-      "standalone_normalized_sha256": "f9aa48ba77ab3c58ddb83f9c9d1ba98d762e3b150c13184eda335764a1cc8652"
+      "parallel_interpreter_review": "Shared registered four-rail staff-rule proof, preserving existing tenuto checks and raster order.",
+      "source_sha256": "2e73faaa02d3733068f586dbb97226d1f5eb00c364e62317b072991e88c0c3c6",
+      "source_normalized_sha256": "2e73faaa02d3733068f586dbb97226d1f5eb00c364e62317b072991e88c0c3c6",
+      "standalone_sha256": "abf37d7315eb9e9fd1970afb8fc790f7cc88c2d3d66e72b707d85cc83914ab4d",
+      "standalone_normalized_sha256": "abf37d7315eb9e9fd1970afb8fc790f7cc88c2d3d66e72b707d85cc83914ab4d"
     },
     "FermataRasterEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FermataRasterEvidence.java",
@@ -15606,13 +15611,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffRuleEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedStaffRuleEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_app_commit": "79ec6b47825ab651e65bf1dac75ec4d3c93af951",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Share printed staff-rule raster evidence.",
-      "source_sha256": "8baa4e4d15c186401deb6d60350c857fbd9a4a2abd48d6e08126d8bdfc2b48a7",
-      "source_normalized_sha256": "8baa4e4d15c186401deb6d60350c857fbd9a4a2abd48d6e08126d8bdfc2b48a7",
-      "standalone_sha256": "beb25b86c62abcd20ca142a3bc099c20d98bc196591bb411839a5943218991e9",
-      "standalone_normalized_sha256": "beb25b86c62abcd20ca142a3bc099c20d98bc196591bb411839a5943218991e9"
+      "parallel_interpreter_review": "Shared regional staff projection and continuous printed-rule checks with identical fit evidence.",
+      "source_sha256": "fff191ba991e6e5176c256cb51f479864a92c9ef2820edaa049f2bcec06914a1",
+      "source_normalized_sha256": "fff191ba991e6e5176c256cb51f479864a92c9ef2820edaa049f2bcec06914a1",
+      "standalone_sha256": "6cb470926a3822a561401761b5e1652634696f4f4d0067668235673ef0fa76fe",
+      "standalone_normalized_sha256": "6cb470926a3822a561401761b5e1652634696f4f4d0067668235673ef0fa76fe"
     },
     "RawBeamShapeEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawBeamShapeEvidence.java",
@@ -16012,13 +16017,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffLinePolicies.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawStaffLinePolicies.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
+      "reviewed_app_commit": "79ec6b47825ab651e65bf1dac75ec4d3c93af951",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared staff rule, scale and connectivity checks around the existing cached bounds.",
-      "source_sha256": "7af0268562c953ebaf529229a938bc822f7903fdeb88311a8d2d6ce624e52284",
-      "source_normalized_sha256": "7af0268562c953ebaf529229a938bc822f7903fdeb88311a8d2d6ce624e52284",
-      "standalone_sha256": "ccf1535d2b2e5cab1849e9fdc58658c3ea63928dd6f5d7e6a046e7706009d37a",
-      "standalone_normalized_sha256": "ccf1535d2b2e5cab1849e9fdc58658c3ea63928dd6f5d7e6a046e7706009d37a"
+      "parallel_interpreter_review": "Shared semantic projection windows and triple-staff proofs with original per-build detector kernels.",
+      "source_sha256": "45cbc5cf807b3b9f0d476b31b1b25972c010fec927502615c3dbdbbde6f030f8",
+      "source_normalized_sha256": "45cbc5cf807b3b9f0d476b31b1b25972c010fec927502615c3dbdbbde6f030f8",
+      "standalone_sha256": "eec365acc350e386f69f674d8e4aa083971966e679db45cbbf4d3080d96c30b1",
+      "standalone_normalized_sha256": "eec365acc350e386f69f674d8e4aa083971966e679db45cbbf4d3080d96c30b1"
     },
     "StaffRasterSourcePolicy.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffRasterSourcePolicy.java",
