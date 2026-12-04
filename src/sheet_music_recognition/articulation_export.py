@@ -25,7 +25,7 @@ def source_flags(page, index):
         return 0
     flags = source.get('articulations', 0)
     if (type(flags) is not int or not -GRACE_SLASH <= flags < GRACE_SLASH
-            or flags < 0 and not flags & GRACE):
+            or flags < 0 and (flags == -1 or not flags & GRACE)):
         raise ValueError('Invalid retained articulation flags')
     return flags & 0xffffffff
 
