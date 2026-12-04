@@ -163,3 +163,24 @@ exact frozen bytes across platforms.
 In one frozen case, `holdout-5656522-p1-s1`, a separate printed soloist staff
 is outside the piano reference. The published scores retain the original
 staff-ordinal comparison for that case.
+
+## Historical piano full pages
+
+The [frozen historical manifest](polish-historical-manifest.json) selects 12
+full pages from the Polish Historical-Scan OMR Benchmark, with four pages from
+each of three note-count bands. The selection checks distinct images and
+references because the source table lacks work identifiers. The scans and
+reference transcriptions come directly from the dataset.
+[Dataset and usage terms](https://huggingface.co/datasets/btrkeks/polish-scores) ·
+[Upstream PRAIG dataset](https://huggingface.co/datasets/PRAIG/polish-scores) ·
+[Transcoda paper](https://arxiv.org/abs/2605.10835)
+
+Download the [pinned Parquet archive](https://huggingface.co/datasets/btrkeks/polish-scores/resolve/55428225335e21c0e4d77a58b32dbb2b58e25954/data/train-00000-of-00001.parquet).
+The preparation command verifies the archive and every selected image and score
+against the manifest.
+
+```sh
+python -m pip install pyarrow==19.0.1
+python benchmarks/corpus/prepare_historical_piano.py build/polish-historical train-00000-of-00001.parquet
+python benchmarks/corpus/run.py build/polish-historical/manifest.json build/polish-results --threads 2 --source-revision REV --warmup benchmarks/heldout/clean-melody.png
+```

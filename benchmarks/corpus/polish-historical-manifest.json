@@ -1,0 +1,229 @@
+{
+  "schema": 1,
+  "seed": "polish-full-page-benchmark-20261202-v1",
+  "sources": {
+    "polish-historical": {
+      "repository": "https://huggingface.co/datasets/btrkeks/polish-scores",
+      "revision": "55428225335e21c0e4d77a58b32dbb2b58e25954",
+      "archiveSha256": "11cee797f0129c98f2ac338579ba08f46787b8ddc66bc2562ade7934450ef4f2"
+    }
+  },
+  "cases": [
+    {
+      "id": "polish-008",
+      "cohort": "historical-piano-light",
+      "work": "polish-008",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 277,
+      "image": {
+        "file": "polish-008.png",
+        "sha256": "9b3c15db9ff4bd65fdb4021c85187f1ac7c918230004b1abd7507bbb7ec533a6",
+        "source": "data/train-00000-of-00001.parquet#row=8"
+      },
+      "reference": {
+        "file": "polish-008.musicxml",
+        "sha256": "ce9235cc7c0bd4570b353734dc3be6ea069ea47785c9edfeb70cd7f57aacca52",
+        "source": "data/train-00000-of-00001.parquet#row=8"
+      }
+    },
+    {
+      "id": "polish-012",
+      "cohort": "historical-piano-light",
+      "work": "polish-012",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 257,
+      "image": {
+        "file": "polish-012.png",
+        "sha256": "42d8cb03ddda607c92c8e78179e3cf10c0bd5f18337494b31e6227ac9ff9ed47",
+        "source": "data/train-00000-of-00001.parquet#row=12"
+      },
+      "reference": {
+        "file": "polish-012.musicxml",
+        "sha256": "cab72134f0e7b1a92ee7dd904b5178c19e0c1e2a7bf5f5fda0717c2bfa361c0b",
+        "source": "data/train-00000-of-00001.parquet#row=12"
+      }
+    },
+    {
+      "id": "polish-016",
+      "cohort": "historical-piano-dense",
+      "work": "polish-016",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 535,
+      "image": {
+        "file": "polish-016.png",
+        "sha256": "3629431e3e25e9618a277cddf00dcd796966ed2e41a502be63d8942de3ca1f2a",
+        "source": "data/train-00000-of-00001.parquet#row=16"
+      },
+      "reference": {
+        "file": "polish-016.musicxml",
+        "sha256": "4bcaad6113c25b2d5f18b46e2c65eaf8cb3160543c8214df19cfdc5123a1be80",
+        "source": "data/train-00000-of-00001.parquet#row=16"
+      }
+    },
+    {
+      "id": "polish-024",
+      "cohort": "historical-piano-medium",
+      "work": "polish-024",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 373,
+      "image": {
+        "file": "polish-024.png",
+        "sha256": "a9a92da967917f884e2a8d14429bc283ddb68f4c7a8595f92a24695dc26543df",
+        "source": "data/train-00000-of-00001.parquet#row=24"
+      },
+      "reference": {
+        "file": "polish-024.musicxml",
+        "sha256": "ca19b9301efa786ec39404ababd8b180e0ecb009db0e476a0314fe3358adfe1b",
+        "source": "data/train-00000-of-00001.parquet#row=24"
+      }
+    },
+    {
+      "id": "polish-025",
+      "cohort": "historical-piano-dense",
+      "work": "polish-025",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 403,
+      "image": {
+        "file": "polish-025.png",
+        "sha256": "ed968511003524851660622033ae4b505aea25ab18b777635efde2da7dbbb3e3",
+        "source": "data/train-00000-of-00001.parquet#row=25"
+      },
+      "reference": {
+        "file": "polish-025.musicxml",
+        "sha256": "8364bb891f41275cbc2f5c0d038ae770852d2e720872f108f89592505617143f",
+        "source": "data/train-00000-of-00001.parquet#row=25"
+      }
+    },
+    {
+      "id": "polish-041",
+      "cohort": "historical-piano-medium",
+      "work": "polish-041",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 305,
+      "image": {
+        "file": "polish-041.png",
+        "sha256": "2c3d8e8ea0330b32a0e2de6cf1079631214f6151502b99218c1747962f759e3e",
+        "source": "data/train-00000-of-00001.parquet#row=41"
+      },
+      "reference": {
+        "file": "polish-041.musicxml",
+        "sha256": "1e4e2f520fc15ef6fb484c9e78734d2c7e3518b276efcf657fbf0b5625554038",
+        "source": "data/train-00000-of-00001.parquet#row=41"
+      }
+    },
+    {
+      "id": "polish-062",
+      "cohort": "historical-piano-light",
+      "work": "polish-062",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 219,
+      "image": {
+        "file": "polish-062.png",
+        "sha256": "7562fa8260398b6409d0748e9323c2650f66dca6670840ac5222ca013cead00c",
+        "source": "data/train-00000-of-00001.parquet#row=62"
+      },
+      "reference": {
+        "file": "polish-062.musicxml",
+        "sha256": "df5733ff99ec77a4939e1384b66c8a67f9d3a1a6f0da64c7779cf86c44ca761a",
+        "source": "data/train-00000-of-00001.parquet#row=62"
+      }
+    },
+    {
+      "id": "polish-077",
+      "cohort": "historical-piano-medium",
+      "work": "polish-077",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 334,
+      "image": {
+        "file": "polish-077.png",
+        "sha256": "5c57c222c867bdd82e9ffc615d898f0d896397cf3adf8a04cbd0a88de029853f",
+        "source": "data/train-00000-of-00001.parquet#row=77"
+      },
+      "reference": {
+        "file": "polish-077.musicxml",
+        "sha256": "b43f20fcd4164abab0ddd2acea127ca32a71370158c7d37ac31e754e2ea14c09",
+        "source": "data/train-00000-of-00001.parquet#row=77"
+      }
+    },
+    {
+      "id": "polish-090",
+      "cohort": "historical-piano-dense",
+      "work": "polish-090",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 410,
+      "image": {
+        "file": "polish-090.png",
+        "sha256": "cc40835e3afc2bb7de286f04c262b4e2c21142d9c6f3826c674c1e51ce68e62e",
+        "source": "data/train-00000-of-00001.parquet#row=90"
+      },
+      "reference": {
+        "file": "polish-090.musicxml",
+        "sha256": "05883cd1736193ef88c2b6db1030611d495e84929505a018ac3f623d7380f195",
+        "source": "data/train-00000-of-00001.parquet#row=90"
+      }
+    },
+    {
+      "id": "polish-094",
+      "cohort": "historical-piano-dense",
+      "work": "polish-094",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 522,
+      "image": {
+        "file": "polish-094.png",
+        "sha256": "79d48996071084edcf14d74f562cb65eda0e452b46117e3287c3e2b1fdc551ff",
+        "source": "data/train-00000-of-00001.parquet#row=94"
+      },
+      "reference": {
+        "file": "polish-094.musicxml",
+        "sha256": "a803a1902d6269050ace699aad3e8a5f6d8687321c94710c688cea338fc0ac60",
+        "source": "data/train-00000-of-00001.parquet#row=94"
+      }
+    },
+    {
+      "id": "polish-105",
+      "cohort": "historical-piano-light",
+      "work": "polish-105",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 224,
+      "image": {
+        "file": "polish-105.png",
+        "sha256": "e17342b61ee750e79cb4681bebf209bdef2dc5dfb5b6ba049f0f022c15df746a",
+        "source": "data/train-00000-of-00001.parquet#row=105"
+      },
+      "reference": {
+        "file": "polish-105.musicxml",
+        "sha256": "09c8a5b10dc9ae3f0fd4b46f4793a4bc019f7202611e85039e8802b51ca169b3",
+        "source": "data/train-00000-of-00001.parquet#row=105"
+      }
+    },
+    {
+      "id": "polish-110",
+      "cohort": "historical-piano-medium",
+      "work": "polish-110",
+      "source": "polish-historical",
+      "condition": "full-page historical scan",
+      "referenceNoteCount": 376,
+      "image": {
+        "file": "polish-110.png",
+        "sha256": "2e0d8270e89be51afb1bc56b9ed759ed62d9d18d137a3215a280241f9f9833ef",
+        "source": "data/train-00000-of-00001.parquet#row=110"
+      },
+      "reference": {
+        "file": "polish-110.musicxml",
+        "sha256": "f4d9fe82674a7022b6fb52c0e55ec5ccbe72a0dc9f27c07fd9bd883d26cd1447",
+        "source": "data/train-00000-of-00001.parquet#row=110"
+      }
+    }
+  ]
+}

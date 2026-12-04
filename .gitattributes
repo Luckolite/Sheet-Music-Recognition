@@ -7,3 +7,4 @@ data/music-metadata-catalogue/** -text -whitespace
 
 # Preserve the exact receipt identity of the second frozen piano split.
 benchmarks/corpus/piano-holdout-v2-manifest.json -text -whitespace
+benchmarks/corpus/polish-historical-manifest.json -text -whitespace
