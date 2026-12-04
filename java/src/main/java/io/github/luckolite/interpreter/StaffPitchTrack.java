@@ -10,6 +10,8 @@ import java.util.Optional;
 
 /** Follows complete printed five-line groups across a curved page. */
 final class StaffPitchTrack {
+    static final boolean USES_STRIDED_TRACK_WINDOWS = true;
+
     private static final float[] LOCAL_SLOPES = {0, .04f, -.04f, .08f, -.08f, .12f, -.12f, .16f, -.16f};
 
     private static final ThreadLocal<RuleProjection> RETRY_PROJECTION =
@@ -235,7 +237,7 @@ final class StaffPitchTrack {
             tailBottom,
             tailGap;
 
-    private StaffPitchTrack(List<float[]> points) {
+    StaffPitchTrack(List<float[]> points) {
         this(points, false);
     }
 
@@ -355,11 +357,11 @@ final class StaffPitchTrack {
             boolean measures) {
         var memo = RegionalStaffSeeds.boundGray(gray, width, height);
         if (memo == null || !Float.isFinite(top) || !Float.isFinite(bottom) || !Float.isFinite(gap))
-            return detectUncached(gray, width, height, top, bottom, gap, subtle, measures);
+            return StaffPitchTracking.detect(gray, width, height, top, bottom, gap, subtle, measures);
         var query = new Query(top, bottom, gap, subtle, measures);
         var cached = memo.pitchTracks.get(query);
         if (cached != null) return cached.orElse(null);
-        var result = detectUncached(gray, width, height, top, bottom, gap, subtle, measures);
+        var result = StaffPitchTracking.detect(gray, width, height, top, bottom, gap, subtle, measures);
         if (memo.pitchTracks.size() < RegionalStaffSeeds.PageMemo.MAX_PITCH_TRACKS)
             memo.pitchTracks.put(query, Optional.ofNullable(result));
         return result;
@@ -367,185 +369,12 @@ final class StaffPitchTrack {
 
     record Query(float top, float bottom, float gap, boolean subtle, boolean measures) {}
 
-    private static StaffPitchTrack detectUncached(
-            byte[] gray,
-            int width,
-            int height,
-            float top,
-            float bottom,
-            float gap,
-            boolean subtle,
-            boolean measures) {
-        if (gray == null || gap < 3) return null;
-
-        int stripWidth = Math.min(width, Math.max(80, Math.round(gap * 10)));
-        boolean validFrame = width > 0 && height > 0 && gray.length == (long) width * height
-                && Float.isFinite(top) && Float.isFinite(bottom) && Float.isFinite(gap)
-                && top >= 0 && bottom < height && bottom > top;
-        int minimumSamples = subtle ? 6 : 4;
-        float minimumSpan = width * (subtle ? .6f : .36f);
-        float lastCenter = StaffPitchRasterEvidence.stripLeft(width, stripWidth, 12) + stripWidth * .5f;
-        float firstCenter = StaffPitchRasterEvidence.stripLeft(width, stripWidth, 0) + stripWidth * .5f;
-        if (validFrame && lastCenter - firstCenter < minimumSpan) return null;
-        if (!subtle && straightRules(gray, width, height, bottom, gap, true)) return null;
-        boolean broadlyStraight = straightRules(gray, width, height, bottom, gap);
-        int first = Math.max(0, Math.round(top - gap * 6)),
-                last = Math.min(height, Math.round(bottom + gap * 6));
-        if (last <= first) return null;
-        List<float[]> samples = new ArrayList<>();
-        byte[] local = subtle ? null : new byte[stripWidth * (last - first)];
-        int[] symbolStrength = subtle ? new int[last - first] : null;
-        int contrastFlank = Math.max(2, Math.round(gap * .32f));
-        byte[] contrasted = null;
-        int previousLeft = -1;
-        // Sample between the broad windows too: beams can obscure one rule
-        // across several windows while clear intervening ink still proves a curve.
-        for (int strip = 0; strip < 13; strip++) {
-            int left = StaffPitchRasterEvidence.stripLeft(width, stripWidth, strip);
-            float center = left + stripWidth * .5f;
-            // Later geometry checks can only discard points or shorten their span.
-            if (validFrame && (samples.size() + 13 - strip < minimumSamples
-                    || samples.isEmpty() && lastCenter - center < minimumSpan))
-                return null;
-            if (!subtle) StaffPitchRasterEvidence.copyStrip(gray, width, first, last, left, local, stripWidth);
-            RawStaffLineDetector.StaffLines best = null;
-            float distance = Float.MAX_VALUE;
-            // A shaded photograph can put the paper itself below the fixed ink
-            // threshold. Project only locally contrasted strokes in that case;
-            // still validate every proposed rule against the original pixels.
-            byte[] projection = local;
-            if (subtle) {
-                int delta = left - previousLeft;
-                boolean sliding = previousLeft >= 0 && 2L * delta < stripWidth;
-                if (!sliding || delta != 0) {
-                    int flankOffset = contrastFlank * width;
-                    for (int y = contrastFlank; y < symbolStrength.length - contrastFlank; y++) {
-                        int start = (first + y) * width + left;
-                        if (sliding) {
-                            symbolStrength[y] += contrastCount(gray, start + stripWidth - delta, delta, flankOffset)
-                                    - contrastCount(gray, start - delta, delta, flankOffset);
-                        } else {
-                            symbolStrength[y] = contrastCount(gray, start, stripWidth, flankOffset);
-                        }
-                    }
-                }
-                previousLeft = left;
-            } else if (needsContrast(
-                            local,
-                            stripWidth,
-                            last - first,
-                            stripWidth * .5f,
-                            bottom - first,
-                            gap)) {
-                if (contrasted == null) contrasted = new byte[local.length];
-                projection = contrasted;
-                Arrays.fill(projection, (byte) 255);
-                int flank = contrastFlank;
-                for (int y = flank; y < last - first - flank; y++)
-                    for (int x = 0; x < stripWidth; x++) {
-                        int at = y * stripWidth + x, ink = local[at] & 255;
-                        if (ink <= 170
-                                && (local[at - flank * stripWidth] & 255) >= ink + 12
-                                && (local[at + flank * stripWidth] & 255) >= ink + 12)
-                            projection[at] = local[at];
-                    }
-            }
-            var candidates =
-                    subtle
-                            ? RawStaffLineDetector.detectFromStrength(
-                                    symbolStrength,
-                                    Math.max(24, Math.round(stripWidth * .25f)),
-                                    last - first)
-                            : RawStaffLineDetector.detect(projection, stripWidth, last - first);
-            for (var lines : candidates) {
-                // A four-rule semantic group can be divided into four intervals,
-                // compressing its seed to about three quarters of the true gap.
-                // Complete raw rules, nearby phase and broad track agreement below
-                // must still independently establish any larger spacing.
-                if (lines.gap() < gap * (subtle ? .88f : .8f)
-                        || lines.gap() > gap * (subtle ? 1.12f : 1.45f)) continue;
-                float d = Math.abs(lines.bottom() + first - bottom);
-                if (subtle && d > gap * .65f) continue;
-                // Broad straight-rule evidence anchors the physical staff phase.
-                // A locally shifted group must be unambiguous before replacing
-                // it; nearby tilted groups can safely keep their existing track.
-                if (!completeRules(gray, stripWidth, last - first, lines,
-                        subtle || broadlyStraight && d > gap * .6f, subtle ? 225 : 170,
-                        first * width + left, width)) continue;
-                // Incomplete semantic stripes can compress or widen the seed's
-                // spacing. A complete raw group may recalibrate that seed only
-                // while its outer rule remains close to the same physical staff.
-                if ((lines.gap() < gap * .88f || lines.gap() > gap * 1.12f) && d > gap * 1.5f)
-                    continue;
-                if (d < distance) {
-                    distance = d;
-                    best = lines;
-                }
-            }
-            if (best != null)
-                samples.add(
-                        new float[] {center, best.bottom() + first, best.gap()});
-        }
-        if (samples.size() < 4) return null;
-        List<Float> gaps = new ArrayList<>();
-        for (float[] sample : samples) gaps.add(sample[2]);
-        float typicalGap = StaffPitchRasterEvidence.median(gaps);
-        samples.removeIf(a -> Math.abs(a[2] - typicalGap) > typicalGap * .08f);
-        if (samples.size() < 4) return null;
-        List<Float> slopes = new ArrayList<>();
-        for (int i = 0; i < samples.size(); i++)
-            for (int j = i + 1; j < samples.size(); j++) {
-                float[] a = samples.get(i), b = samples.get(j);
-                slopes.add((b[1] - a[1]) / (b[0] - a[0]));
-            }
-        float slope = StaffPitchRasterEvidence.median(slopes);
-        if (Math.abs(slope) * width > typicalGap * 8 + (measures ? 1 : 0)) return null;
-        List<Float> intercepts = new ArrayList<>();
-        for (float[] sample : samples) intercepts.add(sample[1] - slope * sample[0]);
-        float intercept = StaffPitchRasterEvidence.median(intercepts);
-        samples.removeIf(a -> Math.abs(a[1] - intercept - slope * a[0]) > typicalGap * .8f);
-        if (samples.size() < 4) return null;
-        samples.sort(Comparator.comparingDouble(a -> a[0]));
-        if (samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .36f) return null;
-        if (subtle
-                && (samples.size() < 6
-                        || samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .6f))
-            return null;
-        float min = Float.MAX_VALUE, max = -Float.MAX_VALUE;
-        for (float[] p : samples) {
-            min = Math.min(min, p[1]);
-            max = Math.max(max, p[1]);
-        }
-        if (subtle && max - min > typicalGap * 1.25f) return null;
-        if (max - min < typicalGap * .8f) {
-            // Even a sub-line tilt can move the local search onto the adjacent
-            // rule near a page edge. Accept it only with dense, broadly spaced
-            // five-rule samples agreeing on a smooth trend; sparse ledger ink
-            // or alternating offsets must not create a new pitch reference.
-            if (!subtle && max - min < typicalGap * .4f
-                    || samples.size() < 6
-                    || samples.get(samples.size() - 1)[0] - samples.get(0)[0] < width * .6f)
-                return null;
-            float variation = 0;
-            for (int i = 1; i < samples.size(); i++) {
-                float change = Math.abs(samples.get(i)[1] - samples.get(i - 1)[1]);
-                // Missing windows increase the distance between valid samples;
-                // constrain the slope rather than treating that gap as an abrupt jump.
-                float distance = samples.get(i)[0] - samples.get(i - 1)[0];
-                if (change > typicalGap * .35f * distance / (width * .12f)) return null;
-                variation += change;
-            }
-            if (variation > max - min + typicalGap * .25f) return null;
-        }
-        return new StaffPitchTrack(samples);
-    }
-
     static boolean straightRules(
             byte[] gray, int width, int height, float bottom, float gap) {
         return straightRules(gray, width, height, bottom, gap, false);
     }
 
-    private static boolean straightRules(
+    static boolean straightRules(
             byte[] gray, int width, int height, float bottom, float gap, boolean throughout) {
         int radius = Math.max(2, Math.round(gap * .3f)),
                 flank = Math.max(2, Math.round(gap * .32f));
@@ -608,7 +437,7 @@ final class StaffPitchTrack {
         return completeRules(gray, width, height, lines, requireUnambiguousPhase, 170);
     }
 
-    private static boolean completeRules(
+    static boolean completeRules(
             byte[] gray,
             int width,
             int height,
@@ -618,7 +447,7 @@ final class StaffPitchTrack {
         return completeRules(gray, width, height, lines, requireUnambiguousPhase, threshold, 0, width);
     }
 
-    private static boolean completeRules(byte[] gray, int width, int height,
+    static boolean completeRules(byte[] gray, int width, int height,
             RawStaffLineDetector.StaffLines lines, boolean requireUnambiguousPhase,
             int threshold, int origin, int stride) {
         int radius = Math.max(1, Math.round(lines.gap() * .2f)),
@@ -1317,7 +1146,7 @@ final class StaffPitchTrack {
         return true;
     }
 
-    private static int contrastCount(byte[] gray, int start, int length, int flank) {
+    static int contrastCount(byte[] gray, int start, int length, int flank) {
         int count = 0, at = start, end = start + length;
         // Preserve scalar short-circuit reads for partial or malformed rasters.
         int wordEnd = flank >= 0 && start >= flank && end >= start && end <= (long) gray.length - flank

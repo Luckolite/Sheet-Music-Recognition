@@ -14,7 +14,8 @@ import java.util.List;
 import java.util.Map;
 
 /** Recovers long five-line staffs directly from page pixels when the semantic mask is incomplete. */
-final class RawStaffLineDetector {
+final class RawStaffLineDetector extends RawStaffLinePolicies {
+    static final boolean PRECOMPUTES_STAFF_BOUNDS = true;
     static final int DARK = 170;
     private static final VarHandle GRAY_WORDS =
             MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
@@ -66,26 +67,6 @@ final class RawStaffLineDetector {
         List<StaffLines> result = new ArrayList<>(detected);
         retainDominantStaffScale(result, gray, width, height);
         return List.copyOf(result);
-    }
-
-    /** Reuses the decoder's bound read-only page raster across repeated consumers. */
-    static List<StaffLines> detectPrepared(byte[] gray, int width, int height) {
-        var memo = RegionalStaffSeeds.boundGray(gray, width, height);
-        if (memo != null && memo.rawStaffLines != null) return copyStaffLines(memo.rawStaffLines);
-        return rememberStaffLines(memo, detect(gray, width, height));
-    }
-
-    private static List<StaffLines> rememberStaffLines(
-            RegionalStaffSeeds.PageMemo memo, List<StaffLines> lines) {
-        if (memo != null) memo.rawStaffLines = copyStaffLines(lines);
-        return lines;
-    }
-
-    private static List<StaffLines> copyStaffLines(List<StaffLines> lines) {
-        if (lines.isEmpty()) return lines;
-        var copy = new ArrayList<StaffLines>(lines.size());
-        for (var staff : lines) copy.add(new StaffLines(staff.rows().clone(), staff.gap()));
-        return List.copyOf(copy);
     }
 
     static long darkPixels(byte[] gray, int at) {
@@ -200,36 +181,8 @@ final class RawStaffLineDetector {
                 : null);
     }
 
-    /** Replace only compressed semantic aliases independently contradicted by five printed rules. */
-    static List<StaffLines> detectValidatedFromStrength(
-            int[] strength, int minimum, int height, byte[] gray, int width) {
-        List<StaffLines> original = detectFromStrength(strength, minimum, height);
-        List<StaffLines> printed =
-                detectFromStrength(strength, minimum, height, false, gray, width);
-        List<StaffLines> result = new ArrayList<>(original);
-        for (StaffLines proof : printed) {
-            List<StaffLines> aliases = new ArrayList<>();
-            for (StaffLines existing : result)
-                if (existing.gap() < proof.gap() * .68f
-                        && existing.top() >= proof.top() - proof.gap() * 2.2f
-                        && existing.bottom() <= proof.bottom() + proof.gap() * 2.2f)
-                    aliases.add(existing);
-            if (aliases.isEmpty()) continue;
-            result.removeAll(aliases);
-            boolean represented = false;
-            for (StaffLines existing : result)
-                if (Math.abs(existing.center() - proof.center()) <= proof.gap() * 2.2f
-                        && Math.abs(existing.gap() - proof.gap()) <= proof.gap() * .18f)
-                    represented = true;
-            if (!represented) result.add(proof);
-        }
-        result.sort(Comparator.comparingInt(StaffLines::top));
-        rejectUnsupportedAliases(result, gray, width, height);
-        return List.copyOf(result);
-    }
-
     /** Two independent printed staves distinguish page notation from unrelated semantic texture. */
-    private static void rejectUnsupportedAliases(
+    static void rejectUnsupportedAliases(
             List<StaffLines> staffs, byte[] gray, int width, int height) {
         if (gray == null || gray.length != (long) width * height) return;
         var evidence = new AliasEvidence(gray, width, height);
@@ -423,45 +376,6 @@ final class RawStaffLineDetector {
         }
     }
 
-    /** Short or pale real staves can retain five parallel rules without a long page projection. */
-    private static boolean hasFiveParallelLocalRules(
-            StaffLines staff, byte[] gray, int width, int height) {
-        int phase = Math.max(1, Math.round(staff.gap() * .5f)),
-                radius = Math.max(1, Math.round(staff.gap() * .15f));
-        int flank = Math.max(2, Math.round(staff.gap() * .35f)),
-                needed = Math.max(12, Math.round(staff.gap() * 4));
-        int[] firstRows = new int[5], lastRows = new int[5];
-        for (int shift = -phase; shift <= phase; shift++) {
-            for (int line = 0; line < 5; line++) {
-                int center = Math.round(staff.top() + shift + line * staff.gap());
-                firstRows[line] = Math.max(flank, center - radius);
-                lastRows[line] = Math.min(height - flank - 1, center + radius);
-            }
-            int run = 0;
-            for (int x = 0; x < width; x++) {
-                boolean all = true;
-                for (int line = 0; line < 5; line++) {
-                    boolean hit = false;
-                    for (int y = firstRows[line]; y <= lastRows[line]; y++) {
-                        int value = gray[y * width + x] & 255;
-                        if ((gray[(y - flank) * width + x] & 255) >= value + 4
-                                && (gray[(y + flank) * width + x] & 255) >= value + 4) {
-                            hit = true;
-                            break;
-                        }
-                    }
-                    if (!hit) {
-                        all = false;
-                        break;
-                    }
-                }
-                run = all ? run + 1 : 0;
-                if (run >= needed) return true;
-            }
-        }
-        return false;
-    }
-
     /** Parallel local contrast preserves faint or short rules without treating unrelated texture as a staff. */
     private static boolean hasLocalContrastedRule(
             StaffLines staff, byte[] gray, int width, int height) {
@@ -521,7 +435,7 @@ final class RawStaffLineDetector {
                 rowStrength, minimumStrength, height, filterScale, null, 0, quarterBudget);
     }
 
-    private static List<StaffLines> detectFromStrength(
+    static List<StaffLines> detectFromStrength(
             int[] rowStrength,
             int minimumStrength,
             int height,
@@ -674,151 +588,6 @@ final class RawStaffLineDetector {
             }
         }
         return false;
-    }
-
-    /**
-     * A page usually repeats a staff scale even when its measure widths and note density vary.
-     * Four stacked arpeggio beams can also make five long, regularly spaced projection peaks.
-     * Keep the dominant range except for independently printed cue or principal staves.
-     */
-    private static void retainDominantStaffScale(
-            List<StaffLines> staffs, byte[] gray, int width, int height) {
-        retainDominantStaffScale(staffs, gray, width, height, null);
-    }
-
-    private static void retainDominantStaffScale(
-            List<StaffLines> staffs,
-            byte[] gray,
-            int width,
-            int height,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-        if (quarterBudget != null && gray != null) throw new FaintQuarterRestInk.Refusal();
-
-        if (staffs == null || staffs.size() < 4) return;
-        List<Float> gaps =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<>()
-                        : null);
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (StaffLines staff : staffs) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                FaintQuarterRestInk.add(
-                        quarterBudget,
-                        gaps,
-                        FaintQuarterRestInk.boxFloat(quarterBudget, staff.gap()));
-            }
-        }
-
-        FaintQuarterRestInk.sort(
-                quarterBudget,
-                gaps,
-                (quarterBudget == null || quarterBudget.allocate(1, 256) ? Float::compare : null));
-        float median = gaps.get(gaps.size() / 2);
-        int consistent = 0;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (float gap : gaps) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (gap >= median * .68f && gap <= median * 1.47f) consistent++;
-            }
-        }
-
-        if (consistent * 2 < staffs.size()) return;
-        List<StaffLines> candidates =
-                (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        1L + 4L * (staffs).size(), 128L + 32L * (staffs).size())
-                        ? List.copyOf(staffs)
-                        : null);
-        FaintQuarterRestInk.removeIf(
-                quarterBudget,
-                staffs,
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? staff ->
-                                (staff.gap() < median * .68f || staff.gap() > median * 1.47f)
-                                        && !(gray != null
-                                                && ((staff.gap() >= median * .55f
-                                                        && staff.gap() < median * .68f
-                                                        && connectedToStaff(
-                                                                staff, candidates, gray, width, height))
-                                                    || (staff.gap() > median * 1.47f
-                                                        && RawStaffRasterSupport.corroboratedLargerStaff(
-                                                                staff, candidates, median, gray, width))))
-                        : null));
-    }
-
-    /** A cue-sized part is real when a printed system rule joins it to another five-line staff. */
-    static boolean connectedToStaff(
-            StaffLines staff, List<StaffLines> candidates, byte[] gray, int width, int height) {
-        if (gray == null) return false;
-        int staffEdge = Integer.MIN_VALUE;
-        for (StaffLines other : candidates) {
-            if (other == staff) continue;
-            StaffLines upper = staff.top() < other.top() ? staff : other,
-                    lower = upper == staff ? other : staff;
-            float gap = Math.max(upper.gap(), lower.gap());
-            int separation = lower.top() - upper.bottom();
-            if (separation <= 0 || separation > gap * 16) continue;
-            int top = Math.max(0, Math.round(upper.bottom() + gap * .12f));
-            int bottom = Math.min(height - 1, Math.round(lower.top() - gap * .12f));
-            int radius = Math.max(2, Math.round(gap * 2));
-            // The queried staff and raster stay unchanged throughout this connection search.
-            // Read both edges in their original order before examining either connector.
-            int upperEdge =
-                    upper == staff && staffEdge != Integer.MIN_VALUE
-                            ? staffEdge
-                            : leftEdge(upper, gray, width, height);
-            int lowerEdge =
-                    lower == staff && staffEdge != Integer.MIN_VALUE
-                            ? staffEdge
-                            : leftEdge(lower, gray, width, height);
-            staffEdge = upper == staff ? upperEdge : lowerEdge;
-            int firstStart = Math.max(0, upperEdge - radius);
-            int firstEnd = Math.min(width - 1, upperEdge + radius);
-            if (upperEdge >= 0
-                    && hasConnector(gray, width, firstStart, firstEnd, top, bottom, gap)) return true;
-            if (lowerEdge >= 0) {
-                int secondStart = Math.max(0, lowerEdge - radius);
-                int secondEnd = Math.min(width - 1, lowerEdge + radius);
-                if (upperEdge < 0) {
-                    if (hasConnector(gray, width, secondStart, secondEnd, top, bottom, gap))
-                        return true;
-                } else if (hasConnector(gray, width, secondStart, Math.min(secondEnd, firstStart - 1),
-                                top, bottom, gap)
-                        || hasConnector(gray, width, Math.max(secondStart, firstEnd + 1), secondEnd,
-                                top, bottom, gap)) return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean hasConnector(
-            byte[] gray, int width, int start, int end, int top, int bottom, float gap) {
-        for (int x = start; x <= end; x++)
-            if (OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, top, bottom, gap)) return true;
-        return false;
-    }
-
-    private static int leftEdge(StaffLines staff, byte[] gray, int width, int height) {
-        int[] rows = staff.rows();
-        int[] starts = new int[rows.length], ends = new int[rows.length];
-        for (int i = 0; i < rows.length; i++) {
-            starts[i] = Math.max(0, rows[i] - 1) * width;
-            ends[i] = Math.min(height - 1, rows[i] + 1) * width;
-        }
-        for (int x = 0; x < width; x++) {
-            int lines = 0;
-            for (int i = 0; i < rows.length && lines + rows.length - i >= 4; i++) {
-                for (int row = starts[i]; row <= ends[i]; row += width) {
-                    if ((gray[row + x] & 255) > DARK) continue;
-                    if (++lines == 4) return x;
-                    break;
-                }
-            }
-        }
-        return -1;
     }
 
     private static List<Integer> localPeaks(int[] strength, int minimumStrength) {

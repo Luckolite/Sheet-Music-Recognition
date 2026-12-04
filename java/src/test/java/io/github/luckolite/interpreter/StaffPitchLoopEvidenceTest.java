@@ -48,32 +48,10 @@ public final class StaffPitchLoopEvidenceTest {
                         170);
     }
 
-    private static boolean bilateral(byte[] labels, byte[] gray) throws Exception {
-        Method method =
-                StaffPitchTrack.class.getDeclaredMethod(
-                        "supportedOnBothSides",
-                        byte[].class,
-                        byte[].class,
-                        int.class,
-                        int.class,
-                        float.class,
-                        int.class,
-                        int.class,
-                        float.class,
-                        float.class,
-                        float.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        boolean.class,
-                        int.class);
-        method.setAccessible(true);
-        return (Boolean)
-                method.invoke(
-                        null, labels, gray, WIDTH, HEIGHT, 80f, 75, 85, 140f, 12f, 0f, 0, WIDTH - 1,
-                        5, 3, 3, false, 170);
+    private static boolean bilateral(byte[] labels, byte[] gray) {
+        return StaffPitchRasterEvidence.supportedOnBothSides(
+                labels, gray, WIDTH, HEIGHT, 80f, 75, 85, 140f, 12f, 0f, 0, WIDTH - 1,
+                5, 3, 3, false, 170);
     }
 
     @Test

@@ -170,7 +170,7 @@ public final class SheetInterpreter {
     static ScorePageInterpretation analyze(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
             MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs)
+            TablaturePlatform.Prepared preparedTabs)
             throws Exception {
         return analyzeWithPrintedSources(labels, gray, width, height, annotations, ocr,
                 physicalPage, decoderGray, preparedTabs).score();
@@ -192,7 +192,7 @@ public final class SheetInterpreter {
     static AnalyzedPage analyzeWithPrintedSources(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
             MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs)
+            TablaturePlatform.Prepared preparedTabs)
             throws Exception {
         return analyzeWithPrintedSources(
                 labels,
@@ -210,7 +210,7 @@ public final class SheetInterpreter {
     static AnalyzedPage analyzeWithPrintedSources(
             byte[] labels, byte[] gray, int width, int height, Annotations annotations,
             MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs, ScoreMeterChange inheritedMeter)
+            TablaturePlatform.Prepared preparedTabs, ScoreMeterChange inheritedMeter)
             throws Exception {
         return analyzeWithPrintedSources(labels, gray, width, height, annotations, ocr,
                 physicalPage, decoderGray, preparedTabs, inheritedMeter, null, false);
@@ -225,7 +225,7 @@ public final class SheetInterpreter {
             MusicalOcr ocr,
             int physicalPage,
             byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs,
+            TablaturePlatform.Prepared preparedTabs,
             ScoreMeterChange inheritedMeter,
             Integer initialKeyFifths,
             boolean standardViolin)
@@ -248,7 +248,7 @@ public final class SheetInterpreter {
             MusicalOcr ocr,
             int physicalPage,
             byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs,
+            TablaturePlatform.Prepared preparedTabs,
             ScoreMeterChange inheritedMeter,
             Integer initialKeyFifths,
             boolean standardViolin)
@@ -295,7 +295,7 @@ public final class SheetInterpreter {
                                 .toList(),
                         sourceNumbers);
         var prepared = preparedTabs == null
-                ? TablatureDecoder.prepare(gray, width, height, annotations.words, annotations.tabWords, ocr)
+                ? TablaturePlatform.prepare(gray, width, height, annotations.words, annotations.tabWords, ocr)
                 : preparedTabs;
         var tabWords = prepared.words();
         var tabs = prepared.withRhythm();

@@ -3,19 +3,9 @@
 package io.github.luckolite.interpreter;
 
 import java.util.*;
-import java.util.regex.Pattern;
 
 /** Six- and seven-string numeric tablature. Frets are absolute semitone offsets, never key-signature steps. */
 public final class TablatureDecoder {
-    private static final int[] ROW_THRESHOLDS = {180, 200, 220, 235, 245, 248};
-    private static final int[] IDENTICAL_INK_THRESHOLD = {ROW_THRESHOLDS[0]};
-    private static final float LOW_COVERAGE = .06f;
-    private static final java.lang.invoke.VarHandle GRAY_WORDS =
-            java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
-                    long[].class, java.nio.ByteOrder.nativeOrder());
-    private static final long HIGH_BITS = 0x8080808080808080L;
-    private static final long PAPER_BIAS = 0x0101010101010101L * (248 - 128);
-    private static final Pattern PLAIN_FRET = Pattern.compile("[0-9]{1,2}|[xX]");
     public record Fret(
             float x,
             float y,
@@ -114,52 +104,35 @@ public final class TablatureDecoder {
 
     private TablatureDecoder() {}
 
-    record Prepared(
-            List<Word> words, List<Staff> recognized, List<Staff> withRhythm) {}
-
-    static Prepared prepare(
-            byte[] gray, int width, int height, List<SheetInterpreter.Word> words,
-            List<SheetInterpreter.Word> nativeWords) throws Exception {
-        return prepare(gray, width, height, words, nativeWords, null);
-    }
-
-    static Prepared prepare(
-            byte[] gray, int width, int height, List<SheetInterpreter.Word> words,
-            List<SheetInterpreter.Word> nativeWords, MusicalOcr ocr) throws Exception {
-        var combined = java.util.stream.Stream.concat(words.stream(), nativeWords.stream())
-                .map(word -> new Word(word.text(), word.left(), word.top(), word.right(), word.bottom()))
-                .toList();
-        var recognized = withWords(detect(gray, width, height), combined, width, height);
-        recognized = ocr == null
-                ? TabFretRaster.supplement(gray, width, height, recognized, combined, null)
-                : ocr.supplementTabFrets(gray, width, height, recognized, combined);
-        return new Prepared(
-                combined, recognized, TabNotation.rasterRhythm(recognized, gray, width, height, combined));
-    }
-
     public static List<Staff> detect(byte[] gray, int w, int h) {
         if (gray == null || w < 64 || h < 64 || gray.length != (long) w * h) return List.of();
         // Imported screenshots often use pale rules or enlarged string spacing.
         // Keep the darkest complete geometry first, then fill in missing systems.
-        int[][] rowCounts = countRowProjections(gray, w, h);
-        // Even the lightest, lowest-coverage pass needs at least six distinct string rows.
-        int stringRows = 0;
-        for (int count : rowCounts[ROW_THRESHOLDS[ROW_THRESHOLDS.length - 1]])
-            if (count > w * LOW_COVERAGE && ++stringRows == 6) break;
-        if (stringRows < 6) return List.of();
-        // Counts only increase with threshold. Equal endpoint counts on every row
-        // prove that all thresholds see the same ink pixels.
-        int[] thresholds = Arrays.equals(rowCounts[ROW_THRESHOLDS[0]],
-                rowCounts[ROW_THRESHOLDS[ROW_THRESHOLDS.length - 1]])
-                ? IDENTICAL_INK_THRESHOLD : ROW_THRESHOLDS;
-        var found = new ArrayList<Staff>();
-        var barlines = new HashMap<StaffBand, List<Float>>();
-        int maxBands = (h + 1) / 2;
-        var bands = new LineBands(new int[maxBands], new int[maxBands], new int[maxBands]);
-        for (float coverage : new float[] {.55f, LOW_COVERAGE})
-            for (int threshold : thresholds)
-                for (var staff :
-                        detectAtThreshold(gray, w, h, threshold, coverage, rowCounts[threshold], bands, barlines)) {
+        ArrayList<Staff> found;
+        if (!TablaturePlatform.USE_OPTIMIZED_PATHS) found = new ArrayList<>();
+        int[][] rowCounts = TablaturePlatform.countRowProjections(gray, w, h);
+        int[] thresholds;
+        HashMap<StaffBand, List<Float>> barlines;
+        LineBands bands;
+        if (TablaturePlatform.USE_OPTIMIZED_PATHS) {
+            // Equal endpoint counts prove every threshold sees the same ink pixels.
+            int stringRows = 0;
+            for (int count : rowCounts[TablaturePlatform.ROW_THRESHOLDS[TablaturePlatform.ROW_THRESHOLDS.length - 1]])
+                if (count > w * TablaturePlatform.LOW_COVERAGE && ++stringRows == 6) break;
+            if (stringRows < 6) return List.of();
+            thresholds = Arrays.equals(rowCounts[TablaturePlatform.ROW_THRESHOLDS[0]],
+                    rowCounts[TablaturePlatform.ROW_THRESHOLDS[TablaturePlatform.ROW_THRESHOLDS.length - 1]])
+                    ? TablaturePlatform.IDENTICAL_INK_THRESHOLD : TablaturePlatform.ROW_THRESHOLDS;
+            found = new ArrayList<Staff>();
+            barlines = new HashMap<StaffBand, List<Float>>();
+            int maxBands = (h + 1) / 2;
+            bands = new LineBands(new int[maxBands], new int[maxBands], new int[maxBands]);
+        }
+        for (float coverage : new float[] {.55f, .06f})
+            for (int threshold : TablaturePlatform.USE_OPTIMIZED_PATHS ? thresholds : new int[] {180, 200, 220, 235, 245, 248})
+                for (var staff : TablaturePlatform.USE_OPTIMIZED_PATHS
+                        ? detectAtThreshold(gray, w, h, threshold, coverage, rowCounts[threshold], bands, barlines)
+                        : detectAtThreshold(gray, w, h, threshold, coverage, rowCounts[threshold])) {
                     int match = -1;
                     for (int i = 0; i < found.size(); i++)
                         if (Math.abs(found.get(i).top - staff.top)
@@ -233,39 +206,181 @@ public final class TablatureDecoder {
         return false;
     }
 
-    private static int[][] countRowProjections(byte[] gray, int w, int h) {
-        int[][] result = new int[256][];
-        for (int threshold : ROW_THRESHOLDS) result[threshold] = new int[h];
-        int[] histogram = new int[248];
-        for (int y = 0; y < h; y++) {
-            int end = (y + 1) * w;
-            int index = y * w;
-            for (; index <= end - Long.BYTES && allAboveProjectionThreshold(gray, index);
-                    index += Long.BYTES) {}
-            while (index < end && (gray[index] & 255) >= histogram.length) index++;
-            if (index == end) continue;
-            Arrays.fill(histogram, 0);
-            for (; index < end; index++) {
-                int value = gray[index] & 255;
-                if (value < histogram.length) histogram[value]++;
-            }
-            int total = 0, value = 0;
-            for (int threshold : ROW_THRESHOLDS) {
-                while (value < threshold) total += histogram[value++];
-                result[threshold][y] = total;
-            }
-        }
-        return result;
-    }
-
-    private static boolean allAboveProjectionThreshold(byte[] gray, int index) {
-        long word = (long) GRAY_WORDS.get(gray, index);
-        return (((word | HIGH_BITS) - PAPER_BIAS) & word & HIGH_BITS) == HIGH_BITS;
-    }
-
     private record LineBands(int[] lines, int[] thickness, int[] strength) {}
 
     private record StaffBand(float top, float gap, int strings, int threshold) {}
+
+    private static List<Staff> detectAtThreshold(
+            byte[] gray, int w, int h, int threshold, float coverage, int[] rowCounts) {
+        var lines = new ArrayList<Integer>();
+        var thickness = new ArrayList<Integer>();
+        var strength = new ArrayList<Integer>();
+        int start = -1, peak = 0;
+        for (int y = 0; y <= h; y++) {
+            int ink = y < h ? rowCounts[y] : 0;
+            if (ink > w * coverage) {
+                if (start < 0) {
+                    start = y;
+                    peak = 0;
+                }
+                peak = Math.max(peak, ink);
+            } else if (start >= 0) {
+                if (y - start < Math.max(6, w / 120)) {
+                    lines.add((start + y - 1) / 2);
+                    thickness.add(y - start);
+                    strength.add(peak);
+                }
+                start = -1;
+            }
+        }
+        var result = new ArrayList<Staff>();
+        for (int i = 0; i + 5 < lines.size(); i++) {
+            float gap = (lines.get(i + 5) - lines.get(i)) / 5f;
+            if (gap < 6 || gap > w * .15) continue;
+            boolean regular = true;
+            for (int n = 1; n < 6; n++)
+                if (Math.abs(lines.get(i + n) - lines.get(i) - n * gap) > gap * .16f)
+                    regular = false;
+            int strings = 6;
+            if (i + 6 < lines.size()
+                    && Math.abs(lines.get(i + 6) - lines.get(i + 5) - gap) < gap * .16f)
+                strings = 7;
+            int minThickness = Integer.MAX_VALUE, maxThickness = 0, minInk = w, maxInk = 0;
+            for (int n = 0; n < strings; n++) {
+                minThickness = Math.min(minThickness, thickness.get(i + n));
+                maxThickness = Math.max(maxThickness, thickness.get(i + n));
+                minInk = Math.min(minInk, strength.get(i + n));
+                maxInk = Math.max(maxInk, strength.get(i + n));
+            }
+            if (!regular || maxThickness > minThickness * 2 + 1 || minInk < maxInk * .55f) continue;
+            // Interrupted fret rules retain matching horizontal extents. A shorter
+            // beam below five notation rules cannot satisfy this enclosing geometry.
+            int minLeft = w, maxLeft = 0, minRight = w, maxRight = 0;
+            for (int n = 0; n < strings; n++) {
+                int left = w, right = -1, y = lines.get(i + n);
+                for (int x = 0; x < w; x++)
+                    if ((gray[y * w + x] & 255) < threshold) {
+                        left = Math.min(left, x);
+                        right = x;
+                    }
+                minLeft = Math.min(minLeft, left);
+                maxLeft = Math.max(maxLeft, left);
+                minRight = Math.min(minRight, right);
+                maxRight = Math.max(maxRight, right);
+            }
+            if ((minInk < maxInk * .88f || coverage < .5f)
+                    && (maxLeft - minLeft > gap * .7f || maxRight - minRight > gap * .7f)
+                    && !sameRailExtents(gray, w, threshold, lines, i, strings, gap)) continue;
+            if (i > 0 && Math.abs(lines.get(i) - lines.get(i - 1) - gap) < gap * .16f) continue;
+            if (i + strings < lines.size()
+                    && Math.abs(lines.get(i + strings) - lines.get(i + strings - 1) - gap)
+                            < gap * .16f) continue;
+            float top = lines.get(i);
+            List<Fret> frets = List.of();
+            float standard = -1;
+            if (i >= 5
+                    && (result.isEmpty()
+                            || lines.get(i - 1)
+                                    > result.get(result.size() - 1).bottom()
+                                            + result.get(result.size() - 1).gap)) {
+                float sg = (lines.get(i - 1) - lines.get(i - 5)) / 4f;
+                boolean five = sg >= 4 && top - lines.get(i - 1) < gap * 15;
+                for (int n = 1; n < 5; n++)
+                    if (Math.abs(lines.get(i - 5 + n) - lines.get(i - 5) - n * sg) > sg * .16f)
+                        five = false;
+                if (five) standard = lines.get(i - 5);
+            }
+            var bars = new ArrayList<Float>();
+            int run = -1;
+            for (int x = 0; x <= w; x++) {
+                int ink = 0, total = 0;
+                if (x < w)
+                    for (int y = Math.round(top);
+                            y < h && y <= Math.round(top + (strings - 1) * gap);
+                            y++) {
+                        total++;
+                        if ((gray[y * w + x] & 255) < threshold) ink++;
+                    }
+                if (total > 0 && ink >= total * .98) {
+                    if (run < 0) run = x;
+                } else if (run >= 0) {
+                    float center = (run + x - 1) * .5f;
+                    int above = 0, below = 0, cx = Math.round(center);
+                    for (int dy = 1; dy <= Math.round(gap * .4f); dy++) {
+                        int a = Math.round(top) - dy,
+                                b = Math.round(top + (strings - 1) * gap) + dy;
+                        if (a >= 0 && (gray[a * w + cx] & 255) < threshold) above++;
+                        if (b < h && (gray[b * w + cx] & 255) < threshold) below++;
+                    }
+                    // Stacked frets can form a nearly solid column, but protrude beyond both outer
+                    // strings.
+                    if (!(above > gap * .2f && below > gap * .2f)
+                            && (bars.isEmpty() || center - bars.get(bars.size() - 1) > gap * .6f))
+                        bars.add(center);
+                    run = -1;
+                }
+            }
+            // Pale rules interrupted by fret digits need enclosing vertical evidence.
+            if ((minInk < maxInk * .88f || coverage < .5f) && bars.size() < 2) continue;
+            result.add(
+                    new Staff(
+                            top,
+                            gap,
+                            standard,
+                            List.copyOf(frets),
+                            List.copyOf(bars),
+                            strings,
+                            List.of()));
+            i += strings - 1;
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean sameRailExtents(byte[] gray, int width, int threshold,
+            List<Integer> lines, int first, int count, float gap) {
+        int minLeft = width, maxLeft = 0, minRight = width, maxRight = 0;
+        int bridge = Math.round(gap * 1.8f);
+        for (int n = 0; n < count; n++) {
+            int row = lines.get(first + n) * width;
+            int left = -1, previous = -1, support = 0;
+            int bestLeft = -1, bestRight = -1, bestSupport = 0;
+            for (int x = 0; x < width; x++) {
+                if ((gray[row + x] & 255) >= threshold) continue;
+                if (previous < 0 || x - previous > bridge) {
+                    left = x;
+                    support = 0;
+                }
+                previous = x;
+                if (++support > bestSupport) {
+                    bestLeft = left;
+                    bestRight = x;
+                    bestSupport = support;
+                }
+            }
+            if (bestSupport < gap * 8) return false;
+            minLeft = Math.min(minLeft, bestLeft);
+            maxLeft = Math.max(maxLeft, bestLeft);
+            minRight = Math.min(minRight, bestRight);
+            maxRight = Math.max(maxRight, bestRight);
+        }
+        return maxLeft - minLeft <= gap * .7f && maxRight - minRight <= gap * .7f;
+    }
+
+    public record Word(String text, float left, float top, float right, float bottom) {
+        public Word {
+            Objects.requireNonNull(text);
+            if (!Float.isFinite(left)
+                    || !Float.isFinite(top)
+                    || !Float.isFinite(right)
+                    || !Float.isFinite(bottom)
+                    || left < 0
+                    || top < 0
+                    || right > 1
+                    || bottom > 1
+                    || left >= right
+                    || top >= bottom) throw new IllegalArgumentException("Invalid tab OCR box");
+        }
+    }
 
     private static List<Staff> detectAtThreshold(
             byte[] gray, int w, int h, int threshold, float coverage, int[] rowCounts, LineBands bands,
@@ -439,23 +554,6 @@ public final class TablatureDecoder {
         return maxLeft - minLeft <= gap * .7f && maxRight - minRight <= gap * .7f;
     }
 
-    public record Word(String text, float left, float top, float right, float bottom) {
-        public Word {
-            Objects.requireNonNull(text);
-            if (!Float.isFinite(left)
-                    || !Float.isFinite(top)
-                    || !Float.isFinite(right)
-                    || !Float.isFinite(bottom)
-                    || left < 0
-                    || top < 0
-                    || right > 1
-                    || bottom > 1
-                    || left >= right
-                    || top >= bottom) throw new IllegalArgumentException("Invalid tab OCR box");
-        }
-    }
-
-    /** OCR boxes are normalized page coordinates. Unknown glyphs never become open strings. */
     /** Page OCR can collapse a long run of dashes and frets to one numeral. */
     private static boolean collapsedFretWord(Staff staff, Word word, int width, int height) {
         float y = (word.top + word.bottom) * .5f * height;
@@ -467,8 +565,11 @@ public final class TablatureDecoder {
                 && word.text.strip().matches("[0-9]{1,2}|[xX]");
     }
 
+    /** OCR boxes are normalized page coordinates. Unknown glyphs never become open strings. */
     public static List<Staff> withWords(List<Staff> staffs, List<Word> words, int w, int h) {
-        if (staffs.isEmpty()) return List.of();
+        if (TablaturePlatform.USE_OPTIMIZED_PATHS) {
+            if (staffs.isEmpty()) return List.of();
+        }
         // Remove a collapsed row read before overlapping words are deduplicated.
         words = words.stream()
                 .filter(word -> staffs.stream().noneMatch(staff -> collapsedFretWord(staff, word, w, h)))
@@ -478,14 +579,23 @@ public final class TablatureDecoder {
         for (Staff staff : staffs) {
             var frets = new ArrayList<Fret>();
             float normalHeight = 0;
-            float firstFretRow = staff.top - staff.gap * .4f;
-            float lastFretRow = staff.bottom() + staff.gap * .4f;
-            for (var word : words) {
-                float center = (word.top + word.bottom) * .5f * h;
-                float height = (word.bottom - word.top) * h;
-                if (center >= firstFretRow && center <= lastFretRow
-                        && height < staff.gap * 1.1f && PLAIN_FRET.matcher(word.text).matches())
-                    normalHeight = Math.max(normalHeight, height);
+            if (TablaturePlatform.USE_OPTIMIZED_PATHS) {
+                float firstFretRow = staff.top - staff.gap * .4f;
+                float lastFretRow = staff.bottom() + staff.gap * .4f;
+                for (var word : words) {
+                    float center = (word.top + word.bottom) * .5f * h;
+                    float height = (word.bottom - word.top) * h;
+                    if (center >= firstFretRow && center <= lastFretRow
+                            && height < staff.gap * 1.1f && TablaturePlatform.PLAIN_FRET.matcher(word.text).matches())
+                        normalHeight = Math.max(normalHeight, height);
+                }
+            } else {
+                for (var word : words)
+                    if (word.text.matches("[0-9]{1,2}|[xX]")
+                            && (word.top + word.bottom) * .5f * h >= staff.top - staff.gap * .4f
+                            && (word.top + word.bottom) * .5f * h <= staff.bottom() + staff.gap * .4f
+                            && (word.bottom - word.top) * h < staff.gap * 1.1f)
+                        normalHeight = Math.max(normalHeight, (word.bottom - word.top) * h);
             }
             for (Word word : words) {
                 float y = (word.top + word.bottom) * .5f * h;
@@ -551,14 +661,22 @@ public final class TablatureDecoder {
 
     public static byte[] withoutTabs(
             byte[] pixels, int w, int h, List<Staff> tabs, boolean grayscale) {
+        // A neighboring standard staff cannot distinguish empty TAB rules from piano beam rails.
         tabs = confirmedForNotationSuppression(tabs);
         if (tabs.isEmpty()) return pixels;
         byte[] result = pixels.clone();
-        for (Staff tab : tabs) {
-            int first = Math.max(0, Math.round(tab.top - tab.gap * .65f));
-            int last = Math.min(h - 1, Math.round(tab.bottom() + tab.gap * .65f));
-            if (first <= last)
-                Arrays.fill(result, first * w, (last + 1) * w, (byte) (grayscale ? 255 : 0));
+        if (TablaturePlatform.USE_OPTIMIZED_PATHS) {
+            for (Staff tab : tabs) {
+                int first = Math.max(0, Math.round(tab.top - tab.gap * .65f));
+                int last = Math.min(h - 1, Math.round(tab.bottom() + tab.gap * .65f));
+                if (first <= last)
+                    Arrays.fill(result, first * w, (last + 1) * w, (byte) (grayscale ? 255 : 0));
+            }
+        } else {
+            for (Staff tab : tabs)
+                for (int y = Math.max(0, Math.round(tab.top - tab.gap * .65f));
+                        y <= Math.min(h - 1, Math.round(tab.bottom() + tab.gap * .65f));
+                        y++) Arrays.fill(result, y * w, (y + 1) * w, (byte) (grayscale ? 255 : 0));
         }
         return result;
     }
@@ -895,12 +1013,17 @@ public final class TablatureDecoder {
                         .thenComparingInt(ScoreNoteEvent::staffStep);
         // Sets preserve a slot; appended fret-only notes have no prior printed owner.
         final int retainedCount = score.notes().size();
-        var sourceOwners =
-                java.util.stream.IntStream.range(0, notes.size())
+        var sourceOwners = TablaturePlatform.USE_OPTIMIZED_PATHS
+                ? java.util.stream.IntStream.range(0, notes.size())
                         .boxed()
                         .sorted((a, b) -> noteOrder.compare(notes.get(a), notes.get(b)))
                         .map(index -> index < retainedCount ? index : -1)
-                        .toList();
+                        .toList()
+                : java.util.stream.IntStream.range(0, notes.size())
+                        .boxed()
+                        .sorted((a, b) -> noteOrder.compare(notes.get(a), notes.get(b)))
+                        .map(index -> index < retainedCount ? index : -1)
+                        .collect(java.util.stream.Collectors.toList());
         notes.sort(noteOrder);
         return new ScorePageInterpretation(
                         measures,
@@ -1020,6 +1143,32 @@ public final class TablatureDecoder {
     }
 
     static int printedMidi(ScoreNoteEvent n, ScorePageInterpretation score) {
+        if (TablaturePlatform.USE_OPTIMIZED_PATHS) {
+            if (n.kind() != ScoreNoteEvent.Kind.PITCHED)
+                throw new IllegalStateException("Unpitched note has no MIDI pitch");
+            int clef = n.clefBottomDiatonic();
+            if (clef == ScoreNoteEvent.CLEF_UNKNOWN) clef = ScoreNoteEvent.CLEF_TREBLE;
+            int pitch = clef + n.staffStep(),
+                    letter = Math.floorMod(pitch, 7),
+                    acc = n.writtenAccidental();
+            if (acc == ScoreNoteEvent.ACCIDENTAL_FROM_KEY) {
+                int key = 0;
+                for (var k : score.keyChanges())
+                    if (k.measureIndex() <= n.measureIndex()) key = k.fifths();
+                acc = 0;
+                int[] order =
+                        key >= 0 ? new int[] {3, 0, 4, 1, 5, 2, 6} : new int[] {6, 2, 5, 1, 4, 0, 3};
+                for (int i = 0; i < Math.abs(key); i++) if (order[i] == letter) acc = key > 0 ? 1 : -1;
+            }
+            return (Math.floorDiv(pitch, 7) + 1 + n.octaveShift()) * 12
+                    + new int[] {0, 2, 4, 5, 7, 9, 11}[letter]
+                    + ScoreNoteEvent.accidentalSemitones(acc);
+        } else {
+            return printedMidi(n, score.keyChanges());
+        }
+    }
+
+    static int printedMidi(ScoreNoteEvent n, List<ScoreKeyChange> keyChanges) {
 
         if (n.kind() != ScoreNoteEvent.Kind.PITCHED)
             throw new IllegalStateException("Unpitched note has no MIDI pitch");
@@ -1030,7 +1179,7 @@ public final class TablatureDecoder {
                 acc = n.writtenAccidental();
         if (acc == ScoreNoteEvent.ACCIDENTAL_FROM_KEY) {
             int key = 0;
-            for (var k : score.keyChanges())
+            for (var k : keyChanges)
                 if (k.measureIndex() <= n.measureIndex()) key = k.fifths();
             acc = 0;
             int[] order =

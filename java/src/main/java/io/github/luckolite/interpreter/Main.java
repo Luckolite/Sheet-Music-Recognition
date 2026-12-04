@@ -14,7 +14,7 @@ public final class Main {
     private Main() {}
 
     private record CameraRecovery(
-            CameraPaperBoundary.MaskedRasters rasters, TablatureDecoder.Prepared tabs,
+            CameraPaperBoundary.MaskedRasters rasters, TablaturePlatform.Prepared tabs,
             SheetInterpreter.AnalyzedPage decoded) implements CameraPaperBoundary.Recovery {
         public ScorePageInterpretation score() {
             return decoded.score();
@@ -27,7 +27,7 @@ public final class Main {
             SheetInterpreter.Annotations annotations, int physicalPage,
             ScoreMeterChange initialMeter, int initialKey, boolean standardViolin) throws Exception {
         return paper.retry(original, labels, gray, decoderGray, width, height, rasters -> {
-            var tabs = TablatureDecoder.prepare(
+            var tabs = TablaturePlatform.prepare(
                     rasters.gray(), width, height, annotations.words(), annotations.tabWords());
             if (!tabs.recognized().isEmpty()) return null;
             var decoded = SheetInterpreter.analyzeWithPrintedSources(
@@ -125,7 +125,7 @@ public final class Main {
                 throw new IOException("Decoder raster length differs from source");
             decoderGray = Files.readAllBytes(decoderRaster);
         }
-        var preparedTabs = TablatureDecoder.prepare(
+        var preparedTabs = TablaturePlatform.prepare(
                 gray, width, height, annotations.words(), annotations.tabWords());
         var decoded =
                 SheetInterpreter.analyzeWithPrintedSources(

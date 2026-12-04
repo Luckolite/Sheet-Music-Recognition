@@ -6300,9 +6300,9 @@
     },
     "NativeDecoderStages.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NativeDecoderStages.java",
-      "source_sha256": "7da046f5b66d3bb15b7603198abcc880040144f7f05c3cc290da0539e526406a",
-      "reviewed_app_commit": "5d5cd218e875d386fd8b1bc8dad5586ede8d1585",
-      "source_normalized_sha256": "7da046f5b66d3bb15b7603198abcc880040144f7f05c3cc290da0539e526406a",
+      "source_sha256": "c40f0ace7ed76e7db2b3168a6738144bb2b42ebbb6b3c0a2ac96daa93aeccbf1",
+      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
+      "source_normalized_sha256": "c40f0ace7ed76e7db2b3168a6738144bb2b42ebbb6b3c0a2ac96daa93aeccbf1",
       "standalone_sha256": "3795fe42dfffbd0ef8284795c0309b171584cc8e3736719d2f17dc899e2bbcf5",
       "license": "Apache-2.0",
       "reviewed_source_state": "committed paired recognition82 source; cumulative runtime publication pending",
@@ -6310,8 +6310,9 @@
       "scoped_reviewed_app_commit": "61029a658ee219db344b767df304c5f9555791dc",
       "reviewed_app_base_commit": "42a4f42769d275ea7fea042cc9dafab062c5fc17",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NativeDecoderStages.java",
-      "standalone_normalized_sha256": "aea55d640965aa270feaccc0b80726d766072a0b3fe37e17df1e76d577700927",
-      "app_optimization_port_review": "Reuses early stage inputs in the existing desktop decoder entry point."
+      "standalone_normalized_sha256": "3795fe42dfffbd0ef8284795c0309b171584cc8e3736719d2f17dc899e2bbcf5",
+      "app_optimization_port_review": "Reuses early stage inputs in the existing desktop decoder entry point.",
+      "parallel_interpreter_review": "Namespace-identical geometry stage; paired camera recovery resides in a dedicated adapter."
     },
     "NativeDecoderWire.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NativeDecoderWire.java",
@@ -9768,6 +9769,18 @@
       "standalone_sha256": "012f824c36b104af45a4d30986e38833dad6eb26d99384ba5dec457b7b5877e9",
       "standalone_normalized_sha256": "012f824c36b104af45a4d30986e38833dad6eb26d99384ba5dec457b7b5877e9"
     },
+    "RawStaffLinePolicies.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffLinePolicies.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawStaffLinePolicies.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared staff rule, scale and connectivity checks around the existing cached bounds.",
+      "source_sha256": "7af0268562c953ebaf529229a938bc822f7903fdeb88311a8d2d6ce624e52284",
+      "source_normalized_sha256": "7af0268562c953ebaf529229a938bc822f7903fdeb88311a8d2d6ce624e52284",
+      "standalone_sha256": "ccf1535d2b2e5cab1849e9fdc58658c3ea63928dd6f5d7e6a046e7706009d37a",
+      "standalone_normalized_sha256": "ccf1535d2b2e5cab1849e9fdc58658c3ea63928dd6f5d7e6a046e7706009d37a"
+    },
     "RawStaffLineDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffLineDetector.java",
       "source_sha256": "00288a2ddf2a287743008adca5a9a29bb2b6745a091bbe04f0e1180e133e6168",
@@ -12064,6 +12077,11 @@
           "tools/native-worker/NativePageGuide.java": "3a35635767abe3ae4ce21ff5b24c4dd2cb7a1d1f89fdae3c88aedbb83a85a809"
         },
         "standalone_lf_sha256": "e4cc64b0038cced8c0da1df6463fb500726678e3a3ce1064c476f51a5b86b9a5"
+      },
+      "tablature_platform_owner_review": {
+        "baseline_sha256": "9d83e3263e648cbb110cd9f3a99fd220ac77893844b9d8963b7ba3cf907985a6",
+        "scoped_result_sha256": "2f04992e6c28dfe5f0d07afa90a2a08a6069a81b3fae997b79113db0666c1313",
+        "scope": "Direct owner substitution for standalone prepared tablature OCR. Earlier whole-file provenance is retained."
       }
     },
     "SheetWrittenTieLinks.java": {
@@ -12396,6 +12414,18 @@
       "standalone_sha256": "61dd7c30c80e5e34d26180cf1bacc35aab4443e82fe234f3b97edbe21a8c96b1",
       "standalone_normalized_sha256": "61dd7c30c80e5e34d26180cf1bacc35aab4443e82fe234f3b97edbe21a8c96b1"
     },
+    "StaffPitchTracking.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchTracking.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffPitchTracking.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared pitch tracking window orchestration preserving both raster providers and local retry caches.",
+      "source_sha256": "09bd49bb15178bac632bd5acd6314b09103bf0893eb7cd200fcca79e3cd7eba8",
+      "source_normalized_sha256": "09bd49bb15178bac632bd5acd6314b09103bf0893eb7cd200fcca79e3cd7eba8",
+      "standalone_sha256": "9b20cfc97e0d4ac8939952daf44b21dabb0e3c8c5c0de6a25165119a76827912",
+      "standalone_normalized_sha256": "9b20cfc97e0d4ac8939952daf44b21dabb0e3c8c5c0de6a25165119a76827912"
+    },
     "StaffPitchTrack.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchTrack.java",
       "source_sha256": "a400723a9dae85a0530875b387c5afe316a6ea3de88146aa8dad6dfbce652433",
@@ -12722,18 +12752,30 @@
       "standalone_normalized_sha256": "3db88836f7bea8f9d5e3c14c6cb0a7b67e094e6ad6832fedc5d30746cd3c6a4b",
       "current_source_review": "Reviewed guitar tablature tuning delimiters and metronome beat units. Android groups split native tuning text by geometry; Python preserves same-line headers and the matching SMuFL glyphs. Synthetic regressions only."
     },
+    "TablaturePlatform.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TablaturePlatform.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TablaturePlatform.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Build-specific primitive band and row projection adapter, with standalone prepared OCR and no Android VarHandle dependency.",
+      "source_sha256": "aec9f70bbe14a6122b0c69cb9c269f197762ceb29e30dc032b62b6172bd84329",
+      "source_normalized_sha256": "aec9f70bbe14a6122b0c69cb9c269f197762ceb29e30dc032b62b6172bd84329",
+      "standalone_sha256": "ed998e933b2ee987cd920fe75caa472770e427595304ca5614cdfc64c58f16db",
+      "standalone_normalized_sha256": "ed998e933b2ee987cd920fe75caa472770e427595304ca5614cdfc64c58f16db"
+    },
     "TablatureDecoder.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TablatureDecoder.java",
-      "source_sha256": "4ddf567ed23d3ab9ed58717dce551a5b1d4a78d1555cdd27dfacc6277b3ca402",
-      "source_normalized_sha256": "a1ea93893a985cf2af7f35cd12ab20f66de6de1ce04052a95ef3f5dccb2a2b95",
+      "source_sha256": "61c3de073dad07e5f322b63e021e0abb2a1f7173b965356c636e30de5a79f1ee",
+      "source_normalized_sha256": "61c3de073dad07e5f322b63e021e0abb2a1f7173b965356c636e30de5a79f1ee",
       "reviewed_app_state": "Reviewed shared TAB threshold, row projection and barline scan. The historical standalone whole-file pin is retained.",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "standalone_sha256": "676b97d17307c92905808aa5cc8edc9d6c120114574d7c9714aa4aa586cdeccb",
-      "reviewed_app_commit": "bdb53b696e769e8856ae27bd2c55a0afd9f0b49e",
+      "standalone_sha256": "2aabe006695fb8e91aec53f4e489551ae84b0205d16488d80890c16bd954869d",
+      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TablatureDecoder.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
-      "standalone_normalized_sha256": "676b97d17307c92905808aa5cc8edc9d6c120114574d7c9714aa4aa586cdeccb",
+      "standalone_normalized_sha256": "2aabe006695fb8e91aec53f4e489551ae84b0205d16488d80890c16bd954869d",
       "current_source_review": "Reviewed inclusive integer raster extent for complete narrow sharps; geometry-only tablature candidates cannot suppress notation until decoded content, crossing bars or explicit tuning supplies independent evidence. All other shape, pitch, model and wire contracts retained; original synthetic regressions only.",
       "standalone_tab_fret_recovery_review": {
         "reviewed_app_commit": "dcf4b12de8c68354dadbe919a2cc6e3615a83bb1",
@@ -12755,7 +12797,8 @@
         },
         "scope": "Low-coverage rejection, threshold detection and reusable row-major barline scans share source. The standalone extent recovery and post-scan alias policy are retained separately.",
         "validation": "192 exact complete TAB detections on each paired target, 121 with detected staffs and 110 with barlines. Thirty focused standalone assertions passed."
-      }
+      },
+      "parallel_interpreter_review": "Namespace-identical tablature decoder; compile-time selection preserves both prior raster and ownership paths."
     },
     "TechniqueClockBoundaryOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/TechniqueClockBoundaryOriginalTest.java",
@@ -13604,7 +13647,12 @@
       "license": "Apache-2.0",
       "recognition99_review_note": "Recognition99 proves persistent technique notation clocks from existing first-activation columns and validated written ownership; attack-local bow behavior and Guide292/audio97 layouts remain unchanged. Standalone missing sourceNoteIndex metadata is additive and preserves explicit existing identity. Model weights and audio format remain unchanged. A separate original counter also preserves originating written bar ownership for a terminal after-grace instruction; ordinary next-bar labels and other expressive membership remain unchanged.",
       "reviewed_app_commit": "053bce07730823a4efa5f40248f1e0931548cc24",
-      "reviewed_app_state": "Reviewed recognition99 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_state": "Reviewed recognition99 source committed; cumulative matched rollout deferred during active goal.",
+      "tablature_platform_owner_review": {
+        "baseline_sha256": "12075e4c958c8fc3a8a1552f8e538912a915a3bfb33f01964dfd96cbe8d0c1aa",
+        "scoped_result_sha256": "1acebeb94d0ac512af859d1f64cc9b0b24180c1cf4f26bfe65d317f8aac34c3a",
+        "scope": "Direct owner substitution for standalone prepared tablature OCR. Earlier whole-file provenance is retained."
+      }
     },
     "java/src/main/java/io/github/luckolite/interpreter/PerformanceBridge.java": {
       "origin": "Original standalone implementation and adapter; Apache-2.0. Reviewed against the matching app consumer and original procedural controls, not an extracted app file.",
