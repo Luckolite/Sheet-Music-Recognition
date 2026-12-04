@@ -161,4 +161,52 @@ public class PrintedArticulationContrastTest {
         assertArrayEquals(originalGray, gray);
         assertArrayEquals(originalLabels, labels);
     }
+
+    @Test
+    public void distantMarkNeedsInkCompatibleWithTheUnprocessedNote() {
+        page(245);
+        for (int y = 257; y <= 263; y++)
+            for (int x = 475; x <= 485; x++) {
+                gray[y * W + x] = 25;
+                labels[y * W + x] = OmrMeasurePostProcessor.NOTEHEAD;
+            }
+        dot(99);
+        byte[] source = gray.clone();
+        for (int y = 220; y < 224; y++)
+            Arrays.fill(source, y * W + 478, y * W + 483, (byte) 141);
+        var note = new NoteArticulationDetector.Anchor(480, 260, 12, 0);
+        assertEquals(NoteArticulation.STACCATO, mark(true));
+        assertEquals(0, NoteArticulationDetector.detect(labels, gray, W, H, List.of(note), source)[0]);
+
+        // If the whole original print is faint, a distant mark can match its note.
+        for (int y = 257; y <= 263; y++)
+            Arrays.fill(source, y * W + 475, y * W + 486, (byte) 112);
+        assertEquals(NoteArticulation.STACCATO,
+                NoteArticulationDetector.detect(labels, gray, W, H, List.of(note), source)[0]);
+    }
+
+    @Test
+    public void compactDotRequiresASeparateAlignedAccent() {
+        page(240);
+        for (int y = 242; y <= 246; y++)
+            for (int x = 478; x <= 481; x++)
+                if (y != 242 && y != 246 || x == 479 || x == 480) pixel(x, y, 65);
+        var note = new NoteArticulationDetector.Anchor(480, 260, 18, 0);
+        var notes = List.of(note);
+        assertEquals(0, NoteArticulationDetector.detect(labels, gray, W, H, notes, gray.clone())[0]);
+        for (int x = 469; x <= 490; x++) {
+            int arm = Math.round((490 - x) * .27f);
+            for (int dy = -1; dy <= 1; dy++) {
+                pixel(x, 229 - arm + dy, 45);
+                pixel(x, 229 + arm + dy, 45);
+            }
+        }
+        assertEquals(NoteArticulation.ACCENT | NoteArticulation.STACCATO,
+                NoteArticulationDetector.detect(labels, gray, W, H, notes, gray.clone())[0]);
+        byte[] weakSource = gray.clone();
+        for (int y = 242; y <= 246; y++)
+            Arrays.fill(weakSource, y * W + 478, y * W + 482, (byte) 146);
+        assertEquals(NoteArticulation.ACCENT,
+                NoteArticulationDetector.detect(labels, gray, W, H, notes, weakSource)[0]);
+    }
 }

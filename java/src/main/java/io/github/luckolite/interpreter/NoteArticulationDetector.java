@@ -1336,6 +1336,8 @@ final class NoteArticulationDetector {
         // Raw components retain symbols that the semantic model omitted. Never erase staff
         // lines: doing so would manufacture dashes/dots from beams, stems and noteheads.
         boolean raw = gray != null && gray.length == labels.length;
+        byte[] sourceGray = annotationGray != null && annotationGray.length == labels.length
+                ? annotationGray : gray;
         java.util.BitSet octaveDashInk = null;
         GlyphFloodScratch scratch = new GlyphFloodScratch(labels.length);
         int[] queue = scratch.queue;
@@ -1641,6 +1643,16 @@ final class NoteArticulationDetector {
                                             || interiorCrossbar(glyph, width, .45f))) candidate = 0;
                             recoveredCore = candidate != 0;
                         }
+                        if (candidate == 0 && completeRawBody && dx <= .20f && dy <= 1.25f
+                                && compactDotUnderAccent(glyph, note, originalGlyphs, claimedAccents,
+                                        gray, sourceGray, width))
+                            candidate = NoteArticulation.STACCATO;
+                        if (raw && dy > 2.5f && sourceGray != gray
+                                && (candidate == NoteArticulation.STACCATO
+                                        || candidate == NoteArticulation.STACCATISSIMO
+                                        || candidate == NoteArticulation.TENUTO)
+                                && !sourceInkMatchesNearbyNotation(glyph, note, sourceGray, width, height))
+                            continue;
                         if (pass == 1
                                 && (candidate != NoteArticulation.MARCATO || glyph.y() >= note.y))
                             continue;
@@ -3631,6 +3643,54 @@ final class NoteArticulationDetector {
                 }
         }
         return false;
+    }
+
+    /** Illustration cleanup can darken and isolate distant marks from the artwork. */
+    private static boolean sourceInkMatchesNearbyNotation(
+            Glyph glyph, Anchor note, byte[] source, int width, int height) {
+        int x = Math.round(note.x), y = Math.round(note.y);
+        int radius = Math.max(1, Math.round(note.gap * .12f));
+        if (x - radius < 0 || x + radius >= width || y - radius < 0 || y + radius >= height)
+            return true;
+        int headInk = 255;
+        for (int row = y - radius; row <= y + radius; row++)
+            for (int col = x - radius; col <= x + radius; col++)
+                headInk = Math.min(headInk, source[row * width + col] & 255);
+        // Calibrate to the printed head so uniformly faint scans retain their marks.
+        return headInk > 170 || solidCoreAt(glyph, source, Math.max(120, headInk + 55));
+    }
+
+    private static boolean solidCoreAt(Glyph glyph, byte[] gray, int level) {
+        int core = 0;
+        for (int pixel : glyph.pixels)
+            if ((gray[pixel] & 255) <= level) core++;
+        return core >= Math.max(3, (glyph.count + 2) / 3);
+    }
+
+    /** A small dot can belong to the same attack as a complete, aligned accent above it. */
+    private static boolean compactDotUnderAccent(Glyph dot, Anchor note, List<Glyph> candidates,
+            List<Glyph> accepted, byte[] gray, byte[] source, int width) {
+        float gap = note.gap, w = dot.right - dot.left + 1, h = dot.bottom - dot.top + 1;
+        if (dot.y() >= note.y || w < gap * .20f || h < gap * .20f || w > gap * .44f
+                || h > gap * .44f || w / h < .67f || w / h > 1.5f
+                || dot.count < Math.max(gap * gap * .042f, .65f * w * h)
+                || !solidCoreAt(dot, gray, 110) || !solidCoreAt(dot, source, 123))
+            return false;
+        for (Glyph accent : accepted)
+            if (accentAboveDot(accent, dot, note) && solidCoreAt(accent, source, 123)) return true;
+        for (Glyph accent : candidates) {
+            if (!accentAboveDot(accent, dot, note)) continue;
+            if ((classify(accent, width, gap, true) == NoteArticulation.ACCENT
+                    || roundedAngular(accent, width, gap, true) == NoteArticulation.ACCENT)
+                    && solidCoreAt(accent, source, 123)) return true;
+        }
+        return false;
+    }
+
+    private static boolean accentAboveDot(Glyph accent, Glyph dot, Anchor note) {
+        float separation = dot.top - accent.bottom;
+        return Math.abs(accent.x() - note.x) <= note.gap * .35f
+                && separation >= note.gap * .20f && separation <= note.gap * .75f;
     }
 
     /** A detached printed core may lose one boundary pixel to antialiasing.
