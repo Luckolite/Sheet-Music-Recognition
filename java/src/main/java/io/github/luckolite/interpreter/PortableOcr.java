@@ -13,6 +13,7 @@ import java.util.function.IntPredicate;
 public final class PortableOcr extends OcrRasterPacking {
     static final boolean CACHES_PACKING_GEOMETRY = true;
     static final boolean SKIPS_OPAQUE_ALPHA_BLEND = true;
+    static final boolean TIGHTENS_WORDS_DURING_ASSEMBLY = true;
 
     public static final String REVISION = "portable-ocr-1";
 
@@ -138,7 +139,7 @@ public final class PortableOcr extends OcrRasterPacking {
                             48);
             var decoded = OcrCtcDecoder.decode(probabilities, inference.dictionary(), 0);
             if (decoded.confidence() < .5f || decoded.text().isBlank()) continue;
-            var words = words(decoded, box, probabilities.length, rw, contentWidth, width, isInk);
+            var words = DecodedOcrWords.words(decoded, box, probabilities.length, rw, contentWidth, width, isInk);
             if (!words.isEmpty()) lines.add(new OcrText.Line(decoded.text(), box, words));
         }
         lines.sort(
@@ -191,13 +192,13 @@ public final class PortableOcr extends OcrRasterPacking {
     }
 
     static OcrText.Box inkBoundsGray(byte[] pixels, int width, OcrText.Box region) {
-        return inkBounds(width, region, index -> (pixels[index] & 255) < 190);
+        return DecodedOcrWords.inkBounds(width, region, index -> (pixels[index] & 255) < 190);
     }
 
     /** Remove detector padding without searching beyond the CTC-assigned text area.
      * This is still an alignment estimate where neighboring glyphs overlap. */
     static OcrText.Box inkBounds(int[] pixels, int width, OcrText.Box region) {
-        return inkBounds(width, region, index -> isColorInk(pixels[index]));
+        return DecodedOcrWords.inkBounds(width, region, index -> isColorInk(pixels[index]));
     }
 
     private static boolean isColorInk(int color) {
@@ -210,23 +211,7 @@ public final class PortableOcr extends OcrRasterPacking {
         return (channel(color, 0) + channel(color, 8) + channel(color, 16)) / 3 < 190;
     }
 
-    private static OcrText.Box inkBounds(int width, OcrText.Box region, IntPredicate isInk) {
-        int l = region.right, r = -1, t = region.bottom, b = -1;
-        // A row's outermost ink is sufficient to update the crop bounds.
-        for (int y = region.top; y < region.bottom; y++) {
-            int row = y * width;
-            int first = region.left;
-            while (first < region.right && !isInk.test(row + first)) first++;
-            if (first == region.right) continue;
-            l = Math.min(l, first);
-            t = Math.min(t, y);
-            b = y;
-            int last = region.right - 1;
-            while (last > r && last > first && !isInk.test(row + last)) last--;
-            r = Math.max(r, last);
-        }
-        return r < l ? region : new OcrText.Box(l, t, r + 1, b + 1);
-    }
+
 
     /** A detector may enclose both stacked meter digits. Split only tall crops with
      * two substantial ink bands and a genuine empty horizontal gutter, not dots. */
@@ -352,65 +337,6 @@ public final class PortableOcr extends OcrRasterPacking {
                 result.add(new OcrText.Box(left, top, right, bottom));
             if (result.size() > 1000)
                 throw new IllegalArgumentException("Too many OCR regions");
-        }
-        return result;
-    }
-
-    private static List<OcrText.Element> words(
-            OcrCtcDecoder.Result decoded,
-            OcrText.Box line,
-            int steps,
-            int paddedWidth,
-            int contentWidth,
-            int rasterWidth,
-            IntPredicate isInk) {
-        var result = new ArrayList<OcrText.Element>();
-        var symbols = new ArrayList<OcrText.Symbol>();
-        var text = new StringBuilder();
-        var tokens = decoded.tokens();
-        double unit = (double) paddedWidth / contentWidth * line.width() / steps;
-        int wordLeft = 0, wordRight = 0;
-        for (int i = 0; i <= tokens.size(); i++) {
-            if (i == tokens.size() || tokens.get(i).text().isBlank()) {
-                if (!symbols.isEmpty()) {
-                    var wordBox = new OcrText.Box(wordLeft, line.top, wordRight, line.bottom);
-                    result.add(
-                            new OcrText.Element(
-                                    text.toString(),
-                                    inkBounds(rasterWidth, wordBox, isInk),
-                                    symbols));
-                    // Element snapshots its symbols, so the next word can reuse the buffer.
-                    symbols.clear();
-                    text.setLength(0);
-                }
-                continue;
-            }
-            var token = tokens.get(i);
-            double center = (token.startStep() + token.endStep()) * .5;
-            double begin =
-                    i == 0
-                            ? 0
-                            : (tokens.get(i - 1).startStep()
-                                            + tokens.get(i - 1).endStep()
-                                            + 2 * center)
-                                    / 4;
-            double end =
-                    i + 1 == tokens.size()
-                            ? steps
-                            : (tokens.get(i + 1).startStep()
-                                            + tokens.get(i + 1).endStep()
-                                            + 2 * center)
-                                    / 4;
-            int l =
-                    Math.max(
-                            line.left,
-                            Math.min(line.right - 1, line.left + (int) Math.floor(begin * unit)));
-            int r = Math.max(l + 1, Math.min(line.right, line.left + (int) Math.ceil(end * unit)));
-            if (symbols.isEmpty()) wordLeft = l;
-            wordRight = r;
-            var symbolBox = new OcrText.Box(l, line.top, r, line.bottom);
-            symbols.add(new OcrText.Symbol(token.text(), inkBounds(rasterWidth, symbolBox, isInk)));
-            text.append(token.text());
         }
         return result;
     }

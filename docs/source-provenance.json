@@ -7970,6 +7970,18 @@
       "standalone_sha256": "93e727e88cbedc50620e5f947975984a2cda97099eee7f6fbf652459c2e38de4",
       "standalone_normalized_sha256": "93e727e88cbedc50620e5f947975984a2cda97099eee7f6fbf652459c2e38de4"
     },
+    "DecodedOcrWords.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/DecodedOcrWords.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DecodedOcrWords.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "21e34657d87639706b81de8608ffa7881d44ccd9",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared decoded word layout with the original per-build call signature, ink-bound policy, and symbol allocation.",
+      "source_sha256": "968953b8192acba6d00b1cf04b43fb0060fe164ddd27d307eeba06b4f9b3418a",
+      "source_normalized_sha256": "968953b8192acba6d00b1cf04b43fb0060fe164ddd27d307eeba06b4f9b3418a",
+      "standalone_sha256": "22c42f52efcc6bded9f8317a8a8099d88844a7eaa21cf3ab8b6290554080971a",
+      "standalone_normalized_sha256": "22c42f52efcc6bded9f8317a8a8099d88844a7eaa21cf3ab8b6290554080971a"
+    },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
       "source_sha256": "b6cad0961bccb96f6ead8d6cf9ed532412de0e915d1f02ae4b67933083e9b0f2",
