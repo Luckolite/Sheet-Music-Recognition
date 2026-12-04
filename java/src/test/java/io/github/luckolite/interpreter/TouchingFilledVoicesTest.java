@@ -167,13 +167,13 @@ public class TouchingFilledVoicesTest {
             int y = Math.round(118 - 11f * (x - left[0]) / (right[0] - left[0]));
             page.rect(x, y - 2, 1, 5, (byte) 5);
         }
-        assertTrue(OmrScoreInterpreter.fullSingleBeamSymbolBand(
+        assertTrue(RawBeamShapeEvidence.fullSingleBeamSymbolBand(
                 page.labels, page.gray, page.w, page.h, left, right, 16));
         // A staff crossing can still touch the beam on either side of the gap.
         // The remaining staff pixels may not replace the missing printed beam.
         for (int y = 105; y <= 118; y++)
             page.rect(108, y, 7, 1, y == 112 ? (byte) 4 : 0);
-        assertFalse(OmrScoreInterpreter.fullSingleBeamSymbolBand(
+        assertFalse(RawBeamShapeEvidence.fullSingleBeamSymbolBand(
                 page.labels, page.gray, page.w, page.h, left, right, 16));
     }
 }

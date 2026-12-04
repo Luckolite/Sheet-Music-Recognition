@@ -94,7 +94,7 @@ public class SparseDeskewedStaffTest {
                 if (extra && line < 4) gray[(y + 7) * w + x] = 0;
             }
         var method =
-                OmrScoreInterpreter.class.getDeclaredMethod(
+                PrintedStaffRuleEvidence.class.getDeclaredMethod(
                         "completePrintedDeskewedStaff",
                         byte[].class,
                         int.class,

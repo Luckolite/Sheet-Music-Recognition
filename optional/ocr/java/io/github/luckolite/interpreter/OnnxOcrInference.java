@@ -8,6 +8,7 @@ import java.util.*;
 
 /** Optional runtime binding shared by the desktop and Android validation builds. */
 public final class OnnxOcrInference implements PortableOcr.DirectDetectorInference, AutoCloseable {
+    static final boolean SUPPORTS_REQUEST_OPTIONS = false;
     private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
     private final OrtSession detector, recognizer;
     private final List<String> dictionary;
@@ -42,7 +43,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
                 || !"aarch64".equals(System.getProperty("os.arch")))
             throw new UnsupportedOperationException("Packed OCR requires Android ARM64");
         var library = java.nio.file.Path.of(libraryPath).toRealPath().toString();
-        String digest = verify(library, Set.of(PACKED_LIBRARY_SHA, FUSED_LIBRARY_SHA));
+        String digest = OnnxOcrSessionCalls.verify(library, Set.of(PACKED_LIBRARY_SHA, FUSED_LIBRARY_SHA));
         String detectorLibrary = digest.equals(FUSED_LIBRARY_SHA) ? library : null;
         return new OnnxOcrInference(detectorPath, recognizerPath, false, library, detectorLibrary);
     }
@@ -55,7 +56,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
                 || !("amd64".equals(arch) || "x86_64".equals(arch)))
             throw new UnsupportedOperationException("Fused detector requires Windows x64");
         var library = java.nio.file.Path.of(libraryPath).toRealPath().toString();
-        verify(library, Set.of(WINDOWS_DETECTOR_LIBRARY_SHA));
+        OnnxOcrSessionCalls.verify(library, Set.of(WINDOWS_DETECTOR_LIBRARY_SHA));
         return new OnnxOcrInference(detectorPath, recognizerPath, false, null, library);
     }
 
@@ -66,7 +67,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
         if ((packedLibrary != null || detectorLibrary != null)
                 && !"1.25.1".equals(environment.getVersion()))
             throw new UnsupportedOperationException("Custom OCR requires ONNX Runtime 1.25.1");
-        boolean fusedDetector = !recognizerOnly && verify(
+        boolean fusedDetector = !recognizerOnly && OnnxOcrSessionCalls.verify(
                 detectorPath,
                 detectorLibrary == null
                         ? Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA)
@@ -74,12 +75,12 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
                                 ? Set.of(FUSED_DETECTOR_SHA)
                                 : Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA, FUSED_DETECTOR_SHA))
                 .equals(FUSED_DETECTOR_SHA);
-        verify(
+        OnnxOcrSessionCalls.verify(
                 recognizerPath,
                 Set.of(packedLibrary == null
                         ? "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
                         : "751b79329b420192022f8e9901bbdb243c60efa627f8abbc9d08b6fb4b47f740"));
-        verify(
+        OnnxOcrSessionCalls.verify(
                 recognizerPath + ".dictionary",
                 Set.of("1169fb297871f7a14d6a0f20c14af56de789c48b170e59dfb66950448e31c062"));
         OrtSession openedDetector = null, openedRecognizer = null;
@@ -122,10 +123,10 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
                                     new java.io.File(recognizerPath + ".dictionary").toPath(),
                                     java.nio.charset.StandardCharsets.UTF_8));
         } catch (Exception | Error failure) {
-            closeAfterFailure(openedDetector, failure);
-            closeAfterFailure(openedRecognizer, failure);
-            closeAfterFailure(packedOptions, failure);
-            closeAfterFailure(registeredDetectorOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(openedDetector, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(openedRecognizer, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(packedOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(registeredDetectorOptions, failure);
             throw failure;
         }
         detector = openedDetector;
@@ -144,31 +145,6 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
         }
     }
 
-    private static void closeAfterFailure(AutoCloseable resource, Throwable failure) {
-        if (resource != null)
-            try {
-                resource.close();
-            } catch (Exception | Error cleanup) {
-                if (cleanup != failure) failure.addSuppressed(cleanup);
-            }
-    }
-
-    private static String verify(String path, Set<String> allowed) throws Exception {
-        var digest = java.security.MessageDigest.getInstance("SHA-256");
-        try (var input = new java.io.FileInputStream(path)) {
-            byte[] buffer = new byte[32768];
-            int count;
-            while ((count = input.read(buffer)) != -1) digest.update(buffer, 0, count);
-        }
-        var hex = new StringBuilder();
-        for (byte b : digest.digest())
-            hex.append(String.format(java.util.Locale.ROOT, "%02x", b & 255));
-        String checksum = hex.toString();
-        if (!allowed.contains(checksum))
-            throw new java.io.IOException("Unrecognized OCR artifact checksum");
-        return checksum;
-    }
-
     public List<String> dictionary() {
         return dictionary;
     }
@@ -178,57 +154,33 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
     }
 
     public float[][] detectDirect(FloatBuffer input, int width, int height) throws Exception {
-        if (detector == null)
-            throw new IllegalStateException("OCR detector is unavailable in recognizer-only mode");
-        try (var tensor =
-                        OnnxTensor.createTensor(
-                                environment, input, new long[] {1, 3, height, width});
-                var result =
-                        detector.run(Map.of(detector.getInputNames().iterator().next(), tensor))) {
-            return ((float[][][][]) result.get(0).getValue())[0][0];
-        }
+        return OnnxOcrSessionCalls.detectDirect(environment, detector, input, width, height, null);
     }
 
     public float[][] recognize(float[] input, int width, int height) throws Exception {
-        try (var tensor =
-                        OnnxTensor.createTensor(
-                                environment,
-                                FloatBuffer.wrap(input),
-                                new long[] {1, 3, height, width});
-                var result =
-                        recognizer.run(
-                                Map.of(recognizer.getInputNames().iterator().next(), tensor))) {
-            var output = ((float[][][]) result.get(0).getValue())[0];
-            if (output.length > 0 && output[0].length != dictionary.size())
-                throw new IllegalArgumentException(
-                        "Model vocabulary="
-                                + output[0].length
-                                + " dictionary="
-                                + dictionary.size());
-            return output;
-        }
+        return OnnxOcrSessionCalls.recognize(environment, recognizer, dictionary, input, width, height, null);
     }
 
     public void close() throws OrtException {
         try {
             if (detector != null) detector.close();
         } catch (OrtException | RuntimeException | Error failure) {
-            closeAfterFailure(recognizer, failure);
-            closeAfterFailure(recognizerOptions, failure);
-            closeAfterFailure(detectorOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(recognizer, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(recognizerOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(detectorOptions, failure);
             throw failure;
         }
         try {
             recognizer.close();
         } catch (OrtException | RuntimeException | Error failure) {
-            closeAfterFailure(recognizerOptions, failure);
-            closeAfterFailure(detectorOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(recognizerOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(detectorOptions, failure);
             throw failure;
         }
         try {
             if (recognizerOptions != null) recognizerOptions.close();
         } catch (RuntimeException | Error failure) {
-            closeAfterFailure(detectorOptions, failure);
+            OnnxOcrSessionCalls.closeAfterFailure(detectorOptions, failure);
             throw failure;
         }
         if (detectorOptions != null) detectorOptions.close();

@@ -3642,7 +3642,7 @@ final class OmrScoreInterpreter {
                 if (rest.measureIndex() == event.measureIndex()
                         && rest.staffIndex() == event.staffIndex()
                         && rest.staffCount() == event.staffCount()
-                        && (restSharesStemVoice(
+                        && (WrittenRestAttackOwnership.restSharesStemVoice(
                                         rest.pageY() * height,
                                         restMiddle,
                                         note.staffGap,
@@ -3658,7 +3658,7 @@ final class OmrScoreInterpreter {
                                         note.staffGap))
                         && rest.positionInMeasure() > event.positionInMeasure()
                         && rest.positionInMeasure() < next
-                        && restIsSeparateAttack(
+                        && WrittenRestAttackOwnership.restIsSeparateAttack(
                                 rest,
                                 event,
                                 result,
@@ -3685,13 +3685,13 @@ final class OmrScoreInterpreter {
                     if (rest.measureIndex() == event.measureIndex()
                             && rest.staffIndex() == event.staffIndex()
                             && rest.staffCount() == event.staffCount()
-                            && restSharesStemVoice(
+                            && WrittenRestAttackOwnership.restSharesStemVoice(
                                     rest.pageY() * height,
                                     restMiddle,
                                     note.staffGap,
                                     voiceDirection)
                             && rest.positionInMeasure() < event.positionInMeasure()
-                            && restIsSeparateAttack(
+                            && WrittenRestAttackOwnership.restIsSeparateAttack(
                                     rest,
                                     event,
                                     result,
@@ -3718,13 +3718,13 @@ final class OmrScoreInterpreter {
                     if (rest.measureIndex() == event.measureIndex()
                             && rest.staffIndex() == event.staffIndex()
                             && rest.staffCount() == event.staffCount()
-                            && restSharesStemVoice(
+                            && WrittenRestAttackOwnership.restSharesStemVoice(
                                     rest.pageY() * height,
                                     restMiddle,
                                     note.staffGap,
                                     voiceDirection)
                             && rest.positionInMeasure() < event.positionInMeasure() - .018f
-                            && restIsSeparateAttack(
+                            && WrittenRestAttackOwnership.restIsSeparateAttack(
                                     rest,
                                     event,
                                     result,
@@ -4700,7 +4700,7 @@ final class OmrScoreInterpreter {
                 distance++) {
             int y = Math.round(head.centerY) + stem[2] * distance;
             if (y < 0 || y >= height) return false;
-            if (rawRuleBeyondFlag(gray, width, y, stem[0], gap, 180)) continue;
+            if (StemStrokeEvidence.rawRuleBeyondFlag(gray, width, y, stem[0], gap, 180)) continue;
             boolean ink = false;
             for (int side : new int[] {-1, 1}) {
                 for (int dx = Math.max(3, Math.round(gap * .35f)); dx <= gap * .85f; dx++) {
@@ -9085,7 +9085,7 @@ final class OmrScoreInterpreter {
         int end =
                 attached != null
                         ? attached[1]
-                        : findStemEnd(
+                        : StemStrokeEvidence.findStemEnd(
                                 labels,
                                 width,
                                 stemX,
@@ -11925,7 +11925,7 @@ final class OmrScoreInterpreter {
                                 > gap * 1.65f) continue;
                 boolean staffCut = false;
                 for (int y = upper.maxY; y <= lower.minY; y++)
-                    if (rowLabelCount(labels, width, y, left, right, OmrMeasurePostProcessor.STAFF)
+                    if (StemStrokeEvidence.rowLabelCount(labels, width, y, left, right, OmrMeasurePostProcessor.STAFF)
                             >= (right - left + 1) * .7f) staffCut = true;
                 if (!staffCut) continue;
                 int area = upper.area + lower.area;
@@ -14346,10 +14346,10 @@ final class OmrScoreInterpreter {
                 // strong deskewed five-rule group with no intervening rules
                 // resolves that alias before the page-scale gate can reject it.
                 boolean printed =
-                        completePrintedDeskewedStaff(gray, width, height, lines, semanticSlope);
+                        PrintedStaffRuleEvidence.completePrintedDeskewedStaff(gray, width, height, lines, semanticSlope);
                 boolean replaced = false;
                 if (alignedWithMeasureRow(recovered, measures, height)
-                        && (printed || unambiguousDeskewedRules(deskewed, lines, width))) {
+                        && (printed || PrintedStaffRuleEvidence.unambiguousDeskewedRules(deskewed, lines, width))) {
                     for (int i = staffs.size() - 1; i >= 0; i--) {
                         Staff prior = staffs.get(i);
                         float center = (prior.top + prior.bottom) * .5f;
@@ -14458,7 +14458,7 @@ final class OmrScoreInterpreter {
             for (var raw :
                     RawStaffLineDetector.detectFromStrength(
                             printedRows, Math.max(24, Math.round(width * .25f)), height)) {
-                if (!completePrintedDeskewedStaff(gray, width, height, raw, semanticSlope))
+                if (!PrintedStaffRuleEvidence.completePrintedDeskewedStaff(gray, width, height, raw, semanticSlope))
                     continue;
                 for (int i = 0; i < staffs.size(); i++) {
                     Staff staff = staffs.get(i);
@@ -14787,7 +14787,7 @@ final class OmrScoreInterpreter {
         for (var raw :
                 RawStaffLineDetector.detectFromStrength(
                         rows, Math.max(24, Math.round(width * .25f)), height)) {
-            if (!completeInterruptedStaff(gray, width, height, raw, slope)) continue;
+            if (!PrintedStaffRuleEvidence.completeInterruptedStaff(gray, width, height, raw, slope)) continue;
             for (Staff staff : staffs) {
                 if (staff.printedPhase
                         || staff.printedSlope
@@ -14812,45 +14812,6 @@ final class OmrScoreInterpreter {
                 staff.printedPhase = true;
             }
         }
-    }
-
-    private static boolean completeInterruptedStaff(
-            byte[] gray,
-            int width,
-            int height,
-            RawStaffLineDetector.StaffLines staff,
-            float slope) {
-        int step = Math.max(1, width / 512), radius = Math.max(1, Math.round(staff.gap() * .15f));
-        int flank = Math.max(2, Math.round(staff.gap() * .32f));
-        int partialRules = 0;
-        for (int i = 0; i < 9; i++) {
-            float row = i < 5 ? staff.rows()[i] : (staff.rows()[i - 5] + staff.rows()[i - 4]) * .5f;
-            int supported = 0, samples = 0;
-            for (int x = 0; x < width; x += step) {
-                int y = Math.round(row + slope * (x - width * .5f));
-                samples++;
-                for (int yy = Math.max(flank, y - radius);
-                        yy <= Math.min(height - 1 - flank, y + radius);
-                        yy++) {
-                    int ink = gray[yy * width + x] & 255;
-                    if (i < 5
-                            ? ink <= 205
-                                    && (gray[(yy - flank) * width + x] & 255) >= ink + 12
-                                    && (gray[(yy + flank) * width + x] & 255) >= ink + 12
-                            : ink <= 180) {
-                        supported++;
-                        break;
-                    }
-                }
-            }
-            // One rule can cross denser notation, but the other four must
-            // retain the stronger page-wide thin-ink support.
-            if (i < 5) {
-                if (supported < samples * .70f || supported < samples * .75f && ++partialRules > 1)
-                    return false;
-            } else if (supported >= samples * .4f) return false;
-        }
-        return true;
     }
 
     /**
@@ -14884,7 +14845,7 @@ final class OmrScoreInterpreter {
             int corroboration = 0;
             for (Staff s : staffs)
                 if (Math.abs(s.pitchGap - raw.gap()) <= raw.gap() * .08f) corroboration++;
-            if (corroboration < 3 || !completeFadedStaff(gray, width, height, raw, slope)) continue;
+            if (corroboration < 3 || !PrintedStaffRuleEvidence.completeFadedStaff(gray, width, height, raw, slope)) continue;
             for (int i = 0; i < staffs.size(); i++) {
                 Staff prior = staffs.get(i);
                 if (prior.pitchGap >= raw.gap() * .8f
@@ -14946,7 +14907,7 @@ final class OmrScoreInterpreter {
             int corroboration = 0;
             for (float originalGap : gaps)
                 if (Math.abs(originalGap - raw.gap()) <= raw.gap() * .08f) corroboration++;
-            if (corroboration < 3 || !completeContrastedFadedStaff(gray, width, height, raw, slope))
+            if (corroboration < 3 || !PrintedStaffRuleEvidence.completeContrastedFadedStaff(gray, width, height, raw, slope))
                 continue;
             for (Staff staff : staffs) {
                 int independent =
@@ -14979,159 +14940,6 @@ final class OmrScoreInterpreter {
                 staff.printedPhase = true;
             }
         }
-    }
-
-    private static boolean completeContrastedFadedStaff(
-            byte[] gray,
-            int width,
-            int height,
-            RawStaffLineDetector.StaffLines staff,
-            float slope) {
-        int radius = Math.max(1, Math.round(staff.gap() * .15f)),
-                flank = Math.max(2, Math.round(staff.gap() * .22f));
-        for (int i = -2; i <= 10; i++) {
-            float row = staff.top() + i * staff.gap() * .5f;
-            int supported = 0, samples = 0;
-            for (int x = Math.round(width * .1f); x < width * .94f; x += Math.max(1, width / 512)) {
-                int center = Math.round(row + slope * (x - width * .5f));
-                samples++;
-                for (int y = Math.max(flank, center - radius);
-                        y <= Math.min(height - 1 - flank, center + radius);
-                        y++) {
-                    int ink = gray[y * width + x] & 255;
-                    if (ink <= 225
-                            && (gray[(y - flank) * width + x] & 255) >= ink + 12
-                            && (gray[(y + flank) * width + x] & 255) >= ink + 12) {
-                        supported++;
-                        break;
-                    }
-                }
-            }
-            boolean rule = i >= 0 && i <= 8 && i % 2 == 0;
-            if (samples < 24
-                    || (rule ? supported < Math.round(samples * .75f) : supported >= samples * .4f))
-                return false;
-        }
-        return true;
-    }
-
-    private static boolean completeFadedStaff(
-            byte[] gray,
-            int width,
-            int height,
-            RawStaffLineDetector.StaffLines staff,
-            float slope) {
-        int step = Math.max(1, width / 512), radius = Math.max(1, Math.round(staff.gap() * .15f));
-        for (int i = 0; i < 9; i++) {
-            float row = i < 5 ? staff.rows()[i] : (staff.rows()[i - 5] + staff.rows()[i - 4]) * .5f;
-            int dark = 0, samples = 0;
-            for (int x = 0; x < width; x += step) {
-                int y = Math.round(row + slope * (x - width * .5f));
-                samples++;
-                for (int yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
-                    if ((gray[yy * width + x] & 255) < 205) {
-                        dark++;
-                        break;
-                    }
-            }
-            if (i < 5 ? dark < samples * .75f : dark >= samples * .4f) return false;
-        }
-        return true;
-    }
-
-    /** Verify all five sloped rules in the printed page, with clear spaces between them. */
-    private static boolean completePrintedDeskewedStaff(
-            byte[] gray,
-            int width,
-            int height,
-            RawStaffLineDetector.StaffLines staff,
-            float slope) {
-        if (gray == null || gray.length != width * height) return false;
-        int step = Math.max(1, width / 512), radius = Math.max(1, Math.round(staff.gap() * .15f));
-        for (int i = 0; i < 9; i++) {
-            float row = i < 5 ? staff.rows()[i] : (staff.rows()[i - 5] + staff.rows()[i - 4]) * .5f;
-            int dark = 0, samples = 0;
-            for (int x = 0; x < width; x += step) {
-                int y = Math.round(row + slope * (x - width * .5f));
-                samples++;
-                for (int yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
-                    if ((gray[yy * width + x] & 255) < 180) {
-                        dark++;
-                        break;
-                    }
-            }
-            if (i < 5 ? dark < samples * .55f : dark >= samples * .5f)
-                return completePrintedDeskewedSpan(gray, width, height, staff, slope);
-        }
-        return true;
-    }
-
-    /** Short systems must prove five printed rules across their own extent. */
-    private static boolean completePrintedDeskewedSpan(
-            byte[] gray,
-            int width,
-            int height,
-            RawStaffLineDetector.StaffLines staff,
-            float slope) {
-        int step = Math.max(1, width / 512), radius = Math.max(1, Math.round(staff.gap() * .15f));
-        int first = -1, last = -1;
-        for (int x = 0; x < width; x += step) {
-            int lines = 0, spaces = 0;
-            for (int i = 0; i < 9; i++) {
-                float row =
-                        i < 5 ? staff.rows()[i] : (staff.rows()[i - 5] + staff.rows()[i - 4]) * .5f;
-                int y = Math.round(row + slope * (x - width * .5f));
-                boolean dark = false;
-                for (int yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
-                    if ((gray[yy * width + x] & 255) < 180) {
-                        dark = true;
-                        break;
-                    }
-                if (dark) {
-                    if (i < 5) lines++;
-                    else spaces++;
-                }
-            }
-            if (lines >= 4 && spaces <= 1) {
-                if (first < 0) first = x;
-                last = x;
-            }
-        }
-        if (first < 0 || last - first < Math.max(staff.gap() * 12, width * .18f)) return false;
-        for (int i = 0; i < 9; i++) {
-            float row = i < 5 ? staff.rows()[i] : (staff.rows()[i - 5] + staff.rows()[i - 4]) * .5f;
-            int dark = 0, samples = 0;
-            for (int x = first; x <= last; x += step) {
-                int y = Math.round(row + slope * (x - width * .5f));
-                samples++;
-                for (int yy = Math.max(0, y - radius); yy <= Math.min(height - 1, y + radius); yy++)
-                    if ((gray[yy * width + x] & 255) < 180) {
-                        dark++;
-                        break;
-                    }
-            }
-            if (i < 5 ? dark < samples * .75f : dark >= samples * .35f) return false;
-        }
-        return true;
-    }
-
-    private static boolean unambiguousDeskewedRules(
-            int[] strength, RawStaffLineDetector.StaffLines staff, int width) {
-        int radius = Math.max(1, Math.round(staff.gap() * .15f));
-        for (int row : staff.rows()) {
-            int peak = 0;
-            for (int y = Math.max(0, row - radius);
-                    y <= Math.min(strength.length - 1, row + radius);
-                    y++) peak = Math.max(peak, strength[y]);
-            if (peak < width * .25f) return false;
-        }
-        for (int i = 0; i < 4; i++) {
-            int middle = Math.round((staff.rows()[i] + staff.rows()[i + 1]) * .5f);
-            for (int y = Math.max(0, middle - radius);
-                    y <= Math.min(strength.length - 1, middle + radius);
-                    y++) if (strength[y] >= width * .20f) return false;
-        }
-        return true;
     }
 
     /** Center complete printed rule bands instead of using whichever edge pixel wins a peak. */
@@ -15278,7 +15086,7 @@ final class OmrScoreInterpreter {
             }
         }
         return consistent * 2 > pitches.size()
-                        && continuousPrintedRules(gray, width, height, base, gap, slope) >= 4
+                        && PrintedStaffRuleEvidence.continuousPrintedRules(gray, width, height, base, gap, slope) >= 4
                 ? new float[] {base, gap, consistent, slope}
                 : null;
     }
@@ -15309,41 +15117,6 @@ final class OmrScoreInterpreter {
             }
         }
         return best;
-    }
-
-    /**
-     * A local strip can land entirely between repeated occlusions and make a broken rule look
-     * continuous. Recheck the fitted five rules across the page: four must remain independently
-     * traceable, leaving room for one rule to be covered by ordinary notation.
-     */
-    private static int continuousPrintedRules(
-            byte[] gray, int width, int height, float bottom, float gap, float slope) {
-        int strong = 0, radius = Math.max(1, Math.round(gap * .22f));
-        for (int line = 0; line < 5; line++) {
-            int columns = 0;
-            float base = bottom - line * gap, halfWidth = width * .5f;
-            float required = width * .84f;
-            for (int x = 0; x < width && columns < required && columns + (width - x) >= required; ) {
-                int center = Math.round(base + slope * (x - halfWidth));
-                int first = Math.max(0, center - radius), last = Math.min(height - 1, center + radius);
-                // A linear prediction that rounds to the same row at both ends stays there.
-                if (x <= width - Long.BYTES
-                        && Math.round(base + slope * (x + 7 - halfWidth)) == center) {
-                    columns += RawStaffRasterSupport.darkColumns(gray, first * width + x,
-                            width, last - first + 1);
-                    x += Long.BYTES;
-                } else {
-                    for (int y = first; y <= last; y++)
-                        if ((gray[y * width + x] & 255) <= 170) {
-                            columns++;
-                            break;
-                        }
-                    x++;
-                }
-            }
-            if (columns >= required) strong++;
-        }
-        return strong;
     }
 
     /** Original contiguous-band reader retained as a conservative fallback on known score rows. */
@@ -19538,7 +19311,7 @@ final class OmrScoreInterpreter {
                 if (owned
                         || originalMainSize
                                 && thinCorner
-                                && narrowBeamTip(gray, width, height, stem[0], head.centerY, gap)) {
+                                && RawBeamShapeEvidence.narrowBeamTip(gray, width, height, stem[0], head.centerY, gap)) {
 
                     rejected.add(head);
                     break;
@@ -19731,7 +19504,7 @@ final class OmrScoreInterpreter {
             int[] stem = attachedRawStem(gray, width, height, head, gap);
             if (stem != null
                     && (stem[1] < staff.top - gap * .3f || stem[1] > staff.bottom + gap * .3f)
-                    && narrowBeamTip(gray, width, height, stem[0], head.centerY, gap * .9f))
+                    && RawBeamShapeEvidence.narrowBeamTip(gray, width, height, stem[0], head.centerY, gap * .9f))
                 rejected.add(head);
         }
         return rejected;
@@ -19848,7 +19621,7 @@ final class OmrScoreInterpreter {
                             || right[0] <= head.maxX + gap * .2f
                             || right[0] - left[0] < gap * 2
                             || right[0] - left[0] > gap * 6) continue;
-                    if (thinBeamBetween(
+                    if (RawBeamShapeEvidence.thinBeamBetween(
                                     gray,
                                     width,
                                     height,
@@ -19897,7 +19670,7 @@ final class OmrScoreInterpreter {
         float separation = (primaryY - head.centerY) * left[2];
         if (separation < gap * .5f
                 || separation > gap * 1.35f
-                || !thinBeamBetween(
+                || !RawBeamShapeEvidence.thinBeamBetween(
                         gray,
                         width,
                         height,
@@ -19949,50 +19722,6 @@ final class OmrScoreInterpreter {
                 }
             }
             if (valid) return true;
-        }
-        return false;
-    }
-
-    static boolean thinBeamBetween(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int leftY,
-            int right,
-            int rightY,
-            float headX,
-            float headY,
-            float gap) {
-        if (gray == null || gap < 8 || right - left < gap * 2) return false;
-        float slope = (rightY - leftY) / (float) (right - left);
-        if (Math.abs(slope) > .6f) return false;
-        int margin = Math.max(3, Math.round(gap * .3f)), core = Math.max(1, Math.round(gap * .08f));
-        int search = Math.max(2, Math.round(gap * .45f)), radius = Math.round(gap);
-        for (int offset = -search; offset <= search; offset++) {
-            if (Math.abs(leftY + offset + slope * (headX - left) - headY) > gap * .25f) continue;
-            int valid = 0, total = 0, near = 0, nearValid = 0;
-            for (int x = left + margin; x <= right - margin; x++) {
-                int y = Math.round(leftY + offset + slope * (x - left));
-                if (x < 0 || x >= width || y - radius < 0 || y + radius >= height) return false;
-                total++;
-                boolean ink = true;
-                for (int d = -core; d <= core; d++)
-                    if ((gray[(y + d) * width + x] & 255) >= 165) ink = false;
-                int top = y, bottom = y;
-                while (top > y - radius && (gray[(top - 1) * width + x] & 255) < 165) top--;
-                while (bottom < y + radius && (gray[(bottom + 1) * width + x] & 255) < 165)
-                    bottom++;
-                int span = bottom - top + 1;
-                boolean thin = ink && span >= gap * .25f && span <= gap * .8f;
-                if (thin) valid++;
-                if (Math.abs(x - headX) <= gap * .4f) {
-                    near++;
-                    if (thin) nearValid++;
-                }
-            }
-            if (total >= gap && valid >= total * .93f && near >= 3 && nearValid == near)
-                return true;
         }
         return false;
     }
@@ -20440,7 +20169,7 @@ final class OmrScoreInterpreter {
                     if (cap.minY < expected - gap * .3f
                             || cap.maxY > expected + gap * 1.1f
                             || (PairedGraceBeamInk.count(gray, width, height, first, last, gap) != 2
-                                    && !compactInnerBeamChannel(
+                                    && !RawBeamShapeEvidence.compactInnerBeamChannel(
                                             gray, width, height, first, last, gap))) continue;
                     if (!rejected.contains(cap)) rejected.add(cap);
                     if (!graces.contains(a)) graces.add(a);
@@ -20449,85 +20178,6 @@ final class OmrScoreInterpreter {
             }
         }
         return rejected;
-    }
-
-    private static boolean compactInnerBeamChannel(
-            byte[] gray, int w, int h, int[] a, int[] b, float gap) {
-        if (gray == null
-                || w <= 0
-                || h <= 0
-                || gray.length != (long) w * h
-                || a == null
-                || b == null
-                || a.length != 3
-                || b.length != 3
-                || a[2] != -1
-                || b[2] != -1
-                || !Float.isFinite(gap)
-                || gap < 4
-                || a[0] < 0
-                || b[0] >= w) return false;
-        int span = b[0] - a[0];
-        if (span < gap * .95f || span > gap * 1.8f) return false;
-        float slope = (b[1] - a[1]) / (float) span;
-        int darkest = 255;
-        for (int x = a[0] + 2; x <= b[0] - 2; x++) {
-            int top = Math.round(a[1] + slope * (x - a[0]));
-            for (int y = top; y <= top + Math.round(gap); y++)
-                if (y >= 0 && y < h) darkest = Math.min(darkest, gray[y * w + x] & 255);
-        }
-        for (int offset : new int[] {45, 75}) {
-            int threshold = Math.min(140, darkest + offset), run = 0, blocks = 0, longest = 0;
-            boolean firstClear = false, lastClear = false;
-            float priorUpper = Float.NaN, priorLower = Float.NaN;
-            for (int x = a[0] + 2; x <= b[0] - 2; x++) {
-                int top = Math.round(a[1] + slope * (x - a[0]) - gap * .2f),
-                        bottom = Math.round(a[1] + slope * (x - a[0]) + gap * 1.2f);
-                if (top < 0 || bottom >= h) return false;
-                List<int[]> cores = new ArrayList<>();
-                int begin = -1;
-                for (int y = top; y <= bottom + 1; y++) {
-                    boolean ink = y <= bottom && (gray[y * w + x] & 255) < threshold;
-                    if (ink && begin < 0) begin = y;
-                    if (!ink && begin >= 0) {
-                        if (y - begin >= gap * .18f) cores.add(new int[] {begin, y - 1});
-                        begin = -1;
-                    }
-                }
-                boolean good = cores.size() == 2;
-                float upper = 0, lower = 0;
-                if (good) {
-                    var u = cores.get(0);
-                    var l = cores.get(1);
-                    int uh = u[1] - u[0] + 1, lh = l[1] - l[0] + 1, white = l[0] - u[1] - 1;
-                    upper = (u[0] + u[1]) * .5f;
-                    lower = (l[0] + l[1]) * .5f;
-                    good =
-                            uh >= gap * .18f
-                                    && uh <= gap * .5f
-                                    && lh >= gap * .18f
-                                    && lh <= gap * .5f
-                                    && white >= 1
-                                    && white <= gap * .35f;
-                }
-                if (good) {
-                    if (run > 0
-                            && (Math.abs(upper - priorUpper - slope) > 1
-                                    || Math.abs(lower - priorLower - slope) > 1)) run = 0;
-                    if (run == 0) blocks++;
-                    run++;
-                    longest = Math.max(longest, run);
-                    priorUpper = upper;
-                    priorLower = lower;
-                } else run = 0;
-                if (x == a[0] + 2) firstClear = good;
-                if (x == b[0] - 2) lastClear = good;
-            }
-            if (blocks == 1
-                    && longest >= Math.max(3, Math.round(gap * .25f))
-                    && (firstClear || lastClear)) return true;
-        }
-        return false;
     }
 
     private static List<Component> narrowPairedBeamHeads(
@@ -20556,57 +20206,11 @@ final class OmrScoreInterpreter {
             }
             for (int[] a : left)
                 for (int[] b : right)
-                    if (narrowParallelBeamInk(
+                    if (RawBeamShapeEvidence.narrowParallelBeamInk(
                                     gray, width, height, a, b, head.centerX, head.centerY, gap)
                             && !rejected.contains(head)) rejected.add(head);
         }
         return rejected;
-    }
-
-    static boolean narrowParallelBeamInk(
-            byte[] gray,
-            int width,
-            int height,
-            int[] left,
-            int[] right,
-            float cx,
-            float cy,
-            float gap) {
-        int span = right[0] - left[0];
-        if (left[2] != right[2] || span < gap * 1.2f || span > gap * 2.1f) return false;
-        float slope = (right[1] - left[1]) / (float) span;
-        if (Math.abs(slope) > 1.1f) return false;
-        int first = left[0] + Math.max(2, Math.round(gap * .2f));
-        int last = right[0] - Math.max(2, Math.round(gap * .2f));
-        int valid = 0, total = 0;
-        for (int x = first; x <= last; x++) {
-            int predicted = Math.round(cy + slope * (x - cx));
-            int radius = Math.round(gap * 1.3f), start = -1, previousEnd = -1, previousSize = 0;
-            boolean paired = false, owns = false;
-            if (x < 0 || x >= width || predicted - radius < 0 || predicted + radius >= height)
-                return false;
-            for (int y = predicted - radius; y <= predicted + radius + 1; y++) {
-                boolean ink = y <= predicted + radius && (gray[y * width + x] & 255) < 165;
-                if (ink) {
-                    if (start < 0) start = y;
-                } else if (start >= 0) {
-                    int size = y - start;
-                    if (size >= gap * .3f && size <= gap * .8f) {
-                        if (Math.abs((start + y - 1) * .5f - predicted) <= gap * .35f) owns = true;
-                        if (previousSize >= gap * .3f
-                                && previousSize <= gap * .8f
-                                && start - previousEnd - 1 >= 1
-                                && start - previousEnd - 1 <= gap * .65f) paired = true;
-                    }
-                    previousSize = size;
-                    previousEnd = y - 1;
-                    start = -1;
-                }
-            }
-            total++;
-            if (paired && owns) valid++;
-        }
-        return total >= gap * .7f && valid >= total * .65f;
     }
 
     /**
@@ -20734,7 +20338,7 @@ final class OmrScoreInterpreter {
                         || stem[0] < head.minX - gap * .4f
                         || stem[0] > head.maxX + gap * .4f
                         || Math.abs(stem[1] - head.centerY) > gap * 1.85f) continue;
-                if (mergedBeamStrip(gray, width, height, head.centerX, head.centerY, gap)
+                if (RawBeamShapeEvidence.mergedBeamStrip(gray, width, height, head.centerX, head.centerY, gap)
                         || ParallelBeamTip.matches(
                                 gray, width, height, head.centerX, head.centerY, gap)
                         || ParallelBeamTip.matches(
@@ -20747,130 +20351,6 @@ final class OmrScoreInterpreter {
             }
         }
         return rejected;
-    }
-
-    static boolean mergedBeamStrip(
-            byte[] gray, int width, int height, float centerX, float centerY, float gap) {
-        if (gray == null || gap < 8) return false;
-        int cy = Math.round(centerY), radius = Math.round(gap * 1.8f);
-        if (cy - radius < 0 || cy + radius >= height) return false;
-        for (int direction : new int[] {-1, 1}) {
-            int valid = 0, total = 0;
-            List<Integer> tops = new ArrayList<>(), bottoms = new ArrayList<>();
-            for (int dx = 0; dx <= Math.round(gap * 3); dx++) {
-                int x = Math.round(centerX) + direction * dx;
-                if (x < 0 || x >= width) break;
-                total++;
-                if ((gray[cy * width + x] & 255) >= 165) continue;
-                int top = cy, bottom = cy;
-                while (top > cy - radius && (gray[(top - 1) * width + x] & 255) < 165) top--;
-                while (bottom < cy + radius && (gray[(bottom + 1) * width + x] & 255) < 165)
-                    bottom++;
-                int span = bottom - top + 1;
-                if (span < gap * .85f || span > gap * 1.8f) continue;
-                valid++;
-                tops.add(top);
-                bottoms.add(bottom);
-            }
-            if (total < Math.round(gap * 3) || valid < total * .9f) continue;
-            var sortedTops = new ArrayList<>(tops);
-            var sortedBottoms = new ArrayList<>(bottoms);
-            sortedTops.sort(Integer::compare);
-            sortedBottoms.sort(Integer::compare);
-            int a = sortedTops.get(tops.size() / 2),
-                    b = sortedBottoms.get(bottoms.size() / 2),
-                    aligned = 0;
-            for (int i = 0; i < tops.size(); i++)
-                if (Math.abs(tops.get(i) - a) <= gap * .15f
-                        && Math.abs(bottoms.get(i) - b) <= gap * .15f) aligned++;
-            if (aligned >= valid * .9f) return true;
-        }
-        return false;
-    }
-
-    /** A beam has an extended straight core and no rounded head bulge at its tip. */
-    static boolean narrowBeamTip(
-            byte[] gray, int width, int height, float stemX, float centerY, float gap) {
-        if (gray == null || gap < 8) return false;
-        int threshold =
-                BeamInkThreshold.at(
-                        gray,
-                        width,
-                        height,
-                        Math.round(stemX),
-                        Math.round(centerY - gap),
-                        Math.round(centerY + gap),
-                        gap);
-        int core = Math.max(1, Math.round(gap * .07f));
-        int flank = Math.max(core + 2, Math.round(gap * .45f));
-        int first = Math.max(3, Math.round(gap * .35f)), last = Math.round(gap * 2.2f);
-        int search = Math.max(2, Math.round(gap * .3f));
-        for (int side : new int[] {-1, 1})
-            for (int offset = -search; offset <= search; offset++) {
-                float origin = centerY + offset;
-                for (int angle = -12; angle <= 12; angle++) {
-                    float slope = angle * .05f;
-                    int supported = 0, total = 0, tip = 0, tipTotal = 0;
-                    for (int distance = first; distance <= last; distance++) {
-                        int x = Math.round(stemX) + side * distance,
-                                y = Math.round(origin + slope * distance);
-                        if (x < 0 || x >= width || y - flank < 0 || y + flank >= height) break;
-                        boolean ink = true;
-                        for (int dy = -core; dy <= core; dy++)
-                            if ((gray[(y + dy) * width + x] & 255) >= threshold) ink = false;
-                        boolean thin =
-                                ParallelBeamTip.clearOrRule(
-                                                gray, width, height, x, y - flank, gap, threshold)
-                                        && ParallelBeamTip.clearOrRule(
-                                                gray, width, height, x, y + flank, gap, threshold);
-                        total++;
-                        if (ink && thin) supported++;
-                        if (distance <= gap * .85f) {
-                            tipTotal++;
-                            if (ink && thin) tip++;
-                        }
-                    }
-                    if (total == last - first + 1
-                            && supported >= total * .88f
-                            && tipTotal >= 3
-                            && tip >= tipTotal * .85f
-                            && !beamTipBulges(
-                                    gray, width, height, stemX, origin, side, slope, gap,
-                                    threshold)) return true;
-                }
-            }
-        return false;
-    }
-
-    private static boolean beamTipBulges(
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            float y,
-            int side,
-            float slope,
-            float gap,
-            int threshold) {
-        var far = new ArrayList<Integer>();
-        int near = 0;
-        for (int d = Math.round(gap * .35f); d <= Math.round(gap * 2.2f); d++) {
-            int xx = Math.round(x) + side * d, cy = Math.round(y + slope * d);
-            if (xx < 0
-                    || xx >= width
-                    || cy < 0
-                    || cy >= height
-                    || (gray[cy * width + xx] & 255) >= threshold) continue;
-            int a = cy, b = cy;
-            while (a > 0 && (gray[(a - 1) * width + xx] & 255) < threshold) a--;
-            while (b + 1 < height && (gray[(b + 1) * width + xx] & 255) < threshold) b++;
-            int span = b - a + 1;
-            if (d <= gap * .9f) near = Math.max(near, span);
-            else if (span <= gap * 1.2f) far.add(span);
-        }
-        if (far.size() < gap * .5f) return true;
-        far.sort(Integer::compare);
-        return near > far.get(far.size() / 2) + Math.max(2, Math.round(gap * .18f));
     }
 
     private record CurvedExitHeads(List<Component> heads, List<CurvedExitInk.Mark> marks) {}
@@ -21573,10 +21053,10 @@ final class OmrScoreInterpreter {
                         y++) {
                     if (stem[0] - Math.round(gap * 1.5f) < 0
                             || stem[0] + Math.round(gap * 1.5f) >= width) break;
-                    if (thickStrokeInk(gray, width, height, stem[0] - wing, y, gap)
-                            && thickStrokeInk(gray, width, height, stem[0] + wing, y, gap)
-                            && boundedStrokeWing(gray, width, height, stem[0], y, gap, -1)
-                            && boundedStrokeWing(gray, width, height, stem[0], y, gap, 1)) {
+                    if (StemStrokeEvidence.thickStrokeInk(gray, width, height, stem[0] - wing, y, gap)
+                            && StemStrokeEvidence.thickStrokeInk(gray, width, height, stem[0] + wing, y, gap)
+                            && StemStrokeEvidence.boundedStrokeWing(gray, width, height, stem[0], y, gap, -1)
+                            && StemStrokeEvidence.boundedStrokeWing(gray, width, height, stem[0], y, gap, 1)) {
                         isolatedStroke = true;
                         break;
                     }
@@ -21597,10 +21077,10 @@ final class OmrScoreInterpreter {
                 for (int y = first; y <= last + 1; y++) {
                     boolean shortStroke =
                             y <= last
-                                    && rawColumnInk(gray, width, stem[0] - side, y)
-                                    && rawColumnInk(gray, width, stem[0] + side, y)
-                                    && !(rawColumnInk(gray, width, stem[0] - far, y)
-                                            && rawColumnInk(gray, width, stem[0] + far, y));
+                                    && StemStrokeEvidence.rawColumnInk(gray, width, stem[0] - side, y)
+                                    && StemStrokeEvidence.rawColumnInk(gray, width, stem[0] + side, y)
+                                    && !(StemStrokeEvidence.rawColumnInk(gray, width, stem[0] - far, y)
+                                            && StemStrokeEvidence.rawColumnInk(gray, width, stem[0] + far, y));
                     if (shortStroke) run++;
                     else {
                         if (run >= Math.max(2, Math.round(gap * .18f)) && run <= gap * .85f) {
@@ -21609,10 +21089,10 @@ final class OmrScoreInterpreter {
                             if (Math.abs(center - candidate.centerY) < gap * .75f) {
                                 touches = true;
                                 provenCrossStroke |=
-                                        boundedStrokeWing(
+                                        StemStrokeEvidence.boundedStrokeWing(
                                                         gray, width, height, stem[0], center, gap,
                                                         -1)
-                                                && boundedStrokeWing(
+                                                && StemStrokeEvidence.boundedStrokeWing(
                                                         gray, width, height, stem[0], center, gap,
                                                         1);
                             }
@@ -22294,12 +21774,6 @@ final class OmrScoreInterpreter {
                 && n.head.area <= Math.ceil(n.staffGap * .95f) * Math.ceil(n.staffGap * .78f) * .8f
                 && n.event.augmentationDots() == 0
                 && n.event.unbeamedDurationBeats() < ScoreNoteEvent.DURATION_HALF;
-    }
-
-    private static boolean rawColumnInk(byte[] gray, int width, int x, int y) {
-        return (gray[(y - 1) * width + x] & 255) < 170
-                || (gray[y * width + x] & 255) < 170
-                || (gray[(y + 1) * width + x] & 255) < 170;
     }
 
     /**
@@ -32491,110 +31965,6 @@ final class OmrScoreInterpreter {
     }
 
     /** Far-displaced rests belong to the opposing voice; central rests remain shared. */
-    /** A rest sharing a note's column belongs to another voice, even for quarter notes. */
-    static boolean restIsSeparateAttack(ScoreRestEvent rest, ScoreNoteEvent note) {
-        if (rest.isFullMeasure()) return false;
-        return Math.abs(rest.positionInMeasure() - note.positionInMeasure()) > .018f;
-    }
-
-    /** An attack in the same beamed voice occupies its column, even beside another voice's rest. */
-    static boolean restIsSeparateAttack(
-            ScoreRestEvent rest,
-            ScoreNoteEvent note,
-            List<ScoreNoteEvent> notes,
-            MeasureRegion region,
-            byte[] gray,
-            int width,
-            int height,
-            float gap) {
-        if (!restIsSeparateAttack(rest, note)) return false;
-        if (rest.durationBeats() < 1
-                || rest.durationBeats() > 1.75
-                || note.beamCount() < 1
-                || note.beamCount() > 2
-                || note.crossStaffBeam()
-                || (note.articulations() & NoteOrnament.GRACE) != 0) return true;
-        int direction = restVoiceDirection(note, region, gray, width, height, gap);
-        if (direction == 0
-                || !restAttachedBeam(note, notes, region, gray, width, height, gap, direction))
-            return true;
-        for (var other : notes) {
-            if (other == note
-                    || other.measureIndex() != note.measureIndex()
-                    || other.staffIndex() != note.staffIndex()
-                    || other.staffCount() != note.staffCount()
-                    || other.beamCount() != note.beamCount()
-                    || other.crossStaffBeam()
-                    || (other.articulations() & NoteOrnament.GRACE) != 0
-                    || Math.abs(other.positionInMeasure() - rest.positionInMeasure()) > .018f
-                    || Math.abs(other.pageY() - rest.pageY()) * height <= gap * .65f) continue;
-            if (restVoiceDirection(other, region, gray, width, height, gap) == direction
-                    && restAttachedBeam(other, notes, region, gray, width, height, gap, direction))
-                return false;
-        }
-        return true;
-    }
-
-    private static int restVoiceDirection(
-            ScoreNoteEvent note,
-            MeasureRegion region,
-            byte[] gray,
-            int width,
-            int height,
-            float gap) {
-        if (note.stemDirection() != 0) return note.stemDirection();
-        float x =
-                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        return PrintedStemDirection.detect(gray, width, height, x, note.pageY() * height, gap);
-    }
-
-    private static boolean restAttachedBeam(
-            ScoreNoteEvent note,
-            List<ScoreNoteEvent> notes,
-            MeasureRegion region,
-            byte[] gray,
-            int width,
-            int height,
-            float gap,
-            int direction) {
-        float x =
-                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        for (var other : notes) {
-            if (other == note
-                    || other.measureIndex() != note.measureIndex()
-                    || other.staffIndex() != note.staffIndex()
-                    || other.staffCount() != note.staffCount()
-                    || other.beamCount() != note.beamCount()
-                    || other.crossStaffBeam()
-                    || (other.articulations() & NoteOrnament.GRACE) != 0
-                    || restVoiceDirection(other, region, gray, width, height, gap) != direction)
-                continue;
-            float ox =
-                    (region.left() + other.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            if (Math.abs(ox - x) < gap * .8f || Math.abs(ox - x) > gap * 26) continue;
-            if (PrintedTupletBeamOwner.connectedHeads(
-                    gray,
-                    width,
-                    height,
-                    Math.min(x, ox),
-                    (x < ox ? note.pageY() : other.pageY()) * height,
-                    Math.max(x, ox),
-                    (x < ox ? other.pageY() : note.pageY()) * height,
-                    gap,
-                    direction)) return true;
-        }
-        return false;
-    }
-
-    static boolean restSharesStemVoice(
-            float restY, float staffMiddle, float gap, int stemDirection) {
-        if (stemDirection < 0 && restY > staffMiddle + gap * 1.25f) return false;
-        if (stemDirection > 0 && restY < staffMiddle - gap * 1.25f) return false;
-        return true;
-    }
 
     private static boolean graceOwnedDot(
             byte[] gray,
@@ -35071,7 +34441,7 @@ final class OmrScoreInterpreter {
                     int leftKey =
                             otherHead
                                     ? -1
-                                    : strokeWingKey(
+                                    : StemStrokeEvidence.strokeWingKey(
                                             gray,
                                             width,
                                             height,
@@ -35083,7 +34453,7 @@ final class OmrScoreInterpreter {
                     int rightKey =
                             otherHead
                                     ? -1
-                                    : strokeWingKey(
+                                    : StemStrokeEvidence.strokeWingKey(
                                             gray,
                                             width,
                                             height,
@@ -35123,7 +34493,7 @@ final class OmrScoreInterpreter {
                     boolean printedRule =
                             leftRule && rightRule
                                     || (leftRule || rightRule)
-                                            && levelStrokeAcrossStem(
+                                            && StemStrokeEvidence.levelStrokeAcrossStem(
                                                     gray,
                                                     width,
                                                     height,
@@ -35151,7 +34521,7 @@ final class OmrScoreInterpreter {
                             && Float.isFinite(staffTop)
                             && leftKey >= 0
                             && rightKey >= 0
-                            && levelStrokeAcrossStem(
+                            && StemStrokeEvidence.levelStrokeAcrossStem(
                                     gray,
                                     width,
                                     height,
@@ -35191,7 +34561,7 @@ final class OmrScoreInterpreter {
                                     gray, width, height, stem[0], center,
                                     staffTop + staffSlope * (stem[0] - head.centerX),
                                     gap, staffSlope, strokeThreshold)
-                            && !thinStaffRuleThroughStroke(
+                            && !StemStrokeEvidence.thinStaffRuleThroughStroke(
                                     gray, width, height, stem[0], center, gap, strokeThreshold)) {
                         // A nearby staff rule can seed this same pair of wings twice.
                         long key = ((long) leftKey << 32) | (rightKey & 0xffffffffL);
@@ -35208,164 +34578,6 @@ final class OmrScoreInterpreter {
             // The optional tail preserves the proved slash and its shaft for the beam check.
             return new int[] {1, 0, slashY, stem[0], stem[1], stem[2]};
         return strokeKeys.size() > 3 ? empty : new int[] {strokeKeys.size(), nearKeys.size()};
-    }
-
-    /** A ruled frame and six level thick cores prove a horizontal blurred rule. */
-    private static boolean levelStrokeAcrossStem(
-            byte[] gray, int width, int height, int stemX, float center, float gap, int threshold) {
-        return levelStrokeAcrossStem(gray, width, height, stemX, center, gap, threshold, 0);
-    }
-
-    private static boolean levelStrokeAcrossStem(
-            byte[] gray,
-            int width,
-            int height,
-            int stemX,
-            float center,
-            float gap,
-            int threshold,
-            float slope) {
-        float minimum = Float.POSITIVE_INFINITY, maximum = Float.NEGATIVE_INFINITY;
-        for (int side : new int[] {-1, 1})
-            for (float fraction : new float[] {.4f, .65f, .9f}) {
-                int x = stemX + side * Math.round(gap * fraction);
-                if (x < 1 || x >= width - 1) return false;
-                float localCenter = center + slope * (x - stemX);
-                int first = Math.max(1, Math.round(localCenter - gap * .5f)),
-                        last = Math.min(height - 2, Math.round(localCenter + gap * .5f));
-                int start = -1;
-                float best = Float.NaN, distance = Float.POSITIVE_INFINITY;
-                for (int y = first; y <= last + 1; y++) {
-                    boolean ink = y <= last && (gray[y * width + x] & 255) < threshold;
-                    if (ink && start < 0) start = y;
-                    if (!ink && start >= 0) {
-                        int length = y - start;
-                        float middle = (start + y - 1) * .5f;
-                        if (start > first
-                                && y <= last
-                                && length >= Math.max(3, Math.round(gap * .18f))
-                                && length <= gap * .85f
-                                && Math.abs(middle - localCenter) < distance) {
-                            best = middle - slope * (x - stemX);
-                            distance = Math.abs(middle - localCenter);
-                        }
-                        start = -1;
-                    }
-                }
-                if (!Float.isFinite(best)) return false;
-                minimum = Math.min(minimum, best);
-                maximum = Math.max(maximum, best);
-            }
-        return maximum - minimum <= Math.max(1, gap * .1f);
-    }
-
-    /** A finite dark patch in a thin continuous staff rule is not a tremolo wing. */
-    private static boolean thinStaffRuleThroughStroke(
-            byte[] gray, int width, int height, int x, float center, float gap, int threshold) {
-        int side = Math.max(2, Math.round(gap * .38f)), y = Math.round(center);
-        if (thickStrokeInk(gray, width, height, x - side, y, gap, threshold)
-                && thickStrokeInk(gray, width, height, x + side, y, gap, threshold)) return false;
-        int near = Math.round(gap * 2),
-                far = Math.round(gap * 4),
-                level = Math.min(220, threshold + 20);
-        for (int direction : new int[] {-1, 1}) {
-            int hits = 0, total = 0;
-            for (int d = near; d <= far; d++) {
-                int xx = x + direction * d;
-                if (xx < 0 || xx >= width) return false;
-                total++;
-                boolean ink = false;
-                for (int yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1); yy++)
-                    if ((gray[yy * width + xx] & 255) < level) ink = true;
-                if (ink) hits++;
-            }
-            if (total == 0 || hits < total * .85f) return false;
-        }
-        return true;
-    }
-
-    private static boolean boundedStrokeWing(
-            byte[] gray, int width, int height, int stemX, float center, float gap, int side) {
-        return strokeWingKey(gray, width, height, stemX, center, gap, side) >= 0;
-    }
-
-    private static int strokeWingKey(
-            byte[] gray, int width, int height, int stemX, float center, float gap, int side) {
-        return strokeWingKey(gray, width, height, stemX, center, gap, side, 170);
-    }
-
-    private static int strokeWingKey(
-            byte[] gray,
-            int width,
-            int height,
-            int stemX,
-            float center,
-            float gap,
-            int side,
-            int threshold) {
-        int inner = Math.max(2, Math.round(gap * .32f)), outer = Math.round(gap * 1.5f);
-        int top = Math.max(0, Math.round(center - gap)),
-                bottom = Math.min(height - 1, Math.round(center + gap));
-        int w = outer - inner + 1, h = bottom - top + 1;
-        if (w < 2 || h < 2) return -1;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        int size = 0, take = 0;
-        int seedX = Math.max(inner, Math.round(gap * .5f)) - inner;
-        for (int y = Math.max(top, Math.round(center) - 2);
-                y <= Math.min(bottom, Math.round(center) + 2);
-                y++) {
-            int at = (y - top) * w + seedX;
-            if (thickStrokeInk(
-                    gray, width, height, stemX + side * (inner + seedX), y, gap, threshold)) {
-                seen[at] = true;
-                queue[size++] = at;
-            }
-        }
-        if (size == 0) return -1;
-        int key = Integer.MAX_VALUE;
-        while (take < size) {
-            int at = queue[take++], x = at % w, y = at / w;
-            if (x == w - 1 || y == 0 || y == h - 1) return -1;
-            key = Math.min(key, (top + y) * width + stemX + side * (inner + x));
-            for (int dy = -1; dy <= 1; dy++)
-                for (int dx = -1; dx <= 1; dx++) {
-                    int nx = x + dx, ny = y + dy;
-                    if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                    int next = ny * w + nx;
-                    if (!seen[next]
-                            && thickStrokeInk(
-                                    gray,
-                                    width,
-                                    height,
-                                    stemX + side * (inner + nx),
-                                    top + ny,
-                                    gap,
-                                    threshold)) {
-                        seen[next] = true;
-                        queue[size++] = next;
-                    }
-                }
-        }
-        return key;
-    }
-
-    private static boolean thickStrokeInk(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        return thickStrokeInk(gray, width, height, x, y, gap, 170);
-    }
-
-    private static boolean thickStrokeInk(
-            byte[] gray, int width, int height, int x, int y, float gap, int threshold) {
-        if ((gray[y * width + x] & 255) >= threshold) return false;
-        int count = 1, radius = Math.max(3, Math.round(gap * .45f));
-        for (int dy = 1;
-                dy <= radius && y - dy >= 0 && (gray[(y - dy) * width + x] & 255) < threshold;
-                dy++) count++;
-        for (int dy = 1;
-                dy <= radius && y + dy < height && (gray[(y + dy) * width + x] & 255) < threshold;
-                dy++) count++;
-        return count >= Math.max(3, Math.ceil(gap * .30f));
     }
 
     /**
@@ -35671,8 +34883,8 @@ final class OmrScoreInterpreter {
         if (stem == null || Math.abs(stem[1] - head.centerY) < gap * 2.6f) return false;
         int root = stem[1] - stem[2] * Math.max(1, Math.round(gap * .13f));
         int shoulder = Math.round(gap * .8f);
-        if (!darkSymbolBand(labels, gray, width, height, stem[0] - shoulder, root, gap)
-                || !darkSymbolBand(labels, gray, width, height, stem[0] + shoulder, root, gap))
+        if (!RawBeamShapeEvidence.darkSymbolBand(labels, gray, width, height, stem[0] - shoulder, root, gap)
+                || !RawBeamShapeEvidence.darkSymbolBand(labels, gray, width, height, stem[0] + shoulder, root, gap))
             return false;
         boolean left = false, right = false;
         for (Component peer : heads) {
@@ -35685,40 +34897,12 @@ final class OmrScoreInterpreter {
                     || !filledBeamEndpointCore(gray, width, height, peer, gap)) continue;
             int[] other = directionalVoiceShaft(gray, width, height, peer, gap, stem[2]);
             if (!parallelEighthRail(gray, width, height, stem, other, gap)
-                    || !fullSingleBeamSymbolBand(labels, gray, width, height, stem, other, gap)
+                    || !RawBeamShapeEvidence.fullSingleBeamSymbolBand(labels, gray, width, height, stem, other, gap)
                     || detectBeamCount(labels, gray, width, height, peer, staff, heads, staffCount)
                             != 1) continue;
             if (dx < 0) left = true;
             else right = true;
             if (left && right) return true;
-        }
-        return false;
-    }
-
-    static boolean fullSingleBeamSymbolBand(
-            byte[] labels, byte[] gray, int width, int height, int[] a, int[] b, float gap) {
-        int[] left = a[0] < b[0] ? a : b;
-        int[] right = left == a ? b : a;
-        int inset = Math.max(1, Math.round(gap * .13f)) * a[2];
-        int margin = Math.max(3, Math.round(gap * .3f));
-        for (int x = left[0] + margin; x <= right[0] - margin; x++) {
-            float t = (x - left[0]) / (float) (right[0] - left[0]);
-            int center = Math.round(left[1] + t * (right[1] - left[1])) - inset;
-            if (!darkSymbolBand(labels, gray, width, height, x, center, gap)) return false;
-        }
-        return true;
-    }
-
-    private static boolean darkSymbolBand(
-            byte[] labels, byte[] gray, int width, int height, int x, int center, float gap) {
-        int reach = Math.max(2, Math.round(gap * .38f));
-        if (x < 0 || x >= width || center - reach < 0 || center + reach >= height) return false;
-        int minimum = Math.max(3, (int) Math.ceil(gap * .24f)), run = 0;
-        for (int y = center - reach; y <= center + reach; y++) {
-            int at = y * width + x;
-            if (labels[at] == OmrMeasurePostProcessor.SYMBOL && (gray[at] & 255) < 165) {
-                if (++run >= minimum) return true;
-            } else run = 0;
         }
         return false;
     }
@@ -35741,31 +34925,9 @@ final class OmrScoreInterpreter {
             int[] other = attachedRawStem(gray, width, height, peer, gap, 2, 170);
             if (other == null || other[2] != own[2]
                     || Math.abs(other[1] - peer.centerY) < gap * 3.4f) continue;
-            if (completeSlopedBeam(gray, width, height, own, other, gap)) return true;
+            if (RawBeamShapeEvidence.completeSlopedBeam(gray, width, height, own, other, gap)) return true;
         }
         return false;
-    }
-
-    private static boolean completeSlopedBeam(
-            byte[] gray, int width, int height, int[] own, int[] other, float gap) {
-        int[] left = own[0] < other[0] ? own : other;
-        int[] right = left == own ? other : own;
-        if (left[0] == right[0]) return false;
-        float slope = (right[1] - left[1]) / (float) (right[0] - left[0]);
-        if (Math.abs(slope) < .16f || Math.abs(slope) > .45f) return false;
-        int inside = Math.round(gap * .25f);
-        int core = Math.max(2, Math.round(gap * .18f));
-        boolean complete = true;
-        for (int x = left[0]; x <= right[0] && complete; x++) {
-            int y = Math.round(left[1] + slope * (x - left[0])) - own[2] * inside;
-            if (y - core < 0 || y + core >= height) {
-                complete = false;
-                break;
-            }
-            for (int dy = -core; dy <= core; dy++)
-                if ((gray[(y + dy) * width + x] & 255) >= 165) complete = false;
-        }
-        return complete;
     }
 
     private static boolean filledBeamEndpointCore(
@@ -38584,7 +37746,7 @@ final class OmrScoreInterpreter {
                     || fragment.maxY - fragment.minY + 1 > gap * .8f
                     || Math.abs(owner.centerY - fragment.centerY) > gap * 5
                     || Math.abs(shaft[1] - fragment.centerY) > gap * 1.25f
-                    || !completeSlopedBeam(gray, width, height, shaft, other, gap)) continue;
+                    || !RawBeamShapeEvidence.completeSlopedBeam(gray, width, height, shaft, other, gap)) continue;
             if (Math.abs(offset) <= gap * .24f) return true;
             if (fragment.area <= gap * gap * .28f && offset >= gap * .55f && offset <= gap
                     && Math.abs(shaft[0] - fragment.centerX) <= gap * .85f) {
@@ -40187,7 +39349,7 @@ final class OmrScoreInterpreter {
             if (faintStem == null) return 0;
         }
         int stemEnd =
-                findStemEnd(
+                StemStrokeEvidence.findStemEnd(
                         labels,
                         width,
                         bestX,
@@ -40312,7 +39474,7 @@ final class OmrScoreInterpreter {
             // 16th/32nd beams to the wrong note (the Boulevard regression).
             boolean staffLine =
                     gray != null
-                            && rowLabelCount(
+                            && StemStrokeEvidence.rowLabelCount(
                                             labels,
                                             width,
                                             y,
@@ -40322,7 +39484,7 @@ final class OmrScoreInterpreter {
                                     >= minimumHorizontal;
             int run =
                     gray == null
-                            ? horizontalRunAtStem(
+                            ? StemStrokeEvidence.horizontalRunAtStem(
                                     labels,
                                     width,
                                     y,
@@ -40331,7 +39493,7 @@ final class OmrScoreInterpreter {
                                     bestX,
                                     stemTolerance,
                                     allowedRunGap)
-                            : darkRunAtStem(
+                            : StemStrokeEvidence.darkRunAtStem(
                                     gray,
                                     width,
                                     y,
@@ -41532,7 +40694,7 @@ final class OmrScoreInterpreter {
             // beam beyond the gap. Lettering lacks this long, thick horizontal run.
             int longRows = 0;
             for (int y = start; (original[1] - y) * original[2] >= 0; y += original[2]) {
-                if (darkRunAtStem(
+                if (StemStrokeEvidence.darkRunAtStem(
                                 gray,
                                 width,
                                 y,
@@ -41553,7 +40715,7 @@ final class OmrScoreInterpreter {
         for (int y = Math.max(0, strict[1] - margin);
                 y <= Math.min(height - 1, strict[1] + margin);
                 y++) {
-            if (darkRunAtStem(gray, width, y, left, right, strict[0], margin, 1) >= gap * 1.5f)
+            if (StemStrokeEvidence.darkRunAtStem(gray, width, y, left, right, strict[0], margin, 1) >= gap * 1.5f)
                 run++;
             else run = 0;
             thick = Math.max(thick, run);
@@ -41638,7 +40800,7 @@ final class OmrScoreInterpreter {
         int thick = Math.max(3, (int) Math.ceil(gap * .3f));
         for (int y = first; y < first + thick; y++) {
             if (y >= height
-                    || darkRunAtStem(
+                    || StemStrokeEvidence.darkRunAtStem(
                                     gray,
                                     width,
                                     y,
@@ -41956,7 +41118,7 @@ final class OmrScoreInterpreter {
             int contiguousBeamRows = 0;
             for (int y = stemEnd; y < beamEnd; y++) {
                 if ((gray[y * width + x] & 255) < threshold
-                        && darkRunAtStem(
+                        && StemStrokeEvidence.darkRunAtStem(
                                         gray, width, y, Math.max(0, stemX - span),
                                         Math.min(width - 1, stemX + span), stemX, tolerance, 1)
                                 >= gap * 1.3f)
@@ -44481,7 +43643,7 @@ final class OmrScoreInterpreter {
             return false;
         return writtenValue != ScoreNoteEvent.DURATION_HALF
                 || shaft[2] != 1
-                || !(sideInkSeparatedFromDownstem(gray, width, height, shaft[0], shaft[1], gap)
+                || !(StemStrokeEvidence.sideInkSeparatedFromDownstem(gray, width, height, shaft[0], shaft[1], gap)
                         || detachedOneBesideDownstem(gray, width, height, shaft[0], shaft[1], gap))
                 || !ClosedWrittenHeadPocket.proved(
                         gray,
@@ -44534,57 +43696,17 @@ final class OmrScoreInterpreter {
             for (int y = flagTop; y <= one.bottom; y++) {
                 if ((gray[y * width + x] & 255) >= 215) continue;
                 if (y < top
-                        && (rawRuleBeyondFlag(gray, width, y, shaftX, gap, 230)
+                        && (StemStrokeEvidence.rawRuleBeyondFlag(gray, width, y, shaftX, gap, 230)
                                 || (y > 0
                                         && (gray[(y - 1) * width + x] & 255) >= 215
                                         && (gray[(y + 1) * width + x] & 255) <= 165
-                                        && rawRuleBeyondFlag(
+                                        && StemStrokeEvidence.rawRuleBeyondFlag(
                                                 gray, width, y + 1, shaftX, gap, 230)))) continue;
                 open = false;
                 break;
             }
             seam = open ? seam + 1 : 0;
             if (seam >= Math.max(2, Math.round(gap * .13f))) return true;
-        }
-        return false;
-    }
-
-    private static boolean sideInkSeparatedFromDownstem(
-            byte[] gray, int width, int height, int shaftX, int end, float gap) {
-        if (!Float.isFinite(gap) || gap < 8 || gap > 32) return false;
-        int left = shaftX + Math.max(2, Math.round(gap * .20f));
-        int right = shaftX + Math.round(gap * .54f);
-        int outside = shaftX + Math.round(gap * 1.5f);
-        int top = end - Math.round(gap * 2.3f);
-        if (left < 0 || right >= outside || outside >= width || top < 0 || end >= height)
-            return false;
-        int threshold = BeamInkThreshold.at(gray, width, height, shaftX, top, end, gap);
-        int paper = Math.min(225, threshold + 35);
-        boolean[] clear = new boolean[right - left + 1];
-        java.util.Arrays.fill(clear, true);
-        int maskedRows = 0;
-        int sideRows = 0;
-        for (int y = top; y <= end; y++) {
-            if (rawRuleBeyondFlag(gray, width, y, shaftX, gap, Math.min(235, paper + 25))) {
-                if (end - y < gap * 1.6f || ++maskedRows > Math.round(gap * .34f)) return false;
-                continue;
-            }
-            int row = y * width;
-            for (int x = left; x <= right; x++)
-                clear[x - left] &= (gray[row + x] & 255) >= paper;
-            for (int x = right + 1; x <= outside; x++) {
-                if ((gray[row + x] & 255) <= threshold) {
-                    sideRows++;
-                    break;
-                }
-            }
-        }
-        if (sideRows < Math.round(gap * .62f)) return false;
-        int needed = Math.max(2, Math.round(gap * .13f));
-        int run = 0;
-        for (boolean column : clear) {
-            run = column ? run + 1 : 0;
-            if (run >= needed) return true;
         }
         return false;
     }
@@ -44641,7 +43763,7 @@ final class OmrScoreInterpreter {
         if (pale && flagThreshold == 165) flagThreshold = 205;
         // A slur can return beside the shaft but continues around its free
         // endpoint to the other side. A flag is rooted at that endpoint.
-        if (curvePastStemEnd(gray, width, height, stemX, end, gap, upward, flagThreshold))
+        if (StemStrokeEvidence.curvePastStemEnd(gray, width, height, stemX, end, gap, upward, flagThreshold))
             return false;
         // A staff band can hide the hook's root; compensate only for that narrow occlusion.
         float rootDistance = gap * 1.15f;
@@ -44650,14 +43772,14 @@ final class OmrScoreInterpreter {
             int y = end + (upward ? step : -step);
             if (y >= 0
                     && y < height
-                    && rawRuleBeyondFlag(gray, width, y, stemX, gap, flagThreshold)) coveredRows++;
+                    && StemStrokeEvidence.rawRuleBeyondFlag(gray, width, y, stemX, gap, flagThreshold)) coveredRows++;
         }
         rootDistance += Math.min(coveredRows, Math.round(gap * .30f));
         int rows = 0, nearEnd = 0, bulge = 0, exterior = 0, rootRows = 0;
         for (int y = top; y <= bottom; y++) {
             if (Math.abs(y - head.centerY) < gap * .65f) continue;
             // Do not count staff/ledger strokes as the hook's side wall.
-            if (rowLabelCount(
+            if (StemStrokeEvidence.rowLabelCount(
                             labels,
                             width,
                             y,
@@ -44667,7 +43789,7 @@ final class OmrScoreInterpreter {
                     > gap) continue;
             // A staff rule can be painted as a generic symbol where a flag crosses
             // it. Its long continuation on both sides is still printed evidence.
-            if (rawRuleBeyondFlag(gray, width, y, stemX, gap, flagThreshold)) continue;
+            if (StemStrokeEvidence.rawRuleBeyondFlag(gray, width, y, stemX, gap, flagThreshold)) continue;
             int minX = right + 1, maxX = left - 1;
             for (int x = left; x <= right; x++) {
                 if ((gray[y * width + x] & 0xff) > flagThreshold
@@ -44702,161 +43824,6 @@ final class OmrScoreInterpreter {
                 && nearEnd >= Math.max(2, Math.round(gap * .16f))
                 && bulge >= Math.max(3, Math.round(gap * .30f))
                 && exterior <= Math.max(1, Math.round(rows * .15f));
-    }
-
-    private static boolean curvePastStemEnd(
-            byte[] gray,
-            int width,
-            int height,
-            int stemX,
-            int end,
-            float gap,
-            boolean upward,
-            int threshold) {
-        return curvePastStemEndSide(gray, width, height, stemX, end, gap, upward, threshold, -1)
-                || curvePastStemEndSide(gray, width, height, stemX, end, gap, upward, threshold, 1);
-    }
-
-    private static boolean curvePastStemEndSide(
-            byte[] gray,
-            int width,
-            int height,
-            int stemX,
-            int end,
-            float gap,
-            boolean upward,
-            int threshold,
-            int side) {
-        int direction = upward ? -1 : 1, previous = -1, first = -1, columns = 0;
-        for (int dx = Math.max(3, Math.round(gap * .3f));
-                dx <= Math.round(gap * (side == 1 ? 1.5f : 1.2f));
-                dx++) {
-            int x = stemX + side * dx;
-            if (x < 0 || x >= width) return false;
-            int found = -1;
-            for (int d = 2; d <= Math.round(gap * 1.8f); d++) {
-                int y = end + direction * d;
-                if (y < 0 || y >= height) continue;
-                if ((gray[y * width + x] & 255) <= threshold
-                        && (previous < 0 || Math.abs(d - previous) <= 2)) {
-                    found = d;
-                    break;
-                }
-            }
-            if (found < 0) {
-                if (side == 1 && first < 0 && dx < gap * .6f) continue;
-                return false;
-            }
-            if (first < 0) first = found;
-            previous = found;
-            columns++;
-        }
-        return columns >= Math.max(5, Math.round(gap * .8f)) && previous - first >= gap * .25f;
-    }
-
-    private static boolean rawRuleBeyondFlag(byte[] gray, int width, int y, int stemX, float gap) {
-        return rawRuleBeyondFlag(gray, width, y, stemX, gap, 165);
-    }
-
-    private static boolean rawRuleBeyondFlag(
-            byte[] gray, int width, int y, int stemX, float gap, int threshold) {
-        for (int direction : new int[] {-1, 1}) {
-            int samples = 0, ink = 0;
-            for (int dx = Math.round(gap * 2); dx <= Math.round(gap * 4); dx++) {
-                int x = stemX + direction * dx;
-                if (x < 0 || x >= width) continue;
-                samples++;
-                if ((gray[y * width + x] & 255) <= threshold) ink++;
-            }
-            if (samples < Math.max(6, Math.round(gap)) || ink < samples * .85f) return false;
-        }
-        return true;
-    }
-
-    private static int rowLabelCount(
-            byte[] labels, int width, int y, int left, int right, byte wanted) {
-        int count = 0;
-        for (int x = left; x <= right; x++) if (labels[y * width + x] == wanted) count++;
-        return count;
-    }
-
-    private static int findStemEnd(
-            byte[] labels, int width, int stemX, boolean upward, int top, int bottom) {
-        int end = upward ? bottom : top;
-        for (int y = top; y <= bottom; y++) {
-            boolean stem = false;
-            for (int dx = -2; dx <= 2; dx++) {
-                int x = stemX + dx;
-                if (x >= 0
-                        && x < width
-                        && labels[y * width + x] == OmrMeasurePostProcessor.STEM_OR_REST) {
-                    stem = true;
-                    break;
-                }
-            }
-            if (stem && (upward ? y < end : y > end)) end = y;
-        }
-        return end;
-    }
-
-    private static int darkRunAtStem(
-            byte[] gray,
-            int width,
-            int y,
-            int left,
-            int right,
-            int stemX,
-            int tolerance,
-            int allowedGap) {
-        int best = 0;
-        int clusterLeft = -1, clusterRight = -1, previousInk = -1;
-        for (int x = left; x <= right; x++) {
-            if ((gray[y * width + x] & 0xff) > 165) continue;
-            if (clusterLeft < 0 || x - previousInk > allowedGap + 1) {
-                if (clusterLeft >= 0
-                        && clusterLeft <= stemX + tolerance
-                        && clusterRight >= stemX - tolerance)
-                    best = Math.max(best, clusterRight - clusterLeft + 1);
-                clusterLeft = x;
-            }
-            clusterRight = x;
-            previousInk = x;
-        }
-        if (clusterLeft >= 0
-                && clusterLeft <= stemX + tolerance
-                && clusterRight >= stemX - tolerance)
-            best = Math.max(best, clusterRight - clusterLeft + 1);
-        return best;
-    }
-
-    private static int horizontalRunAtStem(
-            byte[] labels,
-            int width,
-            int y,
-            int left,
-            int right,
-            int stemX,
-            int tolerance,
-            int allowedGap) {
-        int best = 0;
-        int clusterLeft = -1, clusterRight = -1, previousInk = -1;
-        for (int x = left; x <= right; x++) {
-            if (labels[y * width + x] != OmrMeasurePostProcessor.STEM_OR_REST) continue;
-            if (clusterLeft < 0 || x - previousInk > allowedGap + 1) {
-                if (clusterLeft >= 0
-                        && clusterLeft <= stemX + tolerance
-                        && clusterRight >= stemX - tolerance)
-                    best = Math.max(best, clusterRight - clusterLeft + 1);
-                clusterLeft = x;
-            }
-            clusterRight = x;
-            previousInk = x;
-        }
-        if (clusterLeft >= 0
-                && clusterLeft <= stemX + tolerance
-                && clusterRight >= stemX - tolerance)
-            best = Math.max(best, clusterRight - clusterLeft + 1);
-        return best;
     }
 
     private static int countVertical(byte[] labels, int width, int x, int top, int bottom) {

@@ -6896,6 +6896,54 @@
       "reviewed_source_state": "working-tree",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveWordShapes.java"
     },
+    "MeasureBoundaryColumns.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureBoundaryColumns.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureBoundaryColumns.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share measure column and column score geometry without reordering the pass.",
+      "source_sha256": "b3029fb46aa9f19f7446fdfbc7aa228bbd9fbcafae9c7312ce76a2f11d26c1d5",
+      "source_normalized_sha256": "b3029fb46aa9f19f7446fdfbc7aa228bbd9fbcafae9c7312ce76a2f11d26c1d5",
+      "standalone_sha256": "90a2b43f6003fa659edfaa8b4ade6c9464197e48b12ca5cba42345c9560e2424",
+      "standalone_normalized_sha256": "90a2b43f6003fa659edfaa8b4ade6c9464197e48b12ca5cba42345c9560e2424"
+    },
+    "MeasureHeaderEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureHeaderEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureHeaderEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share header and courtesy meter recognition evidence.",
+      "source_sha256": "3b9d36dff30a6263216fe55bf3a367282218b35428ae1adc50cfd019b3d35b1f",
+      "source_normalized_sha256": "3b9d36dff30a6263216fe55bf3a367282218b35428ae1adc50cfd019b3d35b1f",
+      "standalone_sha256": "14f1d619b16d22f4d774141f194b85c1a709fdaf7a21d40910e4b56a92024371",
+      "standalone_normalized_sha256": "14f1d619b16d22f4d774141f194b85c1a709fdaf7a21d40910e4b56a92024371"
+    },
+    "StaffEndpointInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffEndpointInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffEndpointInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share raw staff endpoint and extent evidence.",
+      "source_sha256": "33623aba27f7237a6bb585acf950d0de4213b2cf06883e1d7c21be13a2056e67",
+      "source_normalized_sha256": "33623aba27f7237a6bb585acf950d0de4213b2cf06883e1d7c21be13a2056e67",
+      "standalone_sha256": "dd4dc89582f216a0bbdd9ec9a2d5e72888d721981fb4f30e74d854a8c39c9489",
+      "standalone_normalized_sha256": "dd4dc89582f216a0bbdd9ec9a2d5e72888d721981fb4f30e74d854a8c39c9489"
+    },
+    "StaffMeterCounterInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffMeterCounterInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffMeterCounterInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share staff meter-counter raster kernels.",
+      "source_sha256": "cf2e3368ff622c5f7dca73c5afcd175e3277c3ba0641421980bb4d1dc4c29b19",
+      "source_normalized_sha256": "cf2e3368ff622c5f7dca73c5afcd175e3277c3ba0641421980bb4d1dc4c29b19",
+      "standalone_sha256": "8b6ff37c8b4260c9913b1e1fd21d444f344a8d974af5f01d3993afb6dab106f3",
+      "standalone_normalized_sha256": "8b6ff37c8b4260c9913b1e1fd21d444f344a8d974af5f01d3993afb6dab106f3"
+    },
     "OmrMeasurePostProcessor.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OmrMeasurePostProcessor.java",
       "antialiased_stem_barline_review": {
@@ -6960,6 +7008,54 @@
         "shared_block_lf_sha256": "aedb4db11ca6f955fc3b09f13bd36c8a34ffc3863c13c0ef56f7dab016c2d847"
       },
       "spare_manuscript_staff_review_note": "Ports the staff geometry predicate and synthetic controls. A trailing unbarred staff following a system with note evidence needs musical ink to add time. Ledger notes and raw rest or stem ink preserve that staff. Real empty printed systems retain their established behavior. No new dependency, cache format, or model."
+    },
+    "PrintedStaffRuleEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffRuleEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedStaffRuleEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share printed staff-rule raster evidence.",
+      "source_sha256": "8baa4e4d15c186401deb6d60350c857fbd9a4a2abd48d6e08126d8bdfc2b48a7",
+      "source_normalized_sha256": "8baa4e4d15c186401deb6d60350c857fbd9a4a2abd48d6e08126d8bdfc2b48a7",
+      "standalone_sha256": "beb25b86c62abcd20ca142a3bc099c20d98bc196591bb411839a5943218991e9",
+      "standalone_normalized_sha256": "beb25b86c62abcd20ca142a3bc099c20d98bc196591bb411839a5943218991e9"
+    },
+    "RawBeamShapeEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawBeamShapeEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawBeamShapeEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share raw beam shape tests with existing raster inputs.",
+      "source_sha256": "a966f124732fb353c0f0226e515a634544aa08006f0ea70342ba81a5a6bbf22b",
+      "source_normalized_sha256": "a966f124732fb353c0f0226e515a634544aa08006f0ea70342ba81a5a6bbf22b",
+      "standalone_sha256": "c65f72ce8160bcbd1712e990e5bb484781c9df1ab52f4a2b4840b50c4f5686d6",
+      "standalone_normalized_sha256": "c65f72ce8160bcbd1712e990e5bb484781c9df1ab52f4a2b4840b50c4f5686d6"
+    },
+    "WrittenRestAttackOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenRestAttackOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenRestAttackOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share written rest and attack ownership checks.",
+      "source_sha256": "a7181c01fe2435b70dad5bb3d4a25d23135498bdfaf5527bc82428ccd0d9bbc1",
+      "source_normalized_sha256": "a7181c01fe2435b70dad5bb3d4a25d23135498bdfaf5527bc82428ccd0d9bbc1",
+      "standalone_sha256": "3d1bc35501e7d0c3e540928c55af59d236852f66e7b33cecc61995ad17bac709",
+      "standalone_normalized_sha256": "3d1bc35501e7d0c3e540928c55af59d236852f66e7b33cecc61995ad17bac709"
+    },
+    "StemStrokeEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/StemStrokeEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StemStrokeEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share raster stroke and stem evidence.",
+      "source_sha256": "feb6a1f4e795a146a61781eff08d5d1e8bb5a0d84e1920c5334c9083bfbf3da8",
+      "source_normalized_sha256": "feb6a1f4e795a146a61781eff08d5d1e8bb5a0d84e1920c5334c9083bfbf3da8",
+      "standalone_sha256": "da3e3d554e0b982a3b3b0a8cc7e0730d4e554a552f135ec37378912ff809c783",
+      "standalone_normalized_sha256": "da3e3d554e0b982a3b3b0a8cc7e0730d4e554a552f135ec37378912ff809c783"
     },
     "OmrScoreInterpreter.java": {
       "raw_flat_geometry_review": {
@@ -7186,6 +7282,18 @@
         "standalone_lf_sha256": "4219e6b3655c98f0cec1f5c9125d266e5dbee183ac17e04826a7cab6334e449e",
         "scope": "Matching bilateral staff-rule proof before counting partially sampled rows in detached-flag recovery. Existing fixture covers retained true detached flags; original synthetic regression demonstrates a staff rule cannot supply one. Prior whole-file drift remains recorded."
       }
+    },
+    "OnnxOcrSessionCalls.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OnnxOcrSessionCalls.java",
+      "standalone_path": "optional/ocr/java/io/github/luckolite/interpreter/OnnxOcrSessionCalls.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share ORT tensor scopes, invocation and artifact checking with the runtime-specific request capability.",
+      "source_sha256": "a21804adfd13c913bbe4e5585f04735d69f779f80a1f8418b780384234a8d983",
+      "source_normalized_sha256": "a21804adfd13c913bbe4e5585f04735d69f779f80a1f8418b780384234a8d983",
+      "standalone_sha256": "9a003a16db68fe22b57f7825cb7cd2936d90790e586e9a0527a3366aff41d299",
+      "standalone_normalized_sha256": "9a003a16db68fe22b57f7825cb7cd2936d90790e586e9a0527a3366aff41d299"
     },
     "OnnxOcrInference.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OnnxOcrInference.java",
@@ -7711,6 +7819,18 @@
       "current_source_review": "Exact paired ornament delta and original synthetic controls, with private saved input and playback verified outside Git.",
       "app_optimization_port_review": "Reuses connected ink components while retaining platform-owned candidate and timing handling.",
       "shared_ornament_review": "Namespace-equivalent geometry, ownership and template dispatch. ConnectedTrillPolicy preserves the existing peer-prefix and extension-evidence behavior of each build."
+    },
+    "OcrRasterPacking.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OcrRasterPacking.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OcrRasterPacking.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share OCR crop, scale and tensor packing operations.",
+      "source_sha256": "7f8fa4c5e2427a046e780e739896126b01ba904eab83d61cafde0593fb4aa8ea",
+      "source_normalized_sha256": "7f8fa4c5e2427a046e780e739896126b01ba904eab83d61cafde0593fb4aa8ea",
+      "standalone_sha256": "93e727e88cbedc50620e5f947975984a2cda97099eee7f6fbf652459c2e38de4",
+      "standalone_normalized_sha256": "93e727e88cbedc50620e5f947975984a2cda97099eee7f6fbf652459c2e38de4"
     },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
@@ -9117,6 +9237,18 @@
       "standalone_sha256": "a70e109462be0226b474c7f93cbdfa677a81280401b43508179843d66cd0d9a0",
       "standalone_normalized_sha256": "a70e109462be0226b474c7f93cbdfa677a81280401b43508179843d66cd0d9a0",
       "app_optimization_port_review": "Checks the exact paper percentile through a counted threshold while preserving source-only shaft direction."
+    },
+    "PrintedSystemNumberEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSystemNumberEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share clipped-ink crop expansion, validated raster and repeated-reading agreement.",
+      "source_sha256": "c1a12eb8c85073f1bb4e88c58b544ad98fa73de29825780786d7a04d17c61a98",
+      "source_normalized_sha256": "c1a12eb8c85073f1bb4e88c58b544ad98fa73de29825780786d7a04d17c61a98",
+      "standalone_sha256": "342a7faedde4e941a1140d21c683ec699e3f8d68ce90bada30d43e4564f5c815",
+      "standalone_normalized_sha256": "342a7faedde4e941a1140d21c683ec699e3f8d68ce90bada30d43e4564f5c815"
     },
     "PrintedSystemNumberOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberOcr.java",

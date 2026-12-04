@@ -23,7 +23,7 @@ public final class NarrowPairedBeamTest {
     }
 
     boolean matches(byte[] gray, int[] a, int[] b, float y) {
-        return OmrScoreInterpreter.narrowParallelBeamInk(gray, W, H, a, b, 96, y, G);
+        return RawBeamShapeEvidence.narrowParallelBeamInk(gray, W, H, a, b, 96, y, G);
     }
 
     @Test

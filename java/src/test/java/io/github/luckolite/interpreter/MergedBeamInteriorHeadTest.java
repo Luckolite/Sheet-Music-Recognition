@@ -83,14 +83,14 @@ public class MergedBeamInteriorHeadTest {
     public void aShortDarkMarkIsNotAnExtendedBeam() {
         Arrays.fill(gray, (byte) 255);
         rect(90, 108, 22, 21);
-        assertFalse(OmrScoreInterpreter.mergedBeamStrip(gray, w, h, 100, 117, 14));
+        assertFalse(RawBeamShapeEvidence.mergedBeamStrip(gray, w, h, 100, 117, 14));
     }
 
     @Test
     public void aThinStaffRuleIsNotAMergedBeam() {
         Arrays.fill(gray, (byte) 255);
         rect(30, 116, 260, 3);
-        assertFalse(OmrScoreInterpreter.mergedBeamStrip(gray, w, h, 100, 117, 14));
+        assertFalse(RawBeamShapeEvidence.mergedBeamStrip(gray, w, h, 100, 117, 14));
     }
 
     @Test

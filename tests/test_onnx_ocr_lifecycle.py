@@ -15,18 +15,19 @@ build_java = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(build_java)
 
 
-def fault_instrumented_copy(raw):
+def fault_instrumented_copies(raw, raw_calls):
     """Replace only verification IO and dictionary IO in an isolated test copy."""
     text = raw.decode('utf-8')
-    verifier = re.search(r'    private static String verify\(.*?(?=    public List<String> dictionary)', text, re.S)
+    calls = raw_calls.decode('utf-8')
+    verifier = re.search(r'    static String verify\(.*?\n    }\n', calls, re.S)
     if verifier is None:
         raise AssertionError('Checksum verifier boundary must be unique')
     original_verify = verifier.group(0)
     if 'Unrecognized OCR artifact checksum' not in original_verify:
         raise AssertionError('Only the known verifier body may be replaced')
-    verify_hook = ('    private static String verify(String path, java.util.Set<String> allowed) throws Exception {\n'
+    verify_hook = ('    static String verify(String path, java.util.Set<String> allowed) throws Exception {\n'
                    '        return ai.onnxruntime.FakeOrt.verify(path, allowed);\n'
-                   '    }\n\n')
+                   '    }\n')
     dictionary = re.compile(
         r'java\.nio\.file\.Files\.readAllLines\(\s*'
         r'new java\.io\.File\(recognizerPath\s*\+\s*"\.dictionary"\)\.toPath\(\),\s*'
@@ -41,20 +42,22 @@ def fault_instrumented_copy(raw):
     load_hook = 'ai.onnxruntime.FakeOrt.events.add("load:" + library);'
     if text.count(load) != 1:
         raise AssertionError('Native library loading must have one entry point')
-    instrumented = (text.replace(original_verify, verify_hook, 1)
-                    .replace(original_dictionary, dictionary_hook, 1).replace(load, load_hook, 1))
-    restored = (instrumented.replace(verify_hook, original_verify, 1)
-                .replace(dictionary_hook, original_dictionary, 1).replace(load_hook, load, 1))
-    if restored.encode('utf-8') != raw:
-        raise AssertionError('Reversing the two test-only IO hooks must restore exact source bytes')
-    return instrumented.encode('utf-8')
+    instrumented = text.replace(original_dictionary, dictionary_hook, 1).replace(load, load_hook, 1)
+    instrumented_calls = calls.replace(original_verify, verify_hook, 1)
+    restored = instrumented.replace(dictionary_hook, original_dictionary, 1).replace(load_hook, load, 1)
+    restored_calls = instrumented_calls.replace(verify_hook, original_verify, 1)
+    if restored.encode('utf-8') != raw or restored_calls.encode('utf-8') != raw_calls:
+        raise AssertionError('Reversing the test hooks must restore both exact source files')
+    return instrumented.encode('utf-8'), instrumented_calls.encode('utf-8')
 
 
 class OnnxOcrLifecycleTest(unittest.TestCase):
     def test_constructor_and_close_preserve_ownership_and_primary_failure(self):
         binding = ROOT / 'optional/ocr/java/io/github/luckolite/interpreter/OnnxOcrInference.java'
+        calls = binding.with_name('OnnxOcrSessionCalls.java')
         raw = binding.read_bytes()
-        instrumented = fault_instrumented_copy(raw)
+        raw_calls = calls.read_bytes()
+        instrumented, instrumented_calls = fault_instrumented_copies(raw, raw_calls)
         fixtures = sorted((ROOT / 'tests/fixtures/ocr_lifecycle/java').rglob('*.java'))
         self.assertEqual(8, len(fixtures))
         with tempfile.TemporaryDirectory(prefix='ocr lifecycle ') as folder:
@@ -62,10 +65,12 @@ class OnnxOcrLifecycleTest(unittest.TestCase):
             source = work / 'source/io/github/luckolite/interpreter/OnnxOcrInference.java'
             source.parent.mkdir(parents=True)
             source.write_bytes(instrumented)
+            source_calls = source.with_name(calls.name)
+            source_calls.write_bytes(instrumented_calls)
             classes = work / 'classes'
             classes.mkdir()
             arguments = ['--release', '17', '-encoding', 'UTF-8', '-d', str(classes),
-                         str(source), *map(str, fixtures)]
+                         str(source), str(source_calls), *map(str, fixtures)]
             argument_file = work / 'javac arguments.txt'
             argument_file.write_text('\n'.join(json.dumps(arg.replace('\\', '/')) for arg in arguments) + '\n', encoding='utf-8')
             compiled = subprocess.run([build_java.jdk_tool('javac'), '-J-XX:ActiveProcessorCount=1',
@@ -103,6 +108,7 @@ class OnnxOcrLifecycleTest(unittest.TestCase):
             self.assertEqual(0, windows.returncode, windows.stdout)
             self.assertIn('WINDOWS_FUSED_LIFECYCLE_PASS cases=4', windows.stdout)
         self.assertEqual(raw, binding.read_bytes(), 'Fault hooks must never alter the optional binding')
+        self.assertEqual(raw_calls, calls.read_bytes(), 'Fault hooks must never alter the shared calls')
 
 
 if __name__ == '__main__':

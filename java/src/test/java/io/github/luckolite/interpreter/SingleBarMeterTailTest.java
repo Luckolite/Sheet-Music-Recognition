@@ -32,7 +32,7 @@ public class SingleBarMeterTailTest {
     }
 
     private boolean tail(RasterMeterReadingsTest.Page p) {
-        return OmrMeasurePostProcessor.courtesySignatureTail(
+        return MeasureHeaderEvidence.courtesySignatureTail(
                 p.labels,
                 p.gray,
                 p.w,
