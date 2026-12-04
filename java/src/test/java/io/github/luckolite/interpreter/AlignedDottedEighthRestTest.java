@@ -54,7 +54,7 @@ public class AlignedDottedEighthRestTest {
 
     private List<ScoreRestEvent> recover(
             List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, byte[] source) {
-        return SixteenthRestDetector.recoverAlignedDottedEighths(
+        return PrintedEighthRestRecovery.recoverAlignedDottedEighths(
                 existing, notes, measures, staffs, labels, gray, source, WIDTH, HEIGHT);
     }
 

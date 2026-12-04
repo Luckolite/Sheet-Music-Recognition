@@ -14953,13 +14953,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedTripletDotOwnership.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrappedTripletDotOwnership.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_app_commit": "ee648c496748007175986e0e38fde217c6ff988b",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared wrapped-triplet augmentation and ledger ownership checks.",
-      "source_sha256": "0f82ba372ccba000d9a1dffe7545a0a54bf8a6c7a92cf2cbe88561e19deb9aa9",
-      "source_normalized_sha256": "0f82ba372ccba000d9a1dffe7545a0a54bf8a6c7a92cf2cbe88561e19deb9aa9",
-      "standalone_sha256": "03940e7de83eb515de8808d9c79f1fed1beed04d43bf05014e8b0f07be750f8e",
-      "standalone_normalized_sha256": "03940e7de83eb515de8808d9c79f1fed1beed04d43bf05014e8b0f07be750f8e"
+      "parallel_interpreter_review": "Shared printed sharp and high-ledger dot proofs with unchanged raster thresholds and direct calls.",
+      "source_sha256": "333b3970e39f3d32d2a41cc47eada797df53ce7f5dd1f5e32c10e18553a028b2",
+      "source_normalized_sha256": "333b3970e39f3d32d2a41cc47eada797df53ce7f5dd1f5e32c10e18553a028b2",
+      "standalone_sha256": "9c276554525b5372e67c537117c86560ceae554d6eae12b16fc00f7d419d55cc",
+      "standalone_normalized_sha256": "9c276554525b5372e67c537117c86560ceae554d6eae12b16fc00f7d419d55cc"
     },
     "ClosedArpeggioTripletEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedArpeggioTripletEvidence.java",
@@ -16095,13 +16095,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreWrittenVoiceClocks.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreWrittenVoiceClocks.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "reviewed_app_commit": "ee648c496748007175986e0e38fde217c6ff988b",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
-      "source_sha256": "762a4ef1ead5102e71db3f61c7cfcce00c0f7fd37b57fb04131a6748b5be4e63",
-      "source_normalized_sha256": "762a4ef1ead5102e71db3f61c7cfcce00c0f7fd37b57fb04131a6748b5be4e63",
-      "standalone_sha256": "f9ad53459f5ac34360fb3275b50b97790c82519860d55cd985f8a89c235570c3",
-      "standalone_normalized_sha256": "f9ad53459f5ac34360fb3275b50b97790c82519860d55cd985f8a89c235570c3"
+      "parallel_interpreter_review": "Shared opening bass, duple and common-time proof while retaining original timing-session order and nested result record owners.",
+      "source_sha256": "2b11efb703dafd7564f0addca098947bba846190efedd36b03d34b2ea65ece15",
+      "source_normalized_sha256": "2b11efb703dafd7564f0addca098947bba846190efedd36b03d34b2ea65ece15",
+      "standalone_sha256": "21ad579d1c429c431c24099e90805d92f8ff31b02018503334fd6e56862439c1",
+      "standalone_normalized_sha256": "21ad579d1c429c431c24099e90805d92f8ff31b02018503334fd6e56862439c1"
     },
     "ScoreCrossStaffAttackClock.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreCrossStaffAttackClock.java",
@@ -16429,25 +16429,25 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchRasterEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffPitchRasterEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "676b79bb44c8520370ae8f55b9d9ceee0d3ecaf8",
+      "reviewed_app_commit": "ee648c496748007175986e0e38fde217c6ff988b",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared staff pitch raster side evidence with original phase scans.",
-      "source_sha256": "4f485ea4ff9d393c16515015d426b439a8e5717c245e140cb119903669db0963",
-      "source_normalized_sha256": "4f485ea4ff9d393c16515015d426b439a8e5717c245e140cb119903669db0963",
-      "standalone_sha256": "e8e8493fa5fc38809bd2c2f44f2a7925ba390a099c0114fc8f61bc645b26f2c5",
-      "standalone_normalized_sha256": "e8e8493fa5fc38809bd2c2f44f2a7925ba390a099c0114fc8f61bc645b26f2c5"
+      "parallel_interpreter_review": "Shared straight staff-rule proofs, preserving the original stepping and packed raster reads.",
+      "source_sha256": "14905565c9a4cf15b266c1e3544378380f499ea2785ee153e20bf5d012459d7e",
+      "source_normalized_sha256": "14905565c9a4cf15b266c1e3544378380f499ea2785ee153e20bf5d012459d7e",
+      "standalone_sha256": "688a50f6cb47128b54254c0f746c169d295afcaf7793c26863394f6e3519d12c",
+      "standalone_normalized_sha256": "688a50f6cb47128b54254c0f746c169d295afcaf7793c26863394f6e3519d12c"
     },
     "StaffPitchTracking.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchTracking.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffPitchTracking.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "4adfc8062a2b6f160611e7643744e8872f4bd5d4",
+      "reviewed_app_commit": "ee648c496748007175986e0e38fde217c6ff988b",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared pitch tracking window orchestration preserving both raster providers and local retry caches.",
-      "source_sha256": "09bd49bb15178bac632bd5acd6314b09103bf0893eb7cd200fcca79e3cd7eba8",
-      "source_normalized_sha256": "09bd49bb15178bac632bd5acd6314b09103bf0893eb7cd200fcca79e3cd7eba8",
-      "standalone_sha256": "9b20cfc97e0d4ac8939952daf44b21dabb0e3c8c5c0de6a25165119a76827912",
-      "standalone_normalized_sha256": "9b20cfc97e0d4ac8939952daf44b21dabb0e3c8c5c0de6a25165119a76827912"
+      "parallel_interpreter_review": "Direct straight staff-rule calls use the shared raster evidence owner with unchanged arguments.",
+      "source_sha256": "fd7d031127732308ef15eb290210e2577282daf70defa6c4f49eee1846bf8d4a",
+      "source_normalized_sha256": "fd7d031127732308ef15eb290210e2577282daf70defa6c4f49eee1846bf8d4a",
+      "standalone_sha256": "728d976d0e36f140b109fae57f3a9951ae9eac0c4fd7e11dbf018f8eb47dc286",
+      "standalone_normalized_sha256": "728d976d0e36f140b109fae57f3a9951ae9eac0c4fd7e11dbf018f8eb47dc286"
     },
     "StaffLocalRules.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffLocalRules.java",
@@ -16852,6 +16852,18 @@
       "source_normalized_sha256": "ff5e33c3883669950002f0f00607a9bc894712a8e74e4c4f7134ad3ad52419e2",
       "standalone_sha256": "a74fb4a4dd717586275058c965a81c84bcdd2175cf030d0e137b42e0b570bf68",
       "standalone_normalized_sha256": "a74fb4a4dd717586275058c965a81c84bcdd2175cf030d0e137b42e0b570bf68"
+    },
+    "PrintedEighthRestRecovery.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedEighthRestRecovery.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedEighthRestRecovery.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "ee648c496748007175986e0e38fde217c6ff988b",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed eighth-rest recovery from the existing aligned and lowered rest proofs.",
+      "source_sha256": "dffa608cb07cabeb96acfcf6ad0e3946d0434cb00f9741a2e7ce72ac24f41f41",
+      "source_normalized_sha256": "dffa608cb07cabeb96acfcf6ad0e3946d0434cb00f9741a2e7ce72ac24f41f41",
+      "standalone_sha256": "7f37a67183452b0f5f5f6fc3b5cea88f524a646b8493c1082971f4fb16fdde64",
+      "standalone_normalized_sha256": "7f37a67183452b0f5f5f6fc3b5cea88f524a646b8493c1082971f4fb16fdde64"
     }
   },
   "finite_curved_approach_review": {

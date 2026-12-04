@@ -3720,7 +3720,7 @@ final class OmrScoreInterpreter {
                 for (var staff : restStaffs) {
                     if (staff.index() != event.staffIndex() || staff.count() != event.staffCount()
                             || Math.abs(staff.bottom() - head.centerY) > gap * 1.3f) continue;
-                    var rest = SixteenthRestDetector.loweredLeadingEighth(
+                    var rest = PrintedEighthRestRecovery.loweredLeadingEighth(
                             gray, width, height, measures, result, staff, event, head.centerX);
                     if (rest == null) continue;
                     loweredRestAliases.add(note);
@@ -3770,7 +3770,7 @@ final class OmrScoreInterpreter {
                 rests, result, measures, labels, gray, annotationGray, width, height);
         rests = recoverOpeningQuarterRest(annotationGray == null ? gray : annotationGray, width, height,
                 measures, restStaffs, result, rests);
-        rests = SixteenthRestDetector.recoverAlignedDottedEighths(rests, result, measures, restStaffs,
+        rests = PrintedEighthRestRecovery.recoverAlignedDottedEighths(rests, result, measures, restStaffs,
                 labels, gray, annotationGray, width, height);
         if (!dottedHollowChordHeads.isEmpty()) {
             var distinctRests = new ArrayList<ScoreRestEvent>(rests.size());

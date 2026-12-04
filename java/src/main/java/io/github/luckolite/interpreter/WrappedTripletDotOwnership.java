@@ -36,6 +36,53 @@ final class WrappedTripletDotOwnership {
         return false;
     }
 
+    /** A printed sharp can sit slightly off-center in the apparent dot window. */
+    static boolean closedBarSharpOwnsDot(
+            byte[] gray,
+            byte[] labels,
+            int width,
+            int height,
+            WrappedTripletDotInk.Center core,
+            float nextX,
+            float nextY,
+            float gap) {
+        int y = core.y();
+        int offset = y * width;
+        if (labels[offset + core.x()] != OmrMeasurePostProcessor.CLEF_OR_KEY
+                || nextX - core.x() < gap * 1.35f
+                || nextX - core.x() > gap * 2.15f
+                || y - nextY < gap * .80f
+                || y - nextY > gap * 1.55f) return false;
+        int tolerance = Math.round(gap * .12f);
+        int left = Math.max(0, core.x() - tolerance);
+        int right = Math.min(width - 1, core.x() + tolerance);
+        for (int x = left; x <= right; x++) {
+            if (labels[offset + x] == OmrMeasurePostProcessor.CLEF_OR_KEY
+                    && (gray[offset + x] & 255) < 150
+                    && OmrScoreInterpreter.printedSharpBeforeDyad(
+                            gray, width, height, x, nextX, nextY, gap)) return true;
+        }
+        return false;
+    }
+
+    /** A short, head-connected ledger tip belongs to the printed pitch. */
+    static boolean highLedgerOwnsDot(
+            byte[] gray,
+            byte[] labels,
+            int width,
+            int height,
+            MeasureRegion bar,
+            float headX,
+            float headY,
+            WrappedTripletDotInk.Center core,
+            float gap) {
+        float staffTop = bar.bottom() * height - gap * 6.1f;
+        return headY < staffTop - gap * .8f
+                && labels[core.y() * width + core.x()] == OmrMeasurePostProcessor.SYMBOL
+                && Math.abs(headY - core.y()) <= gap * .25f
+                && WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, headX, headY, core, gap, .48f);
+    }
+
     /** The dot-window stroke belongs to the next attack's literal natural sign. */
     static boolean naturalOwnsDot(
             byte[] gray,

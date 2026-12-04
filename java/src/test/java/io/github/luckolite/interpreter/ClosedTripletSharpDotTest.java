@@ -37,7 +37,7 @@ public class ClosedTripletSharpDotTest {
     }
 
     private static boolean owns(byte[] gray, byte[] labels, WrappedTripletDotInk.Center center) {
-        return WrappedEighthTriplets.closedBarSharpOwnsDot(
+        return WrappedTripletDotOwnership.closedBarSharpOwnsDot(
                 gray, labels, WIDTH, HEIGHT, center, NEXT_X, NEXT_Y, GAP);
     }
 

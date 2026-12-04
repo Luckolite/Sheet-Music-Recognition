@@ -10,6 +10,59 @@ import java.util.List;
 final class StaffPitchRasterEvidence {
     private StaffPitchRasterEvidence() {}
 
+    static boolean straightRules(
+            byte[] gray, int width, int height, float bottom, float gap) {
+        return straightRules(gray, width, height, bottom, gap, false);
+    }
+
+    static boolean straightRules(
+            byte[] gray, int width, int height, float bottom, float gap, boolean throughout) {
+        int radius = Math.max(2, Math.round(gap * .3f)),
+                flank = Math.max(2, Math.round(gap * .32f));
+        // Broad evidence from all five original rules outweighs a few narrow
+        // strips where darker beams displace a faded outer rule. Do not require
+        // complete semantic labels: curved scans can lose entire labelled rules.
+        int first = Math.round(width * .1f), last = Math.round(width * .94f);
+        int extent = last - first, samples = (extent + 1) / 2;
+        if (samples < 24) return false;
+        int regions = throughout ? 4 : 1;
+        for (int line = 0; line < 5; line++) {
+            int row = Math.round(bottom - line * gap);
+            int top = Math.max(flank, row - radius), end = Math.min(height - 1 - flank, row + radius);
+            if (top > end) return false;
+            int center = Math.max(top, Math.min(row, end));
+            int total = 0, start = 0;
+            for (int region = 0; region < regions; region++) {
+                // The original samples are spaced two pixels apart. Round each
+                // quarter boundary up to the next sample on that same lattice.
+                int stop = region + 1 == regions ? samples : (int) (((long) (region + 1) * extent + 7) / 8);
+                int length = stop - start, count = 0;
+                if (throughout && length < 6) return false;
+                for (int index = start; index < stop;) {
+                    int n = Math.min(32, stop - index), x = first + index * 2;
+                    int columns = 2 * n - 1;
+                    long sampled = 0x5555555555555555L >>> (64 - 2 * n);
+                    // Sample the predicted rule first so a clear straight line needs one row.
+                    long supported = sampled & PackedGrayInk.contrastMask(
+                            gray, center * width + x, columns, flank * width, 205);
+                    for (int y = top; y <= end && supported != sampled; y++)
+                        if (y != center)
+                            supported |= sampled & PackedGrayInk.contrastMask(
+                                    gray, y * width + x, columns, flank * width, 205);
+                    count += Long.bitCount(supported);
+                    index += n;
+                    if (!throughout && count >= samples * .8f) break;
+                    if (count + (stop - index) < length * .8f) return false;
+                }
+                if (throughout && count < length * .8f) return false;
+                total += count;
+                start = stop;
+            }
+            if (total < samples * .8f) return false;
+        }
+        return true;
+    }
+
     /** Recalibrate a straight semantic seed only when widely separated complete
      * printed groups agree on the same staff. Faded rules need contrast evidence,
      * not a darker global ink threshold. */
@@ -18,7 +71,7 @@ final class StaffPitchRasterEvidence {
         if (labels == null || gray == null || gap < 3) return null;
         float[] broad = broadStraightPitch(gray, width, height, bottom, gap);
         if (broad != null) return broad;
-        if (!StaffPitchTrack.straightRules(gray, width, height, bottom, gap)) return null;
+        if (!straightRules(gray, width, height, bottom, gap)) return null;
         List<float[]> samples = new ArrayList<>();
         for (int i = 0; i < 13; i++) {
             float x = width * (.15f + i * .06f);

@@ -42,7 +42,7 @@ public class LoweredLeadingEighthRestTest {
     }
 
     private static ScoreRestEvent read(byte[] gray) {
-        return SixteenthRestDetector.loweredLeadingEighth(gray, W, H, MEASURES, NOTES, STAFF, BULB, 300);
+        return PrintedEighthRestRecovery.loweredLeadingEighth(gray, W, H, MEASURES, NOTES, STAFF, BULB, 300);
     }
 
     @Test

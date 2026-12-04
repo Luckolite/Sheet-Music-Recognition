@@ -7,11 +7,11 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 
+import static io.github.luckolite.interpreter.StaffPitchRasterEvidence.straightRules;
 import static io.github.luckolite.interpreter.StaffPitchTrack.USES_STRIDED_TRACK_WINDOWS;
 import static io.github.luckolite.interpreter.StaffPitchTrack.completeRules;
 import static io.github.luckolite.interpreter.StaffPitchTrack.contrastCount;
 import static io.github.luckolite.interpreter.StaffPitchTrack.needsContrast;
-import static io.github.luckolite.interpreter.StaffPitchTrack.straightRules;
 
 /** Tracks complete five-line windows across the page with the platform raster layout. */
 final class StaffPitchTracking {

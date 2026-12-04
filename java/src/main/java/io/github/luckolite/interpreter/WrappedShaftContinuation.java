@@ -65,7 +65,7 @@ final class WrappedShaftContinuation {
                 var dot = WrappedTripletDotInk.uniqueCore(
                         gray, width, height, x[i - 1], y[i - 1], x[i], gap);
                 if (dot != null && (labels == null
-                        || !WrappedEighthTriplets.highLedgerOwnsDot(
+                        || !WrappedTripletDotOwnership.highLedgerOwnsDot(
                                 gray, labels, width, height, bar, x[i - 1], y[i - 1], dot, gap)))
                     return null;
             }
