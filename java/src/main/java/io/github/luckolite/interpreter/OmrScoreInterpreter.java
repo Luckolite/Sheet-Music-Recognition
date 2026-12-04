@@ -432,6 +432,9 @@ final class OmrScoreInterpreter {
                         recoveredGraceCaps.add(cap);
             }
         }
+        var compactGraceRails = recoverAttachedGracePairs(gray, annotationGray, width, height, staffs,
+                originalHeads, symbolComponents, rawHeadComponents, recoveredCreaseGraces,
+                recoveredFadedHeads, recoveredFilledFragmentHeads);
         rawHeadComponents.removeAll(recoveredGraceCaps);
         for (int first = 0; first < rawHeadComponents.size(); first++) {
             Component a = rawHeadComponents.get(first);
@@ -1978,6 +1981,8 @@ final class OmrScoreInterpreter {
                             width, height, head, closest, heads);
             Staff staff = stoppedLedger || bassSpaceHead ? closest : staffForHead(labels, gray, width, height, staffs, head);
             if (staff == null) continue;
+            if (recoveredFadedHeads.contains(head) && !recoveredCreaseGraces.containsKey(head)
+                    && onCompactGraceRail(head, compactGraceRails)) continue;
             if (isHeavyRestCount(gray, width, height, head, staff)) continue;
             if (semanticFlagPocketHead(labels, gray, width, height, head, staff, heads)) continue;
             if (dashedOpeningStaffHead(annotationGray, width, height, head, staff, measures)) continue;
@@ -3511,7 +3516,8 @@ final class OmrScoreInterpreter {
         for (DetectedNote note : joined) {
             Component h = note.head;
             float gap = note.staffGap;
-            if (gray == null || note.event.kind() == ScoreNoteEvent.Kind.UNPITCHED) continue;
+            if (gray == null || note.event.kind() == ScoreNoteEvent.Kind.UNPITCHED
+                    || recoveredCreaseGraces.containsKey(h)) continue;
             int[] stem = attachedRawStem(gray, width, height, h, gap);
             if (stem == null
                     && h.maxX - h.minX + 1 <= gap * .7f
@@ -20581,6 +20587,112 @@ final class OmrScoreInterpreter {
                         head.minX, head.minY, head.maxX, head.maxY, gap, stem)
                 || HollowLedgerModelEnvelope.proved(gray, width, height,
                         head.minX, head.minY, head.maxX, head.maxY, gap, stem);
+    }
+
+    private record CompactGraceRail(float left, float right, int y, float gap) {}
+
+    private static List<CompactGraceRail> recoverAttachedGracePairs(
+            byte[] gray, byte[] source, int width, int height, List<Staff> staffs,
+            List<Component> originalHeads, List<Component> symbols, List<Component> heads,
+            Map<Component, Integer> graces, List<Component> faded,
+            List<Component> filled) {
+        if (gray == null || source == null) return List.of();
+        List<CompactGraceRail> rails = new ArrayList<>();
+        for (var first : originalHeads) {
+            Staff staff = nearestHeadStaff(staffs, first.centerY);
+            if (staff == null || graces.containsKey(first)) continue;
+            float gap = staff.gap;
+            if (!smallGracePairMember(first, gap)) continue;
+            var a = compactDownstem(source, width, height, first, gap);
+            if (a == null) continue;
+            Component principal = null;
+            for (var note : originalHeads) {
+                float dx = note.centerX - first.centerX;
+                if (dx < gap * 2.8f || dx > gap * 4.7f
+                        || Math.abs(note.centerY - first.centerY) > gap * .45f
+                        || note.area < first.area * 1.8f || note.maxX - note.minX + 1 < gap * 1.25f)
+                    continue;
+                if (principal == null || note.centerX < principal.centerX) principal = note;
+            }
+            if (principal == null) continue;
+            Component second = null;
+            int beam = -1;
+            for (List<Component> candidates : List.of(originalHeads, symbols)) {
+                for (var note : candidates) {
+                    float dx = note.centerX - first.centerX, dy = first.centerY - note.centerY;
+                    if (dx < gap * .9f || dx > gap * 2
+                            || dy < gap * .35f || dy > gap * 1.35f
+                            || principal.centerX - note.centerX < gap * 1.15f
+                            || principal.area < note.area * 1.55f
+                            || note.area < first.area * .65f
+                            || !smallGracePairMember(note, gap)) continue;
+                    var b = compactDownstem(source, width, height, note, gap);
+                    if (b == null || b[0] - a[0] < gap * .85f
+                            || Math.abs(a[1] - b[1]) > gap * .65f) continue;
+                    int y = compactGraceRail(source, width, height, a, b, gap);
+                    int painted = compactGraceRail(gray, width, height, a, b, gap);
+                    if (y < 0 || painted < 0 || Math.abs(y - painted) > gap * .22f) continue;
+                    if (second == null || note.area > second.area()) {
+                        second = note;
+                        beam = y;
+                    }
+                }
+                if (second != null) break;
+            }
+            if (second == null) continue;
+            if (!heads.contains(second)) {
+                heads.add(second);
+                faded.add(second);
+                filled.add(second);
+            }
+            graces.put(first, 1);
+            graces.put(second, 1);
+            rails.add(new CompactGraceRail(first.centerX, second.centerX, beam, gap));
+        }
+        return List.copyOf(rails);
+    }
+
+    private static boolean onCompactGraceRail(Component head, List<CompactGraceRail> rails) {
+        for (var rail : rails)
+            if (head.centerX > rail.left() && head.centerX < rail.right()
+                    && Math.abs(head.centerY - rail.y()) <= rail.gap() * .4f
+                    && head.maxY - head.minY + 1 <= rail.gap() * 1.2f) return true;
+        return false;
+    }
+
+    private static int[] compactDownstem(
+            byte[] ink, int width, int height, Component head, float gap) {
+        int[] shaft = attachedRawStem(ink, width, height, head, gap * .65f,
+                Math.max(1, Math.round(gap * .16f)), 205);
+        return shaft != null && shaft[2] == 1 ? shaft : null;
+    }
+
+    private static boolean smallGracePairMember(Component note, float gap) {
+        return note.maxX - note.minX + 1 >= gap * .65f
+                && note.maxX - note.minX + 1 <= gap * 1.15f
+                && note.maxY - note.minY + 1 >= gap * .50f
+                && note.maxY - note.minY + 1 <= gap * .85f;
+    }
+
+    private static int compactGraceRail(
+            byte[] ink, int width, int height, int[] a, int[] b, float gap) {
+        int first = a[0] + 3, last = b[0] - 3;
+        int flank = Math.max(4, Math.round(gap * .45f));
+        if (first > last || a[0] - flank < 0 || b[0] + flank >= width) return -1;
+        int tip = Math.min(a[1], b[1]);
+        for (int y = Math.max(0, Math.round(tip - gap * .58f)); y <= Math.min(height - 1, tip); y++) {
+            int rail = 0, paper = 0, maxInk = 0;
+            for (int x = first; x <= last; x++) {
+                int value = ink[y * width + x] & 255;
+                rail += value;
+                maxInk = Math.max(maxInk, value);
+            }
+            for (int i = 4; i <= flank; i++)
+                paper += (ink[y * width + a[0] - i] & 255) + (ink[y * width + b[0] + i] & 255);
+            if (maxInk <= 120 && rail / (last - first + 1) + 43 <= paper / (2 * (flank - 3)))
+                return y;
+        }
+        return -1;
     }
 
     /** A small patch just outside the staff needs a head core, shaft, or printed ledger. */
