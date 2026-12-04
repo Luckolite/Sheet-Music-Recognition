@@ -10,6 +10,21 @@ final class PortableOrnamentGlyphs {
     static final int W = 48, H = 40;
     private static final Match NO_MATCH = new Match(0, 0, 0);
 
+    /** Asset names and registration order shared by the raster adapters. */
+    record Asset(String name, int kind, boolean accidental) {
+        static final List<String> SUFFIXES = List.of("", "_leland");
+        static final List<Asset> ORDER = List.of(
+                new Asset("trill", NoteOrnament.TRILL, false),
+                new Asset("turn", NoteOrnament.TURN, false),
+                new Asset("inverted_turn", NoteOrnament.INVERTED_TURN, false),
+                new Asset("inverted_turn_slash", NoteOrnament.INVERTED_TURN, false),
+                new Asset("mordent", NoteOrnament.MORDENT, false),
+                new Asset("inverted_mordent", NoteOrnament.INVERTED_MORDENT, false),
+                new Asset("flat", 1, true),
+                new Asset("natural", 2, true),
+                new Asset("sharp", 3, true));
+    }
+
     private record Template(int kind, float aspect, float[] mask) {}
 
     record Match(int kind, float score, float margin) {

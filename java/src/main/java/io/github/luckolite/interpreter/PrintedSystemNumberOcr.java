@@ -169,7 +169,9 @@ final class PrintedSystemNumberOcr extends PrintedSystemNumberEvidence {
                 reads.add(text);
                 if (pending != null && text != null) pending.put(new CropKey(crop, scale), text.text());
             }
-            var reading = resolve(crop, width, height, reads);
+            var reading = PrintedSystemNumberEvidence.resolveNumberConsensus(
+                    crop.left, crop.top, crop.right, crop.bottom, crop.systemMeasure,
+                    width, height, reads, OCR_SCALES);
             if (reading == null) continue;
             result.add(reading);
             occupied.add(
@@ -181,136 +183,10 @@ final class PrintedSystemNumberOcr extends PrintedSystemNumberEvidence {
     /** Resolves only a single numeric element with a two-scale value and box consensus. */
     static NumberToken resolve(
             Crop crop, int width, int height, List<OcrText> reads) {
-        if (crop == null
-                || width <= 0
-                || height <= 0
-                || (long) width * height > 20_000_000L
-                || reads == null
-                || reads.size() != 3
-                || crop.systemMeasure < 0
-                || crop.left < 0
-                || crop.top < 0
-                || crop.right > width
-                || crop.bottom > height
-                || crop.right <= crop.left
-                || crop.bottom <= crop.top
-                || (long) ((crop.right - crop.left) * 7 + 40) * ((crop.bottom - crop.top) * 7 + 40)
-                        > 2_000_000L) return null;
-        var valid = new ArrayList<NumberToken>();
-        for (int i = 0; i < reads.size(); i++) {
-            OcrText text = reads.get(i);
-            if (text == null
-                    || text.text().length() > 256
-                    || text.blocks().isEmpty()
-                    || text.blocks().size() > 8) continue;
-            String fullText = text.text().trim();
-            int value;
-            OcrText.Box box;
-            if (PrintedSystemNumberPolicy.USE_SINGLE_ELEMENT_VALIDATOR) {
-                value = positiveNumber(fullText);
-                if (value == 0) continue;
-                OcrText.Element element = singleNumberElement(text, fullText);
-                if (element == null) continue;
-                box = element.box();
-                if (box == null || box.width() <= 0 || box.height() <= 0)
-                    continue;
-            } else {
-                if (!fullText.matches("[0-9]{1,3}")) continue;
-                var numeric = new ArrayList<OcrText.Element>();
-                int lineCount = 0, elementCount = 0;
-                boolean oversized = false;
-                for (var block : text.blocks()) {
-                    if (block.text().length() > 256
-                            || !fullText.equals(block.text().trim())
-                            || block.lines().size() > 32) {
-                        oversized = true;
-                        break;
-                    }
-                    lineCount += block.lines().size();
-                    if (lineCount > 32) {
-                        oversized = true;
-                        break;
-                    }
-                    for (var line : block.lines()) {
-                        if (line.text().length() > 256
-                                || !fullText.equals(line.text().trim())
-                                || line.elements().size() > 64) {
-                            oversized = true;
-                            break;
-                        }
-                        elementCount += line.elements().size();
-                        if (elementCount > 64) {
-                            oversized = true;
-                            break;
-                        }
-                        for (var element : line.elements()) {
-                            if (element.text().length() > 256) {
-                                oversized = true;
-                                break;
-                            }
-                            if (element.text().trim().matches("[0-9]{1,3}")) numeric.add(element);
-                        }
-                        if (oversized) break;
-                    }
-                    if (oversized) break;
-                }
-                if (oversized
-                        || elementCount != 1
-                        || numeric.size() != 1
-                        || !fullText.equals(numeric.get(0).text().trim())) continue;
-                var element = numeric.get(0);
-                try {
-                    value = Integer.parseInt(element.text().trim());
-                } catch (NumberFormatException ignored) {
-                    continue;
-                }
-                box = element.box();
-                if (value < 1 || value > 999 || box == null || box.width() <= 0 || box.height() <= 0)
-                    continue;
-            }
-            int scale = OCR_SCALES[i], border = 20;
-            int contentRight = border + (crop.right - crop.left) * scale;
-            int contentBottom = border + (crop.bottom - crop.top) * scale;
-            if (box.left < border
-                    || box.top < border
-                    || box.right > contentRight
-                    || box.bottom > contentBottom) continue;
-            float left = (crop.left + (box.left - border) / (float) scale) / width;
-            float top = (crop.top + (box.top - border) / (float) scale) / height;
-            float right = (crop.left + (box.right - border) / (float) scale) / width;
-            float bottom = (crop.top + (box.bottom - border) / (float) scale) / height;
-            if (!Float.isFinite(left)
-                    || !Float.isFinite(top)
-                    || !Float.isFinite(right)
-                    || !Float.isFinite(bottom)
-                    || left < 0
-                    || top < 0
-                    || right > 1
-                    || bottom > 1
-                    || right <= left
-                    || bottom <= top) continue;
-            valid.add(new NumberToken(value, left, top, right, bottom, left));
-        }
-        for (int i = 0; i < valid.size(); i++)
-            for (int j = i + 1; j < valid.size(); j++) {
-                var a = valid.get(i);
-                var b = valid.get(j);
-                if (a.value() != b.value()
-                        || !overlaps(
-                                a.left(),
-                                a.top(),
-                                a.right(),
-                                a.bottom(),
-                                b.left(),
-                                b.top(),
-                                b.right(),
-                                b.bottom())) continue;
-                float left = Math.max(a.left(), b.left()), top = Math.max(a.top(), b.top());
-                float right = Math.min(a.right(), b.right()),
-                        bottom = Math.min(a.bottom(), b.bottom());
-                return new NumberToken(a.value(), left, top, right, bottom, left);
-            }
-        return null;
+        if (crop == null) return null;
+        return PrintedSystemNumberEvidence.resolveNumberConsensus(
+                crop.left, crop.top, crop.right, crop.bottom, crop.systemMeasure,
+                width, height, reads, OCR_SCALES);
     }
 
     /** Independent physical system starts must agree with actual preceding written bars. */

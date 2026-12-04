@@ -10,23 +10,9 @@ final class NativeOrnamentGlyphs {
     private final PortableOrnamentGlyphs core = new PortableOrnamentGlyphs();
 
     NativeOrnamentGlyphs() throws java.io.IOException {
-        String[] names = {
-            "trill", "turn", "inverted_turn", "inverted_turn_slash", "mordent", "inverted_mordent"
-        };
-        int[] types = {
-            NoteOrnament.TRILL,
-            NoteOrnament.TURN,
-            NoteOrnament.INVERTED_TURN,
-            NoteOrnament.INVERTED_TURN,
-            NoteOrnament.MORDENT,
-            NoteOrnament.INVERTED_MORDENT
-        };
-        for (int i = 0; i < names.length; i++)
-            for (String suffix : new String[] {"", "_leland"})
-                load(names[i] + suffix, types[i], false);
-        for (int i = 0; i < 3; i++)
-            for (String suffix : new String[] {"", "_leland"})
-                load(new String[] {"flat", "natural", "sharp"}[i] + suffix, i + 1, true);
+        for (var asset : PortableOrnamentGlyphs.Asset.ORDER)
+            for (var suffix : PortableOrnamentGlyphs.Asset.SUFFIXES)
+                load(asset.name() + suffix, asset.kind(), asset.accidental());
         for (int style : new int[] {Font.ITALIC, Font.BOLD | Font.ITALIC})
             for (String text : new String[] {"tr", "tr."}) {
                 BufferedImage image = new BufferedImage(240, 150, BufferedImage.TYPE_INT_RGB);

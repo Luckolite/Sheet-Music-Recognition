@@ -6015,9 +6015,14 @@
     },
     "NativeOrnamentGlyphs.java": {
       "source_path": "tools/native-worker/NativeOrnamentGlyphs.java",
-      "source_sha256": "fff72288c5c056ff8ba497180594f3bf63fef312780056ae05d1dc57618d8d83",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "fff72288c5c056ff8ba497180594f3bf63fef312780056ae05d1dc57618d8d83"
+      "source_sha256": "6a2b9234d11da712f4ef3c08301f395cdf4a881b31622889cbeb74eb518624f6",
+      "reviewed_app_commit": "e3f15cee06ac5ae7b1cef5af423551a0a3772c38",
+      "source_normalized_sha256": "6a2b9234d11da712f4ef3c08301f395cdf4a881b31622889cbeb74eb518624f6",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/NativeOrnamentGlyphs.java",
+      "standalone_sha256": "37489dd043b70141de82f5a4bb86983f4e896cb3bc578b26d7d85cbecbc33267",
+      "standalone_normalized_sha256": "37489dd043b70141de82f5a4bb86983f4e896cb3bc578b26d7d85cbecbc33267",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Same registration order and PNG bytes; Windows file IO and standalone classpath lookup retain their original fallbacks."
     },
     "NativeSegmentation.java": {
       "source_path": "tools/native-worker/NativeSegmentation.java",
@@ -7310,18 +7315,19 @@
     },
     "PortableOrnamentGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOrnamentGlyphs.java",
-      "source_sha256": "a3dbe75a6b14c51af23be715041434d9a13824258ee25bd5bb0fcf4f79d4e145",
-      "reviewed_app_commit": "a7f0852778f9477fce1428f94a427539608b57b7",
+      "source_sha256": "61aa84f25a166013597627059a061667f956ea7eb1f9baf05d796d72637608bc",
+      "reviewed_app_commit": "e3f15cee06ac5ae7b1cef5af423551a0a3772c38",
       "review_note": "Scoped review of shared ornament raster sampling and contrast normalization. The fixed-size sampling implementation is identical and remains in each direct caller. Existing template search, ownership and cache policies are retained.",
-      "source_normalized_sha256": "a3dbe75a6b14c51af23be715041434d9a13824258ee25bd5bb0fcf4f79d4e145",
-      "reviewed_source_state": "Frozen recognition20 app source; reviewed standalone adaptation and original procedural controls.",
+      "source_normalized_sha256": "61aa84f25a166013597627059a061667f956ea7eb1f9baf05d796d72637608bc",
+      "reviewed_source_state": "committed-app-source",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "scoped_reviewed_app_commit": "edf80e3956b279cdfb0292db5a9d8abf5467d31b",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableOrnamentGlyphs.java",
-      "standalone_sha256": "f70589ed4f02642a20ee7e4de44d867d60bf95d68bb8dd9eb45e74e671e282af",
-      "standalone_normalized_sha256": "f70589ed4f02642a20ee7e4de44d867d60bf95d68bb8dd9eb45e74e671e282af",
+      "standalone_sha256": "db32240fef42d62c59c96db427a22ea95f6ac3d3834244d4419d853d90c10297",
+      "standalone_normalized_sha256": "db32240fef42d62c59c96db427a22ea95f6ac3d3834244d4419d853d90c10297",
       "optimization_port_review": "Uses the same tone lookup for the compact mordent retry, preserving platform template registration.",
-      "shared_ornament_review": "Shared aspect rejection, lazy masks, repeated-mask scoring, and mordent recovery. The paired runtime retains its measured common scoring loop for a single template. Standalone uses a direct single-template result to avoid a score map."
+      "shared_ornament_review": "Shared aspect rejection, lazy masks, repeated-mask scoring, and mordent recovery. The paired runtime retains its measured common scoring loop for a single template. Standalone uses a direct single-template result to avoid a score map.",
+      "parallel_interpreter_review": "Same ordered ornament asset registry; existing matching and one-template policies are unchanged."
     },
     "PrintedBeamBindingRange.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedBeamBindingRange.java",
@@ -15899,13 +15905,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSystemNumberEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "f4ec0a1dce295eacd87e65e4569021b76039d3dd",
+      "reviewed_app_commit": "e3f15cee06ac5ae7b1cef5af423551a0a3772c38",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared system-number crop construction and first-number consensus.",
-      "source_sha256": "4353733e436e2a08e1c2cb18f85ac0371bc33430affd6eb636cebd1a0d63668b",
-      "source_normalized_sha256": "4353733e436e2a08e1c2cb18f85ac0371bc33430affd6eb636cebd1a0d63668b",
-      "standalone_sha256": "ff388524cbbfbcd0aeebd1587d73123eab8428f40094d5e28042d627b4309ab0",
-      "standalone_normalized_sha256": "ff388524cbbfbcd0aeebd1587d73123eab8428f40094d5e28042d627b4309ab0"
+      "parallel_interpreter_review": "Same consensus, crop guard and scale ordering; each distribution retains its existing NumberToken owner and compile-time validator.",
+      "source_sha256": "e80c20b4b52dc5cb56cedb70caade526d995b2d5a5dc070640c512ef95d7c5cf",
+      "source_normalized_sha256": "e80c20b4b52dc5cb56cedb70caade526d995b2d5a5dc070640c512ef95d7c5cf",
+      "standalone_sha256": "9ce0af048197418ec154a58f74a87fc487b265d2198978c8ce7613fc7e1f2edc",
+      "standalone_normalized_sha256": "9ce0af048197418ec154a58f74a87fc487b265d2198978c8ce7613fc7e1f2edc"
     },
     "PrintedSystemNumberPolicy.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberPolicy.java",
