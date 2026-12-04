@@ -94,16 +94,23 @@ public final class ScoreSlurClassification {
                 || start.partIndex() != end.partIndex()
                 || start.partCount() != end.partCount()
                 || start.release() > end.attack()) return false;
-        for (var middle : notes)
-            if (middle.partIndex() == start.partIndex()
-                    && middle.partCount() == start.partCount()
-                    && middle.soundingPitch() >= 0
-                    && middle.soundingPitch() != start.soundingPitch()
-                    && middle.attack() > start.attack()
-                    && middle.attack() < end.attack()
+        boolean graceRun = start.attack() == end.attack()
+                && start.graceOrder() < 0 && end.graceOrder() == 0;
+        for (var middle : notes) {
+            if (middle.partIndex() != start.partIndex()
+                    || middle.partCount() != start.partCount()
+                    || middle.soundingPitch() < 0
+                    || middle.soundingPitch() == start.soundingPitch()) continue;
+            // Before-beat graces have distinct written orders on the principal's tick.
+            if (graceRun && middle.attack() == start.attack()
+                    && middle.release() == middle.attack()
+                    && middle.graceOrder() > start.graceOrder() && middle.graceOrder() < 0)
+                return true;
+            if (middle.attack() > start.attack() && middle.attack() < end.attack()
                     && middle.release() > middle.attack()
-                    && start.release() <= middle.attack()
-                    && middle.release() <= end.attack()) return true;
+                    && start.release() <= middle.attack() && middle.release() <= end.attack())
+                return true;
+        }
         return false;
     }
 }

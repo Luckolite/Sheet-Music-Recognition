@@ -71,12 +71,15 @@ def classify(spans, pages, events, ties, known_context, exported_parts=None):
         if (start, end) in ties:
             continue
         phrase = a['midi'] != b['midi']
-        if not phrase and part(a) is not None and part(a) == part(b) and a['end'] <= b['start']:
-            phrase = any(known(middle) and part(middle) == part(a)
-                         and middle['midi'] != a['midi']
-                         and a['start'] < middle['start'] < b['start']
-                         and middle['end'] > middle['start']
-                         and a['end'] <= middle['start'] and middle['end'] <= b['start']
+        if not phrase and part(a) == part(b) and a['end'] <= b['start']:
+            a_order, b_order = musical_order(a), musical_order(b)
+            grace_run = a['start'] == b['start'] and a_order[1] < 0 and b_order[1] == 0
+            phrase = any(known(middle) and part(middle) == part(a) and middle['midi'] != a['midi']
+                         and (a['start'] < middle['start'] < b['start']
+                              and middle['end'] > middle['start']
+                              and a['end'] <= middle['start'] and middle['end'] <= b['start']
+                              or grace_run and middle['start'] == middle['end'] == a['start']
+                              and a_order < musical_order(middle) < b_order)
                          for middle in events)
         if phrase:
             selected.append((span, start, end))

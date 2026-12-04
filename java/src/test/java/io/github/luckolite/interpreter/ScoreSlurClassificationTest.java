@@ -105,6 +105,23 @@ public class ScoreSlurClassificationTest {
     }
 
     @Test
+    public void differentPitchBetweenEqualTickGraceAndPrincipalProvesPhrase() {
+        var source = source().edited(List.of(0, 1, -1));
+        var start = new ScoreSlurClassification.Note(0, 100, -2, 60, 100, 0, 2);
+        var end = new ScoreSlurClassification.Note(1, 100, 0, 60, 120, 0, 2);
+        var middle = new ScoreSlurClassification.Note(2, 100, -1, 62, 100, 0, 2);
+        assertEquals(1, ScoreSlurClassification.resolve(source, List.of(start, end, middle), Set.of())
+                .spans().size());
+        for (var control : List.of(
+                new ScoreSlurClassification.Note(2, 100, -3, 62, 100, 0, 2),
+                new ScoreSlurClassification.Note(2, 100, -1, 62, 100, 1, 2),
+                new ScoreSlurClassification.Note(2, 100, -1, 60, 100, 0, 2))) {
+            assertEquals(source, ScoreSlurClassification.resolve(source,
+                    List.of(start, end, control), Set.of()));
+        }
+    }
+
+    @Test
     public void confirmedIntentSurvivesLaterSamePitchEdit() {
         var source = ScoreSlurClassification.resolve(source(), notes(62, 0, 100), Set.of());
         assertSame(source, ScoreSlurClassification.resolve(source, notes(60, 0, 100), Set.of()));
