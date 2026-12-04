@@ -4,6 +4,7 @@ package io.github.luckolite.interpreter;
 
 import io.github.luckolite.interpreter.ParentheticalFingeringGlyphs.Box;
 import io.github.luckolite.interpreter.ParentheticalFingeringGlyphs.Glyph;
+import io.github.luckolite.interpreter.ParentheticalFingeringOwnership.Owner;
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
@@ -17,7 +18,6 @@ final class ParentheticalFingerings {
 
     record Group(int startNoteIndex, int endNoteIndex, PrintedFingeringDigits.Placement placement) {}
     record Result(List<PrintedFingeringDigits.Mark> marks, List<Group> groups) {}
-    private record Owner(int index, int measure, float x, float gap, Glyph glyph, PrintedFingeringDigits.Placement side) {}
 
     static Result capture(List<PrintedFingeringDigits.Mark> existing, ScorePageInterpretation score,
             List<SheetInterpreter.Word> words, byte[] labels, byte[] raw, byte[] normalized, int width, int height) {
@@ -85,38 +85,7 @@ final class ParentheticalFingerings {
             }
             if (found.size() == 1) owners.add(found.get(0));
         }
-        owners.sort(Comparator.comparingInt(Owner::measure).thenComparing(Owner::side).thenComparingDouble(Owner::x));
-        var marks = new ArrayList<>(existing);
-        var groups = new ArrayList<>(ruled.groups());
-        var used = new HashSet<Integer>();
-        for (var group : ruled.groups()) {
-            used.add(group.startNoteIndex());
-            used.add(group.endNoteIndex());
-        }
-        var retainedMarks = existing;
-        for (int i = 1; i < owners.size(); i++) {
-            var start = owners.get(i - 1);
-            var stop = owners.get(i);
-            if (!start.glyph().opening() || stop.glyph().opening() || start.measure() != stop.measure()
-                    || start.side() != stop.side()
-                    || start.side() == PrintedFingeringDigits.Placement.ABOVE
-                            && Math.abs(start.glyph().digit().top() - stop.glyph().digit().top()) > .45f * start.gap()
-                    || stop.x() - start.x() < 1.4f * start.gap()
-                    || stop.x() - start.x() > 24 * start.gap()
-                    || used.contains(start.index()) || used.contains(stop.index())
-                    || retainedMarks.stream().anyMatch(mark -> (mark.noteIndex() == start.index() || mark.noteIndex() == stop.index())
-                            && mark.placement() == start.side() && mark.digit() != 3)) continue;
-            for (var owner : List.of(start, stop)) {
-                var mark = new PrintedFingeringDigits.Mark(owner.index(), 3, owner.side());
-                if (!marks.contains(mark)) marks.add(mark);
-                used.add(owner.index());
-            }
-            groups.add(new Group(start.index(), stop.index(), start.side()));
-        }
-        if (groups.isEmpty()) return unchanged;
-        marks.sort(Comparator.comparingInt(PrintedFingeringDigits.Mark::noteIndex)
-                .thenComparing(PrintedFingeringDigits.Mark::placement));
-        return new Result(List.copyOf(marks), List.copyOf(groups));
+        return ParentheticalFingeringOwnership.pairOwned(owners, existing, ruled, unchanged);
     }
 
     private record DetachedPair(Glyph opening, Glyph closing) {}

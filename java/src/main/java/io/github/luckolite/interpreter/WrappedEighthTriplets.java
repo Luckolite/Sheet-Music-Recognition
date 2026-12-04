@@ -9,7 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 
 /** Verifies three undotted, single-rail groups in a three-beat system fragment. */
-final class WrappedEighthTriplets {
+final class WrappedEighthTriplets extends WrappedTripletRailInk {
     private WrappedEighthTriplets() {}
 
     private static final class ShaftQuotaExceeded extends RuntimeException {}
@@ -4857,67 +4857,7 @@ final class WrappedEighthTriplets {
                 : matchesRailCount(gray, width, height, left, right, gap, rails == 2);
     }
 
-    /** Discard an apparent link only when every intervening column proves five thin staff rules. */
-    static boolean separatedOctaveQuartets(byte[] ink, int width, int height,
-            PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right, float gap, float staffBottom) {
-        if (WrappedTripletRailInk.bestRibbon(ink, width, height, left, right, gap).coverage() < .90f) return true;
-        int padding = Math.round(gap * .45f);
-        int from = (left.left() + left.right()) / 2 + padding;
-        int to = (right.left() + right.right()) / 2 - padding;
-        if (from < 0 || to >= width || to - from < gap) return false;
-        var rules = new PrintedBeamRuleWitness.Witness[to - from + 1];
-        for (int x = from; x <= to; x++) {
-            var witness = PrintedBeamRuleWitness.at(ink, width, height, x, staffBottom, gap);
-            if (witness == null) return false;
-            int min = Integer.MAX_VALUE, max = 0;
-            for (var band : witness.rules()) {
-                int thickness = band.bottom() - band.top() + 1;
-                min = Math.min(min, thickness);
-                max = Math.max(max, thickness);
-            }
-            if (max - min > 1) return false;
-            rules[x - from] = witness;
-        }
-        return WrappedTripletRailInk.bestRibbon(ink, width, height, left, right, gap,
-                (x, y) -> rules[x - from].contains(y)).coverage() <= .46f;
-    }
-
     /** Verify both bands on joined shafts and reject a further thick band off the staff rules. */
-    static boolean matchesExactlyTwoBeamRails(
-            byte[] gray, int width, int height, PrintedBeamShafts.Shaft a,
-            PrintedBeamShafts.Shaft b, float gap, StaffPitchTrack staff) {
-        var outer = WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap);
-        if (outer.coverage() < .9f) return false;
-        int side = -a.direction(), inner = 0;
-        float best = .87f;
-        for (float separation : new float[]{.69f, .84f, .99f, 1.14f}) {
-            int offset = side * Math.round(gap * separation);
-            float confidence = WrappedTripletRailInk.coverage(gray, width, height, a, b, gap,
-                    outer.leftY() + offset, outer.rightY() + offset, .19f);
-            if (confidence > best) {
-                best = confidence;
-                inner = offset;
-            }
-        }
-        if (inner == 0) return false;
-        int first = (a.left() + a.right()) / 2, last = (b.left() + b.right()) / 2;
-        for (int offset = Math.round(gap * .68f); offset <= Math.round(gap * 1.35f); offset++) {
-            int shift = inner + side * offset;
-            int[] rules = new int[last - first + 1];
-            for (int x = first; x <= last; x++) {
-                var frame = staff.at(x);
-                int expected = outer.leftY() + shift
-                        + Math.round((outer.rightY() - outer.leftY()) * (x - first) / (float) (last - first));
-                int closest = Math.round((frame[0] - expected) / frame[1]);
-                rules[x - first] = closest >= 0 && closest <= 4
-                        ? Math.round(frame[0] - closest * frame[1]) : -width;
-            }
-            if (WrappedTripletRailInk.coverage(gray, width, height, a, b, gap, outer.leftY() + shift, outer.rightY() + shift,
-                    .19f, new RuleBand(first, rules, Math.round(gap * .15f))) >= .65f) return false;
-        }
-        return true;
-    }
-
     private static boolean singleRail(byte[] gray, int width, int height,
             PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b, float gap) {
         return matchesRailCount(gray, width, height, a, b, gap, false);
@@ -5156,31 +5096,6 @@ final class WrappedEighthTriplets {
             List<MeasureRegion> bars, int measure, List<ScoreNoteEvent> notes, List<Integer> owners) {
         return owners.size() == 12
                 && WrappedLedgerTripletEvidence.provesUpperLedgerRailSequence(gray, width, height, bars, measure, notes, owners, false, true);
-    }
-
-    static boolean trackedRailCount(byte[] gray, int width, int height,
-            StaffPitchTrack track, PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b,
-            float gap, int expected) {
-        int left = (a.left() + a.right()) / 2, right = (b.left() + b.right()) / 2;
-        int margin = Math.round(gap * .50f), radius = Math.round(gap * .34f);
-        int count = right - left + 1 - 2 * margin, minimum = (int) Math.ceil(gap * .37f);
-        if (count < gap * .65f) return false;
-        int matching = 0;
-        for (int x = left + margin; x <= right - margin; x++) {
-            var staff = track.at(x);
-            float end = a.endY() + (b.endY() - a.endY()) * (x - left) / (float) (right - left);
-            int outer = Math.round(end - gap * .16f), inner = Math.round(end - gap * 1.04f);
-            // The shaft ends must run along the same staff rule throughout each bridge or cut.
-            if (Math.abs(outer - (staff[0] - 2 * staff[1])) > gap * .36f
-                    || inner - radius < 0 || outer + radius >= height) continue;
-            int outside = WrappedTripletRailInk.thickStaffBeamEnd(gray, width, x, outer, radius, minimum);
-            int inside = WrappedTripletRailInk.thickStaffBeamEnd(gray, width, x, inner, radius, minimum);
-            if (expected == 0 ? outside == -1 && inside == -1
-                    : outside != -1 && (expected == 1 ? inside == -1 : inside != -1
-                            && inside + 2 < outside
-                            && WrappedTripletRailInk.paperBetween(gray, width, x, inside, outside, minimum))) matching++;
-        }
-        return matching >= count * .86f;
     }
 
     static boolean provesClosedStraightSixteenths(byte[] gray, int width, int height,

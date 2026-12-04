@@ -14923,13 +14923,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedTripletRailInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrappedTripletRailInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_app_commit": "f4ec0a1dce295eacd87e65e4569021b76039d3dd",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared staff-rule and crop evidence moved from the wrapped detector.",
-      "source_sha256": "9fb048850419a96d8fe24fc5881d4aab1917a283c7dfb8886c59c0e17fee5838",
-      "source_normalized_sha256": "9fb048850419a96d8fe24fc5881d4aab1917a283c7dfb8886c59c0e17fee5838",
-      "standalone_sha256": "dfc8321831cc0f51a97567ccdb6ad183b433b6546af2afc5e83571a8c99095cc",
-      "standalone_normalized_sha256": "dfc8321831cc0f51a97567ccdb6ad183b433b6546af2afc5e83571a8c99095cc"
+      "parallel_interpreter_review": "Shared wrapped triplet rail proofs, retaining existing callers and raster operations.",
+      "source_sha256": "70362e124133d4ae919893fbe4ac3010028bce4cdee81d0da260ca9f2fac1952",
+      "source_normalized_sha256": "70362e124133d4ae919893fbe4ac3010028bce4cdee81d0da260ca9f2fac1952",
+      "standalone_sha256": "aa0c165176df3ed4471978906fbdd58a01f58895c7705292d1e060ce2b71ce32",
+      "standalone_normalized_sha256": "aa0c165176df3ed4471978906fbdd58a01f58895c7705292d1e060ce2b71ce32"
     },
     "WrappedLedgerTripletEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedLedgerTripletEvidence.java",
@@ -15885,13 +15885,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSystemNumberEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7008b6af89cc737ecd6ebf5beb6642ed7215841f",
+      "reviewed_app_commit": "f4ec0a1dce295eacd87e65e4569021b76039d3dd",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared single-element numeric structure proof with unchanged standalone validation.",
-      "source_sha256": "10be8a7f9906913c824932ca980fa1e3a41f6f0921d1219511783c9eb8d53826",
-      "source_normalized_sha256": "10be8a7f9906913c824932ca980fa1e3a41f6f0921d1219511783c9eb8d53826",
-      "standalone_sha256": "d4995d741a9342b773bde0ae372acd90c6bde0e38ba7933abcfd0b462a7ba814",
-      "standalone_normalized_sha256": "d4995d741a9342b773bde0ae372acd90c6bde0e38ba7933abcfd0b462a7ba814"
+      "parallel_interpreter_review": "Shared system-number crop construction and first-number consensus.",
+      "source_sha256": "4353733e436e2a08e1c2cb18f85ac0371bc33430affd6eb636cebd1a0d63668b",
+      "source_normalized_sha256": "4353733e436e2a08e1c2cb18f85ac0371bc33430affd6eb636cebd1a0d63668b",
+      "standalone_sha256": "ff388524cbbfbcd0aeebd1587d73123eab8428f40094d5e28042d627b4309ab0",
+      "standalone_normalized_sha256": "ff388524cbbfbcd0aeebd1587d73123eab8428f40094d5e28042d627b4309ab0"
     },
     "PrintedSystemNumberPolicy.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberPolicy.java",
@@ -16231,13 +16231,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalFingeringOwnership.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalFingeringOwnership.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "6f1eb4847276beaecb0312dcfd6371c9b77bfb17",
+      "reviewed_app_commit": "f4ec0a1dce295eacd87e65e4569021b76039d3dd",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared glyph agreement, shaft ownership and written note eligibility.",
-      "source_sha256": "f59d76bfb15efa32491a0b56180f1b14084461147ed0291871262b8a6382b30e",
-      "source_normalized_sha256": "f59d76bfb15efa32491a0b56180f1b14084461147ed0291871262b8a6382b30e",
-      "standalone_sha256": "114926a1559f51d1bb1418c817f93a3222723c885d49d0ff2e8816fd23087831",
-      "standalone_normalized_sha256": "114926a1559f51d1bb1418c817f93a3222723c885d49d0ff2e8816fd23087831"
+      "parallel_interpreter_review": "Shared parenthetical ownership pairing and stable mark/group ordering.",
+      "source_sha256": "50811b07fbb23616520ef213d849b1a963dfce48c3caf50eb3074666d9100535",
+      "source_normalized_sha256": "50811b07fbb23616520ef213d849b1a963dfce48c3caf50eb3074666d9100535",
+      "standalone_sha256": "7bfe5ad1e1c1b244b4605d07f03607c5bf298083bc8287ed53d7fa8ee62641ce",
+      "standalone_normalized_sha256": "7bfe5ad1e1c1b244b4605d07f03607c5bf298083bc8287ed53d7fa8ee62641ce"
     },
     "ParentheticalStaffFingering.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalStaffFingering.java",
@@ -16810,6 +16810,30 @@
       "source_normalized_sha256": "b0612dd61515c411af09e4a6b3271e298dfd62b92be07a9e0eb02382153e1b26",
       "standalone_sha256": "2ea3f19ba8358204dd71436314f29f0a2bf6197f79f822cee599663af9e6dcb9",
       "standalone_normalized_sha256": "2ea3f19ba8358204dd71436314f29f0a2bf6197f79f822cee599663af9e6dcb9"
+    },
+    "PerformedMeterTimeline.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PerformedMeterTimeline.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PerformedMeterTimeline.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f4ec0a1dce295eacd87e65e4569021b76039d3dd",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared performed measure span checks and construction for proved boundaries.",
+      "source_sha256": "0de5cbc7d8d8b7322ab999a2fe276e27263af1566a84813cb31edde31180f919",
+      "source_normalized_sha256": "0de5cbc7d8d8b7322ab999a2fe276e27263af1566a84813cb31edde31180f919",
+      "standalone_sha256": "3e55540681695bd276f3d8ca7fb3334d391bc2bfb43edd9ee7c083c08ca93972",
+      "standalone_normalized_sha256": "3e55540681695bd276f3d8ca7fb3334d391bc2bfb43edd9ee7c083c08ca93972"
+    },
+    "HarmonicFingeringPair.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/HarmonicFingeringPair.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/HarmonicFingeringPair.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f4ec0a1dce295eacd87e65e4569021b76039d3dd",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared harmonic fingering raster and printed-three comparison.",
+      "source_sha256": "356945836897405f83637b61de360d747be0874df44b81b860d552d6d5fa9152",
+      "source_normalized_sha256": "356945836897405f83637b61de360d747be0874df44b81b860d552d6d5fa9152",
+      "standalone_sha256": "40bbd6dcfe7416e4b5d78122e01a7dd10e4d98dab6dc8428de4bcee49f98906c",
+      "standalone_normalized_sha256": "40bbd6dcfe7416e4b5d78122e01a7dd10e4d98dab6dc8428de4bcee49f98906c"
     }
   },
   "finite_curved_approach_review": {

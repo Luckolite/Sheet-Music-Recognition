@@ -2126,7 +2126,7 @@ final class PrintedFingeringDigits {
         int r = Math.round(nearby.stream().map(PlayingTechniqueDetector.Word::right).max(Float::compare).orElseThrow() * width) - 1;
         int t = Math.round(nearby.get(0).top() * height);
         int b = Math.round(nearby.stream().map(PlayingTechniqueDetector.Word::bottom).max(Float::compare).orElseThrow() * height) - 1;
-        return readHarmonicStack(original, normalized, width, height, x, gap, l, t, r, b, code);
+        return HarmonicFingeringPair.readHarmonicStack(original, normalized, width, height, x, gap, l, t, r, b, code);
     }
 
     /** Independently recognize the matching pair on a proved harmonic shaft when OCR omitted it. */
@@ -2134,97 +2134,16 @@ final class PrintedFingeringDigits {
             float x, float top, float bottom, float gap, HarmonicStack precedent) {
         if (precedent == null || !precedent.provedTouch()) return null;
         int code = precedent.touch() * 10 + precedent.stopped();
-        return readHarmonicStack(original, normalized, width, height, x, gap,
+        return HarmonicFingeringPair.readHarmonicStack(original, normalized, width, height, x, gap,
                 Math.round(x - 1.15f * gap), Math.round(top), Math.round(x + 1.15f * gap),
                 Math.round(bottom), code);
-    }
-
-    private static HarmonicStack readHarmonicStack(byte[] original, byte[] normalized, int width, int height,
-            float x, float gap, int l, int t, int r, int b, int code) {
-        if (l < 0 || r >= width || t < 0 || b >= height || r - l < gap || r - l > gap * 2.45
-                || b - t < gap * 2.15 || b - t > gap * 4 || (r - l + 1L) * (b - t + 1) > 16_384) return null;
-        var raw = OctaveFingeringEvidence.stackComponents(original, width, height, l, t, r, b, gap, 154);
-        var norm = OctaveFingeringEvidence.stackComponents(normalized, width, height, l, t, r, b, gap, 154);
-        if (code / 10 == 4 && raw.size() == 3 && norm.size() == 3) {
-            raw = OctaveFingeringEvidence.stackComponents(original, width, height, l, t, r, b, gap, 175);
-            norm = OctaveFingeringEvidence.stackComponents(normalized, width, height, l, t, r, b, gap, 175);
-        }
-        if (raw.size() != 2 || norm.size() != 2 || !OctaveFingeringEvidence.sameStack(raw, norm)) return null;
-        var upper = raw.get(0);
-        var lower = raw.get(1);
-        if (lower.top - upper.bottom < gap * .10 || lower.top - upper.bottom > gap * .65
-                || Math.abs(upper.left + upper.right - lower.left - lower.right) > .56 * gap
-                || raw.stream().anyMatch(c -> !withinHarmonicStack(c, l, t, r, b, gap, x))
-                || norm.stream().anyMatch(c -> !withinHarmonicStack(c, l, t, r, b, gap, x))) return null;
-        int stopped = code % 10, touch = code / 10;
-        if (!harmonicStackDigit(original, width, height, l, t, r, b, gap, x, raw, 1, stopped)
-                || !harmonicStackDigit(normalized, width, height, l, t, r, b, gap, x, norm, 1, stopped))
-            return null;
-        boolean provedTouch = harmonicStackDigit(original, width, height, l, t, r, b, gap, x, raw, 0, touch)
-                && harmonicStackDigit(normalized, width, height, l, t, r, b, gap, x, norm, 0, touch);
-        return new HarmonicStack(touch, stopped, provedTouch, raw, norm);
-    }
-
-    private static boolean withinHarmonicStack(RawNumeralComponents.Component glyph, int l, int t, int r, int b,
-            double gap, double x) {
-        double h = (glyph.bottom - glyph.top + 1) / gap;
-        return glyph.left > l && glyph.right < r && glyph.top > t && glyph.bottom < b
-                && h >= .83 && h <= 1.35 && Math.abs((glyph.left + glyph.right) * .5 - x) <= .48 * gap;
-    }
-
-    private static boolean harmonicStackDigit(byte[] ink, int width, int height, int l, int t, int r, int b,
-            double gap, double x, List<RawNumeralComponents.Component> owners, int row, int digit) {
-        for (int threshold : new int[] {154, 165, 135, 125}) {
-            var glyphs = threshold == 154 ? owners : OctaveFingeringEvidence.stackComponents(ink, width, height, l, t, r, b, gap, threshold);
-            if (glyphs.size() != 2 || !OctaveFingeringEvidence.sameStack(owners, glyphs)) continue;
-            var glyph = glyphs.get(row);
-            if (!withinHarmonicStack(glyph, l, t, r, b, gap, x)) continue;
-            if (OctaveFingeringEvidence.stackDigit(ink, width, height, l, t, r, b, glyph, gap, x, digit)) return true;
-            if (digit != 1) continue;
-            var reading = JoinedDigitTemplates.inspect(ink, width, height, new BitSet(),
-                    glyph.left, glyph.top, glyph.right, glyph.bottom, () -> {});
-            if (reading != null && reading.digit() == 1) return true;
-        }
-        return false;
     }
 
     /** Match the curled copy of a three against a separately verified three in this pair of chords. */
     static boolean repeatedHarmonicThree(HarmonicStack a, HarmonicStack b, int width) {
         if (a.touch() != 3 || b.touch() != 3 || !(a.provedTouch() || b.provedTouch())) return false;
-        return repeatedThree(a.raw().get(0), b.raw().get(0), width)
-                && repeatedThree(a.normalized().get(0), b.normalized().get(0), width);
-    }
-
-    private static boolean repeatedThree(
-            RawNumeralComponents.Component a, RawNumeralComponents.Component b, int sourceWidth) {
-        var left = harmonicGlyphMask(a, sourceWidth);
-        var right = harmonicGlyphMask(b, sourceWidth);
-        for (int shift = -1; shift <= 1; shift++) {
-            int matches = 0;
-            for (int y = 0; y < 24; y++)
-                for (int x = 0; x < 16; x++) {
-                    int other = x + shift;
-                    if (other >= 0 && other < 16 && left.get(y * 16 + x) && right.get(y * 16 + other))
-                        matches++;
-                }
-            if (matches * 2 >= (left.cardinality() + right.cardinality()) * .89) return true;
-        }
-        return false;
-    }
-
-    private static BitSet harmonicGlyphMask(RawNumeralComponents.Component glyph, int sourceWidth) {
-        int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
-        var source = new BitSet(w * h);
-        for (int i = 0; i < glyph.size(); i++) {
-            int pixel = glyph.pixel(i);
-            source.set((pixel / sourceWidth - glyph.top) * w + pixel % sourceWidth - glyph.left);
-        }
-        var normalized = new BitSet(16 * 24);
-        for (int y = 0; y < 24; y++)
-            for (int x = 0; x < 16; x++)
-                if (source.get((2 * y + 1) * h / 48 * w + (2 * x + 1) * w / 32))
-                    normalized.set(y * 16 + x);
-        return normalized;
+        return HarmonicFingeringPair.repeatedThree(a.raw().get(0), b.raw().get(0), width)
+                && HarmonicFingeringPair.repeatedThree(a.normalized().get(0), b.normalized().get(0), width);
     }
 
     static WordBox toPixels(PlayingTechniqueDetector.Word word, int width, int height) {

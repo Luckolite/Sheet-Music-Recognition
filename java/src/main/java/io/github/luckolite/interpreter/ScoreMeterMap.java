@@ -101,26 +101,7 @@ public final class ScoreMeterMap {
     /** Zero means unproved: retain the nominal boundary span. */
     public ScoreMeterMap withBoundaryQuarterBeats(
             double openingSpan, double closingSpan, int measureCount) {
-        if (measureCount < 1
-                || measureCount > 1000000
-                || !Double.isFinite(openingSpan)
-                || !Double.isFinite(closingSpan)
-                || openingSpan < 0
-                || closingSpan < 0
-                || openingSpan > quarterBeatsInMeasure(0)
-                || closingSpan > quarterBeatsInMeasure(measureCount - 1)
-                || (measureCount == 1
-                        && openingSpan > 0
-                        && closingSpan > 0
-                        && Math.abs(openingSpan - closingSpan) > .001))
-            throw new IllegalArgumentException("Invalid boundary span");
-        List<Double> spans = new ArrayList<>(measureCount);
-        for (int i = 0; i < measureCount; i++) {
-            double span = quarterBeatsInMeasure(i);
-            if (i == 0 && openingSpan > 0) span = openingSpan;
-            if (i == measureCount - 1 && closingSpan > 0) span = closingSpan;
-            spans.add(span);
-        }
+        var spans = PerformedMeterTimeline.boundarySpans(this, openingSpan, closingSpan, measureCount);
         return fromPerformedDurations(spans);
     }
 
