@@ -9,6 +9,7 @@ It checks mapped source files, not semantic parity or newly introduced helpers.
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,12 +44,53 @@ def check(app, provenance):
     return checked, changed
 
 
+def compare_sources(app, standalone, provenance):
+    """Count literal source correspondence among explicit app/standalone mappings."""
+    counts = {
+        'same source': 0,
+        'different source': 0,
+        'missing source': 0,
+        'no standalone path': 0,
+    }
+    app, standalone = app.resolve(), standalone.resolve()
+    for name, entry in provenance['files'].items():
+        if 'source_path' not in entry:
+            continue
+        if 'standalone_path' not in entry:
+            counts['no standalone path'] += 1
+            continue
+        source = (app / entry['source_path']).resolve()
+        peer = (standalone / entry['standalone_path']).resolve()
+        if not source.is_relative_to(app) or not peer.is_relative_to(standalone):
+            raise ValueError('Source mapping escapes its checkout: ' + name)
+        if not source.is_file() or not peer.is_file():
+            counts['missing source'] += 1
+            continue
+        original = source.read_bytes().replace(b'\r\n', b'\n')
+        candidate = peer.read_bytes().replace(b'\r\n', b'\n')
+        if source.suffix == peer.suffix == '.java':
+            candidate = re.sub(
+                rb'(?<![\w$.])io\.github\.luckolite\.interpreter(?![\w$])',
+                b'com.musicsheets.app.pdf', candidate)
+        status = 'same source' if original == candidate else 'different source'
+        counts[status] += 1
+    return counts
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', required=True, type=Path, help='Active Music Sheets app worktree')
+    parser.add_argument('--compare-sources', action='store_true',
+                        help='Also compare mapped source bodies after Java namespace translation')
     args = parser.parse_args()
     provenance = json.loads((ROOT / 'docs/source-provenance.json').read_text(encoding='utf-8'))
     checked, changed = check(args.app, provenance)
+    if args.compare_sources:
+        counts = compare_sources(args.app, ROOT, provenance)
+        print('Source comparison after line-ending and Java namespace normalization')
+        for status, count in counts.items():
+            print(f'  {count} {status}')
+        print(f'  {len(changed)} of {checked} app files need provenance review.')
     if changed:
         print('Review and port these app changes before completing the interpreter fix:')
         for path in changed:

@@ -30,6 +30,13 @@ runtimes. For hot-path changes, record paired baseline and candidate
 timings on Android and Windows before adopting the shared implementation.
 Use the source provenance and drift checks below for app and worker ports.
 
+Add `--compare-sources` to the drift check when reviewing a sharing batch.
+It counts explicit mappings with the same source after line-ending and Java
+namespace normalization, files with different source, missing files, and older
+mappings without a standalone path. The source count and the provenance review
+count answer different questions. Use the focused output and performance checks
+above to qualify changes in either count.
+
 ## Run the checks
 
 While iterating, select exact Java test class names with repeatable `--test`

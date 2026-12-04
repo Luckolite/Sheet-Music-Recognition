@@ -66,3 +66,30 @@ class AppDriftTest(unittest.TestCase):
                     'source_path': '../outside.java', 'source_sha256': 'unused'}}})
             with self.assertRaises(ValueError):
                 drift.check(Path(directory), {'files': {}})
+
+    def test_source_comparison_uses_explicit_paths_and_translation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, standalone = root / 'app', root / 'standalone'
+            app.mkdir()
+            standalone.mkdir()
+            (app / 'A.java').write_bytes(
+                b'package com.musicsheets.app.pdf;\r\nclass A {}\r\n')
+            (standalone / 'Peer.java').write_bytes(
+                b'package io.github.luckolite.interpreter;\nclass A {}\n')
+            (app / 'Code.java').write_bytes(b'class Code {}')
+            (standalone / 'Code.java').write_bytes(b'class Code { int x; }')
+            files = {
+                'matched': {'source_path': 'A.java', 'standalone_path': 'Peer.java'},
+                'changed': {'source_path': 'Code.java', 'standalone_path': 'Code.java'},
+                'missing': {'source_path': 'A.java', 'standalone_path': 'absent.java'},
+                'legacy': {'source_path': 'Legacy.java'},
+                'unmapped': {'standalone_path': 'Peer.java'},
+            }
+            self.assertEqual(
+                {'same source': 1, 'different source': 1,
+                 'missing source': 1, 'no standalone path': 1},
+                drift.compare_sources(app, standalone, {'files': files}))
+            files['escape'] = {'source_path': 'A.java', 'standalone_path': '../outside.java'}
+            with self.assertRaises(ValueError):
+                drift.compare_sources(app, standalone, {'files': files})
