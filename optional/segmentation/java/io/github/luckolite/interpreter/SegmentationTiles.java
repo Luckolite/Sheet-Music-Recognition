@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
-/** Applies the stock overlap rule to standalone model predictions. */
+/** Applies the stock overlap rule to model predictions. */
 final class SegmentationTiles {
     private static final int WINDOW = SegmentationTileGeometry.WINDOW;
     private static final byte[] EDGE_SCORES = SegmentationTileGeometry.edgeScores();

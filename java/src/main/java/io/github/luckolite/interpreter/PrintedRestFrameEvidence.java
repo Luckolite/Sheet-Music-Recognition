@@ -174,4 +174,83 @@ final class PrintedRestFrameEvidence {
                 ? new float[] {staff.bottom(), staff.gap()}
                 : staff.pitchTrack().at(x);
     }
+
+    static float flatY(Staff staff, float x, float sourceY) {
+        return flatY(staff, x, sourceY, null);
+    }
+
+    static float flatY(
+            Staff staff, float x, float sourceY, FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        float[] local = staff.pitchTrack().at(x, quarterBudget);
+        return staff.bottom() + (sourceY - local[0]);
+    }
+
+    static float sourceY(Staff staff, float x, float flatY) {
+        return sourceY(staff, x, flatY, null);
+    }
+
+    static float sourceY(
+            Staff staff, float x, float flatY, FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        float[] local = staff.pitchTrack().at(x, quarterBudget);
+        return local[0] + (flatY - staff.bottom());
+    }
+
+    /** Exact producer transport; also called separately for a dot's linked rest. */
+    static ScoreRestEvent sourceCounterRest(
+            ScoreRestEvent rest,
+            Staff staff,
+            List<MeasureRegion> measures,
+            int width,
+            int height,
+            int first,
+            int bandHeight,
+            ClosedCounterRestInvocation counter) {
+        var mapped = sourceRest(rest, staff, measures, width, height, first, bandHeight);
+        return counter == null ? mapped : counter.mapped(rest, mapped);
+    }
+
+    static ScoreRestEvent sourceRest(
+            ScoreRestEvent rest,
+            Staff staff,
+            List<MeasureRegion> measures,
+            int width,
+            int height,
+            int first,
+            int bandHeight) {
+        return sourceRest(rest, staff, measures, width, height, first, bandHeight, null);
+    }
+
+    static ScoreRestEvent sourceRest(
+            ScoreRestEvent rest,
+            Staff staff,
+            List<MeasureRegion> measures,
+            int width,
+            int height,
+            int first,
+            int bandHeight,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        MeasureRegion region = measures.get(rest.measureIndex());
+        float x =
+                (region.left() + rest.positionInMeasure() * (region.right() - region.left()))
+                        * width;
+        float y = sourceY(staff, x, first + rest.pageY() * bandHeight, quarterBudget) / height;
+        float h = rest.pageHeight() * bandHeight / height;
+        return (quarterBudget == null || quarterBudget.allocate(1, 256)
+                ? new ScoreRestEvent(
+                        rest.measureIndex(),
+                        rest.positionInMeasure(),
+                        y,
+                        h,
+                        rest.staffIndex(),
+                        rest.staffCount(),
+                        rest.durationBeats(),
+                        rest.kind())
+                : null);
+    }
 }

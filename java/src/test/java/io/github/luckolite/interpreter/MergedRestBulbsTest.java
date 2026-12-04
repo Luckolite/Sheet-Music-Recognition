@@ -10,7 +10,7 @@ import static org.junit.Assert.*;
 public class MergedRestBulbsTest {
     private List<?> bulbs(int[] widths, boolean[] mask, float gap) throws Exception {
         var method =
-                SixteenthRestDetector.class.getDeclaredMethod(
+                FlaggedRestContourEvidence.class.getDeclaredMethod(
                         "restBulbs",
                         int[].class,
                         boolean[].class,

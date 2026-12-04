@@ -2710,14 +2710,16 @@
     },
     "BeamedHeadQuarterRests.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BeamedHeadQuarterRests.java",
-      "source_sha256": "5abe4832162674fe358472141524fb4d14b85d3e717c175afe7710fa26fd52ea",
-      "source_normalized_sha256": "5abe4832162674fe358472141524fb4d14b85d3e717c175afe7710fa26fd52ea",
-      "reviewed_app_commit": "d9b64a86cf1664b2062ca9870e00c61e338c0ea3",
+      "source_sha256": "8b82c3432b7788a85514b79f50351da6c57ecde6e958b89219907fea3deffa5e",
+      "source_normalized_sha256": "8b82c3432b7788a85514b79f50351da6c57ecde6e958b89219907fea3deffa5e",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "scoped_reviewed_app_commit": "d9b64a86cf1664b2062ca9870e00c61e338c0ea3",
       "reviewed_source_state": "committed",
       "review_note": "Track each admitted upper rest contour by its exact original flood seed and verify its complete measured upper component before admission. Preserve qualified staff-rule and lower head-occlusion grammar, original thresholds and legacy API; no bounding-box seed substitution, song-specific rule, model or binary layout change.",
-      "standalone_sha256": "82c367a9da07c714b4f8375f55cc8573744b4c89958da4232f24c84bc89de865",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BeamedHeadQuarterRests.java"
+      "standalone_sha256": "cbe5e169e5927cbef797616f601f9b9a131401a18dd8ab3981426a905de5b455",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BeamedHeadQuarterRests.java",
+      "parallel_interpreter_review": "Direct retarget of shared rest-dot recognition.",
+      "standalone_normalized_sha256": "cbe5e169e5927cbef797616f601f9b9a131401a18dd8ab3981426a905de5b455"
     },
     "BeamedRestVoice.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BeamedRestVoice.java",
@@ -4413,6 +4415,18 @@
       "source_normalized_sha256": "d6c15dbd0ef63b0a06da87d1439ff7237ea109a9804d3fde266b34fd096eb150",
       "standalone_sha256": "8f3f4e1a5fbe1e3e377c82ca5a48d3b19f5acf6d782f0d6abf8f3aea8a2513e0",
       "standalone_normalized_sha256": "8f3f4e1a5fbe1e3e377c82ca5a48d3b19f5acf6d782f0d6abf8f3aea8a2513e0"
+    },
+    "FaintQuarterRestFloodEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintQuarterRestFloodEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FaintQuarterRestFloodEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared seed and flood result material with original scalar and packed scan bodies retained.",
+      "source_sha256": "4e5a674c35b6fbdd4a2b524ab54307fb14b27cb7c91f6912649818a2db468c4a",
+      "source_normalized_sha256": "4e5a674c35b6fbdd4a2b524ab54307fb14b27cb7c91f6912649818a2db468c4a",
+      "standalone_sha256": "56055f8ff16fe119b7a096fb0588dcafdd7e8a06f14d9409a9cfedaddcdd6802",
+      "standalone_normalized_sha256": "56055f8ff16fe119b7a096fb0588dcafdd7e8a06f14d9409a9cfedaddcdd6802"
     },
     "FaintQuarterRestInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintQuarterRestInk.java",
@@ -6289,6 +6303,18 @@
       "review_note": "Original pure-JDK engraved MusicXML duration recovery. Exact cumulative written type, direct dots and time-modification ratio are used only when the exporter division grid cannot represent them and the serialized duration is exactly the nearest exporter unit. Explicit intended durations on exact grids are preserved. Package-only app parity; original procedural duration/ratio/precision/voice-clock controls. App source-identity layout adapter reviewed separately, remains strict, and is not copied. No private scores, dependencies, models or wire layout changes.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MusicXmlWrittenDuration.java"
     },
+    "PortableMusicalOcr.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableMusicalOcr.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableMusicalOcr.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared crop, meter-reading, ornament and technique operations across portable OCR consumers.",
+      "source_sha256": "09c30c7be5cdd3e32ca6134cd35fe967fac761616a37637d55139b9796ba9699",
+      "source_normalized_sha256": "09c30c7be5cdd3e32ca6134cd35fe967fac761616a37637d55139b9796ba9699",
+      "standalone_sha256": "d0d7f1c144628cc935bb6d53d8bde303060416397dfc0ef59d5884b702b1880d",
+      "standalone_normalized_sha256": "d0d7f1c144628cc935bb6d53d8bde303060416397dfc0ef59d5884b702b1880d"
+    },
     "MusicalOcr.java": {
       "source_path": "tools/native-worker/NativeMusicalOcr.java",
       "source_sha256": "68cf82b1ca7eb043e9c1df283aaeaf0e73fbbaa8b538f770847505c2000f2b51",
@@ -6451,14 +6477,40 @@
       "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
       "source_normalized_sha256": "fff72288c5c056ff8ba497180594f3bf63fef312780056ae05d1dc57618d8d83"
     },
+    "SegmentationTiles.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/SegmentationTiles.java",
+      "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/SegmentationTiles.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Share the stock fallback tile stitch kernel without changing fused Windows coverage or Android provider selection.",
+      "source_sha256": "02e96ec3ec3326e4f8a9a5bb15752ad1cddd74ffa1fa0179824929076a61d8a3",
+      "source_normalized_sha256": "02e96ec3ec3326e4f8a9a5bb15752ad1cddd74ffa1fa0179824929076a61d8a3",
+      "standalone_sha256": "f648ced2455a5f80190b43f8a73c9f0fccfae60c57ef788a153a82d52ec86210",
+      "standalone_normalized_sha256": "f648ced2455a5f80190b43f8a73c9f0fccfae60c57ef788a153a82d52ec86210"
+    },
+    "StockSegmentationPolicy.java": {
+      "source_path": "tools/native-worker/StockSegmentationPolicy.java",
+      "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/StockSegmentationPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Select the existing array predictions for standalone and fused buffer admission for Windows.",
+      "source_sha256": "c8f4697c02bf453e8bccda110bc21a95e157595fc20bcc295855f6a9f2bc638e",
+      "source_normalized_sha256": "c8f4697c02bf453e8bccda110bc21a95e157595fc20bcc295855f6a9f2bc638e",
+      "standalone_sha256": "c05ade9963a9b9d84ea0e862d8f6e2ef4905ad016cf4287c7957e8063fd05481",
+      "standalone_normalized_sha256": "c05ade9963a9b9d84ea0e862d8f6e2ef4905ad016cf4287c7957e8063fd05481"
+    },
     "NativeSegmentation.java": {
       "source_path": "tools/native-worker/NativeSegmentation.java",
-      "source_sha256": "d6b62628703dddbf54d7edfcb336a839c60ffb573fc8d2616ef195d160d27043",
-      "source_normalized_sha256": "d6b62628703dddbf54d7edfcb336a839c60ffb573fc8d2616ef195d160d27043",
-      "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
+      "source_sha256": "c1f2eb230ff9e1a2a9009d578d4f72c1c4aa83e46df5b75a591872806645bfea",
+      "source_normalized_sha256": "c1f2eb230ff9e1a2a9009d578d4f72c1c4aa83e46df5b75a591872806645bfea",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "standalone_path": "optional/segmentation/java/io/github/luckolite/interpreter/NativeSegmentation.java",
-      "standalone_sha256": "31a88d8c91503a2d6298f95ce3dcd65771f277ac6ac142054d8033de8dc344ce",
-      "review_note": "Shared stock overlap stitch retains the original Android loop. ONNX class validation runs in the adapter with a winning-label fallback for an invalid model prediction."
+      "standalone_sha256": "bc62095dcb90bfd674b65740928aff1df62a7c4916b047e8f34a84ee7f971302",
+      "review_note": "Shared stock overlap stitch retains the original Android loop. ONNX class validation runs in the adapter with a winning-label fallback for an invalid model prediction.",
+      "parallel_interpreter_review": "Namespace-identical ONNX binder retaining the existing stitch loop per build.",
+      "standalone_normalized_sha256": "bc62095dcb90bfd674b65740928aff1df62a7c4916b047e8f34a84ee7f971302"
     },
     "SegmentationTileGeometry.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SegmentationTileGeometry.java",
@@ -6599,6 +6651,18 @@
       "source_normalized_sha256": "56a55665876d8a4d73cecae83f160b56c62e8df1a02e72fa61bab6d189ef395b",
       "standalone_sha256": "4b97f14bcfd3081def093af3dab3cf1100081721f5347f83e49545f01af3ef4b",
       "standalone_normalized_sha256": "4b97f14bcfd3081def093af3dab3cf1100081721f5347f83e49545f01af3ef4b"
+    },
+    "ArticulationBowInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ArticulationBowInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ArticulationBowInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared complete up-bow and down-bow raster and cap proofs. Immutable bounds are loaded outside their raster loops.",
+      "source_sha256": "d52e09cb833d3e12e7586dc46b50569c96a059c45e7eb8b30871746ce6feb42c",
+      "source_normalized_sha256": "d52e09cb833d3e12e7586dc46b50569c96a059c45e7eb8b30871746ce6feb42c",
+      "standalone_sha256": "daaac5213c88225dbc3fcce4d18f9e77375f75477c25d85537ceb65e60bf86cc",
+      "standalone_normalized_sha256": "daaac5213c88225dbc3fcce4d18f9e77375f75477c25d85537ceb65e60bf86cc"
     },
     "NoteArticulationDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NoteArticulationDetector.java",
@@ -7864,13 +7928,18 @@
     },
     "PolyphonicHalfRests.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PolyphonicHalfRests.java",
-      "source_sha256": "b49b5e8dc731fb37829150e8387065158f93220c60bb6df70808b9560d4228f9",
-      "source_normalized_sha256": "b49b5e8dc731fb37829150e8387065158f93220c60bb6df70808b9560d4228f9",
-      "reviewed_app_commit": "c54aa86d1633b88b9ffc28a7f79e65b4e7c7d5d6",
+      "source_sha256": "d504f35563140aff855d9db7e87a6d4d4e99704e0696d96e1aa8b36390a91374",
+      "source_normalized_sha256": "d504f35563140aff855d9db7e87a6d4d4e99704e0696d96e1aa8b36390a91374",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "scoped_reviewed_app_commit": "56afa5792dc4fdd0a43b59c2e0dfd68cc4ad1b80",
       "reviewed_source_state": "Reviewed committed recognition138 violin-score repair.",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PolyphonicHalfRests.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PolyphonicHalfRests.java",
+      "rest_dot_owner_review": {
+        "baseline_sha256": "ec652bb322561fdf7732f0cafb77ba48b1521f434e0567e26d7aca31b09e7ce1",
+        "scoped_result_sha256": "9004c52b2a04ec3325b8878576d806ffbce9736364b9e7066e6fb7c85128db1b",
+        "scope": "Direct owner substitution for rest-dot evidence. Earlier whole-file standalone provenance is retained."
+      }
     },
     "PortableNoteOrnaments.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableNoteOrnaments.java",
@@ -9616,13 +9685,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/QuarterRestRasterEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/QuarterRestRasterEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "73322dd8c684a640cfd8e8076a9c6a4021962e03",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "reviewed_source_state": "committed-app-source",
       "shared_detector_review": "Namespace-equivalent raster contrast, accidental-spine rejection, and compact tail admission; the caller contour proof retains its distinct platform paths.",
-      "source_sha256": "5475c7e8e08d7d8da90851edf80ff8a53779bb41bc2cde1a8ceb912fc2deb4ee",
-      "source_normalized_sha256": "5475c7e8e08d7d8da90851edf80ff8a53779bb41bc2cde1a8ceb912fc2deb4ee",
-      "standalone_sha256": "ac50c68f0728007700f555f53c5a0aa348c2eaa1a662af906d055c8f4bb60431",
-      "standalone_normalized_sha256": "ac50c68f0728007700f555f53c5a0aa348c2eaa1a662af906d055c8f4bb60431"
+      "source_sha256": "023f043ec5c8ff4faa8cfee327b027ac1f561403878380777a2429871ed2834b",
+      "source_normalized_sha256": "023f043ec5c8ff4faa8cfee327b027ac1f561403878380777a2429871ed2834b",
+      "standalone_sha256": "77379a54024e26e7a0d8fdda3d7d42235c938b41b037d6bcc5146ccc5de2a46f",
+      "standalone_normalized_sha256": "77379a54024e26e7a0d8fdda3d7d42235c938b41b037d6bcc5146ccc5de2a46f",
+      "parallel_interpreter_review": "Existing shared quarter-rest raster helper now owns matching crop evidence."
     },
     "QuarterRestRuleContrast.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/QuarterRestRuleContrast.java",
@@ -12274,37 +12344,85 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FlaggedRestContourEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FlaggedRestContourEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared flagged rest contour evidence.",
-      "source_sha256": "6d88f35a92313af181e85e3bab756478eb48046644b655ae00bcaf9eea13d8fc",
-      "source_normalized_sha256": "6d88f35a92313af181e85e3bab756478eb48046644b655ae00bcaf9eea13d8fc",
-      "standalone_sha256": "8c0822d2fac874218b24cb13be3eeb081abe6c61be2d594aa596c903f9a4ce21",
-      "standalone_normalized_sha256": "8c0822d2fac874218b24cb13be3eeb081abe6c61be2d594aa596c903f9a4ce21"
+      "parallel_interpreter_review": "Existing shared flagged rest helper now owns matching contour checks.",
+      "source_sha256": "fa7daab7d28af642954b0a596d586f20550747d80188cf3664da84d0ccd16477",
+      "source_normalized_sha256": "fa7daab7d28af642954b0a596d586f20550747d80188cf3664da84d0ccd16477",
+      "standalone_sha256": "5d9fdc23281ce5953ce8da3372ec0bc6f9c22e583aa7756e43f172bb2ad6bab7",
+      "standalone_normalized_sha256": "5d9fdc23281ce5953ce8da3372ec0bc6f9c22e583aa7756e43f172bb2ad6bab7"
     },
     "PrintedRestFrameEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestFrameEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRestFrameEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared printed staff-frame recovery around short rests.",
-      "source_sha256": "56e2d22c0314e76c644ee9f686329d1d128e8321f9f4dd9fd55d312d125db61c",
-      "source_normalized_sha256": "56e2d22c0314e76c644ee9f686329d1d128e8321f9f4dd9fd55d312d125db61c",
-      "standalone_sha256": "a8d3f8971e944745814e2f79c2a7e00810ab223787d63a31fbfa81afd6114978",
-      "standalone_normalized_sha256": "a8d3f8971e944745814e2f79c2a7e00810ab223787d63a31fbfa81afd6114978"
+      "parallel_interpreter_review": "Existing shared rest frame helper now owns matching physical frame checks.",
+      "source_sha256": "48a001c20e4ba4744cbf8feea6d6c9ca55b5c59199ab15b5516bf361f79b23f0",
+      "source_normalized_sha256": "48a001c20e4ba4744cbf8feea6d6c9ca55b5c59199ab15b5516bf361f79b23f0",
+      "standalone_sha256": "2589ba6581ff3a83035e5fb9519b4bcc51388074398e49a0fbba7a510bdc7144",
+      "standalone_normalized_sha256": "2589ba6581ff3a83035e5fb9519b4bcc51388074398e49a0fbba7a510bdc7144"
     },
     "ShortRestVoiceEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShortRestVoiceEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShortRestVoiceEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared adjacent voice ownership at short rest glyphs.",
-      "source_sha256": "5a418eee93b7b32f827872da4f86642d42708e54d7c1d0d01a01efcc05f04a55",
-      "source_normalized_sha256": "5a418eee93b7b32f827872da4f86642d42708e54d7c1d0d01a01efcc05f04a55",
-      "standalone_sha256": "45f40d1e3d55117da46fa9f562948b1be8c1dd2c4e601f577d277687e3760638",
-      "standalone_normalized_sha256": "45f40d1e3d55117da46fa9f562948b1be8c1dd2c4e601f577d277687e3760638"
+      "parallel_interpreter_review": "Existing shared short rest helper now owns matching voice and arc evidence.",
+      "source_sha256": "93d89a73ac9bd864dc68421a82e860ef908fee344f18003d329bd35911853efe",
+      "source_normalized_sha256": "93d89a73ac9bd864dc68421a82e860ef908fee344f18003d329bd35911853efe",
+      "standalone_sha256": "516fedcc1edd8f1b1250e2a9f70cd5df7204f9b108b476c2e8d500386a08885e",
+      "standalone_normalized_sha256": "516fedcc1edd8f1b1250e2a9f70cd5df7204f9b108b476c2e8d500386a08885e"
+    },
+    "PrintedRestDotEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestDotEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRestDotEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed rest augmentation-dot flood and ownership.",
+      "source_sha256": "2563fa30f0522096c8cab0c975166effe7c411015762c941ae30a4a814cb8970",
+      "source_normalized_sha256": "2563fa30f0522096c8cab0c975166effe7c411015762c941ae30a4a814cb8970",
+      "standalone_sha256": "4a7efcba84953e0c8e3c73acb76122307c196d2db33766fa9e9f85f7dd67ae3d",
+      "standalone_normalized_sha256": "4a7efcba84953e0c8e3c73acb76122307c196d2db33766fa9e9f85f7dd67ae3d"
+    },
+    "RectangularRestEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RectangularRestEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RectangularRestEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared rectangular rest raster evidence.",
+      "source_sha256": "4e7aa4d47ac519cf6e48309bbc593c7a281b12b8b3d7bedb1909aff641afde96",
+      "source_normalized_sha256": "4e7aa4d47ac519cf6e48309bbc593c7a281b12b8b3d7bedb1909aff641afde96",
+      "standalone_sha256": "00ec0be8dde334104fd37b865a02f73f42e38789227422dfd7d555f9a8ab3bf6",
+      "standalone_normalized_sha256": "00ec0be8dde334104fd37b865a02f73f42e38789227422dfd7d555f9a8ab3bf6"
+    },
+    "RestShaftEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestShaftEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestShaftEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared attached rest shaft support.",
+      "source_sha256": "9155f1304c5c5a91f1ff9cf73e44904e946c412656a6ed4e5ae89f3030c2a430",
+      "source_normalized_sha256": "9155f1304c5c5a91f1ff9cf73e44904e946c412656a6ed4e5ae89f3030c2a430",
+      "standalone_sha256": "a851f447168672c3c0cc6f024e27afedaf3ed9d2aa0eba313fbd436af7b88cd8",
+      "standalone_normalized_sha256": "a851f447168672c3c0cc6f024e27afedaf3ed9d2aa0eba313fbd436af7b88cd8"
+    },
+    "ShortRestContourSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShortRestContourSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShortRestContourSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Select the existing standalone row and gap short-circuits.",
+      "source_sha256": "c42dd0263c7a5e75b365099723a26200c719e8371c94ee2e5b9ab6f438514fb1",
+      "source_normalized_sha256": "c42dd0263c7a5e75b365099723a26200c719e8371c94ee2e5b9ab6f438514fb1",
+      "standalone_sha256": "9930bd50f9d6845afc9d4148a445c51fa2caac4b0e7593fd86ac9befe6bfcaaa",
+      "standalone_normalized_sha256": "9930bd50f9d6845afc9d4148a445c51fa2caac4b0e7593fd86ac9befe6bfcaaa"
     },
     "SixteenthRestDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SixteenthRestDetector.java",
@@ -13612,18 +13730,19 @@
     "WholeRestClassifier.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WholeRestClassifier.java",
       "origin": "Original global interpreter helper; Apache-2.0.",
-      "source_sha256": "a7d620fb97a032a54f53f198401e0d8806ceb28d7757374eed8a95ac3699dd4e",
-      "source_normalized_sha256": "a7d620fb97a032a54f53f198401e0d8806ceb28d7757374eed8a95ac3699dd4e",
+      "source_sha256": "123cd231d47cb82e11ba08aa854896978768fe97dab6c91e1d01faae50ff87f0",
+      "source_normalized_sha256": "123cd231d47cb82e11ba08aa854896978768fe97dab6c91e1d01faae50ff87f0",
       "reviewed_source_state": "committed reviewed complete ending-bar optical envelope",
       "review_note": "Accepted same-value, same-owner meter readings normalize horizontal padding only when their nonempty sampled global SYMBOL pixel sets match exactly and the union adds none. Rival readings remain visible; no outside-component ink ownership, new OCR votes, models or private fixtures.",
-      "standalone_sha256": "25dd35e1a4629a63c8ccfdea2442d34ffe12aa82d67445aebdfa9fe49fb2f4a6",
-      "reviewed_app_commit": "a6a82b79c27d61ca09d1e77f7b5c6b9c9411b7ad",
+      "standalone_sha256": "1b528e6ac49a2166ae3d18025b6b023ebd55ad8e9be61b60a00254d236954f47",
+      "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "scoped_reviewed_app_commit": "8bd9acf128cc1cf64c3699c8db8a558181efd4a1",
       "reviewed_app_base_commit": "f4ebeee8e619a482c1f3295032b18b34aa7e38f5",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WholeRestClassifier.java",
-      "standalone_normalized_sha256": "25dd35e1a4629a63c8ccfdea2442d34ffe12aa82d67445aebdfa9fe49fb2f4a6",
-      "prepared_raw_staff_callers_review": "Namespace-equivalent complete source. Explicitly reuses raw staff results for its prepared-page raster."
+      "standalone_normalized_sha256": "1b528e6ac49a2166ae3d18025b6b023ebd55ad8e9be61b60a00254d236954f47",
+      "prepared_raw_staff_callers_review": "Namespace-equivalent complete source. Explicitly reuses raw staff results for its prepared-page raster.",
+      "parallel_interpreter_review": "Direct retarget of shared rest-dot recognition."
     },
     "WholeRestMeterContext.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WholeRestMeterContext.java",

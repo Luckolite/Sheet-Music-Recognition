@@ -364,4 +364,249 @@ final class QuarterRestRasterEvidence {
 
         return Math.min(170, Math.max(0, paper - 45));
     }
+
+    static boolean completeRecoveredQuarter(ScoreRestEvent full, ScoreRestEvent cropped) {
+        if (full.durationBeats() != 1
+                || (cropped.durationBeats() != .25 && cropped.durationBeats() != .5)
+                || full.pageHeight() <= cropped.pageHeight() * 1.1f) return false;
+        float fullTop = full.pageY() - full.pageHeight() * .5f;
+        float fullBottom = full.pageY() + full.pageHeight() * .5f;
+        float croppedTop = cropped.pageY() - cropped.pageHeight() * .5f;
+        float croppedBottom = cropped.pageY() + cropped.pageHeight() * .5f;
+        return fullTop <= croppedTop + .000001f && fullBottom >= croppedBottom - .000001f;
+    }
+
+    /** A complete quarter may disown an overlapping crop that stops on the lower staff rule. */
+    static boolean quarterOwnsRuleEdgeCrop(ScoreRestEvent quarter, ScoreRestEvent crop,
+            int height, float barWidth, float gap, float staffBottom, int top, boolean[] rules) {
+        if (quarter.durationBeats() != 1 || crop.durationBeats() != .25
+                || Math.abs(quarter.positionInMeasure() - crop.positionInMeasure()) * barWidth > gap * .18f)
+            return false;
+        float quarterTop = (quarter.pageY() - quarter.pageHeight() * .5f) * height;
+        float quarterBottom = (quarter.pageY() + quarter.pageHeight() * .5f) * height;
+        float cropTop = (crop.pageY() - crop.pageHeight() * .5f) * height;
+        float cropBottom = (crop.pageY() + crop.pageHeight() * .5f) * height;
+        float raised = cropTop - quarterTop, dropped = cropBottom - quarterBottom;
+        if (quarterBottom - cropTop < gap * 2.1f || raised < gap * .30f || raised > gap * .78f
+                || dropped < gap * .35f || dropped > gap * .85f
+                || Math.abs(cropBottom - staffBottom) > gap * .19f) return false;
+        int near = Math.round(cropBottom - .5f) - top;
+        for (int row = Math.max(0, near - 2); row <= Math.min(rules.length - 1, near + 1); row++)
+            if (rules[row]) return true;
+        return false;
+    }
+
+    /** One isolated retained pixel cannot extend an otherwise provable quarter-rest contour. */
+    static int quarterTailWithoutSpeck(int[] ink, int top, int minY, int maxY, float gap) {
+        return quarterTailWithoutSpeck(ink, top, minY, maxY, gap, null);
+    }
+
+    static int quarterTailWithoutSpeck(
+            int[] ink,
+            int top,
+            int minY,
+            int maxY,
+            float gap,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        if (ink == null
+                || !Float.isFinite(gap)
+                || gap < 4
+                || minY < top
+                || maxY - top >= ink.length
+                || maxY < minY
+                || ink[maxY - top] != 1) return maxY;
+        int tail = maxY - 1;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            while (tail >= minY && ink[tail - top] == 0) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                tail--;
+            }
+        }
+
+        return tail - minY + 1 >= gap * 2.1f && maxY - tail >= Math.ceil(gap * .25f) ? tail : maxY;
+    }
+
+    /** A detached narrow remnant immediately below a proved bottom rule is not a rest tail. */
+    static int quarterTailWithoutRuleEdge(
+            int[] ink, boolean[] line, int top, int minY, int maxY, float gap, float staffBottom) {
+        return quarterTailWithoutRuleEdge(ink, line, top, minY, maxY, gap, staffBottom, null);
+    }
+
+    static int quarterTailWithoutRuleEdge(
+            int[] ink,
+            boolean[] line,
+            int top,
+            int minY,
+            int maxY,
+            float gap,
+            float staffBottom,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        if (ink == null
+                || line == null
+                || ink.length != line.length
+                || !Float.isFinite(gap)
+                || !Float.isFinite(staffBottom)
+                || gap < 4
+                || minY < top
+                || maxY <= minY
+                || maxY - top >= ink.length
+                || maxY - top < 1
+                || ink[maxY - top] < 1
+                || ink[maxY - top] > Math.floor(gap * .25f)
+                || !line[maxY - top - 1]
+                || Math.abs(maxY - staffBottom) > gap * .35f) return maxY;
+        int tail = maxY - 1;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            while (tail >= minY && ink[tail - top] == 0) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                tail--;
+            }
+        }
+
+        return maxY - tail >= Math.ceil(gap * .5f)
+                        && tail - minY + 1 >= gap * 2.1f
+                        && tail < staffBottom - gap * .35f
+                ? tail
+                : maxY;
+    }
+
+    /** A compressed zigzag must be a whole glyph, not a cropped continuation of meter or other ink. */
+    static boolean isolatedQuarterContour(
+            byte[] gray,
+            int width,
+            int left,
+            int right,
+            int minY,
+            int maxY,
+            boolean[] line,
+            int top,
+            float gap) {
+        return isolatedQuarterContour(gray, width, left, right, minY, maxY, line, top, gap, null);
+    }
+
+    static boolean isolatedQuarterContour(
+            byte[] gray,
+            int width,
+            int left,
+            int right,
+            int minY,
+            int maxY,
+            boolean[] line,
+            int top,
+            float gap,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        int height = gray.length / width;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
+            for (int direction :
+                    (quarterBudget == null
+                                    || quarterBudget.allocate(
+                                            (Math.max(0L, (long) (2))) + 1,
+                                            32L * 1 + 8L * (Math.max(0L, (long) (2))))
+                            ? new int[] {-1, 1}
+                            : null)) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                int checked = 0, start = direction < 0 ? minY : maxY;
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int dy = 1; dy <= Math.ceil(gap * .75f) && checked < 2; dy++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                        int y = start + direction * dy;
+                        if (y < 0 || y >= height) return false;
+                        if (y - top >= 0 && y - top < line.length && line[y - top]) continue;
+                        int ink = 0;
+                        {
+                            if (quarterBudget != null)
+                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                            for (int x = left; x <= right; x++) {
+                                if (quarterBudget != null)
+                                    FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                                if (ShortRestContourSourcePolicy.USE_EARLY_EXITS) {
+                                    if ((gray[y * width + x] & 255) < 170
+                                            && ++ink > 1 && quarterBudget == null) return false;
+                                } else if ((gray[y * width + x] & 255) < 170) {
+                                    ink++;
+                                }
+                            }
+                        }
+
+                        if (ink > 1) return false;
+                        checked++;
+                    }
+                }
+
+                if (checked < 2) return false;
+            }
+        }
+
+        return true;
+    }
+
+    /** Full zigzag with a short lower hook; allow half a raster pixel at its rounded turns. */
+    static boolean shortQuarterHook(
+            double start,
+            double peak,
+            double valley,
+            double hookRight,
+            double hookLeft,
+            double foot,
+            float gap) {
+        return shortQuarterHook(start, peak, valley, hookRight, hookLeft, foot, gap, null);
+    }
+
+    static boolean shortQuarterHook(
+            double start,
+            double peak,
+            double valley,
+            double hookRight,
+            double hookLeft,
+            double foot,
+            float gap,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        return Float.isFinite(gap)
+                && gap >= 4
+                && peak - start + .5 > gap * .14
+                && peak - valley + .5 > gap * .18
+                && hookRight - valley + .5 > gap * .08
+                && hookRight - hookLeft + .5 > gap * .10
+                && foot - hookLeft >= -gap * .06
+                && foot - hookLeft < gap * .15;
+    }
+
+    static double bandCenter(double[] rows, double from, double to) {
+        return bandCenter(rows, from, to, null);
+    }
+
+    static double bandCenter(
+            double[] rows, double from, double to, FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        double sum = 0;
+        int n = 0;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int i = (int) (from * (rows.length - 1));
+                    i <= Math.min(rows.length - 1, (int) (to * (rows.length - 1)));
+                    i++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                sum += rows[i];
+                n++;
+            }
+        }
+
+        return sum / Math.max(1, n);
+    }
 }

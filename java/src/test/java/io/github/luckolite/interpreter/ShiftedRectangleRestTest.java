@@ -158,22 +158,22 @@ public class ShiftedRectangleRestTest {
 
     @Test
     public void roundedShortHookKeepsItsFullQuarterZigzag() {
-        assertTrue(SixteenthRestDetector.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 6, 16));
+        assertTrue(QuarterRestRasterEvidence.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 6, 16));
     }
 
     @Test
     public void roundedHookStillRequiresUpperZigzag() {
-        assertFalse(SixteenthRestDetector.shortQuarterHook(10, 10, 5.5, 7.5, 6.2, 6, 16));
+        assertFalse(QuarterRestRasterEvidence.shortQuarterHook(10, 10, 5.5, 7.5, 6.2, 6, 16));
     }
 
     @Test
     public void roundedHookStillRequiresLowerReturn() {
-        assertFalse(SixteenthRestDetector.shortQuarterHook(8, 10, 5.5, 7.5, 7.5, 7.5, 16));
+        assertFalse(QuarterRestRasterEvidence.shortQuarterHook(8, 10, 5.5, 7.5, 7.5, 7.5, 16));
     }
 
     @Test
     public void steepContinuationIsNotShortQuarterFoot() {
-        assertFalse(SixteenthRestDetector.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 3, 16));
+        assertFalse(QuarterRestRasterEvidence.shortQuarterHook(8, 10, 5.5, 7.5, 6.2, 3, 16));
     }
 
     @Test

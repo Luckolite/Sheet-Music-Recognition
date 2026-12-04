@@ -32,7 +32,7 @@ final class FlaggedRestContourEvidence {
                                 : staff.pitchTrack().at(centerX)[1];
                 int left = Math.max(0, Math.round(centerX - gap * .9f));
                 int right = Math.min(width - 1, Math.round(centerX + gap * .9f));
-                if (SixteenthRestDetector.continuedRestTail(gray, width, height, left, right, end, gap)) return true;
+                if (continuedRestTail(gray, width, height, left, right, end, gap)) return true;
             }
         return false;
     }
@@ -92,7 +92,7 @@ final class FlaggedRestContourEvidence {
                         gray, width, height, left, minY, right, maxY, gap, quarterBudget))
             return false;
         if (eighth
-                && SixteenthRestDetector.straightShafts(
+                && RestShaftEvidence.straightShafts(
                         gray,
                         width,
                         left,
@@ -122,7 +122,7 @@ final class FlaggedRestContourEvidence {
                                         + gap * (thirtySecond ? .15f : deepLowered ? .8f : .85f))
                 || minY > staff.top() + gap * 1.55f) return false;
         List<Integer> lobes =
-                SixteenthRestDetector.restBulbs(ink, line, top, minY, maxY, gap, faintShapes, quarterBudget);
+                restBulbs(ink, line, top, minY, maxY, gap, faintShapes, quarterBudget);
         if (thirtySecond
                 ? lobes.size() != 3
                         || lobes.get(1) - lobes.get(0) < gap * .7f
@@ -181,7 +181,7 @@ final class FlaggedRestContourEvidence {
         if (footRight < 0 || right - footRight < gap * .15f) return false;
         if (RestDiagonalContinuation.crosses(
                 gray, width, left, right, minY, maxY, gap, quarterBudget)) return false;
-        if (eighth && deepLowered && SixteenthRestDetector.continuedRestTail(gray, width, height, left, right, maxY, gap))
+        if (eighth && deepLowered && continuedRestTail(gray, width, height, left, right, maxY, gap))
             return false;
 
         return true;
@@ -202,7 +202,7 @@ final class FlaggedRestContourEvidence {
             boolean[] line,
             int top,
             float gap) {
-        if (SixteenthRestDetector.straightShafts(gray, width, left, right, minY, maxY, line, top, gap, false))
+        if (RestShaftEvidence.straightShafts(gray, width, left, right, minY, maxY, line, top, gap, false))
             return false;
         for (var note : notes) {
             if (note.kind() != ScoreNoteEvent.Kind.PITCHED
@@ -371,6 +371,270 @@ final class FlaggedRestContourEvidence {
                     last = Math.max(last, glyph[1]);
                 }
             if (count >= 3 && last - first >= gap * 3) return true;
+        }
+        return false;
+    }
+
+    /** Count rounded flag bulbs without letting suppressed staff rows split them. */
+    static List<Integer> restBulbs(
+            int[] source,
+            boolean[] line,
+            int top,
+            int minY,
+            int maxY,
+            float gap,
+            boolean faintShapes) {
+        return restBulbs(source, line, top, minY, maxY, gap, faintShapes, null);
+    }
+
+    static List<Integer> restBulbs(
+            int[] source,
+            boolean[] line,
+            int top,
+            int minY,
+            int maxY,
+            float gap,
+            boolean faintShapes,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        int[] ink =
+                (quarterBudget == null
+                                || quarterBudget.allocate(
+                                        1L + (source == null ? 0 : (source).length),
+                                        32L + 8L * (source == null ? 0 : (source).length))
+                        ? source.clone()
+                        : null);
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int y = minY; y <= maxY; y++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                if (line[y - top]) {
+                    int before = y - 1, after = y + 1;
+                    {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        while (before >= minY && line[before - top]) {
+                            if (quarterBudget != null)
+                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                            before--;
+                        }
+                    }
+
+                    {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        while (after <= maxY && line[after - top]) {
+                            if (quarterBudget != null)
+                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                            after++;
+                        }
+                    }
+
+                    if (before >= minY && after <= maxY)
+                        ink[y - top] = Math.round((ink[before - top] + ink[after - top]) * .5f);
+                }
+            }
+        }
+
+        var lobes =
+                (quarterBudget == null || quarterBudget.allocate(1, 256)
+                        ? new ArrayList<Integer>()
+                        : null);
+        int run = 0, start = 0;
+        int bulbWidth = Math.max(2, Math.round(gap * (faintShapes ? .50f : .58f)));
+        int bulbRows = Math.max(2, Math.round(gap * .22f));
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int y = minY; y <= maxY + 1; y++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                boolean bulb =
+                        y <= maxY
+                                && (ink[y - top] >= bulbWidth
+                                        || y > minY
+                                                && y < maxY
+                                                && ink[y - top] == bulbWidth - 1
+                                                && ink[y - 1 - top] >= bulbWidth
+                                                && ink[y + 1 - top] >= bulbWidth);
+                if (bulb) {
+                    if (run++ == 0) start = y;
+                } else {
+                    if (run >= bulbRows)
+                        appendRestBulbs(
+                                lobes,
+                                ink,
+                                line,
+                                top,
+                                start,
+                                y - 1,
+                                gap,
+                                bulbRows,
+                                false,
+                                quarterBudget);
+                    run = 0;
+                }
+            }
+        }
+
+        return lobes;
+    }
+
+    /**
+     * A broad mask can keep the valley above the width threshold. Separately rounded, visible peaks
+     * still prove two flags at the printed spacing.
+     */
+    private static void appendRestBulbs(
+            List<Integer> lobes,
+            int[] ink,
+            boolean[] line,
+            int top,
+            int start,
+            int end,
+            float gap,
+            int bulbRows,
+            boolean refined) {
+        appendRestBulbs(lobes, ink, line, top, start, end, gap, bulbRows, refined, null);
+    }
+
+    private static void appendRestBulbs(
+            List<Integer> lobes,
+            int[] ink,
+            boolean[] line,
+            int top,
+            int start,
+            int end,
+            float gap,
+            int bulbRows,
+            boolean refined,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        int reach = Math.max(2, Math.round(gap * 1.25f));
+        int prominence = Math.max(2, (int) Math.ceil(gap * .18f));
+        int support = Math.max(1, Math.round(gap * .22f));
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int valley = start + bulbRows; valley <= end - bulbRows; valley++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                int left = -1, right = -1;
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int y = Math.max(start, valley - reach); y < valley; y++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        if (left < 0 || ink[y - top] >= ink[left - top]) left = y;
+                    }
+                }
+
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int y = valley + 1; y <= Math.min(end, valley + reach); y++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        if (right < 0 || ink[y - top] > ink[right - top]) right = y;
+                    }
+                }
+
+                if (left < 0
+                        || right < 0
+                        || right - left < gap * .7f
+                        || right - left > gap * 1.3f
+                        || Math.min(ink[left - top], ink[right - top]) - ink[valley - top]
+                                < prominence) continue;
+                int visibleLeft = 0, visibleRight = 0;
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int y = Math.max(start, left - support);
+                            y <= Math.min(valley - 1, left + support);
+                            y++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        if (!line[y - top] && ink[y - top] >= ink[left - top] - 2) visibleLeft++;
+                    }
+                }
+
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int y = Math.max(valley + 1, right - support);
+                            y <= Math.min(end, right + support);
+                            y++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                        if (!line[y - top] && ink[y - top] >= ink[right - top] - 2) visibleRight++;
+                    }
+                }
+
+                if (visibleLeft < bulbRows || visibleRight < bulbRows) continue;
+                appendRestBulbs(
+                        lobes, ink, line, top, start, valley, gap, bulbRows, true, quarterBudget);
+                appendRestBulbs(
+                        lobes, ink, line, top, valley + 1, end, gap, bulbRows, true, quarterBudget);
+                return;
+            }
+        }
+
+        int peak = start;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int y = start + 1; y <= end; y++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                if (ink[y - top] > ink[peak - top]) peak = y;
+            }
+        }
+
+        FaintQuarterRestInk.add(
+                quarterBudget,
+                lobes,
+                FaintQuarterRestInk.boxInt(quarterBudget, refined ? peak : (start + end) / 2));
+    }
+
+    /** A staff mask must not turn a longer connected glyph into an eighth rest. */
+    static boolean continuedRestTail(
+            byte[] gray, int width, int height, int left, int right, int end, float gap) {
+        int above = Math.max(3, Math.round(gap * .5f)), below = Math.max(4, Math.round(gap * .65f));
+        if (end - above < 0 || end + below >= height) return false;
+        if (ShortRestContourSourcePolicy.USE_EARLY_EXITS) {
+            int insideNeeded = (int) Math.ceil((above + 1) * .85f);
+            int outsideNeeded = (int) Math.ceil(below * .85f);
+            for (int origin = left; origin <= right; origin++)
+                for (int step = 2; step <= 12; step++) {
+                    float slope = -step * .1f;
+                    if (tailSectionHasInk(gray, width, origin, end, slope, -above, 0, insideNeeded)
+                            && tailSectionHasInk(
+                                    gray, width, origin, end, slope, 1, below, outsideNeeded))
+                        return true;
+                }
+            return false;
+        } else {
+            for (int origin = left; origin <= right; origin++)
+                for (int step = 2; step <= 12; step++) {
+                    float slope = -step * .1f;
+                    int inside = 0, outside = 0;
+                    for (int dy = -above; dy <= below; dy++) {
+                        int x = Math.round(origin + slope * dy), y = end + dy;
+                        if (x < 1 || x >= width - 1) continue;
+                        boolean ink =
+                                (gray[y * width + x] & 255) < 170
+                                        && ((gray[y * width + x - 1] & 255) < 170
+                                                || (gray[y * width + x + 1] & 255) < 170);
+                        if (ink) {
+                            if (dy <= 0) inside++;
+                            else outside++;
+                        }
+                    }
+                    if (inside >= (above + 1) * .85f && outside >= below * .85f) return true;
+                }
+            return false;
+        }
+    }
+
+    private static boolean tailSectionHasInk(
+            byte[] gray, int width, int origin, int end, float slope,
+            int first, int last, int needed) {
+        int row = (end + first) * width;
+        for (int dy = first; needed <= last - dy + 1; dy++, row += width) {
+            int x = Math.round(origin + slope * dy);
+            if (x < 1 || x >= width - 1) continue;
+            int pixel = row + x;
+            if ((gray[pixel] & 255) < 170
+                    && ((gray[pixel - 1] & 255) < 170 || (gray[pixel + 1] & 255) < 170)
+                    && --needed == 0) return true;
         }
         return false;
     }

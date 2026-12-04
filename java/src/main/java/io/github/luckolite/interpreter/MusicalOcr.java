@@ -345,9 +345,9 @@ public final class MusicalOcr {
         var upperEvidence = new HashSet<String>();
         var lowerEvidence = new HashSet<String>();
         for (int scale : new int[] {3, 4, 5}) {
-            String numerator = digits(cleaned, cropWidth, cropHeight, 0, middle - top, scale);
+            String numerator = PortableMusicalOcr.digits(reader, cleaned, cropWidth, cropHeight, 0, middle - top, scale);
             String denominator =
-                    digits(cleaned, cropWidth, cropHeight, middle - top, cropHeight, scale);
+                    PortableMusicalOcr.digits(reader, cleaned, cropWidth, cropHeight, middle - top, cropHeight, scale);
             upperReadings.add(numerator);
             lowerReadings.add(denominator);
             if (!numerator.isBlank()) upperEvidence.add(numerator);
@@ -369,8 +369,8 @@ public final class MusicalOcr {
                             middle - top,
                             Math.round(crop.firstLine()) - top,
                             crop.gap(),
-                            corroboratedDigit(upperReadings),
-                            corroboratedDigit(lowerReadings));
+                            PortableMusicalOcr.corroboratedDigit(upperReadings),
+                            PortableMusicalOcr.corroboratedDigit(lowerReadings));
             if (TRACE) System.err.println("meter font=" + font);
             String supported =
                     MusicalOcrEvidence.fontMeter(
@@ -410,8 +410,8 @@ public final class MusicalOcr {
                                     middle - top,
                                     Math.round(crop.firstLine()) - top,
                                     crop.gap(),
-                                    corroboratedDigit(upperReadings),
-                                    corroboratedDigit(lowerReadings),
+                                    PortableMusicalOcr.corroboratedDigit(upperReadings),
+                                    PortableMusicalOcr.corroboratedDigit(lowerReadings),
                                     ignored);
                     if (TRACE) System.err.println("meter crossing font=" + retry);
                     String recovered =
@@ -425,7 +425,7 @@ public final class MusicalOcr {
                 }
             }
         }
-        if (corroboratedDigit(upperReadings).isBlank()) {
+        if (PortableMusicalOcr.corroboratedDigit(upperReadings).isBlank()) {
             String direct =
                     MeterDigitRecognizer.read(
                             cleaned,
@@ -433,7 +433,7 @@ public final class MusicalOcr {
                             cropHeight,
                             middle - top,
                             crop.gap(),
-                            corroboratedDigit(lowerReadings),
+                            PortableMusicalOcr.corroboratedDigit(lowerReadings),
                             inference);
             if (MeterDigitRecognizer.permitsDirect(direct, upperReadings))
                 return new MeterReading(direct, 2);
@@ -463,16 +463,7 @@ public final class MusicalOcr {
     }
 
     static String corroboratedDigit(List<String> readings) {
-        String selected = "";
-        int votes = 0;
-        for (String text : readings) {
-            if (text == null || text.isBlank()) continue;
-            if (!text.matches("[0-9]{1,2}") || !selected.isEmpty() && !selected.equals(text))
-                return "";
-            selected = text;
-            votes++;
-        }
-        return votes >= 2 ? selected : "";
+        return PortableMusicalOcr.corroboratedDigit(readings);
     }
 
     private String reflowedMeter(int[] pixels, int width, int height, int middle) throws Exception {
@@ -506,42 +497,7 @@ public final class MusicalOcr {
             graphics.dispose();
         }
         int[] arranged = image.getRGB(0, 0, outWidth, outHeight, null, 0, outWidth);
-        var readings = new ArrayList<String>();
-        for (int scale : new int[] {2, 3, 4}) {
-            var text = readPixels(arranged, outWidth, outHeight, scale);
-            var tokens = new ArrayList<MeterOcrEvidence.Token>();
-            for (var block : text.blocks())
-                for (var line : block.lines())
-                    for (var element : line.elements()) {
-                        var box = element.box();
-                        if (box != null)
-                            tokens.add(
-                                    new MeterOcrEvidence.Token(
-                                            element.text(),
-                                            box.left,
-                                            box.top,
-                                            box.right,
-                                            box.bottom));
-                    }
-            readings.add(
-                    MeterOcrEvidence.reflowedFraction(
-                            tokens, slot * scale, (slot + slash) * scale));
-        }
-        return MeterOcrEvidence.consensus(readings);
-    }
-
-    private String digits(int[] pixels, int width, int height, int top, int bottom, int scale)
-            throws Exception {
-        var padded = MeterDigitPadding.pad(pixels, width, height, top, bottom);
-        OcrText text =
-                readPixels(padded.pixels(), padded.width(), padded.height(), scale);
-        var values = new HashSet<String>();
-        for (var block : text.blocks())
-            for (var line : block.lines()) {
-                String value = line.text().trim();
-                if (value.matches("[0-9]{1,2}")) values.add(value);
-            }
-        return values.size() == 1 ? values.iterator().next() : "";
+        return PortableMusicalOcr.readReflowedFraction(reader, arranged, outWidth, outHeight, slot, slash);
     }
 
     List<PlayingTechniqueDetector.Word> dynamics(
@@ -564,7 +520,7 @@ public final class MusicalOcr {
                 int bottom = DynamicOcrBounds.staffStripBottom(staff, below, height);
                 if (bottom <= top) continue;
                 int scale = Math.max(2, Math.min(3, Math.round(30f / staff.gap())));
-                OcrText text = readCrop(gray, width, height, 0, top, width, bottom, scale);
+                OcrText text = PortableMusicalOcr.readCrop(reader, gray, width, height, 0, top, width, bottom, scale);
                 for (var block : text.blocks())
                     for (var line : block.lines())
                         for (var element : line.elements()) {
@@ -604,59 +560,7 @@ public final class MusicalOcr {
     List<PlayingTechniqueDetector.Word> ornamentWords(
             byte[] gray, int width, int height, List<PlayingTechniqueDetector.Staff> staffs)
             throws Exception {
-        var words = new ArrayList<PlayingTechniqueDetector.Word>();
-        byte[] clean =
-                NoteSlideDetector.removeStaffLines(
-                        gray,
-                        width,
-                        height,
-                        staffs.stream()
-                                .map(s -> new NoteSlideDetector.Staff(s.top(), s.bottom(), s.gap()))
-                                .toList());
-        for (var staff : staffs)
-            for (boolean inside : new boolean[] {false, true}) {
-                int top =
-                        Math.max(0, Math.round(staff.top() - staff.gap() * (inside ? .5f : 5.5f)));
-                int bottom =
-                        Math.min(
-                                height,
-                                Math.round(staff.bottom() + staff.gap() * (inside ? .25f : 1)));
-                if (bottom <= top) continue;
-                int scale = Math.max(2, Math.min(3, Math.round(30f / staff.gap())));
-                for (byte[] view : new byte[][] {gray, clean}) {
-                    OcrText text = readCrop(view, width, height, 0, top, width, bottom, scale);
-                    for (var block : text.blocks())
-                        for (var line : block.lines())
-                            for (var element : line.elements()) {
-                                String token = MusicalOcrEvidence.ornamentToken(element.text());
-                                if (token.isEmpty()) continue;
-                                var box = element.box();
-                                if (box == null) continue;
-                                var word =
-                                        new PlayingTechniqueDetector.Word(
-                                                token,
-                                                box.left / (float) (scale * width),
-                                                (top + box.top / (float) scale) / height,
-                                                box.right / (float) (scale * width),
-                                                (top + box.bottom / (float) scale) / height);
-                                if (words.stream()
-                                        .noneMatch(
-                                                old ->
-                                                        old.text().equals(word.text())
-                                                                && Math.abs(
-                                                                                        old.left()
-                                                                                                - word
-                                                                                                        .left())
-                                                                                * width
-                                                                        < staff.gap() * .5f
-                                                                && Math.abs(old.top() - word.top())
-                                                                                * height
-                                                                        < staff.gap() * .5f))
-                                    words.add(word);
-                            }
-                }
-            }
-        return List.copyOf(words);
+        return PortableMusicalOcr.ornamentWords(reader, gray, width, height, staffs);
     }
 
     /** Keeps the original expression acquisition while carrying one invocation's sudden source. */
@@ -771,7 +675,8 @@ public final class MusicalOcr {
                                         PaperDynamicWord.Crop crop,
                                         int scale)
                                         throws Exception {
-                                    return readCrop(
+                                    return PortableMusicalOcr.readCrop(
+                                            reader,
                                             gray,
                                             width,
                                             height,
@@ -865,14 +770,7 @@ public final class MusicalOcr {
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes)
             throws Exception {
-        var words = new ArrayList<PlayingTechniqueDetector.Word>();
-        for (var r : CrossRowPortamento.regions(gray, width, height, staffs, measures, notes)) {
-            var twice = readCrop(gray, width, height, r.left(), r.top(), r.right(), r.bottom(), 2);
-            var thrice = readCrop(gray, width, height, r.left(), r.top(), r.right(), r.bottom(), 3);
-            var word = CrossRowPortamento.consensus(twice, thrice, r, width, height);
-            if (word != null) words.add(word);
-        }
-        return List.copyOf(words);
+        return PortableMusicalOcr.crossRowPortWords(reader, gray, width, height, staffs, measures, notes);
     }
 
     /** Read complete playing words in bounded, independently supported local staff strips. */
@@ -884,69 +782,8 @@ public final class MusicalOcr {
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes)
             throws Exception {
-        var words = new ArrayList<PlayingTechniqueDetector.Word>();
-        for (var region : TechniqueTextRegions.above(staffs, measures, notes, width, height)) {
-            var first =
-                    TechniqueTextRegions.readings(
-                            readCrop(
-                                    gray,
-                                    width,
-                                    height,
-                                    region.left(),
-                                    region.top(),
-                                    region.right(),
-                                    region.bottom(),
-                                    1),
-                            region,
-                            1,
-                            width,
-                            height);
-            if (first.isEmpty()) continue;
-            var second =
-                    TechniqueTextRegions.readings(
-                            readCrop(
-                                    gray,
-                                    width,
-                                    height,
-                                    region.left(),
-                                    region.top(),
-                                    region.right(),
-                                    region.bottom(),
-                                    2),
-                            region,
-                            2,
-                            width,
-                            height);
-            words.addAll(
-                    TechniqueTextRegions.consensus(
-                            first, second, region.staff().gap(), width, height));
-        }
-        return List.copyOf(words);
+        return PortableMusicalOcr.techniques(reader, gray, width, height, staffs, measures, notes);
     }
 
-    private OcrText readCrop(
-            byte[] gray, int width, int height, int left, int top, int right, int bottom, int scale)
-            throws Exception {
-        left = Math.max(0, left);
-        top = Math.max(0, top);
-        right = Math.min(width, right);
-        bottom = Math.min(height, bottom);
-        if (right <= left || bottom <= top) return new OcrText("", List.of());
-        long scaledWidth = (long) (right - left) * scale;
-        long scaledHeight = (long) (bottom - top) * scale;
-        if (scaledWidth > 20_000_000 || scaledHeight > 20_000_000
-                || scaledWidth * scaledHeight > 20_000_000)
-            return new OcrText("", List.of());
-        int outWidth = (int) scaledWidth, outHeight = (int) scaledHeight;
-        return reader.readGrayCrop(gray, width, top * width + left, outWidth, outHeight, scale);
-    }
 
-    private OcrText readPixels(int[] source, int width, int height, int scale) throws Exception {
-        long outWidth = (long) width * scale, outHeight = (long) height * scale;
-        if (width <= 0 || height <= 0 || outWidth > 20_000_000 || outHeight > 20_000_000
-                || outWidth * outHeight > 20_000_000)
-            return new OcrText("", List.of());
-        return reader.read(PortableOcr.scaleArgb(source, width, height, scale),
-                (int) outWidth, (int) outHeight);
-    }
 }

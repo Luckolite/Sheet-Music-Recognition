@@ -24,7 +24,7 @@ public class ContinuedRestTailTest {
 
     private boolean continued() throws Exception {
         var m =
-                SixteenthRestDetector.class.getDeclaredMethod(
+                FlaggedRestContourEvidence.class.getDeclaredMethod(
                         "continuedRestTail",
                         byte[].class,
                         int.class,

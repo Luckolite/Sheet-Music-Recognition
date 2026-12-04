@@ -112,7 +112,7 @@ final class ShortRestVoiceEvidence {
             MeasureRegion region,
             ScoreNoteEvent note,
             float gap) {
-        return SixteenthRestDetector.movingVoiceStem(gray, width, height, region, note, gap, true);
+        return movingVoiceStem(gray, width, height, region, note, gap, true);
     }
 
     /** Printed upper stems connect a moving voice from a held whole note to its raised rest. */
@@ -249,6 +249,172 @@ final class ShortRestVoiceEvidence {
                         -1)) return true;
             }
         }
+        return false;
+    }
+
+    /** A full attached beam independently identifies a moving voice below a separate rest. */
+    static boolean connectedUpStemVoice(
+            byte[] gray,
+            int width,
+            int height,
+            MeasureRegion region,
+            List<ScoreNoteEvent> notes,
+            ScoreNoteEvent note,
+            float gap) {
+        return connectedUpStemVoice(gray, width, height, region, notes, note, gap, null);
+    }
+
+    static boolean connectedUpStemVoice(
+            byte[] gray,
+            int width,
+            int height,
+            MeasureRegion region,
+            List<ScoreNoteEvent> notes,
+            ScoreNoteEvent note,
+            float gap,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        float nx =
+                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
+                        * width;
+        int direction =
+                note.stemDirection() != 0
+                        ? note.stemDirection()
+                        : PrintedStemDirection.detect(
+                                gray, width, height, nx, note.pageY() * height, gap, quarterBudget);
+        if (direction != 1
+                || note.beamCount() < 1
+                || note.beamCount() > 2
+                || note.crossStaffBeam()
+                || (note.articulations() & NoteOrnament.GRACE) != 0) return false;
+        float x =
+                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
+                        * width;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
+            for (var other : notes) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                if (other == note
+                        || other.measureIndex() != note.measureIndex()
+                        || other.staffIndex() != note.staffIndex()
+                        || other.staffCount() != note.staffCount()
+                        || other.beamCount() != note.beamCount()
+                        || other.crossStaffBeam()
+                        || (other.articulations() & NoteOrnament.GRACE) != 0) continue;
+                float ox =
+                        (region.left()
+                                        + other.positionInMeasure()
+                                                * (region.right() - region.left()))
+                                * width;
+                int otherDirection =
+                        other.stemDirection() != 0
+                                ? other.stemDirection()
+                                : PrintedStemDirection.detect(
+                                        gray,
+                                        width,
+                                        height,
+                                        ox,
+                                        other.pageY() * height,
+                                        gap,
+                                        quarterBudget);
+                if (otherDirection != 1) continue;
+                if (Math.abs(ox - x) < gap * .8f || Math.abs(ox - x) > gap * 26) continue;
+                if (PrintedTupletBeamOwner.connectedHeads(
+                        gray,
+                        width,
+                        height,
+                        Math.min(x, ox),
+                        (x < ox ? note.pageY() : other.pageY()) * height,
+                        Math.max(x, ox),
+                        (x < ox ? other.pageY() : note.pageY()) * height,
+                        gap,
+                        1,
+                        quarterBudget)) return true;
+            }
+        }
+
+        return false;
+    }
+
+    static boolean movingVoiceBelow(
+            byte[] gray,
+            int width,
+            int height,
+            MeasureRegion region,
+            ScoreNoteEvent note,
+            float gap) {
+        return movingVoiceBelow(gray, width, height, region, note, gap, null);
+    }
+
+    static boolean movingVoiceBelow(
+            byte[] gray,
+            int width,
+            int height,
+            MeasureRegion region,
+            ScoreNoteEvent note,
+            float gap,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        return movingVoiceStem(gray, width, height, region, note, gap, false, quarterBudget);
+    }
+
+    static boolean movingVoiceStem(
+            byte[] gray,
+            int width,
+            int height,
+            MeasureRegion region,
+            ScoreNoteEvent note,
+            float gap,
+            boolean upward) {
+        return movingVoiceStem(gray, width, height, region, note, gap, upward, null);
+    }
+
+    static boolean movingVoiceStem(
+            byte[] gray,
+            int width,
+            int height,
+            MeasureRegion region,
+            ScoreNoteEvent note,
+            float gap,
+            boolean upward,
+            FaintQuarterRestInk.Budget quarterBudget) {
+        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+        float x =
+                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
+                        * width;
+        float y = note.pageY() * height;
+        int top = Math.max(0, Math.round(y + gap * (upward ? -2 : .4f))),
+                bottom = Math.min(height - 1, Math.round(y + gap * (upward ? -.4f : 2)));
+        if (bottom - top < gap * 1.4f) return false;
+        {
+            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+            for (int col = Math.max(0, Math.round(x + gap * (upward ? .4f : -.85f)));
+                    col <= Math.min(width - 1, Math.round(x + gap * (upward ? .85f : -.4f)));
+                    col++) {
+                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                int ink = 0, blank = 0, longest = 0;
+                {
+                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+                    for (int row = top; row <= bottom; row++) {
+                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
+
+                        if ((gray[row * width + col] & 255) < 170) {
+                            ink++;
+                            blank = 0;
+                        } else longest = Math.max(longest, ++blank);
+                    }
+                }
+
+                if (ink >= (bottom - top + 1) * .9f
+                        && longest <= Math.max(1, Math.round(gap * .15f))) return true;
+            }
+        }
+
         return false;
     }
 }

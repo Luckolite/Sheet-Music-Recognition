@@ -680,7 +680,7 @@ final class SixteenthRestDetector {
                 // A dark lower contour can resemble two rest bulbs before the pale
                 // zigzag is recovered. Prefer the proved full quarter only when it
                 // encloses that shorter reading; adjacent rests retain their identity.
-                if (!completeRecoveredQuarter(rest, duplicate)) continue;
+                if (!QuarterRestRasterEvidence.completeRecoveredQuarter(rest, duplicate)) continue;
                 rests.remove(duplicate);
                 measure.remove(duplicate);
                 dots.removeIf(dot -> dot.rest().equals(duplicate));
@@ -781,7 +781,7 @@ final class SixteenthRestDetector {
                                         staff.index(),
                                         staff.count());
                         List<InkDot> augmentation =
-                                augmentationDots(
+                                PrintedRestDotEvidence.augmentationDots(
                                         paper, width, height, local, right, region, notes, m);
                         ScoreRestEvent rest =
                                 new ScoreRestEvent(
@@ -952,17 +952,6 @@ final class SixteenthRestDetector {
                     && last <= bottom - gap * .1f + 1) return true;
         }
         return false;
-    }
-
-    private static boolean completeRecoveredQuarter(ScoreRestEvent full, ScoreRestEvent cropped) {
-        if (full.durationBeats() != 1
-                || (cropped.durationBeats() != .25 && cropped.durationBeats() != .5)
-                || full.pageHeight() <= cropped.pageHeight() * 1.1f) return false;
-        float fullTop = full.pageY() - full.pageHeight() * .5f;
-        float fullBottom = full.pageY() + full.pageHeight() * .5f;
-        float croppedTop = cropped.pageY() - cropped.pageHeight() * .5f;
-        float croppedBottom = cropped.pageY() + cropped.pageHeight() * .5f;
-        return fullTop <= croppedTop + .000001f && fullBottom >= croppedBottom - .000001f;
     }
 
     /**
@@ -1742,8 +1731,8 @@ final class SixteenthRestDetector {
                     new MeasureRegion(
                             region.left(),
                             region.right(),
-                            (flatY(staff, x, region.top() * height) - first) / bandHeight,
-                            (flatY(staff, x, region.bottom() * height) - first) / bandHeight));
+                            (PrintedRestFrameEvidence.flatY(staff, x, region.top() * height) - first) / bandHeight,
+                            (PrintedRestFrameEvidence.flatY(staff, x, region.bottom() * height) - first) / bandHeight));
         }
         List<ScoreNoteEvent> mappedNotes = new ArrayList<>();
         List<ScoreNoteEvent> mappedSources = new ArrayList<>();
@@ -1753,7 +1742,7 @@ final class SixteenthRestDetector {
             float x =
                     (region.left() + n.positionInMeasure() * (region.right() - region.left()))
                             * width;
-            float y = (flatY(staff, x, n.pageY() * height) - first) / bandHeight;
+            float y = (PrintedRestFrameEvidence.flatY(staff, x, n.pageY() * height) - first) / bandHeight;
             mappedNotes.add(
                     new ScoreNoteEvent(
                                     n.measureIndex(),
@@ -1857,7 +1846,7 @@ final class SixteenthRestDetector {
         var rejectedViewRests = new java.util.HashSet<ScoreRestEvent>();
         for (ScoreRestEvent rest : detected.rests()) {
             ScoreRestEvent mapped =
-                    sourceCounterRest(
+                    PrintedRestFrameEvidence.sourceCounterRest(
                             rest, staff, measures, width, height, first, bandHeight, counter);
             int[] contour = contourBounds.get(rest);
             if (contour != null
@@ -1868,9 +1857,9 @@ final class SixteenthRestDetector {
                 float originalTop = Float.POSITIVE_INFINITY,
                         originalBottom = Float.NEGATIVE_INFINITY;
                 for (int x = contour[0]; x <= contour[1]; x++) {
-                    originalTop = Math.min(originalTop, sourceY(staff, x, first + contour[2]));
+                    originalTop = Math.min(originalTop, PrintedRestFrameEvidence.sourceY(staff, x, first + contour[2]));
                     originalBottom =
-                            Math.max(originalBottom, sourceY(staff, x, first + contour[3]));
+                            Math.max(originalBottom, PrintedRestFrameEvidence.sourceY(staff, x, first + contour[3]));
                 }
                 // Classify the exact transported proposal in the original raster, not an
                 // estimated box around the event or the rectified contour that admitted it.
@@ -1896,8 +1885,8 @@ final class SixteenthRestDetector {
             dots.add(
                     new RestDot(
                             dot.x(),
-                            sourceY(staff, dot.x(), first + dot.y()),
-                            sourceCounterRest(
+                            PrintedRestFrameEvidence.sourceY(staff, dot.x(), first + dot.y()),
+                            PrintedRestFrameEvidence.sourceCounterRest(
                                     dot.rest(),
                                     staff,
                                     measures,
@@ -1908,85 +1897,6 @@ final class SixteenthRestDetector {
                                     counter)));
         }
         return new Detection(List.copyOf(rests), List.copyOf(dots));
-    }
-
-    private static float flatY(Staff staff, float x, float sourceY) {
-        return flatY(staff, x, sourceY, null);
-    }
-
-    private static float flatY(
-            Staff staff, float x, float sourceY, FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float[] local = staff.pitchTrack().at(x, quarterBudget);
-        return staff.bottom() + (sourceY - local[0]);
-    }
-
-    private static float sourceY(Staff staff, float x, float flatY) {
-        return sourceY(staff, x, flatY, null);
-    }
-
-    private static float sourceY(
-            Staff staff, float x, float flatY, FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float[] local = staff.pitchTrack().at(x, quarterBudget);
-        return local[0] + (flatY - staff.bottom());
-    }
-
-    /** Exact producer transport; also called separately for a dot's linked rest. */
-    private static ScoreRestEvent sourceCounterRest(
-            ScoreRestEvent rest,
-            Staff staff,
-            List<MeasureRegion> measures,
-            int width,
-            int height,
-            int first,
-            int bandHeight,
-            ClosedCounterRestInvocation counter) {
-        var mapped = sourceRest(rest, staff, measures, width, height, first, bandHeight);
-        return counter == null ? mapped : counter.mapped(rest, mapped);
-    }
-
-    private static ScoreRestEvent sourceRest(
-            ScoreRestEvent rest,
-            Staff staff,
-            List<MeasureRegion> measures,
-            int width,
-            int height,
-            int first,
-            int bandHeight) {
-        return sourceRest(rest, staff, measures, width, height, first, bandHeight, null);
-    }
-
-    private static ScoreRestEvent sourceRest(
-            ScoreRestEvent rest,
-            Staff staff,
-            List<MeasureRegion> measures,
-            int width,
-            int height,
-            int first,
-            int bandHeight,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        MeasureRegion region = measures.get(rest.measureIndex());
-        float x =
-                (region.left() + rest.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        float y = sourceY(staff, x, first + rest.pageY() * bandHeight, quarterBudget) / height;
-        float h = rest.pageHeight() * bandHeight / height;
-        return (quarterBudget == null || quarterBudget.allocate(1, 256)
-                ? new ScoreRestEvent(
-                        rest.measureIndex(),
-                        rest.positionInMeasure(),
-                        y,
-                        h,
-                        rest.staffIndex(),
-                        rest.staffCount(),
-                        rest.durationBeats(),
-                        rest.kind())
-                : null);
     }
 
     static void inspect(
@@ -2446,7 +2356,7 @@ final class SixteenthRestDetector {
                                 fullBottom)
                         : null);
         maxY =
-                withoutFollowingNoteDot(
+                PrintedRestDotEvidence.withoutFollowingNoteDot(
                         width,
                         height,
                         measures,
@@ -2463,7 +2373,7 @@ final class SixteenthRestDetector {
         boolean noteDotRemoved = maxY < fullBottom;
         boolean wideContour = right - left + 1 > gap * 1.6f && !noteDotRemoved;
         if (wideContour
-                && staffSpanningShaft(
+                && RestShaftEvidence.staffSpanningShaft(
                         ownershipGray,
                         width,
                         height,
@@ -2478,7 +2388,7 @@ final class SixteenthRestDetector {
                 !bulbOnly
                         && !quarterOnly
                         && ordinary
-                        && halfRest(staff, top, line, ink, left, right, minY, maxY, quarterBudget);
+                        && RectangularRestEvidence.halfRest(staff, top, line, ink, left, right, minY, maxY, quarterBudget);
         if (!bulbOnly && !quarterOnly && !half) {
             int[] bounds =
                     HalfRestRuleBody.find(
@@ -2501,7 +2411,7 @@ final class SixteenthRestDetector {
         }
         int[] wholeBounds =
                 !bulbOnly && !quarterOnly && ordinary
-                        ? wholeRest(gray, width, staff, top, ink, left, right, quarterBudget)
+                        ? RectangularRestEvidence.wholeRest(gray, width, staff, top, ink, left, right, quarterBudget)
                         : null;
         if (!bulbOnly && !quarterOnly && wholeBounds == null)
             wholeBounds =
@@ -2530,7 +2440,7 @@ final class SixteenthRestDetector {
                         && maxY - minY >= gap * 2.9f
                         && maxY - minY <= gap * 4.25f
                         && Math.abs(maxY - staff.bottom()) <= gap * .55f
-                        && restBulbs(ink, line, top, minY, maxY, gap, faintShapes, quarterBudget)
+                        && FlaggedRestContourEvidence.restBulbs(ink, line, top, minY, maxY, gap, faintShapes, quarterBudget)
                                         .size()
                                 == 3;
         boolean quarter =
@@ -2551,10 +2461,10 @@ final class SixteenthRestDetector {
                                 quarterBudget);
         if (quarterOnly && !quarter) return;
         if (!bulbOnly && !quarter && !half && !whole && !thirtySecond && ordinary) {
-            int tail = quarterTailWithoutSpeck(ink, top, minY, maxY, gap, quarterBudget);
+            int tail = QuarterRestRasterEvidence.quarterTailWithoutSpeck(ink, top, minY, maxY, gap, quarterBudget);
             if (tail == maxY)
                 tail =
-                        quarterTailWithoutRuleEdge(
+                        QuarterRestRasterEvidence.quarterTailWithoutRuleEdge(
                                 ink, line, top, minY, maxY, gap, staff.bottom(), quarterBudget);
             if (tail < maxY
                     && quarterRest(
@@ -2577,7 +2487,7 @@ final class SixteenthRestDetector {
         if (lowered
                 && !half
                 && (quarter
-                        ? straightShafts(
+                        ? RestShaftEvidence.straightShafts(
                                 gray,
                                 width,
                                 left,
@@ -2629,7 +2539,7 @@ final class SixteenthRestDetector {
                         && gray == ownershipGray
                         && minY == firstInk
                         && maxY == fullBottom
-                        && !straightShafts(
+                        && !RestShaftEvidence.straightShafts(
                                 gray,
                                 width,
                                 left,
@@ -2677,7 +2587,7 @@ final class SixteenthRestDetector {
                 && !half
                 && !whole
                 && !completeSixteenth
-                && straightShafts(
+                && RestShaftEvidence.straightShafts(
                         gray, width, left, right, minY, maxY, line, top, gap, true, quarterBudget)
                 && (!ordinary || lowered || deepLowered || gray != ownershipGray || quarterBudget != null
                         || FlaggedRestContourEvidence.sharedShaftWindow(gray, width, left, right, minY, maxY, line, top, gap)))
@@ -2747,7 +2657,7 @@ final class SixteenthRestDetector {
                                     && note.staffCount() == staff.count()
                                     && (ScoreNoteTiming.hasIndependentSustain(note)
                                             || quarter
-                                                    && (movingVoiceBelow(
+                                                    && (ShortRestVoiceEvidence.movingVoiceBelow(
                                                                     gray,
                                                                     width,
                                                                     height,
@@ -2755,7 +2665,7 @@ final class SixteenthRestDetector {
                                                                     note,
                                                                     gap,
                                                                     quarterBudget)
-                                                            || connectedUpStemVoice(
+                                                            || ShortRestVoiceEvidence.connectedUpStemVoice(
                                                                     gray,
                                                                     width,
                                                                     height,
@@ -2944,7 +2854,7 @@ final class SixteenthRestDetector {
                                         !ordinary
                                                         && (lowered
                                                                 || noteY > maxY + gap * .65f
-                                                                        && movingVoiceBelow(
+                                                                        && ShortRestVoiceEvidence.movingVoiceBelow(
                                                                                 gray,
                                                                                 width,
                                                                                 height,
@@ -2954,7 +2864,7 @@ final class SixteenthRestDetector {
                                                                                 quarterBudget)
                                                                 || quarter
                                                                         && noteY > maxY + gap * .65f
-                                                                        && connectedUpStemVoice(
+                                                                        && ShortRestVoiceEvidence.connectedUpStemVoice(
                                                                                 gray,
                                                                                 width,
                                                                                 height,
@@ -2965,7 +2875,7 @@ final class SixteenthRestDetector {
                                                                                 quarterBudget))
                                                 || ordinary
                                                         && noteY > maxY + gap * .65f
-                                                        && (movingVoiceBelow(
+                                                        && (ShortRestVoiceEvidence.movingVoiceBelow(
                                                                         gray,
                                                                         width,
                                                                         height,
@@ -2974,7 +2884,7 @@ final class SixteenthRestDetector {
                                                                         gap,
                                                                         quarterBudget)
                                                                 || quarter
-                                                                        && connectedUpStemVoice(
+                                                                        && ShortRestVoiceEvidence.connectedUpStemVoice(
                                                                                 gray,
                                                                                 width,
                                                                                 height,
@@ -3007,7 +2917,7 @@ final class SixteenthRestDetector {
                                                     quarterBudget)
                                             || note.writtenAccidental()
                                                             == ScoreNoteEvent.ACCIDENTAL_SHARP
-                                                    && straightShafts(
+                                                    && RestShaftEvidence.straightShafts(
                                                             gray,
                                                             width,
                                                             left,
@@ -3049,7 +2959,7 @@ final class SixteenthRestDetector {
                                 == FiniteBeamQuarterOwnership.ProposalResult.OWNED) return;
                 }
                 List<InkDot> dots =
-                        augmentationDots(
+                        PrintedRestDotEvidence.augmentationDots(
                                 gray, width, height, staff, right, region, notes, m, quarterBudget);
                 double duration =
                         (whole
@@ -3090,7 +3000,7 @@ final class SixteenthRestDetector {
                                     gray, ownershipGray, width, height, top, bottom,
                                     line, left, right, firstInk, fullBottom);
                         if (!finiteProposal.direct
-                                || !quarterOwnsRuleEdgeCrop(rest, previousEdgeRest, height,
+                                || !QuarterRestRasterEvidence.quarterOwnsRuleEdgeCrop(rest, previousEdgeRest, height,
                                         (region.right() - region.left()) * width, gap,
                                         staff.bottom(), top, line)) return;
                         result.remove(previousEdgeRest);
@@ -3155,1246 +3065,12 @@ final class SixteenthRestDetector {
         }
     }
 
-    /** A complete quarter may disown an overlapping crop that stops on the lower staff rule. */
-    static boolean quarterOwnsRuleEdgeCrop(ScoreRestEvent quarter, ScoreRestEvent crop,
-            int height, float barWidth, float gap, float staffBottom, int top, boolean[] rules) {
-        if (quarter.durationBeats() != 1 || crop.durationBeats() != .25
-                || Math.abs(quarter.positionInMeasure() - crop.positionInMeasure()) * barWidth > gap * .18f)
-            return false;
-        float quarterTop = (quarter.pageY() - quarter.pageHeight() * .5f) * height;
-        float quarterBottom = (quarter.pageY() + quarter.pageHeight() * .5f) * height;
-        float cropTop = (crop.pageY() - crop.pageHeight() * .5f) * height;
-        float cropBottom = (crop.pageY() + crop.pageHeight() * .5f) * height;
-        float raised = cropTop - quarterTop, dropped = cropBottom - quarterBottom;
-        if (quarterBottom - cropTop < gap * 2.1f || raised < gap * .30f || raised > gap * .78f
-                || dropped < gap * .35f || dropped > gap * .85f
-                || Math.abs(cropBottom - staffBottom) > gap * .19f) return false;
-        int near = Math.round(cropBottom - .5f) - top;
-        for (int row = Math.max(0, near - 2); row <= Math.min(rules.length - 1, near + 1); row++)
-            if (rules[row]) return true;
-        return false;
-    }
-
-    /** Count rounded flag bulbs without letting suppressed staff rows split them. */
-    private static List<Integer> restBulbs(
-            int[] source,
-            boolean[] line,
-            int top,
-            int minY,
-            int maxY,
-            float gap,
-            boolean faintShapes) {
-        return restBulbs(source, line, top, minY, maxY, gap, faintShapes, null);
-    }
-
-    static List<Integer> restBulbs(
-            int[] source,
-            boolean[] line,
-            int top,
-            int minY,
-            int maxY,
-            float gap,
-            boolean faintShapes,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        int[] ink =
-                (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        1L + (source == null ? 0 : (source).length),
-                                        32L + 8L * (source == null ? 0 : (source).length))
-                        ? source.clone()
-                        : null);
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = minY; y <= maxY; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (line[y - top]) {
-                    int before = y - 1, after = y + 1;
-                    {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        while (before >= minY && line[before - top]) {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            before--;
-                        }
-                    }
-
-                    {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        while (after <= maxY && line[after - top]) {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            after++;
-                        }
-                    }
-
-                    if (before >= minY && after <= maxY)
-                        ink[y - top] = Math.round((ink[before - top] + ink[after - top]) * .5f);
-                }
-            }
-        }
-
-        var lobes =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<Integer>()
-                        : null);
-        int run = 0, start = 0;
-        int bulbWidth = Math.max(2, Math.round(gap * (faintShapes ? .50f : .58f)));
-        int bulbRows = Math.max(2, Math.round(gap * .22f));
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = minY; y <= maxY + 1; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                boolean bulb =
-                        y <= maxY
-                                && (ink[y - top] >= bulbWidth
-                                        || y > minY
-                                                && y < maxY
-                                                && ink[y - top] == bulbWidth - 1
-                                                && ink[y - 1 - top] >= bulbWidth
-                                                && ink[y + 1 - top] >= bulbWidth);
-                if (bulb) {
-                    if (run++ == 0) start = y;
-                } else {
-                    if (run >= bulbRows)
-                        appendRestBulbs(
-                                lobes,
-                                ink,
-                                line,
-                                top,
-                                start,
-                                y - 1,
-                                gap,
-                                bulbRows,
-                                false,
-                                quarterBudget);
-                    run = 0;
-                }
-            }
-        }
-
-        return lobes;
-    }
-
-    /**
-     * A broad mask can keep the valley above the width threshold. Separately rounded, visible peaks
-     * still prove two flags at the printed spacing.
-     */
-    private static void appendRestBulbs(
-            List<Integer> lobes,
-            int[] ink,
-            boolean[] line,
-            int top,
-            int start,
-            int end,
-            float gap,
-            int bulbRows,
-            boolean refined) {
-        appendRestBulbs(lobes, ink, line, top, start, end, gap, bulbRows, refined, null);
-    }
-
-    private static void appendRestBulbs(
-            List<Integer> lobes,
-            int[] ink,
-            boolean[] line,
-            int top,
-            int start,
-            int end,
-            float gap,
-            int bulbRows,
-            boolean refined,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        int reach = Math.max(2, Math.round(gap * 1.25f));
-        int prominence = Math.max(2, (int) Math.ceil(gap * .18f));
-        int support = Math.max(1, Math.round(gap * .22f));
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int valley = start + bulbRows; valley <= end - bulbRows; valley++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int left = -1, right = -1;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int y = Math.max(start, valley - reach); y < valley; y++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if (left < 0 || ink[y - top] >= ink[left - top]) left = y;
-                    }
-                }
-
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int y = valley + 1; y <= Math.min(end, valley + reach); y++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if (right < 0 || ink[y - top] > ink[right - top]) right = y;
-                    }
-                }
-
-                if (left < 0
-                        || right < 0
-                        || right - left < gap * .7f
-                        || right - left > gap * 1.3f
-                        || Math.min(ink[left - top], ink[right - top]) - ink[valley - top]
-                                < prominence) continue;
-                int visibleLeft = 0, visibleRight = 0;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int y = Math.max(start, left - support);
-                            y <= Math.min(valley - 1, left + support);
-                            y++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if (!line[y - top] && ink[y - top] >= ink[left - top] - 2) visibleLeft++;
-                    }
-                }
-
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int y = Math.max(valley + 1, right - support);
-                            y <= Math.min(end, right + support);
-                            y++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if (!line[y - top] && ink[y - top] >= ink[right - top] - 2) visibleRight++;
-                    }
-                }
-
-                if (visibleLeft < bulbRows || visibleRight < bulbRows) continue;
-                appendRestBulbs(
-                        lobes, ink, line, top, start, valley, gap, bulbRows, true, quarterBudget);
-                appendRestBulbs(
-                        lobes, ink, line, top, valley + 1, end, gap, bulbRows, true, quarterBudget);
-                return;
-            }
-        }
-
-        int peak = start;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = start + 1; y <= end; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (ink[y - top] > ink[peak - top]) peak = y;
-            }
-        }
-
-        FaintQuarterRestInk.add(
-                quarterBudget,
-                lobes,
-                FaintQuarterRestInk.boxInt(quarterBudget, refined ? peak : (start + end) / 2));
-    }
-
     /**
      * An italic descender can resemble a lowered eighth rest. Three separately bounded outline
      * letters with a shared baseline establish the text row.
      */
-    /** A staff mask must not turn a longer connected glyph into an eighth rest. */
-    static boolean continuedRestTail(
-            byte[] gray, int width, int height, int left, int right, int end, float gap) {
-        int above = Math.max(3, Math.round(gap * .5f)), below = Math.max(4, Math.round(gap * .65f));
-        if (end - above < 0 || end + below >= height) return false;
-        int insideNeeded = (int) Math.ceil((above + 1) * .85f);
-        int outsideNeeded = (int) Math.ceil(below * .85f);
-        for (int origin = left; origin <= right; origin++)
-            for (int step = 2; step <= 12; step++) {
-                float slope = -step * .1f;
-                if (tailSectionHasInk(gray, width, origin, end, slope, -above, 0, insideNeeded)
-                        && tailSectionHasInk(
-                                gray, width, origin, end, slope, 1, below, outsideNeeded))
-                    return true;
-            }
-        return false;
-    }
-
-    private static boolean tailSectionHasInk(
-            byte[] gray, int width, int origin, int end, float slope,
-            int first, int last, int needed) {
-        int row = (end + first) * width;
-        for (int dy = first; needed <= last - dy + 1; dy++, row += width) {
-            int x = Math.round(origin + slope * dy);
-            if (x < 1 || x >= width - 1) continue;
-            int pixel = row + x;
-            if ((gray[pixel] & 255) < 170
-                    && ((gray[pixel - 1] & 255) < 170 || (gray[pixel + 1] & 255) < 170)
-                    && --needed == 0) return true;
-        }
-        return false;
-    }
 
     /** A sharp has two straight shafts; rest tails do not keep two fixed ink columns. */
-    /** A fixed shaft spanning every printed staff space cannot be a wide rest's diagonal tail. */
-    static boolean staffSpanningShaft(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int right,
-            float staffTop,
-            float staffBottom) {
-        return staffSpanningShaft(gray, width, height, left, right, staffTop, staffBottom, null);
-    }
-
-    static boolean staffSpanningShaft(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int right,
-            float staffTop,
-            float staffBottom,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        if (gray == null
-                || gray.length != (long) width * height
-                || !Float.isFinite(staffTop)
-                || !Float.isFinite(staffBottom)
-                || left < 0
-                || right >= width
-                || right < left
-                || staffTop < 0
-                || staffBottom >= height
-                || staffBottom - staffTop < 16) return false;
-        int top = Math.round(staffTop), bottom = Math.round(staffBottom);
-        if (top < 0 || bottom >= height) return false;
-        float minDark = (bottom - top + 1) * .94f;
-        int maxBlank = Math.max(1, Math.round((staffBottom - staffTop) * .03f));
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-        for (int x = left; x <= right; x++) {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            int dark = 0, blank = 0;
-            boolean gapTooLong = false;
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = top, at = top * width + x; y <= bottom; y++, at += width) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if ((gray[at] & 255) < 170) {
-                    dark++;
-                    blank = 0;
-                } else if (++blank > maxBlank) {
-                    gapTooLong = true;
-                    if (quarterBudget == null) break;
-                }
-            }
-            if (!gapTooLong && dark >= minDark) return true;
-        }
-        return false;
-    }
-
-    static boolean straightShafts(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap,
-            boolean pair) {
-        return straightShafts(gray, width, left, right, minY, maxY, line, top, gap, pair, null);
-    }
-
-    static boolean straightShafts(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap,
-            boolean pair,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        return straightShafts(
-                gray, width, left, right, minY, maxY, line, top, gap, pair, false, quarterBudget);
-    }
-
-    /**
-     * Faded shaft evidence is allowed only beside an independently recognized sharp. Applying it to
-     * unowned rest shapes can erase real paired-bulb rests.
-     */
-    private static boolean straightShafts(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap,
-            boolean pair,
-            boolean faded) {
-        return straightShafts(
-                gray, width, left, right, minY, maxY, line, top, gap, pair, faded, null);
-    }
-
-    private static boolean straightShafts(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap,
-            boolean pair,
-            boolean faded,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget == null && gray != null && left >= 0 && right < width && minY >= 0
-                && width > 0 && maxY < gray.length / width && gap >= 2 && gap <= 128)
-            return scanStraightShafts(gray, width, left, right, minY, maxY, line, top, gap, pair, faded);
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        int span = Math.round(gap * 1.65f);
-        List<Integer> shafts =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<>()
-                        : null);
-        int flank = Math.max(2, Math.round(gap * .25f));
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int x = left; x <= right; x++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int start = minY; start + span <= maxY + 1; start++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                        int ink = 0, total = 0;
-                        {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            for (int y = start; y < start + span; y++) {
-                                if (quarterBudget != null)
-                                    FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                                if (y < top || y - top >= line.length || !line[y - top]) {
-                                    total++;
-                                    int shade = gray[y * width + x] & 255;
-                                    boolean contrasted =
-                                            faded
-                                                    && pair
-                                                    && shade < 185
-                                                    && x >= flank
-                                                    && x + flank < width
-                                                    && ((gray[y * width + x - flank] & 255)
-                                                                                    + (gray[
-                                                                                                    y
-                                                                                                                    * width
-                                                                                                            + x
-                                                                                                            + flank]
-                                                                                            & 255))
-                                                                            * .5f
-                                                                    - shade
-                                                            >= 30;
-                                    if (shade < 125 || contrasted) ink++;
-                                }
-                            }
-                        }
-
-                        // Broad staff-rule masks can hide over half of a short shaft. Require
-                        // a full-space span, but count only the independently visible rows.
-                        if (total >= gap * .65f && ink >= total * .9f) {
-                            FaintQuarterRestInk.add(
-                                    quarterBudget,
-                                    shafts,
-                                    FaintQuarterRestInk.boxInt(quarterBudget, x));
-                            break;
-                        }
-                    }
-                }
-            }
-        }
-
-        if (!pair) return !shafts.isEmpty();
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (int a : shafts) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-                    for (int b : shafts) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if (b - a >= gap * .35f && b - a <= gap * .9f) return true;
-                    }
-                }
-            }
-        }
-
-        return false;
-    }
-
-    /** Count the next window by dropping its first row and adding its new last row. */
-    private static boolean scanStraightShafts(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap,
-            boolean pair,
-            boolean faded) {
-        int span = Math.round(gap * 1.65f);
-        if (span > maxY - minY + 1) return false;
-        int flank = Math.max(2, Math.round(gap * .25f));
-        int[] rows = new int[span];
-        int firstShaft = 0, nextShaft = 0;
-        int[] shafts = pair ? new int[right < left ? 0 : Math.min(right - left + 1,
-                (int) Math.ceil(gap * .9f) + 1)] : null;
-        // Every qualifying window needs this much ink, even before masked rows
-        // and faded-ink contrast are checked.
-        int minInk = (int) Math.ceil(Math.ceil(gap * .65f) * .9f);
-        for (int x = left; x <= right; x++) {
-            boolean contrast = faded && pair && x >= flank && x + flank < width;
-            int cutoff = contrast ? 185 : 125;
-            int possibleInk = 0;
-            for (int y = minY; y <= maxY && possibleInk < minInk; y++)
-                if ((gray[y * width + x] & 255) < cutoff) possibleInk++;
-            if (possibleInk < minInk) continue;
-            int ink = 0, total = 0, oldest = 0;
-            for (int y = minY; y <= maxY; y++) {
-                int previous = y - minY >= span ? rows[oldest] : 0;
-                int current = 0;
-                if (y < top || y - top >= line.length || !line[y - top]) {
-                    int at = y * width + x, shade = gray[at] & 255;
-                    boolean dark = shade < 125 || contrast && shade < 185
-                            && ((gray[at - flank] & 255) + (gray[at + flank] & 255)) * .5f
-                                    - shade >= 30;
-                    current = dark ? 2 : 1;
-                }
-                rows[oldest] = current;
-                if (++oldest == span) oldest = 0;
-                total += (current == 0 ? 0 : 1) - (previous == 0 ? 0 : 1);
-                ink += (current == 2 ? 1 : 0) - (previous == 2 ? 1 : 0);
-                if (y - minY + 1 < span || total < gap * .65f || ink < total * .9f) continue;
-                if (!pair) return true;
-                while (firstShaft < nextShaft && x - shafts[firstShaft % shafts.length] > gap * .9f)
-                    firstShaft++;
-                // The oldest remaining shaft has the largest possible separation.
-                if (firstShaft < nextShaft && x - shafts[firstShaft % shafts.length] >= gap * .35f)
-                    return true;
-                shafts[nextShaft++ % shafts.length] = x;
-                break;
-            }
-        }
-        return false;
-    }
-
-    /** A separate staccato above a lower note must not lengthen the rest above it. */
-    private static int withoutFollowingNoteDot(
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<ScoreNoteEvent> notes,
-            Staff staff,
-            int left,
-            int right,
-            int top,
-            int[] ink,
-            boolean[] line,
-            int minY,
-            int maxY) {
-        return withoutFollowingNoteDot(
-                width, height, measures, notes, staff, left, right, top, ink, line, minY, maxY,
-                null);
-    }
-
-    private static int withoutFollowingNoteDot(
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<ScoreNoteEvent> notes,
-            Staff staff,
-            int left,
-            int right,
-            int top,
-            int[] ink,
-            boolean[] line,
-            int minY,
-            int maxY,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float gap = staff.gap();
-        if (maxY - minY < gap * 2) return maxY;
-        int start = maxY;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            while (start > minY && (ink[start - 1 - top] > 0 || line[start - 1 - top])) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                start--;
-            }
-        }
-
-        if (maxY - start + 1 > gap * .6f) return maxY;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = start; y <= maxY; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (ink[y - top] > gap * .6f) return maxY;
-            }
-        }
-
-        int end = start - 1;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            while (end > minY && ink[end - top] == 0) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                end--;
-            }
-        }
-
-        if (start - end < gap * .25f
-                || start - end > gap * .8f
-                || end - minY < gap * 1.3f
-                || end - minY > gap * 2.2f) return maxY;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (ScoreNoteEvent note : notes) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                if (note.staffIndex() != staff.index()
-                        || note.staffCount() != staff.count()
-                        || note.measureIndex() < 0
-                        || note.measureIndex() >= measures.size()) continue;
-                float y = note.pageY() * height;
-                if (y < maxY + gap * .3f || y > maxY + gap * 2) continue;
-                MeasureRegion region = measures.get(note.measureIndex());
-                float x =
-                        (region.left()
-                                        + note.positionInMeasure()
-                                                * (region.right() - region.left()))
-                                * width;
-                if (Math.abs(x - (left + right) * .5f) <= gap * .65f) return end;
-            }
-        }
-
-        return maxY;
-    }
-
-    /** A full attached beam independently identifies a moving voice below a separate rest. */
-    private static boolean connectedUpStemVoice(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            ScoreNoteEvent note,
-            float gap) {
-        return connectedUpStemVoice(gray, width, height, region, notes, note, gap, null);
-    }
-
-    private static boolean connectedUpStemVoice(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            ScoreNoteEvent note,
-            float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float nx =
-                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        int direction =
-                note.stemDirection() != 0
-                        ? note.stemDirection()
-                        : PrintedStemDirection.detect(
-                                gray, width, height, nx, note.pageY() * height, gap, quarterBudget);
-        if (direction != 1
-                || note.beamCount() < 1
-                || note.beamCount() > 2
-                || note.crossStaffBeam()
-                || (note.articulations() & NoteOrnament.GRACE) != 0) return false;
-        float x =
-                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (var other : notes) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                if (other == note
-                        || other.measureIndex() != note.measureIndex()
-                        || other.staffIndex() != note.staffIndex()
-                        || other.staffCount() != note.staffCount()
-                        || other.beamCount() != note.beamCount()
-                        || other.crossStaffBeam()
-                        || (other.articulations() & NoteOrnament.GRACE) != 0) continue;
-                float ox =
-                        (region.left()
-                                        + other.positionInMeasure()
-                                                * (region.right() - region.left()))
-                                * width;
-                int otherDirection =
-                        other.stemDirection() != 0
-                                ? other.stemDirection()
-                                : PrintedStemDirection.detect(
-                                        gray,
-                                        width,
-                                        height,
-                                        ox,
-                                        other.pageY() * height,
-                                        gap,
-                                        quarterBudget);
-                if (otherDirection != 1) continue;
-                if (Math.abs(ox - x) < gap * .8f || Math.abs(ox - x) > gap * 26) continue;
-                if (PrintedTupletBeamOwner.connectedHeads(
-                        gray,
-                        width,
-                        height,
-                        Math.min(x, ox),
-                        (x < ox ? note.pageY() : other.pageY()) * height,
-                        Math.max(x, ox),
-                        (x < ox ? other.pageY() : note.pageY()) * height,
-                        gap,
-                        1,
-                        quarterBudget)) return true;
-            }
-        }
-
-        return false;
-    }
-
-    private static boolean movingVoiceBelow(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            ScoreNoteEvent note,
-            float gap) {
-        return movingVoiceBelow(gray, width, height, region, note, gap, null);
-    }
-
-    private static boolean movingVoiceBelow(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            ScoreNoteEvent note,
-            float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        return movingVoiceStem(gray, width, height, region, note, gap, false, quarterBudget);
-    }
-
-    static boolean movingVoiceStem(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            ScoreNoteEvent note,
-            float gap,
-            boolean upward) {
-        return movingVoiceStem(gray, width, height, region, note, gap, upward, null);
-    }
-
-    static boolean movingVoiceStem(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            ScoreNoteEvent note,
-            float gap,
-            boolean upward,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float x =
-                (region.left() + note.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        float y = note.pageY() * height;
-        int top = Math.max(0, Math.round(y + gap * (upward ? -2 : .4f))),
-                bottom = Math.min(height - 1, Math.round(y + gap * (upward ? -.4f : 2)));
-        if (bottom - top < gap * 1.4f) return false;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int col = Math.max(0, Math.round(x + gap * (upward ? .4f : -.85f)));
-                    col <= Math.min(width - 1, Math.round(x + gap * (upward ? .85f : -.4f)));
-                    col++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int ink = 0, blank = 0, longest = 0;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int row = top; row <= bottom; row++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                        if ((gray[row * width + col] & 255) < 170) {
-                            ink++;
-                            blank = 0;
-                        } else longest = Math.max(longest, ++blank);
-                    }
-                }
-
-                if (ink >= (bottom - top + 1) * .9f
-                        && longest <= Math.max(1, Math.round(gap * .15f))) return true;
-            }
-        }
-
-        return false;
-    }
-
-    /** Dots belong to a recognized rest only in the adjacent upper staff space. */
-    static List<InkDot> augmentationDots(
-            byte[] gray,
-            int width,
-            int height,
-            Staff staff,
-            int restRight,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            int measure) {
-        return augmentationDots(
-                gray, width, height, staff, restRight, region, notes, measure, null);
-    }
-
-    static List<InkDot> augmentationDots(
-            byte[] gray,
-            int width,
-            int height,
-            Staff staff,
-            int restRight,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            int measure,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float gap = staff.gap();
-        int left = Math.max(0, restRight + Math.max(2, Math.round(gap * .12f)));
-        int right =
-                Math.min(
-                        width - 1,
-                        Math.min(
-                                Math.round(region.right() * width) - 1,
-                                restRight + Math.round(gap * 2.4f)));
-        int top = Math.max(0, Math.round(staff.top() + gap * 1.03f));
-        int bottom = Math.min(height - 1, Math.round(staff.top() + gap * 1.97f));
-        if (left >= right || top >= bottom)
-            return (quarterBudget == null || quarterBudget.allocate(1, 128) ? List.of() : null);
-        int w = right - left + 1, h = bottom - top + 1;
-        boolean[] seen =
-                (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        (Math.max(0L, (long) (w * h))) + 1,
-                                        32L * 1 + 8L * (Math.max(0L, (long) (w * h))))
-                        ? new boolean[w * h]
-                        : null);
-        int[] stack =
-                (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        (Math.max(0L, (long) (w * h))) + 1,
-                                        32L * 1 + 8L * (Math.max(0L, (long) (w * h))))
-                        ? new int[w * h]
-                        : null);
-        // A dot can touch the antialiased edge of a thick staff rule. Exclude
-        // only long rows at the expected rule height before tracing components;
-        // otherwise that small round mark becomes a crop-wide rejected component.
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = top; y <= bottom; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                float nearestLine = staff.top() + Math.round((y - staff.top()) / gap) * gap;
-                if (Math.abs(y - nearestLine) > gap * .2f) continue;
-                int dark = 0;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int x = 0; x < width; x++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if ((gray[y * width + x] & 255) < 170) dark++;
-                    }
-                }
-
-                if (dark > width * .25f)
-                    FaintQuarterRestInk.fill(
-                            quarterBudget, seen, (y - top) * w, (y - top + 1) * w, true);
-            }
-        }
-
-        List<InkDot> dots =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<>()
-                        : null);
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int seed = 0; seed < seen.length; seed++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int sx = seed % w, sy = seed / w;
-                if (seen[seed] || (gray[(top + sy) * width + left + sx] & 255) >= 170) continue;
-                int size = 0;
-                stack[size++] = seed;
-                seen[seed] = true;
-                int area = 0, minX = w, maxX = -1, minY = h, maxY = -1;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    while (size > 0) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                        int at = stack[--size], x = at % w, y = at / w;
-                        area++;
-                        minX = Math.min(minX, x);
-                        maxX = Math.max(maxX, x);
-                        minY = Math.min(minY, y);
-                        maxY = Math.max(maxY, y);
-                        {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            for (int dy = -1; dy <= 1; dy++) {
-                                if (quarterBudget != null)
-                                    FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                                {
-                                    if (quarterBudget != null)
-                                        FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                                    for (int dx = -1; dx <= 1; dx++) {
-                                        if (quarterBudget != null)
-                                            FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                                        int nx = x + dx, ny = y + dy;
-                                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                                        int next = ny * w + nx;
-                                        if (!seen[next]
-                                                && (gray[(top + ny) * width + left + nx] & 255)
-                                                        < 170) {
-                                            seen[next] = true;
-                                            stack[size++] = next;
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                int dw = maxX - minX + 1, dh = maxY - minY + 1;
-                if (minX == 0
-                        || maxX == w - 1
-                        || minY == 0
-                        || maxY == h - 1
-                        || dw < gap * .16f
-                        || dh < gap * .16f
-                        || dw > gap * .7f
-                        || dh > gap * .7f
-                        || dw > dh * 2
-                        || dh > dw * 2
-                        || area < gap * gap * .025f
-                        || area > gap * gap * .32f
-                        || area < dw * dh * .5f) continue;
-                float x = left + (minX + maxX) * .5f, y = top + (minY + maxY) * .5f;
-                if (Math.abs(y - (staff.top() + gap * 1.5f)) > gap * .25f) continue;
-                boolean ownedByNote = false;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-                    for (ScoreNoteEvent note : notes) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if (note.measureIndex() == measure
-                                && note.staffIndex() == staff.index()
-                                && note.staffCount() == staff.count()) {
-                            float nx =
-                                    (region.left()
-                                                    + note.positionInMeasure()
-                                                            * (region.right() - region.left()))
-                                            * width;
-                            if (Math.abs(nx - x) < gap * .65f) {
-                                ownedByNote = true;
-                                break;
-                            }
-                        }
-                    }
-                }
-
-                if (!ownedByNote)
-                    FaintQuarterRestInk.add(
-                            quarterBudget,
-                            dots,
-                            (quarterBudget == null || quarterBudget.allocate(1, 256)
-                                    ? new InkDot(x, y)
-                                    : null));
-            }
-        }
-
-        FaintQuarterRestInk.sort(
-                quarterBudget,
-                dots,
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? java.util.Comparator.comparingDouble(InkDot::x)
-                        : null));
-        List<InkDot> accepted =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<>()
-                        : null);
-        float previous = restRight;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (InkDot dot : dots) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                float distance = dot.x() - previous;
-                if (accepted.isEmpty()
-                        ? distance < gap * .25f || distance > gap * 1.3f
-                        : distance < gap * .4f || distance > gap * 1.1f) continue;
-                FaintQuarterRestInk.add(quarterBudget, accepted, dot);
-                previous = dot.x();
-                if (accepted.size() == 2) break;
-            }
-        }
-
-        return (quarterBudget == null
-                        || quarterBudget.allocate(
-                                1L + 4L * (accepted).size(), 128L + 32L * (accepted).size())
-                ? List.copyOf(accepted)
-                : null);
-    }
-
-    /**
-     * A half-rest is a filled rectangle sitting on the middle staff rule. Require flat, wide rows:
-     * an oval head or thin articulation is not a rest.
-     */
-    private static boolean halfRest(
-            Staff staff,
-            int top,
-            boolean[] line,
-            int[] ink,
-            int left,
-            int right,
-            int minY,
-            int maxY) {
-        return halfRest(staff, top, line, ink, left, right, minY, maxY, null);
-    }
-
-    private static boolean halfRest(
-            Staff staff,
-            int top,
-            boolean[] line,
-            int[] ink,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float gap = staff.gap(), middle = staff.top() + 2 * gap;
-        int h = maxY - minY + 1, w = right - left + 1;
-        // The last retained row lies on an integer raster after line-edge removal.
-        // Round its allowed distance up so a fractional staff gap cannot reject
-        // an otherwise complete rectangle by less than one pixel.
-        if (h < gap * .25f
-                || h > gap * .65f
-                || minY < middle - gap * .7f
-                || maxY > middle
-                || middle - maxY > Math.ceil(gap * .25f)) return false;
-        int rows = 0;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = minY; y <= maxY; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (!line[y - top]) {
-                    if (ink[y - top] < w * .80f) return false;
-                    rows++;
-                }
-            }
-        }
-
-        return rows >= Math.max(3, Math.round(gap * .25f));
-    }
-
-    /**
-     * A whole-rest rectangle hangs below the second rule, unlike a half rest resting above the
-     * middle rule. Retain the same flat-row/height proof.
-     */
-    private static int[] wholeRest(
-            byte[] gray, int width, Staff staff, int top, int[] ink, int left, int right) {
-        return wholeRest(gray, width, staff, top, ink, left, right, null);
-    }
-
-    private static int[] wholeRest(
-            byte[] gray,
-            int width,
-            Staff staff,
-            int top,
-            int[] ink,
-            int left,
-            int right,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        float gap = staff.gap(), rule = staff.top() + gap;
-        int w = right - left + 1, first = ink.length + top, last = -1, outside = 0;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int i = 0; i < ink.length; i++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int y = top + i;
-                if (y >= rule && y <= rule + gap * .7f && ink[i] >= w * .45f) {
-                    first = Math.min(first, y);
-                    last = y;
-                }
-            }
-        }
-
-        if (last < first) return null;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int i = 0; i < ink.length; i++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (top + i < first || top + i > last) outside += ink[i];
-            }
-        }
-
-        // An isolated scan speck is not part of the hanging rectangle; a stem,
-        // hook, oval edge or any substantial disconnected ink still rejects it.
-        if (outside > Math.max(1, Math.round(gap * .12f))) return null;
-        int minY = first, maxY = last, h = maxY - Math.round(rule);
-        if (h < gap * .25f
-                || h > gap * .65f
-                || maxY > rule + gap * .7f
-                || minY < rule
-                || minY - rule > Math.ceil(gap * .25f)) return null;
-        // A detached rectangle between the rules is not a hanging rest. The
-        // broad rule mask may hide the join, so inspect the original pixels.
-        int blankRows = 0;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = Math.max(0, Math.round(rule) + 1); y < minY; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int dark = 0;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int x = left; x <= right; x++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if ((gray[y * width + x] & 255) < 170) dark++;
-                    }
-                }
-
-                if (dark < w * .8f && ++blankRows > 1) return null;
-            }
-        }
-
-        int rows = 0;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = Math.max(0, Math.round(rule) + 1); y <= maxY; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int dark = 0;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int x = left; x <= right; x++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        if ((gray[y * width + x] & 255) < 170) dark++;
-                    }
-                }
-
-                if (dark < w * .80f) {
-                    if (y >= minY && (y != maxY || dark < w * .45f)) return null;
-                } else rows++;
-            }
-        }
-
-        return rows >= Math.max(3, Math.round(gap * .25f))
-                ? (quarterBudget == null
-                                || quarterBudget.allocate(
-                                        (Math.max(0L, (long) (2))) + 1,
-                                        32L * 1 + 8L * (Math.max(0L, (long) (2))))
-                        ? new int[] {minY, maxY}
-                        : null)
-                : null;
-    }
-
-    /** One isolated retained pixel cannot extend an otherwise provable quarter-rest contour. */
-    static int quarterTailWithoutSpeck(int[] ink, int top, int minY, int maxY, float gap) {
-        return quarterTailWithoutSpeck(ink, top, minY, maxY, gap, null);
-    }
-
-    static int quarterTailWithoutSpeck(
-            int[] ink,
-            int top,
-            int minY,
-            int maxY,
-            float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        if (ink == null
-                || !Float.isFinite(gap)
-                || gap < 4
-                || minY < top
-                || maxY - top >= ink.length
-                || maxY < minY
-                || ink[maxY - top] != 1) return maxY;
-        int tail = maxY - 1;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            while (tail >= minY && ink[tail - top] == 0) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                tail--;
-            }
-        }
-
-        return tail - minY + 1 >= gap * 2.1f && maxY - tail >= Math.ceil(gap * .25f) ? tail : maxY;
-    }
-
-    /** A detached narrow remnant immediately below a proved bottom rule is not a rest tail. */
-    static int quarterTailWithoutRuleEdge(
-            int[] ink, boolean[] line, int top, int minY, int maxY, float gap, float staffBottom) {
-        return quarterTailWithoutRuleEdge(ink, line, top, minY, maxY, gap, staffBottom, null);
-    }
-
-    static int quarterTailWithoutRuleEdge(
-            int[] ink,
-            boolean[] line,
-            int top,
-            int minY,
-            int maxY,
-            float gap,
-            float staffBottom,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        if (ink == null
-                || line == null
-                || ink.length != line.length
-                || !Float.isFinite(gap)
-                || !Float.isFinite(staffBottom)
-                || gap < 4
-                || minY < top
-                || maxY <= minY
-                || maxY - top >= ink.length
-                || maxY - top < 1
-                || ink[maxY - top] < 1
-                || ink[maxY - top] > Math.floor(gap * .25f)
-                || !line[maxY - top - 1]
-                || Math.abs(maxY - staffBottom) > gap * .35f) return maxY;
-        int tail = maxY - 1;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            while (tail >= minY && ink[tail - top] == 0) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                tail--;
-            }
-        }
-
-        return maxY - tail >= Math.ceil(gap * .5f)
-                        && tail - minY + 1 >= gap * 2.1f
-                        && tail < staffBottom - gap * .35f
-                ? tail
-                : maxY;
-    }
 
     /** Quarter rests have a narrow zigzag above a left-facing lower hook. */
     private static boolean quarterRest(
@@ -4618,7 +3294,7 @@ final class SixteenthRestDetector {
                 if (!budgeted && threshold == 90 && accepted == 0) return false;
 
                 if (threshold == 140
-                        && !isolatedQuarterContour(
+                        && !QuarterRestRasterEvidence.isolatedQuarterContour(
                                 gray,
                                 width,
                                 left,
@@ -4899,12 +3575,12 @@ final class SixteenthRestDetector {
             }
         }
 
-        double a = bandCenter(centers, 0, .18, quarterBudget),
-                b = bandCenter(centers, .22, .38, quarterBudget),
-                c = bandCenter(centers, .43, .58, quarterBudget),
-                d = bandCenter(centers, .62, .73, quarterBudget),
-                e = bandCenter(centers, .80, .91, quarterBudget),
-                f = bandCenter(centers, .94, 1, quarterBudget);
+        double a = QuarterRestRasterEvidence.bandCenter(centers, 0, .18, quarterBudget),
+                b = QuarterRestRasterEvidence.bandCenter(centers, .22, .38, quarterBudget),
+                c = QuarterRestRasterEvidence.bandCenter(centers, .43, .58, quarterBudget),
+                d = QuarterRestRasterEvidence.bandCenter(centers, .62, .73, quarterBudget),
+                e = QuarterRestRasterEvidence.bandCenter(centers, .80, .91, quarterBudget),
+                f = QuarterRestRasterEvidence.bandCenter(centers, .94, 1, quarterBudget);
         if (b - a > gap * .10
                 && b > c
                 && b - c + .5 > gap * .055
@@ -4957,7 +3633,7 @@ final class SixteenthRestDetector {
                         && hookRight - hookLeft > gap * .18
                         && f - hookLeft >= -gap * .06
                         && f - hookLeft < gap * .15
-                || shortQuarterHook(a, b, c, hookRight, hookLeft, f, gap, quarterBudget)
+                || QuarterRestRasterEvidence.shortQuarterHook(a, b, c, hookRight, hookLeft, f, gap, quarterBudget)
                         && QuarterRestRasterEvidence.hasContrastedInk(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
                         && !QuarterRestRasterEvidence.parallelSpines(
@@ -4965,7 +3641,7 @@ final class SixteenthRestDetector {
                 || (CompactQuarterRestContour.matches(centers, gap, quarterBudget)
                                 || (CompactQuarterRestContour.matchesNarrow(
                                                 centers, gap, quarterBudget)
-                                        && isolatedQuarterContour(
+                                        && QuarterRestRasterEvidence.isolatedQuarterContour(
                                                 gray,
                                                 width,
                                                 left,
@@ -4985,7 +3661,7 @@ final class SixteenthRestDetector {
                                 leftEdges, rightEdges, observedRows, gap, quarterBudget)
                         && CompactQuarterRestContour.connectedInk(
                                 gray, width, left, right, minY, maxY, quarterBudget)
-                        && isolatedQuarterContour(
+                        && QuarterRestRasterEvidence.isolatedQuarterContour(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
                         && QuarterRestRasterEvidence.hasContrastedInk(
                                 gray, width, left, right, minY, maxY, line, top, gap, quarterBudget)
@@ -5000,136 +3676,6 @@ final class SixteenthRestDetector {
                                 top,
                                 gap,
                                 quarterBudget);
-    }
-
-    /** A compressed zigzag must be a whole glyph, not a cropped continuation of meter or other ink. */
-    private static boolean isolatedQuarterContour(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap) {
-        return isolatedQuarterContour(gray, width, left, right, minY, maxY, line, top, gap, null);
-    }
-
-    private static boolean isolatedQuarterContour(
-            byte[] gray,
-            int width,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        int height = gray.length / width;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (int direction :
-                    (quarterBudget == null
-                                    || quarterBudget.allocate(
-                                            (Math.max(0L, (long) (2))) + 1,
-                                            32L * 1 + 8L * (Math.max(0L, (long) (2))))
-                            ? new int[] {-1, 1}
-                            : null)) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int checked = 0, start = direction < 0 ? minY : maxY;
-                {
-                    if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int dy = 1; dy <= Math.ceil(gap * .75f) && checked < 2; dy++) {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                        int y = start + direction * dy;
-                        if (y < 0 || y >= height) return false;
-                        if (y - top >= 0 && y - top < line.length && line[y - top]) continue;
-                        int ink = 0;
-                        {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            for (int x = left; x <= right; x++) {
-                                if (quarterBudget != null)
-                                    FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                                if ((gray[y * width + x] & 255) < 170
-                                        && ++ink > 1 && quarterBudget == null) return false;
-                            }
-                        }
-
-                        if (ink > 1) return false;
-                        checked++;
-                    }
-                }
-
-                if (checked < 2) return false;
-            }
-        }
-
-        return true;
-    }
-
-    /** Full zigzag with a short lower hook; allow half a raster pixel at its rounded turns. */
-    static boolean shortQuarterHook(
-            double start,
-            double peak,
-            double valley,
-            double hookRight,
-            double hookLeft,
-            double foot,
-            float gap) {
-        return shortQuarterHook(start, peak, valley, hookRight, hookLeft, foot, gap, null);
-    }
-
-    static boolean shortQuarterHook(
-            double start,
-            double peak,
-            double valley,
-            double hookRight,
-            double hookLeft,
-            double foot,
-            float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        return Float.isFinite(gap)
-                && gap >= 4
-                && peak - start + .5 > gap * .14
-                && peak - valley + .5 > gap * .18
-                && hookRight - valley + .5 > gap * .08
-                && hookRight - hookLeft + .5 > gap * .10
-                && foot - hookLeft >= -gap * .06
-                && foot - hookLeft < gap * .15;
-    }
-
-    private static double bandCenter(double[] rows, double from, double to) {
-        return bandCenter(rows, from, to, null);
-    }
-
-    private static double bandCenter(
-            double[] rows, double from, double to, FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        double sum = 0;
-        int n = 0;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int i = (int) (from * (rows.length - 1));
-                    i <= Math.min(rows.length - 1, (int) (to * (rows.length - 1)));
-                    i++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                sum += rows[i];
-                n++;
-            }
-        }
-
-        return sum / Math.max(1, n);
     }
 
     /** One optional invocation, with no authority beyond its actual caller descriptors. */
@@ -5435,7 +3981,7 @@ final class SixteenthRestDetector {
                     float originalTop = contour[2], originalBottom = contour[3];
                     if (view.source != null) {
                         mapped =
-                                sourceRest(
+                                PrintedRestFrameEvidence.sourceRest(
                                         rest,
                                         view.source,
                                         measures,
@@ -5451,7 +3997,7 @@ final class SixteenthRestDetector {
                             originalTop =
                                     Math.min(
                                             originalTop,
-                                            sourceY(
+                                            PrintedRestFrameEvidence.sourceY(
                                                     view.source,
                                                     x,
                                                     view.first + contour[2],
@@ -5459,7 +4005,7 @@ final class SixteenthRestDetector {
                             originalBottom =
                                     Math.max(
                                             originalBottom,
-                                            sourceY(
+                                            PrintedRestFrameEvidence.sourceY(
                                                     view.source,
                                                     x,
                                                     view.first + contour[3],
@@ -5564,7 +4110,7 @@ final class SixteenthRestDetector {
                     }
                     if (budget.exhausted) throw new FaintQuarterRestInk.Refusal();
                     if (view.scan == null) continue;
-                    FaintQuarterRestInk.Seed seed = null;
+                    FaintQuarterRestFloodEvidence.Seed seed = null;
                     pay(1, 0);
                     for (int pi = 0; pi < pending.size(); pi++) {
                         pay(1, 0);
@@ -5742,7 +4288,7 @@ final class SixteenthRestDetector {
                         float originalTop = contour[2], originalBottom = contour[3];
                         if (view.source != null) {
                             mapped =
-                                    sourceRest(
+                                    PrintedRestFrameEvidence.sourceRest(
                                             rest,
                                             view.source,
                                             measures,
@@ -5759,7 +4305,7 @@ final class SixteenthRestDetector {
                                 originalTop =
                                         Math.min(
                                                 originalTop,
-                                                sourceY(
+                                                PrintedRestFrameEvidence.sourceY(
                                                         view.source,
                                                         x,
                                                         view.first + contour[2],
@@ -5767,7 +4313,7 @@ final class SixteenthRestDetector {
                                 originalBottom =
                                         Math.max(
                                                 originalBottom,
-                                                sourceY(
+                                                PrintedRestFrameEvidence.sourceY(
                                                         view.source,
                                                         x,
                                                         view.first + contour[3],
@@ -5919,7 +4465,7 @@ final class SixteenthRestDetector {
         }
     }
 
-    private record FaintPending(FaintView view, FaintQuarterRestInk.Seed seed) {}
+    private record FaintPending(FaintView view, FaintQuarterRestFloodEvidence.Seed seed) {}
 
     private static final class EighthContours extends ArrayList<ScoreRestEvent> {
         final FaintEighthRestInk.Proof proof;

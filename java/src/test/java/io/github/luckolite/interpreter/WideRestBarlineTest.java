@@ -12,7 +12,7 @@ public class WideRestBarlineTest {
     }
 
     boolean spanning(byte[] g) {
-        return SixteenthRestDetector.staffSpanningShaft(g, 400, 240, 170, 208, 80, 144);
+        return RestShaftEvidence.staffSpanningShaft(g, 400, 240, 170, 208, 80, 144);
     }
 
     @Test
@@ -81,7 +81,7 @@ public class WideRestBarlineTest {
     @Test
     public void roundedBottomOutsideImageRejected() {
         assertFalse(
-                SixteenthRestDetector.staffSpanningShaft(
+                RestShaftEvidence.staffSpanningShaft(
                         new byte[400 * 240], 400, 240, 170, 208, 80, 239.9f));
     }
 }
