@@ -4,13 +4,136 @@ package io.github.luckolite.interpreter;
 
 import io.github.luckolite.interpreter.TripletRhythmDetector.Onset;
 import io.github.luckolite.interpreter.TripletRhythmDetector.Glyph;
+import static io.github.luckolite.interpreter.TripletRhythmDetector.onsets;
 import static io.github.luckolite.interpreter.TripletRhythmDetector.sameVoice;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Matches written attacks to the voice and beam evidence of a triplet. */
-final class TripletOnsetOwnership {
-    private TripletOnsetOwnership() {}
+abstract class TripletOnsetOwnership {
+    TripletOnsetOwnership() {}
+
+    static List<ScoreNoteEvent> neutralPrintedPairs(
+            List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
+            List<ScoreMeterChange> meters, byte[] gray, int width, int height, boolean openingPickup) {
+        if (gray == null || gray.length != (long) width * height || notes.isEmpty()) return notes;
+        var result = new ArrayList<>(notes);
+        var groups = onsets(notes);
+        for (int i = 0; i + 1 < groups.size(); i++) {
+            var a = groups.get(i);
+            var b = groups.get(i + 1);
+            if (a.indices().size() != 1 || b.indices().size() != 1) continue;
+            int ai = a.indices().get(0), bi = b.indices().get(0);
+            var first = result.get(ai);
+            var last = result.get(bi);
+            if (!sameVoice(first, last) || first.measureIndex() < 0
+                    || first.measureIndex() >= measures.size()
+                    || !ordinaryBeamedEighth(first) || !ordinaryBeamedEighth(last)
+                    || first.stemDirection() != last.stemDirection()
+                    || first.followingRestBeats() != 0 || last.leadingRestBeats() != 0
+                    || !canOwnPrintedPair(meters, first.measureIndex(),
+                            neutralStaffClock(groups, notes, first))) continue;
+            var bar = measures.get(first.measureIndex());
+            float gap = Math.max(4, (bar.bottom() - bar.top()) * height / (8 * first.staffCount()));
+            float x1 = (bar.left() + a.position() * (bar.right() - bar.left())) * width;
+            float x2 = (bar.left() + b.position() * (bar.right() - bar.left())) * width;
+            if (x2 - x1 < gap * 1.15f || x2 - x1 > gap * 12) continue;
+            float y1 = first.pageY() * height, y2 = last.pageY() * height;
+            if (!PrintedTupletBeamOwner.connectedHeads(
+                    gray, width, height, x1, y1, x2, y2, gap, first.stemDirection())) continue;
+            var glyph = TupletNumeralSearch.findContrastedNumeral(
+                    gray, width, height, x1, x2, Math.min(y1, y2), Math.max(y1, y2), gap, true,
+                    Float.NaN, Float.NaN, 2, false,
+                    numeral -> {
+                        float distance = PrintedTupletBeamOwner.compactPairDistance(
+                                gray, width, height, x1, y1, x2, y2, gap, first.stemDirection(),
+                                numeral.left(), numeral.top(), numeral.right(), numeral.bottom());
+                        return Float.isFinite(distance)
+                                && !TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height)
+                                && !TupletNumeralOwnership.numeralCrossedByShaft(numeral, gray, width, height, gap)
+                                && !TupletNumeralOwnership.hasCompetingBeamOwner(
+                                        numeral, first, notes, bar, gray, width, height, gap, distance);
+                    },
+                    numeral -> false);
+            if (glyph == null) continue;
+            result.set(ai, first.withTupletRatio(2, 2));
+            result.set(bi, last.withTupletRatio(2, 2));
+        }
+        return BracketedDuplets.resolve(List.copyOf(result), meters, openingPickup);
+    }
+
+    private static boolean ordinaryBeamedEighth(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.beamCount() == 1
+                && note.augmentationDots() == 0 && note.tupletDivisor() == 1
+                && note.stemDirection() != 0 && !note.crossStaffBeam()
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static boolean canOwnPrintedPair(
+            List<ScoreMeterChange> meters, int measure, double clock) {
+        if (!Double.isFinite(clock)) return false;
+        if (Math.abs(clock - 4) <= .001 && fourQuarterContext(meters, measure)) return true;
+        ScoreMeterChange active = null;
+        for (var meter : meters) {
+            if (meter.measureIndex() < 0 || meter.measureIndex() > measure) continue;
+            if (active == null || meter.measureIndex() > active.measureIndex()) active = meter;
+        }
+        if (active != null) {
+            for (var meter : meters)
+                if (meter.measureIndex() == active.measureIndex() && !meter.equals(active))
+                    return false;
+            return active.denominator() == 8 && active.numerator() >= 6
+                    && active.numerator() % 3 == 0
+                    && possibleDupletGain(active.quarterBeats(), clock);
+        }
+        for (double length : new double[] {3, 4.5, 6})
+            if (possibleDupletGain(length, clock)) return true;
+        return false;
+    }
+
+    private static boolean possibleDupletGain(double target, double clock) {
+        double pairs = (target - clock) * 2;
+        return pairs >= 1 && pairs <= Math.floor(target / 1.5)
+                && Math.abs(pairs - Math.rint(pairs)) <= .001;
+    }
+
+    private static boolean fourQuarterContext(List<ScoreMeterChange> meters, int measure) {
+        ScoreMeterChange active = null;
+        for (var meter : meters) {
+            if (meter.measureIndex() < 0 || meter.measureIndex() > measure) continue;
+            if (active == null || meter.measureIndex() > active.measureIndex()) active = meter;
+        }
+        if (active == null) return true;
+        for (var meter : meters)
+            if (meter.measureIndex() == active.measureIndex() && !meter.equals(active)) return false;
+        return active.numerator() == active.denominator()
+                && (active.denominator() == 2 || active.denominator() == 4);
+    }
+
+    private static double neutralStaffClock(
+            List<Onset> groups, List<ScoreNoteEvent> notes, ScoreNoteEvent first) {
+        double total = 0;
+        boolean seen = false;
+        for (var group : groups) {
+            var note = notes.get(group.indices().get(0));
+            if (!sameVoice(first, note)) continue;
+            double value = ScoreNoteTiming.writtenDurationBeats(note);
+            if (!Double.isFinite(value) || value <= 0) return Double.POSITIVE_INFINITY;
+            for (int index : group.indices()) {
+                var member = notes.get(index);
+                if (member.tupletDivisor() != 1 || member.crossStaffBeam()
+                        || (member.articulations() & NoteOrnament.GRACE) != 0
+                        || Math.abs(ScoreNoteTiming.writtenDurationBeats(member) - value) > .001
+                        || member.leadingRestBeats() != note.leadingRestBeats()
+                        || member.followingRestBeats() != note.followingRestBeats())
+                    return Double.POSITIVE_INFINITY;
+            }
+            if (seen && note.leadingRestBeats() != 0) return Double.POSITIVE_INFINITY;
+            total += value + note.leadingRestBeats() + note.followingRestBeats();
+            seen = true;
+        }
+        return total;
+    }
 
     static boolean completeOrdinaryDyads(List<ScoreNoteEvent> notes, List<Onset> groups,
             List<MeasureRegion> measures, MeasureRegion bar, byte[] gray, int width, int height) {

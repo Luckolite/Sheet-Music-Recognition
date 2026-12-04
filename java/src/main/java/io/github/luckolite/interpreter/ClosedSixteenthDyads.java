@@ -5628,7 +5628,7 @@ final class ClosedSixteenthDyads {
                         ink.raw, ink.width, ink.height, last, staff[1], staff[0], 1, false))
             return null;
         int column =
-                OctaveMarkDetector.hookedOctaveDashBesideHead(
+                OctaveDashInk.hookedOctaveDashBesideHead(
                         ink.raw, ink.width, ink.height, edge, pair.top.x, pair.top.y, staff[1]);
         if (column < 0
                 || detachedDotBeforeHook(ink, pair.top, column, staff)

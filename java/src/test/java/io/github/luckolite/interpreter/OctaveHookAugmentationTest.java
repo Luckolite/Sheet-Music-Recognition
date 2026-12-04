@@ -32,7 +32,7 @@ public final class OctaveHookAugmentationTest {
     }
 
     private static int owner(byte[] gray) {
-        return OctaveMarkDetector.hookedOctaveDashBesideHead(
+        return OctaveDashInk.hookedOctaveDashBesideHead(
                 gray, WIDTH, HEIGHT, 230, 198, 110, 16f);
     }
 

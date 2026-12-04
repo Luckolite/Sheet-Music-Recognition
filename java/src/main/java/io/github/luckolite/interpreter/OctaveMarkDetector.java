@@ -2481,53 +2481,6 @@ final class OctaveMarkDetector {
     }
 
     /** A compact core next to a ledger can be part of the direction at an octave dash origin. */
-    static boolean dotBelongsToDashOrigin(
-            byte[] gray,
-            int width,
-            int height,
-            float headX,
-            float headY,
-            WrappedTripletDotInk.Center core,
-            float gap) {
-        if (core.x() - headX < gap * 1.1f || core.x() - headX > gap * 1.45f) return false;
-        int left = Math.round(headX - gap * .6f), right = Math.round(core.x() + gap * 1.05f);
-        int top = Math.round(Math.min(headY, core.y()) - gap * .55f);
-        int bottom = Math.round(Math.max(headY, core.y()) + gap * 1.25f);
-        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
-        var glyphs =
-                RawNumeralComponents.capture(
-                        gray, width, height, left, top, right, bottom, 145, () -> {}, () -> {});
-        int seed = core.y() * width + core.x();
-        for (var body : glyphs.components()) {
-            float widthG = body.right - body.left + 1, heightG = body.bottom - body.top + 1;
-            if (body.left <= headX + gap * .85f
-                    || body.left > core.x()
-                    || body.right < core.x()
-                    || body.top >= core.y()
-                    || body.bottom <= core.y()
-                    || widthG < gap * .65f
-                    || widthG > gap * 1.45f
-                    || heightG < gap * 1.25f
-                    || heightG > gap * 1.9f
-                    || body.size() < gap * gap * .43f) continue;
-            boolean owns = false;
-            for (int i = 0; i < body.size(); i++) owns |= body.pixel(i) == seed;
-            if (!owns) continue;
-            float end =
-                    OctaveDashInk.dashEnd(
-                            gray,
-                            width,
-                            height,
-                            body.right - gap * .20f,
-                            body.top,
-                            body.bottom,
-                            gap,
-                            5);
-            if (end > body.right + gap * 4) return true;
-        }
-        return false;
-    }
-
     /** Find a horizontal chain of short printed dashes, stopping at its actual end. */
     record DottedRibbon(float right, List<RawNumeralComponents.Component> dots, boolean closedCrossing) {
         DottedRibbon(float right, List<RawNumeralComponents.Component> dots) {
@@ -3276,32 +3229,6 @@ final class OctaveMarkDetector {
     }
 
     /** The apparent augmentation mark belongs to a downward dotted bracket end. */
-    static int hookedOctaveDashBesideHead(
-            byte[] gray, int width, int height, float right, float headX, float headY, float gap) {
-        int reach = Math.round(gap * .40f);
-        int left = Math.round(right) - reach, end = Math.round(right) + reach;
-        int top = Math.round(headY - gap * 2.3f), bottom = Math.round(headY - gap * 1.2f);
-        if (left < 3 || end >= width || top < 0 || headY + gap >= height) return -1;
-        int first = -1, last = -1;
-        for (int x = left; x <= end; x++) {
-            if (x - headX < gap * 1.5f || x - headX > gap * 2.35f) continue;
-            for (int y = top; y <= bottom; y++) {
-                if (!OctaveDashInk.endsHorizontalDashes(gray, width, x, y, gap)
-                        || !OctaveDashInk.hasJoinedDashHook(gray, width, height, x, y, 1, gap)
-                        || OctaveDashInk.hasJoinedDashHook(gray, width, height, x, y, -1, gap)) continue;
-                boolean lastDash = false;
-                for (int yy = Math.round(headY - gap * .22f);
-                        yy <= Math.round(headY + gap * .12f);
-                        yy++) if ((gray[yy * width + x] & 255) < 165) lastDash = true;
-                if (!lastDash) continue;
-                if (first < 0) first = x;
-                last = x;
-                break;
-            }
-        }
-        return first >= 0 && last - first <= gap * .32f ? (first + last) / 2 : -1;
-    }
-
     /** Some printed octave lines turn down in a separate, aligned column of three dots. */
     private static float extendOverDottedHook(
             byte[] gray, int width, int height, float right, float top, float bottom, float gap) {

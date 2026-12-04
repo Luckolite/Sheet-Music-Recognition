@@ -2075,13 +2075,15 @@
     "PartProducerSourceOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PartProducerSourceOriginalTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/PartProducerSourceOriginalTest.java",
-      "source_sha256": "8692a754aa123974254e70861245b1c0cdc881fda5f51c1ecd8da4307e550a98",
-      "source_normalized_sha256": "8692a754aa123974254e70861245b1c0cdc881fda5f51c1ecd8da4307e550a98",
-      "standalone_sha256": "a5da77437e4af20dff2e260175c1de326085a03bbf5276f090f1dded02a8fce9",
-      "standalone_normalized_sha256": "a5da77437e4af20dff2e260175c1de326085a03bbf5276f090f1dded02a8fce9",
-      "reviewed_app_commit": "2ef00ff20cb5274a3fb2df122ffed457801909fa",
+      "source_sha256": "0ca43beb972806933c1f314e114f5739f18d9265708cbfff1bdc9c2955960dbd",
+      "source_normalized_sha256": "0ca43beb972806933c1f314e114f5739f18d9265708cbfff1bdc9c2955960dbd",
+      "standalone_sha256": "ae3aa3d158155c96a9491380daa3b2bb86aaac1bdb4d6e183a7df1679389299c",
+      "standalone_normalized_sha256": "ae3aa3d158155c96a9491380daa3b2bb86aaac1bdb4d6e183a7df1679389299c",
+      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
       "optimization_port_review": "Reviewed procedural control on both platforms.",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Both runtimes now run the two original part-number routing witnesses."
     },
     "LocalAccidentalLineageOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/LocalAccidentalLineageOriginalTest.java",
@@ -9556,15 +9558,15 @@
     "ClosedOctaveTripletBars.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedOctaveTripletBars.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClosedOctaveTripletBars.java",
-      "source_sha256": "c30afaa1d35903944a64b128bb51e1a0a242956904e8972db0a82ff5b3ab72cf",
-      "source_normalized_sha256": "c30afaa1d35903944a64b128bb51e1a0a242956904e8972db0a82ff5b3ab72cf",
-      "standalone_sha256": "cd00d7092a98a504c63af973210f535c96231dcabd66b1742769ba40e1855a88",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "source_sha256": "4aa6a9a97abfafa182738bf94d460c2a7c169e8832357e63818840afc79fa20b",
+      "source_normalized_sha256": "4aa6a9a97abfafa182738bf94d460c2a7c169e8832357e63818840afc79fa20b",
+      "standalone_sha256": "8043a5723f3fd3994b616c7f65390ec0a50518e4cfaa6b0102833b673964cf17",
+      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
       "license": "Apache-2.0",
       "review_note": "Same bounded shaft setup and safe optional refusal when its construction exceeds the current budget.",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
-      "standalone_normalized_sha256": "cd00d7092a98a504c63af973210f535c96231dcabd66b1742769ba40e1855a88"
+      "parallel_interpreter_review": "Both entry points call the shared continuation proof directly, with unchanged arguments.",
+      "standalone_normalized_sha256": "8043a5723f3fd3994b616c7f65390ec0a50518e4cfaa6b0102833b673964cf17"
     },
     "ClosedOctaveTripletBudgetTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/ClosedOctaveTripletBudgetTest.java",
@@ -13854,14 +13856,16 @@
     },
     "CourtesyFigureEightRimBoundsTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CourtesyFigureEightRimBoundsTest.java",
-      "source_sha256": "bf9ddcd9f2db3cd6b68b381ef403acc8e409a7fb7311083ce0f505a6e90d7ac1",
-      "source_normalized_sha256": "bf9ddcd9f2db3cd6b68b381ef403acc8e409a7fb7311083ce0f505a6e90d7ac1",
+      "source_sha256": "7b4aa93d5049af68358940ae9283b323a894c053c89d60d39e463df8660efdb8",
+      "source_normalized_sha256": "7b4aa93d5049af68358940ae9283b323a894c053c89d60d39e463df8660efdb8",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/CourtesyFigureEightRimBoundsTest.java",
-      "standalone_sha256": "dcaf01c604051c9922f18ae60bcc6088b09261f8af76439bfa968bea36d853a8",
-      "standalone_normalized_sha256": "e0caec8eec736f37b2b72509b3457d2d30c39e5e47d70e647da939e4e0a4df55",
+      "standalone_sha256": "24c5e3f2185a5ee6cc821244e3a2d7b445aa44b8a765928454e2993b5a84d686",
+      "standalone_normalized_sha256": "24c5e3f2185a5ee6cc821244e3a2d7b445aa44b8a765928454e2993b5a84d686",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "a811ad411b1627202807673222ffca8aaf714921",
-      "current_source_review": "Complete thin staff-rule crossing continuity preserves a truly attached ledger stem; finite complete figure-eight rim ownership exempts only its sparse model head fragments in a cautionary meter tail. Existing raw, bar, counter, rest and head guards retained. Twenty-one original controls;156 focused tests; separate private full-page proof."
+      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
+      "current_source_review": "Complete thin staff-rule crossing continuity preserves a truly attached ledger stem; finite complete figure-eight rim ownership exempts only its sparse model head fragments in a cautionary meter tail. Existing raw, bar, counter, rest and head guards retained. Twenty-one original controls;156 focused tests; separate private full-page proof.",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Standalone also exercises the original shared opening figure-eight proof."
     },
     "MeterTailHeadOwnershipOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/MeterTailHeadOwnershipOriginalTest.java",
@@ -15467,13 +15471,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDashInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveDashInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
+      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared dash traversal retains Android long-dash hook handling and standalone subpixel endpoints.",
-      "source_sha256": "f5ee3fe35db2f909ff9b8b34ea6eee02dd5f4a1082de5faf3199c93e006d5c6a",
-      "source_normalized_sha256": "f5ee3fe35db2f909ff9b8b34ea6eee02dd5f4a1082de5faf3199c93e006d5c6a",
-      "standalone_sha256": "0dc8fe43295ccb85f2d1ee7e38de990822bbb8aa1e0f535f2a113d356ea5cf8d",
-      "standalone_normalized_sha256": "0dc8fe43295ccb85f2d1ee7e38de990822bbb8aa1e0f535f2a113d356ea5cf8d"
+      "parallel_interpreter_review": "Shared hook and dot ownership proofs for octave dash continuation.",
+      "source_sha256": "10ac3c488ca2801a451a04c1edffc3c788fc4e484bad8ae1fdc2b9c3420177ec",
+      "source_normalized_sha256": "10ac3c488ca2801a451a04c1edffc3c788fc4e484bad8ae1fdc2b9c3420177ec",
+      "standalone_sha256": "9b3c285e0715a504476a9d1174b969a188574581c026ac4af11e67caad5b85be",
+      "standalone_normalized_sha256": "9b3c285e0715a504476a9d1174b969a188574581c026ac4af11e67caad5b85be"
     },
     "OctaveDottedRibbonInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDottedRibbonInk.java",
@@ -16616,13 +16620,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TripletOnsetOwnership.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TripletOnsetOwnership.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
-      "source_sha256": "51b390c15a6a4553584b6941522b0528c0f68aad07978eab4aec81b7a9b65a67",
-      "source_normalized_sha256": "51b390c15a6a4553584b6941522b0528c0f68aad07978eab4aec81b7a9b65a67",
-      "standalone_sha256": "38bd621edcb82a2308b1b44bd0131bec0ddb340def397467ef95f690f65b39d6",
-      "standalone_normalized_sha256": "38bd621edcb82a2308b1b44bd0131bec0ddb340def397467ef95f690f65b39d6"
+      "parallel_interpreter_review": "Shared neutral printed-pair proofs with the original matching order and raster work.",
+      "source_sha256": "3027366f7df8b330a36ddb5bf94668e4613aa39aa1a3eceba3d811da86142a65",
+      "source_normalized_sha256": "3027366f7df8b330a36ddb5bf94668e4613aa39aa1a3eceba3d811da86142a65",
+      "standalone_sha256": "3b4343576c7b5da21f1db0673e8355471261cc68e2506873648e32d314b91279",
+      "standalone_normalized_sha256": "3b4343576c7b5da21f1db0673e8355471261cc68e2506873648e32d314b91279"
     },
     "TripletRestAliases.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TripletRestAliases.java",
@@ -16834,6 +16838,18 @@
       "source_normalized_sha256": "356945836897405f83637b61de360d747be0874df44b81b860d552d6d5fa9152",
       "standalone_sha256": "40bbd6dcfe7416e4b5d78122e01a7dd10e4d98dab6dc8428de4bcee49f98906c",
       "standalone_normalized_sha256": "40bbd6dcfe7416e4b5d78122e01a7dd10e4d98dab6dc8428de4bcee49f98906c"
+    },
+    "WrittenPlacementResolution.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenPlacementResolution.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenPlacementResolution.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "bc96b611bde22a68c82000cf6fe82e1088bd5c7a",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared written placement loop and original source-owner projection.",
+      "source_sha256": "ff5e33c3883669950002f0f00607a9bc894712a8e74e4c4f7134ad3ad52419e2",
+      "source_normalized_sha256": "ff5e33c3883669950002f0f00607a9bc894712a8e74e4c4f7134ad3ad52419e2",
+      "standalone_sha256": "a74fb4a4dd717586275058c965a81c84bcdd2175cf030d0e137b42e0b570bf68",
+      "standalone_normalized_sha256": "a74fb4a4dd717586275058c965a81c84bcdd2175cf030d0e137b42e0b570bf68"
     }
   },
   "finite_curved_approach_review": {

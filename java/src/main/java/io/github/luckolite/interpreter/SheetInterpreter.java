@@ -708,7 +708,7 @@ public final class SheetInterpreter {
                                 .toList());
         finalScore =
                 finalScore.withNotes(
-                        TripletRhythmDetector.neutralPrintedPairs(
+                        TripletOnsetOwnership.neutralPrintedPairs(
                                 finalScore.notes(),
                                 finalScore.measures(),
                                 finalScore.meterChanges(),

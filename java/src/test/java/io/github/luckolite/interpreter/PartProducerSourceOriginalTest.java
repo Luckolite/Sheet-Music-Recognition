@@ -128,6 +128,31 @@ public final class PartProducerSourceOriginalTest {
     }
 
     @Test
+    public void twoConsistentLaterAnchorsBothProvideEvidenceForMeasureOne() {
+        var regions = new ArrayList<MeasureRegion>();
+        int[] counts = {5, 5, 6, 6};
+        for (int row = 0; row < 4; row++)
+            for (int i = 0; i < counts[row]; i++)
+                regions.add(
+                        new MeasureRegion(
+                                .25f + i * .05f,
+                                .295f + i * .05f,
+                                .1f + row * .2f,
+                                .2f + row * .2f));
+        var tokens =
+                List.of(
+                        new MeasureNumberReconciler.NumberToken(6, .18f, .28f, .21f, .30f),
+                        new MeasureNumberReconciler.NumberToken(17, .18f, .68f, .21f, .70f));
+        assertEquals(1, MeasureNumberReconciler.firstMeasureNumber(regions, tokens));
+        var routes = MeasureNumberReconciler.producerNumberRoutes(regions, tokens);
+        assertEquals("ACTUAL_ASSIGNED_NUMBER_ANCHOR", routes.get(0).disposition());
+        assertTrue(routes.get(0).assigned());
+        assertEquals(1, routes.get(0).originCandidate());
+        assertTrue(routes.get(1).assigned());
+        assertEquals(1, routes.get(1).originCandidate());
+    }
+
+    @Test
     public void actualSingleAnchorFallbackWitnessIsPreservedRatherThanCalledARival() {
         var regions = new ArrayList<MeasureRegion>();
         int[] counts = {5, 5, 6, 4, 6};
