@@ -1391,7 +1391,7 @@ final class ClosedOctaveTripletBars {
 
     private static boolean linkedDot(byte[] gray, int width, int height, float headX, float headY,
             float gap, WrappedTripletDotInk.Center dot) {
-        return WrappedEighthTriplets.headConnectedLedger(gray, width, height, headX, headY, dot, gap, .40f)
+        return WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, headX, headY, dot, gap, .40f)
                 || OctaveMarkDetector.dotBelongsToDashOrigin(gray, width, height, headX, headY, dot, gap);
     }
 

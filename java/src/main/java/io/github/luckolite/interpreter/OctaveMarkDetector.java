@@ -517,7 +517,7 @@ final class OctaveMarkDetector {
             if (printedRange != null) printedRange[index] = selected != null && selected.printedRange;
             result.add(selected == null ? note : note.withOctaveShift(selected.shift));
         }
-        carryIsolatedTies(notes, result, carry, explicit);
+        OctaveNoteOwnership.carryIsolatedTies(notes, result, carry, explicit);
         if (assigned != null) retainStaffRibbons(retainedSpans, spans, assigned, notes, measures, repeats);
         if (printedRange != null)
             OctaveAccidentalCarry.clearAtRangeBoundary(notes, result, printedRange, accidentalCarries);
@@ -1203,57 +1203,6 @@ final class OctaveMarkDetector {
         }
         float a = first.pageY() * height - bottom, c = second.pageY() * height - bottom;
         return a >= gap * 1.4f && a <= gap * 4 && c >= gap * 1.4f && c <= gap * 4 ? next : null;
-    }
-
-    private static void carryIsolatedTies(
-            List<ScoreNoteEvent> source,
-            List<ScoreNoteEvent> result,
-            boolean[] carry,
-            boolean[] explicit) {
-        for (int i = 0; i < source.size(); i++) {
-            var current = source.get(i);
-            if (explicit[i]
-                    || current.octaveShift() != 0
-                    || !current.tiedFromPrevious()
-                    || current.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || current.leadingRestBeats() > 0) continue;
-            int owner = -1, copies = 0;
-            for (int j = i - 1; j >= 0; j--) {
-                var earlier = source.get(j);
-                int bars = current.measureIndex() - earlier.measureIndex();
-                if (bars < 0
-                        || bars > 1
-                        || earlier.kind() != ScoreNoteEvent.Kind.PITCHED
-                        || earlier.staffIndex() != current.staffIndex()
-                        || earlier.staffCount() != current.staffCount()
-                        || earlier.staffStep() + earlier.clefBottomDiatonic()
-                                != current.staffStep() + current.clefBottomDiatonic()
-                        || bars == 0
-                                && earlier.positionInMeasure()
-                                        >= current.positionInMeasure() - .018f) continue;
-                if (owner < 0
-                        || earlier.measureIndex() > source.get(owner).measureIndex()
-                        || earlier.measureIndex() == source.get(owner).measureIndex()
-                                && earlier.positionInMeasure()
-                                        > source.get(owner).positionInMeasure() + .018f) {
-                    owner = j;
-                    copies = 1;
-                } else if (earlier.measureIndex() == source.get(owner).measureIndex()
-                        && Math.abs(
-                                        earlier.positionInMeasure()
-                                                - source.get(owner).positionInMeasure())
-                                <= .018f) copies++;
-            }
-            if (owner < 0
-                    || copies != 1
-                    || !carry[owner]
-                    || source.get(owner).followingRestBeats() > 0
-                    || current.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                            && current.writtenAccidental() != source.get(owner).writtenAccidental())
-                continue;
-            result.set(i, current.withOctaveShift(result.get(owner).octaveShift()));
-            carry[i] = true;
-        }
     }
 
     record InkBox(int left, int top, int right, int bottom, int area) {}
@@ -2558,34 +2507,11 @@ final class OctaveMarkDetector {
             var measure = measures.get(note.measureIndex());
             float top = measure.top() * height, bottom = measure.bottom() * height;
             if (nearest.bottom() < top || nearest.top() > bottom) {
-                var ledgerOwner = ledgerStaff(note, staffs, height, top, bottom);
+                var ledgerOwner = OctaveNoteOwnership.ledgerStaff(note, staffs, height, top, bottom);
                 if (ledgerOwner != null) nearest = ledgerOwner;
             }
         }
         return staff.equals(nearest);
-    }
-
-    private static PlayingTechniqueDetector.Staff ledgerStaff(
-            ScoreNoteEvent note,
-            List<PlayingTechniqueDetector.Staff> staffs,
-            int height,
-            float top,
-            float bottom) {
-        PlayingTechniqueDetector.Staff owner = null;
-        float y = note.pageY() * height;
-        for (var candidate : staffs) {
-            float gap = candidate.gap();
-            if (candidate.count() != 1
-                    || candidate.index() != note.staffIndex()
-                    || candidate.top() < top
-                    || candidate.bottom() > bottom
-                    || Math.abs(y + note.staffStep() * gap * .5f - candidate.bottom()) > gap * .65f
-                    || y < candidate.top() - 7 * gap
-                    || y > candidate.bottom() + 7 * gap) continue;
-            if (owner != null) return null;
-            owner = candidate;
-        }
-        return owner;
     }
 
     private static PlayingTechniqueDetector.Staff owner(
@@ -2977,8 +2903,8 @@ final class OctaveMarkDetector {
         float edge = last.right + gap * .55f;
         if (last.right - first.left < gap * 21)
             return bareEightShape(gray, width, numeral, gap)
-                            && (fused == 0 && compactDottedRibbonHasClosedEnd(gray, width, height, line, gap)
-                                    || fused == 1 && denseRibbonHasOffsetReturn(gray, width, height, line, gap))
+                            && (fused == 0 && OctaveDottedRibbonInk.compactDottedRibbonHasClosedEnd(gray, width, height, line, gap)
+                                    || fused == 1 && OctaveDottedRibbonInk.denseRibbonHasOffsetReturn(gray, width, height, line, gap))
                     ? new DottedRibbon(edge, line)
                     : null;
         if (line.size() < 27 || fused * 8 > line.size()) return null;
@@ -3007,34 +2933,6 @@ final class OctaveMarkDetector {
     }
 
     /** A densely spaced line may join two horizontal dots before a short, staggered downward return. */
-    private static boolean denseRibbonHasOffsetReturn(
-            byte[] gray, int width, int height, List<RawNumeralComponents.Component> dots, float gap) {
-        var first = dots.get(0);
-        var last = dots.get(dots.size() - 1);
-        if (dots.size() < 30 || last.right - first.left < gap * 16) return false;
-        int fused = 0;
-        var prior = first;
-        for (int i = 0; i < dots.size(); i++) {
-            var dot = dots.get(i);
-            int wide = dot.right - dot.left + 1;
-            if (wide > gap * .62f
-                    && (i < 4 || i + 4 >= dots.size() || wide > gap * 1.12f || ++fused > 1)) return false;
-            if (dot.bottom - dot.top + 1 > gap * .43f
-                    || Math.abs(OctaveDottedRibbonInk.dotY(dot) - OctaveDottedRibbonInk.dotY(first)) > gap * .30f
-                    || (i > 0 && dot.left - prior.right - 1 > gap * .35f)) return false;
-            prior = dot;
-        }
-        if (fused != 1 || last.right + gap * 1.2f >= width) return false;
-        for (int y = last.top; y <= last.bottom; y++) {
-            if (!OctaveDashInk.endsHorizontalDashes(gray, width, last.right, y, gap)) continue;
-            boolean open = true;
-            for (int x = last.right + 1; x <= last.right + Math.round(gap); x++)
-                open &= (gray[y * width + x] & 255) >= 165;
-            if (open && OctaveDashInk.joinedDashHookDirection(gray, width, height, last.right, y, y, gap) == 1) return true;
-        }
-        return false;
-    }
-
     /** Follow the regular dot rail past intersecting notation to its printed endpoint. */
     private static SystemRibbonEnd fullSystemDottedEnd(
             byte[] gray, int width, int height, InkBox numeral, PlayingTechniqueDetector.Staff staff) {
@@ -3266,41 +3164,6 @@ final class OctaveMarkDetector {
     }
 
     /** A short octave line needs a regular rail and a single complete, downward turn. */
-    private static boolean compactDottedRibbonHasClosedEnd(
-            byte[] gray,
-            int width,
-            int height,
-            List<RawNumeralComponents.Component> dots,
-            float gap) {
-        var first = dots.get(0);
-        var last = dots.get(dots.size() - 1);
-        float span = last.right - first.left;
-        if (dots.size() < 12 || span < gap * 6.5f) return false;
-        int turns = dots.size() < 24 || span < gap * 12 ? 2 : 3;
-        var prior = first;
-        for (var dot : dots) {
-            if (dot.right - dot.left + 1 > gap * .62f
-                    || dot.bottom - dot.top + 1 > gap * .43f
-                    || Math.abs(OctaveDottedRibbonInk.dotY(dot) - OctaveDottedRibbonInk.dotY(first)) > gap * .36f
-                    || (dot != first && dot.left - prior.right - 1 > gap * .32f)) return false;
-            prior = dot;
-        }
-        int terminal = -1, columns = 0;
-        for (int x = last.left; x <= last.right; x++) {
-            boolean down = false;
-            for (int y = last.top; y <= last.bottom; y++) {
-                if (!OctaveDashInk.endsHorizontalDashes(gray, width, x, y, gap)) continue;
-                if (OctaveDashInk.hasDottedHook(gray, width, height, x, y, -1, gap, turns)) return false;
-                down |= OctaveDashInk.hasDottedHook(gray, width, height, x, y, 1, gap, turns);
-            }
-            if (!down) continue;
-            if (terminal >= 0 && x != terminal + 1) return false;
-            terminal = x;
-            columns++;
-        }
-        return columns >= 2;
-    }
-
     /** A descending slur may merge several dots while leaving both halves and the end hook intact. */
     private static DottedRibbon dottedRibbonAcrossSlur(
             byte[] gray, int width, int height, InkBox numeral, float gap) {
@@ -3328,7 +3191,7 @@ final class OctaveMarkDetector {
                         return OctaveDottedRibbonInk.finishCrossedRibbon(gray, width, height, prefix, dot, gap, 9, false);
                     if (prefix.size() >= 6 && OctaveDottedRibbonInk.crossesSlur(around, prefix, dot, width, gap, true))
                         return OctaveDottedRibbonInk.finishCrossedRibbon(gray, width, height, prefix, dot, gap, 8, false);
-                    if (prefix.size() >= 5 && shallowDescendingSlur(around, prior, dot, width, gap))
+                    if (prefix.size() >= 5 && OctaveDottedRibbonInk.shallowDescendingSlur(around, prior, dot, width, gap))
                         return OctaveDottedRibbonInk.finishCrossedRibbon(gray, width, height, prefix, dot, gap, 10, true);
                     return null;
                 }
@@ -3339,42 +3202,6 @@ final class OctaveMarkDetector {
     }
 
     /** Count only the local slur between the interrupted and resumed dots. */
-    private static boolean shallowDescendingSlur(RawNumeralComponents ink,
-            RawNumeralComponents.Component before, RawNumeralComponents.Component after,
-            int width, float gap) {
-        float first = OctaveDottedRibbonInk.dotX(before), next = OctaveDottedRibbonInk.dotX(after);
-        int center = Math.round((OctaveDottedRibbonInk.dotY(before) + OctaveDottedRibbonInk.dotY(after)) * .5f);
-        int high = center - Math.round(gap * .44f), low = center + Math.round(gap * .28f);
-        float left = first - gap * .80f, right = next + gap * .85f;
-        for (var component : ink.components()) {
-            if (component.top > high || component.bottom < low
-                    || component.left > first || component.right < next - gap * .3f) continue;
-            int upperInk = 0, lowerInk = 0, centerInk = 0, upperX = 0, lowerX = 0;
-            for (int i = 0; i < component.size(); i++) {
-                int pixel = component.pixel(i);
-                int row = pixel / width, column = pixel % width;
-                if (column < left || column > right) continue;
-                if (row == high) {
-                    upperInk++;
-                    upperX += column;
-                } else if (row == low) {
-                    lowerInk++;
-                    lowerX += column;
-                } else if (row == center) {
-                    centerInk++;
-                }
-            }
-            if (upperInk < gap * .38f || upperInk > gap * 1.2f
-                    || centerInk < gap * .82f || centerInk > gap * 1.65f
-                    || lowerInk < gap * .14f || lowerInk > gap * .48f
-                    || lowerInk > upperInk * .65f) continue;
-            float upper = (float) upperX / upperInk, lower = (float) lowerX / lowerInk;
-            if (Math.abs(upper - first) <= gap * .52f && Math.abs(lower - next) <= gap * .55f
-                    && lower - upper >= gap * 1.2f && lower - upper <= gap * 2.65f) return true;
-        }
-        return false;
-    }
-
     private static float earlySlurRibbonEnd(byte[] gray, int width, int height,
             PlayingTechniqueDetector.Word word, float gap) {
         var box = new InkBox(Math.round(word.left() * width), Math.round(word.top() * height),

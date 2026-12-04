@@ -134,7 +134,7 @@ final class RepeatedBeamedTriplets {
         for (int i = 0; i < ATTACKS - 1; i++) {
             var dot = WrappedTripletDotInk.uniqueCore(gray, width, height, xs[i], ys[i], xs[i + 1], gap);
             if (dot != null && (notes.get(owners.get(i + 1)).writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_NATURAL
-                    || !WrappedEighthTriplets.naturalOwnsDot(
+                    || !WrappedTripletDotOwnership.naturalOwnsDot(
                             gray, labels, width, height, dot, xs[i + 1], ys[i + 1], gap))) return false;
             var a = shafts.get(i);
             var b = shafts.get(i + 1);

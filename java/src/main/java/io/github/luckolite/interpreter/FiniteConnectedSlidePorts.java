@@ -4,6 +4,11 @@ package io.github.luckolite.interpreter;
 
 import java.util.*;
 
+import static io.github.luckolite.interpreter.ConnectedSlidePortPolicy.BATCHES_ENDPOINT_VISITS;
+import static io.github.luckolite.interpreter.ConnectedSlidePortPolicy.INDEXES_LOCAL_PIECES;
+import static io.github.luckolite.interpreter.ConnectedSlidePortPolicy.REUSES_CROSS_BAR_SCRATCH;
+import static io.github.luckolite.interpreter.ConnectedSlidePortPolicy.STREAMS_STROKE_COLUMNS;
+
 /** Complete finite raster ports between uniquely observed attacks; legacy routes are independent. */
 final class FiniteConnectedSlidePorts {
     // Work units count loop visits, metadata snapshots and conservative called-helper envelopes.
@@ -339,40 +344,81 @@ final class FiniteConnectedSlidePorts {
                 views.add(new View(clean, FiniteSlideRasterInk.pieces(clean, w, h, maxGap, budget)));
         }
         var result = new ArrayList<NoteSlideDetector.Stroke>();
-        // The admission pass has finished. Reuse its per-head flags for emitted targets.
-        Arrays.fill(bodies, false);
-        int viewCount = views.size();
-        var nearby = new ArrayList<Piece>();
-        var combinedPieces = new ArrayList<Piece>();
-        long proofCount = 0;
-        for (var view : views) proofCount += view.pieces().size();
+        ArrayList<Piece> nearby, proofPieces;
+        int viewCount;
+        long proofCount;
+        if (INDEXES_LOCAL_PIECES) {
+            // The admission pass has finished. Reuse its per-head flags for emitted targets.
+            Arrays.fill(bodies, false);
+            viewCount = views.size();
+            nearby = new ArrayList<Piece>();
+            proofPieces = new ArrayList<Piece>();
+            proofCount = 0;
+            for (var view : views) proofCount += view.pieces().size();
+        }
         for (var view : views) {
             budget.take(1);
             byte[] clean = view.clean();
             var pieces = view.pieces();
             for (var owner : owners) {
                 budget.take(1);
-                budget.takeVisits(result.size());
-                if (bodies[owner.target()]) continue;
+                if (INDEXES_LOCAL_PIECES) {
+                    budget.takeVisits(result.size());
+                    if (bodies[owner.target()]) continue;
+                } else {
+                    boolean represented = false;
+                    for (int k = 0; k < result.size(); k++) {
+                        budget.take(1);
+                        if (result.get(k).noteIndex() == owner.target()) represented = true;
+                    }
+                    if (represented) continue;
+                }
                 float gap = owner.b().gap();
                 budget.reserve(128L + pieces.size() * 64L);
-                budget.takeVisits(pieces.size());
-                float left = owner.a().x() + gap * .45f, right = owner.b().x() - gap * .45f;
-                float top = Math.min(owner.a().y(), owner.b().y()) - gap;
-                float bottom = Math.max(owner.a().y(), owner.b().y()) + gap;
-                nearby.clear();
-                appendInside(pieces, left, right, top, bottom, nearby);
-                budget.takeVisits(viewCount);
-                budget.reserve(128L + proofCount * 64L);
-                budget.takeVisits(proofCount);
-                if (nearby.isEmpty()) {
-                    budget.reserve(1024); // The original empty nearby sort.
-                    continue;
+                if (INDEXES_LOCAL_PIECES) {
+                    budget.takeVisits(pieces.size());
+                    float left = owner.a().x() + gap * .45f, right = owner.b().x() - gap * .45f;
+                    float top = Math.min(owner.a().y(), owner.b().y()) - gap;
+                    float bottom = Math.max(owner.a().y(), owner.b().y()) + gap;
+                    nearby.clear();
+                    appendInside(pieces, left, right, top, bottom, nearby);
+                    budget.takeVisits(viewCount);
+                    budget.reserve(128L + proofCount * 64L);
+                    budget.takeVisits(proofCount);
+                    if (nearby.isEmpty()) {
+                        budget.reserve(1024); // The original empty nearby sort.
+                        continue;
+                    }
+                    proofPieces.clear();
+                    for (var otherView : views)
+                        if (otherView == view) proofPieces.addAll(nearby);
+                        else appendInside(otherView.pieces(), left, right, top, bottom, proofPieces);
+                } else {
+                    nearby = new ArrayList<Piece>();
+                    for (var p : pieces) {
+                        budget.take(1);
+                        if (p.l >= owner.a().x() + gap * .45f
+                                && p.r <= owner.b().x() - gap * .45f
+                                && p.t >= Math.min(owner.a().y(), owner.b().y()) - gap
+                                && p.b <= Math.max(owner.a().y(), owner.b().y()) + gap) nearby.add(p);
+                    }
+                    proofCount = 0;
+                    for (var otherView : views) {
+                        budget.take(1);
+                        proofCount += otherView.pieces().size();
+                    }
+                    budget.reserve(128L + proofCount * 64L);
+                    proofPieces = new ArrayList<Piece>();
+                    for (var otherView : views)
+                        for (var p : otherView.pieces()) {
+                            budget.take(1);
+                            if (p.l >= owner.a().x() + gap * .45f
+                                    && p.r <= owner.b().x() - gap * .45f
+                                    && p.t >= Math.min(owner.a().y(), owner.b().y()) - gap
+                                    && p.b <= Math.max(owner.a().y(), owner.b().y()) + gap)
+                                proofPieces.add(p);
+                        }
                 }
-                combinedPieces.clear();
-                for (var otherView : views)
-                    if (otherView == view) combinedPieces.addAll(nearby);
-                    else appendInside(otherView.pieces(), left, right, top, bottom, combinedPieces);
                 NoteSlideDetector.Stroke found = null;
                 for (var p : nearby) {
                     budget.take(1);
@@ -386,7 +432,7 @@ final class FiniteConnectedSlidePorts {
                                     owner,
                                     p,
                                     tracks,
-                                    combinedPieces,
+                                    proofPieces,
                                     views,
                                     false,
                                     budget);
@@ -406,13 +452,17 @@ final class FiniteConnectedSlidePorts {
                             budget.pairAttempts++;
                             var one = nearby.get(a);
                             var two = nearby.get(b);
-                            if (two.l <= one.r) continue;
-                            if (two.l - one.r > gap * 2) {
-                                // Sorted left edges make the rest of this suffix too distant.
-                                int remaining = nearby.size() - b - 1;
-                                budget.pairAttempts += Math.min(remaining, budget.remainingWork());
-                                budget.takeVisits(remaining);
-                                break;
+                            if (INDEXES_LOCAL_PIECES) {
+                                if (two.l <= one.r) continue;
+                                if (two.l - one.r > gap * 2) {
+                                    // Sorted left edges make the rest of this suffix too distant.
+                                    int remaining = nearby.size() - b - 1;
+                                    budget.pairAttempts += Math.min(remaining, budget.remainingWork());
+                                    budget.takeVisits(remaining);
+                                    break;
+                                }
+                            } else {
+                                if (two.l <= one.r || two.l - one.r > gap * 2) continue;
                             }
                             int length = Math.addExact(one.px.length, two.px.length);
                             budget.take(length);
@@ -437,7 +487,7 @@ final class FiniteConnectedSlidePorts {
                                             owner,
                                             p,
                                             tracks,
-                                            combinedPieces,
+                                            proofPieces,
                                             views,
                                             true,
                                             budget);
@@ -447,7 +497,7 @@ final class FiniteConnectedSlidePorts {
                     budget.take(1);
                     budget.reserve(80);
                     result.add(found);
-                    bodies[found.noteIndex()] = true;
+                    if (INDEXES_LOCAL_PIECES) bodies[found.noteIndex()] = true;
                     budget.certified++;
                 }
             }
@@ -608,9 +658,13 @@ final class FiniteConnectedSlidePorts {
         var tracks = new StaffPitchTrack[staffs.size()];
         var result = new ArrayList<NoteSlideDetector.Stroke>();
         var workspace = new CrossWorkspace();
-        var ownerViews = new ArrayList<View>();
-        var near = new ArrayList<Piece>();
-        var proofPieces = new ArrayList<Piece>();
+        ArrayList<View> ownerViews;
+        ArrayList<Piece> near, proofPieces;
+        if (REUSES_CROSS_BAR_SCRATCH) {
+            ownerViews = new ArrayList<View>();
+            near = new ArrayList<Piece>();
+            proofPieces = new ArrayList<Piece>();
+        }
         for (var owner : pairs) {
             budget.take(1);
             int lane = owner.b().staff();
@@ -626,7 +680,8 @@ final class FiniteConnectedSlidePorts {
             if (tracks[lane] == null
                     || !FiniteSlideRasterInk.body(gray, w, h, owner.a(), budget)
                     || !FiniteSlideRasterInk.body(gray, w, h, owner.b(), budget)) continue;
-            ownerViews.clear();
+            if (REUSES_CROSS_BAR_SCRATCH) ownerViews.clear();
+            else ownerViews = new ArrayList<>();
             for (var view : views) {
                 budget.reserve(64);
                 ownerViews.add(
@@ -647,29 +702,62 @@ final class FiniteConnectedSlidePorts {
             budget.reserve(64L + 24L * (views.size() + 1));
             var proofViews = new ArrayList<>(ownerViews);
             proofViews.add(typed);
-            near.clear();
-            proofPieces.clear();
+            if (REUSES_CROSS_BAR_SCRATCH) {
+                near.clear();
+                proofPieces.clear();
+            } else {
+                near = new ArrayList<Piece>();
+                proofPieces = new ArrayList<Piece>();
+            }
             float gap = owner.b().gap();
-            float left = owner.a().x() + gap * .45f, right = owner.b().x() - gap * .45f;
-            float low = Math.min(owner.a().y(), owner.b().y()) - gap;
-            float high = Math.max(owner.a().y(), owner.b().y()) + gap;
-            for (var view : proofViews) {
-                boolean typedView = view == typed;
-                for (var p : view.pieces()) {
-                    budget.take(1);
-                    if (!(p.r >= left && p.l <= right && p.b >= low && p.t <= high)) continue;
-                    budget.reserve(16);
-                    proofPieces.add(p);
-                    if (typedView
-                            && p.px.length >= 6
-                            && p.r - p.l >= 3
-                            && p.r - p.l <= gap * 12
-                            && p.b - p.t <= gap * 6
-                            && p.l >= left && p.r <= right && p.t >= low && p.b <= high) {
+            if (REUSES_CROSS_BAR_SCRATCH) {
+                float left = owner.a().x() + gap * .45f, right = owner.b().x() - gap * .45f;
+                float low = Math.min(owner.a().y(), owner.b().y()) - gap;
+                float high = Math.max(owner.a().y(), owner.b().y()) + gap;
+                for (var view : proofViews) {
+                    boolean typedView = view == typed;
+                    for (var p : view.pieces()) {
+                        budget.take(1);
+                        if (!(p.r >= left && p.l <= right && p.b >= low && p.t <= high)) continue;
                         budget.reserve(16);
-                        near.add(p);
+                        proofPieces.add(p);
+                        if (typedView
+                                && p.px.length >= 6
+                                && p.r - p.l >= 3
+                                && p.r - p.l <= gap * 12
+                                && p.b - p.t <= gap * 6
+                                && p.l >= left && p.r <= right && p.t >= low && p.b <= high) {
+                            budget.reserve(16);
+                            near.add(p);
+                        }
                     }
                 }
+            } else {
+                for (var view : proofViews)
+                    for (var p : view.pieces()) {
+                        budget.take(1);
+                        boolean touches =
+                                p.r >= owner.a().x() + gap * .45f
+                                        && p.l <= owner.b().x() - gap * .45f
+                                        && p.b >= Math.min(owner.a().y(), owner.b().y()) - gap
+                                        && p.t <= Math.max(owner.a().y(), owner.b().y()) + gap;
+                        if (touches) {
+                            budget.reserve(16);
+                            proofPieces.add(p);
+                        }
+                        if (view == typed
+                                && p.px.length >= 6
+                                && p.r - p.l >= 3
+                                && p.r - p.l <= gap * 12
+                                && p.b - p.t <= gap * 6
+                                && p.l >= owner.a().x() + gap * .45f
+                                && p.r <= owner.b().x() - gap * .45f
+                                && p.t >= Math.min(owner.a().y(), owner.b().y()) - gap
+                                && p.b <= Math.max(owner.a().y(), owner.b().y()) + gap) {
+                            budget.reserve(16);
+                            near.add(p);
+                        }
+                    }
             }
             NoteSlideDetector.Stroke found = null;
             for (var p : near) {
@@ -700,10 +788,14 @@ final class FiniteConnectedSlidePorts {
                     budget.take(1);
                     var one = near.get(i);
                     var two = near.get(j);
-                    if (two.l <= one.r) continue;
-                    if (two.l - one.r > gap * 2) {
-                        budget.takeVisits(near.size() - j - 1);
-                        break;
+                    if (REUSES_CROSS_BAR_SCRATCH) {
+                        if (two.l <= one.r) continue;
+                        if (two.l - one.r > gap * 2) {
+                            budget.takeVisits(near.size() - j - 1);
+                            break;
+                        }
+                    } else {
+                        if (two.l <= one.r || two.l - one.r > gap * 2) continue;
                     }
                     int length = Math.addExact(one.px.length, two.px.length);
                     budget.take(length);
@@ -826,21 +918,37 @@ final class FiniteConnectedSlidePorts {
                 || (b.x() - p.r) / gap < .5f
                 || (b.x() - p.r) / gap > 3) return null;
         budget.reserve(64L + 12L * width);
-        int[] lo = new int[width], hi = new int[width];
+        int[] lo = new int[width], hi = new int[width], count;
+        if (!STREAMS_STROKE_COLUMNS) count = new int[width];
         budget.take(2L * width);
         Arrays.fill(lo, h);
         Arrays.fill(hi, -1);
         double sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0;
-        budget.takeVisits(p.px.length);
+        if (STREAMS_STROKE_COLUMNS) budget.takeVisits(p.px.length);
         for (int at : p.px) {
-            int y = at / w, x = at - y * w, column = x - p.l;
+            int x, y, column;
+            if (STREAMS_STROKE_COLUMNS) {
+                y = at / w;
+                x = at - y * w;
+                column = x - p.l;
+            } else {
+                budget.take(1);
+                x = at % w;
+                y = at / w;
+            }
             sx += x;
             sy += y;
             sxx += (double) x * x;
             syy += (double) y * y;
             sxy += (double) x * y;
-            lo[column] = Math.min(lo[column], y);
-            hi[column] = Math.max(hi[column], y);
+            if (STREAMS_STROKE_COLUMNS) {
+                lo[column] = Math.min(lo[column], y);
+                hi[column] = Math.max(hi[column], y);
+            } else {
+                lo[x - p.l] = Math.min(lo[x - p.l], y);
+                hi[x - p.l] = Math.max(hi[x - p.l], y);
+                count[x - p.l]++;
+            }
         }
         int n = p.px.length;
         double cx = sx / n,
@@ -865,7 +973,8 @@ final class FiniteConnectedSlidePorts {
         int independent = 0, holes = 0;
         double seen = -Double.MAX_VALUE;
         int sign = slope > 0 ? 1 : -1;
-        double maximumThickness = Math.max(3, Math.ceil(gap * .32));
+        double maximumThickness;
+        if (STREAMS_STROKE_COLUMNS) maximumThickness = Math.max(3, Math.ceil(gap * .32));
         var track = tracks[b.staff()];
         FiniteBarlineSlideInk.Body barlineRole = null;
         if (a.measure() != b.measure())
@@ -877,7 +986,7 @@ final class FiniteConnectedSlidePorts {
             budget.take(1);
             int x = p.l + d;
             double expected = cy + (x - cx) * slope;
-            if (hi[d] < lo[d]) {
+            if (STREAMS_STROKE_COLUMNS ? hi[d] < lo[d] : count[d] == 0) {
                 holes++;
                 if (!joined
                         || (!FiniteSlideRasterInk.onRule(gray, w, h, x, (int) Math.round(expected), gap, track, budget)
@@ -886,25 +995,44 @@ final class FiniteConnectedSlidePorts {
                         || !FiniteSlideRasterInk.rawNear(gray, w, h, x, expected, tolerance, budget)) return null;
                 continue;
             }
-            if (hi[d] - lo[d] + 1 > maximumThickness
+            if (hi[d] - lo[d] + 1 > (STREAMS_STROKE_COLUMNS ? maximumThickness : Math.max(3, Math.ceil(gap * .32)))
                     // Raster samples denote unit pixel footprints; the fitted line is continuous.
                     // Retain the complete column and component, allowing only its half-pixel phase.
                     || !columnFootprintFits(lo[d], hi[d], expected, tolerance)) return null;
-            int top = lo[d], bottom = hi[d];
-            for (int y = top, at = top * w + x; y <= bottom; y++, at += w) {
-                budget.take(1);
-                if ((clean[at] & 255) >= 150
-                        && (!FiniteSlideRasterInk.onRule(gray, w, h, x, y, gap, track, budget)
-                                || (gray[at] & 255) >= 150)) return null;
+            int top, bottom;
+            if (STREAMS_STROKE_COLUMNS) {
+                top = lo[d];
+                bottom = hi[d];
+                for (int y = top, at = top * w + x; y <= bottom; y++, at += w) {
+                    budget.take(1);
+                    if ((clean[at] & 255) >= 150
+                            && (!FiniteSlideRasterInk.onRule(gray, w, h, x, y, gap, track, budget)
+                                    || (gray[at] & 255) >= 150)) return null;
+                }
+            } else {
+                for (int y = lo[d]; y <= hi[d]; y++) {
+                    budget.take(1);
+                    if ((clean[y * w + x] & 255) >= 150
+                            && (!FiniteSlideRasterInk.onRule(gray, w, h, x, y, gap, track, budget)
+                                    || (gray[y * w + x] & 255) >= 150)) return null;
+                }
             }
-            double center = sign * (top + bottom) * .5;
+            double center = sign * (STREAMS_STROKE_COLUMNS ? top + bottom : lo[d] + hi[d]) * .5;
             if (center < seen - tolerance) return null;
             seen = Math.max(seen, center);
             boolean own = false;
-            for (int y = top, at = top * w + x; y <= bottom; y++, at += w) {
-                budget.take(1);
-                if ((clean[at] & 255) < 150 && !FiniteSlideRasterInk.onRule(gray, w, h, x, y, gap, track, budget))
-                    own = true;
+            if (STREAMS_STROKE_COLUMNS) {
+                for (int y = top, at = top * w + x; y <= bottom; y++, at += w) {
+                    budget.take(1);
+                    if ((clean[at] & 255) < 150 && !FiniteSlideRasterInk.onRule(gray, w, h, x, y, gap, track, budget))
+                        own = true;
+                }
+            } else {
+                for (int y = lo[d]; y <= hi[d]; y++) {
+                    budget.take(1);
+                    if ((clean[y * w + x] & 255) < 150 && !FiniteSlideRasterInk.onRule(gray, w, h, x, y, gap, track, budget))
+                        own = true;
+                }
             }
             if (own) independent++;
         }
@@ -1058,30 +1186,48 @@ final class FiniteConnectedSlidePorts {
             double slope,
             StaffPitchTrack track,
             Budget budget) {
-        float gap = b.gap();
-        float radius = gap * .35f;
+        float gap = b.gap(), radius;
+        if (BATCHES_ENDPOINT_VISITS) radius = gap * .35f;
         for (int side = 0; side < 2; side++) {
             budget.take(1);
             int first = side == 0 ? (int) Math.ceil(a.x() + gap) : p.r + 1;
             int last = side == 0 ? p.l - 1 : (int) Math.floor(b.x() - gap);
             int pixels = 0, columns = 0;
-            int end = Math.min(w - 1, last);
-            for (int x = Math.max(0, first); x <= end; x++) {
-                budget.take(1);
-                double yy = leftY + (x - p.l) * slope;
-                int top = Math.max(0, (int) Math.ceil(yy - radius));
-                int bottom = Math.min(h - 1, (int) Math.floor(yy + radius));
-                if (top > bottom) continue;
-                budget.takeVisits(bottom - top + 1);
-                if (pixels >= 6 && columns >= 3) continue;
-                boolean found = false;
-                for (int y = top, at = top * w + x; y <= bottom; y++, at += w) {
-                    if ((clean[at] & 255) < 150) {
-                        pixels++;
-                        found = true;
+            if (BATCHES_ENDPOINT_VISITS) {
+                int end = Math.min(w - 1, last);
+                for (int x = Math.max(0, first); x <= end; x++) {
+                    budget.take(1);
+                    double yy = leftY + (x - p.l) * slope;
+                    int top = Math.max(0, (int) Math.ceil(yy - radius));
+                    int bottom = Math.min(h - 1, (int) Math.floor(yy + radius));
+                    if (top > bottom) continue;
+                    budget.takeVisits(bottom - top + 1);
+                    if (pixels >= 6 && columns >= 3) continue;
+                    boolean found = false;
+                    for (int y = top, at = top * w + x; y <= bottom; y++, at += w) {
+                        if ((clean[at] & 255) < 150) {
+                            pixels++;
+                            found = true;
+                        }
                     }
+                    if (found) columns++;
                 }
-                if (found) columns++;
+            } else {
+                for (int x = Math.max(0, first); x <= Math.min(w - 1, last); x++) {
+                    budget.take(1);
+                    double yy = leftY + (x - p.l) * slope;
+                    boolean found = false;
+                    for (int y = Math.max(0, (int) Math.ceil(yy - gap * .35f));
+                            y <= Math.min(h - 1, (int) Math.floor(yy + gap * .35f));
+                            y++) {
+                        budget.take(1);
+                        if ((clean[y * w + x] & 255) < 150) {
+                            pixels++;
+                            found = true;
+                        }
+                    }
+                    if (found) columns++;
+                }
             }
             if (pixels >= 6 && columns >= 3) return false;
         }

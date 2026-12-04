@@ -21,7 +21,7 @@ final class WrappedEighthTriplets {
         boolean contains(int x, int y);
     }
 
-    private record RuleBand(int first, int[] rows, int radius) implements ExcludedInk {
+    record RuleBand(int first, int[] rows, int radius) implements ExcludedInk {
         public boolean contains(int x, int y) {
             return Math.abs(y - rows[x - first]) <= radius;
         }
@@ -2172,7 +2172,7 @@ final class WrappedEighthTriplets {
             var a = shafts[i];
             var b = shafts[i + 1];
             var dot = WrappedTripletDotInk.uniqueCore(ink, width, height, x[i], y[i], x[i + 1], gap);
-            if (dot != null && !headConnectedLedger(ink, width, height, x[i], y[i], dot, gap, .48f)) {
+            if (dot != null && !WrappedTripletDotOwnership.headConnectedLedger(ink, width, height, x[i], y[i], dot, gap, .48f)) {
                 return false;
             }
             if (i % 3 == 2) {
@@ -4183,7 +4183,7 @@ final class WrappedEighthTriplets {
                     && !(wrapped
                             && n.augmentationDots() == 1
                             && i + 1 < owners.size()
-                            && fingeringThreeOwnsDot(
+                            && WrappedTripletDotOwnership.fingeringThreeOwnsDot(
                                     gray,
                                     width,
                                     height,
@@ -4360,7 +4360,7 @@ final class WrappedEighthTriplets {
                     WrappedTripletDotInk.uniqueCore(gray, width, height, x[i], y[i], x[i + 1], gap);
             boolean ownedNatural = (labeled || naturalNeighborLabels != null) && dot != null
                     && notes.get(owners.get(i + 1)).writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_NATURAL
-                    && naturalOwnsDot(gray, naturalNeighborLabels != null ? naturalNeighborLabels : labels,
+                    && WrappedTripletDotOwnership.naturalOwnsDot(gray, naturalNeighborLabels != null ? naturalNeighborLabels : labels,
                             width, height, dot, x[i + 1], y[i + 1], gap);
             naturalOwnsDot |= ownedNatural;
             boolean ownedSharp = closedSharpBar
@@ -4383,7 +4383,7 @@ final class WrappedEighthTriplets {
             if (dot != null && !closeFlatOwns
                     && !ownedDoubleFlat
                     && !(continuingSixFourLabels != null
-                            && (naturalOwnsDot(gray, continuingSixFourLabels, width, height, dot,
+                            && (WrappedTripletDotOwnership.naturalOwnsDot(gray, continuingSixFourLabels, width, height, dot,
                                             x[i + 1], y[i + 1], gap)
                                     || notes.get(owners.get(i + 1)).writtenAccidental()
                                             == ScoreNoteEvent.ACCIDENTAL_FLAT
@@ -4396,17 +4396,17 @@ final class WrappedEighthTriplets {
                     && !(wrapped
                             && notes.get(owners.get(i + 1)).writtenAccidental()
                                     == ScoreNoteEvent.ACCIDENTAL_SHARP
-                            && sharpOwnsDot(
+                            && WrappedTripletDotOwnership.sharpOwnsDot(
                                     gray, labels, width, height, x[i], y[i], dot, x[i + 1],
                                     y[i + 1], gap))
                     && !ownedNatural
                     && !ownedSharp
                     && (x.length != 18 && !staffOverlap
-                            || !headConnectedLedger(gray, width, height, x[i], y[i], dot, gap,
+                            || !WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, x[i], y[i], dot, gap,
                                     x.length == 12 && staffOverlap ? .48f : .35f))
                     && !(continuingSixFourLabels != null && x.length == 18
                             && Math.abs(dot.y() - y[i]) <= .15f * gap
-                            && headConnectedLedger(gray, width, height, x[i], y[i], dot, gap, .48f))
+                            && WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, x[i], y[i], dot, gap, .48f))
                     && !(x.length == 12
                             && closedBar
                             && notes.get(owners.get(i + 1)).writtenAccidental()
@@ -4422,7 +4422,7 @@ final class WrappedEighthTriplets {
                 flatOwnsDot = true;
             }
             if (dot != null && staffOverlap && x.length == 12 && !flatOwnsDot
-                    && headConnectedLedger(gray, width, height, x[i], y[i], dot, gap, .48f))
+                    && WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, x[i], y[i], dot, gap, .48f))
                 verifiedLedgerCap = true;
             var a = shafts.get(i);
             var b = shafts.get(i+1);
@@ -4448,7 +4448,7 @@ final class WrappedEighthTriplets {
                                     || continuingSixFourLabels != null
                                         && shortStaffRuleOnlyCut(gray, width, height, bar, a, b, gap, ribbon)
                                     || thinStaffOpening && x.length == 18
-                                        && thinStaffRuleBetweenRails(gray, width, height, bar, a, b, gap, ribbon));
+                                        && WrappedTripletRailInk.thinStaffRuleBetweenRails(gray, width, height, bar, a, b, gap, ribbon));
                         if (!staffRule && closedBar && x.length == 12 && i == 8)
                             staffRule = closedTripletStaffCut(gray, width, height, bar, a, b, gap);
                         if (!staffRule && closeFlatAndStaffCut
@@ -4634,37 +4634,6 @@ final class WrappedEighthTriplets {
         return false;
     }
 
-    /** The core lies on the next pitch's printed sharp or on the current head's ledger tip. */
-    private static boolean sharpOwnsDot(
-            byte[] gray,
-            byte[] labels,
-            int width,
-            int height,
-            float headX,
-            float headY,
-            WrappedTripletDotInk.Center core,
-            float nextX,
-            float nextY,
-            float gap) {
-        if (nextX - core.x() < gap * 1.35f
-                || nextX - core.x() > gap * 2.15f
-                || core.y() - nextY < gap * .80f
-                || core.y() - nextY > gap * 1.55f
-                || !OmrScoreInterpreter.printedSharpBeforeDyad(
-                        gray, width, height, core.x(), nextX, nextY, gap)) return false;
-        int label = labels[core.y() * width + core.x()] & 255;
-        if (label == OmrMeasurePostProcessor.CLEF_OR_KEY) return true;
-        if (label != OmrMeasurePostProcessor.SYMBOL || Math.abs(headY - core.y()) > gap * .24f)
-            return false;
-        int left = Math.round(headX + gap * .46f);
-        for (int y = core.y() - 1; y <= core.y() + 1; y++) {
-            boolean linked = true;
-            for (int x = left; x <= core.x(); x++) linked &= (gray[y * width + x] & 255) < 155;
-            if (linked) return true;
-        }
-        return false;
-    }
-
     /** A detached natural may cross the previous note's stem search window. */
     static boolean followingNaturalOwnsShaft(byte[] gray, byte[] labels, int width, int height,
             StaffPitchTrack staff, PrintedBeamShafts.Shaft rival, float earlierX, float nextX,
@@ -4735,97 +4704,6 @@ final class WrappedEighthTriplets {
         return false;
     }
 
-    /** The dot-window stroke belongs to the next attack's literal natural sign. */
-    static boolean naturalOwnsDot(
-            byte[] gray,
-            byte[] labels,
-            int width,
-            int height,
-            WrappedTripletDotInk.Center core,
-            float nextX,
-            float nextY,
-            float gap) {
-        if (labels == null || labels.length != gray.length || gap < 6 || gap > 32
-                || nextX - core.x() < gap * .94f || nextX - core.x() > gap * 2.30f
-                || Math.abs(nextY - core.y()) > gap * 1.48f
-                || labels[core.y() * width + core.x()] != OmrMeasurePostProcessor.CLEF_OR_KEY)
-            return false;
-        int left = Math.max(0, Math.round(nextX - gap * 3.10f));
-        int top = Math.max(0, Math.round(nextY - gap * 2.22f));
-        int right = Math.min(width - 1, Math.round(nextX - gap * .64f));
-        int bottom = Math.min(height - 1, Math.round(nextY + gap * 1.92f));
-        if (core.x() < left || core.x() > right || core.y() < top || core.y() > bottom)
-            return false;
-        int w = right - left + 1, h = bottom - top + 1;
-        byte[] semantic = new byte[w * h];
-        java.util.Arrays.fill(semantic, (byte) 255);
-        for (int y = 0; y < h; y++) {
-            for (int x = 0; x < w; x++) {
-                int source = (top + y) * width + left + x;
-                if (labels[source] == OmrMeasurePostProcessor.CLEF_OR_KEY
-                        && (gray[source] & 255) < 170) semantic[y * w + x] = 0;
-            }
-        }
-        var components = RawNumeralComponents.capture(
-                semantic, w, h, 0, 0, w - 1, h - 1, () -> {}, () -> {});
-        int corePixel = (core.y() - top) * w + core.x() - left;
-        for (var glyph : components.components()) {
-            boolean containsCore = false;
-            for (int i = 0; i < glyph.size(); i++) containsCore |= glyph.pixel(i) == corePixel;
-            if (!containsCore) continue;
-            java.util.Arrays.fill(semantic, (byte) 255);
-            for (int i = 0; i < glyph.size(); i++) semantic[glyph.pixel(i)] = 0;
-            return OmrScoreInterpreter.provesNaturalMeterInk(
-                    semantic, w, h, glyph.left, glyph.right, nextY - top, gap, h + 1);
-        }
-        return false;
-    }
-
-    /** A clipped lower lobe can be part of a completely printed fingering above the next note. */
-    static boolean fingeringThreeOwnsDot(
-            byte[] gray,
-            int width,
-            int height,
-            float left,
-            float right,
-            float headX,
-            float headY,
-            ScoreNoteEvent next,
-            float gap) {
-        if (next.stemDirection() != -1 || next.visualSize() != ScoreNoteEvent.VisualSize.FULL)
-            return false;
-        float nextX = left + (right - left) * next.positionInMeasure();
-        float nextY = next.pageY() * height;
-        if (nextX - headX < gap * 1.65f
-                || nextX - headX > gap * 2.45f
-                || nextY - headY < gap * 1.05f
-                || nextY - headY > gap * 1.75f
-                || WrappedTripletDotInk.uniqueCore(gray, width, height, headX, headY, nextX, gap)
-                        != null) return false;
-        int l = Math.round(nextX - gap * .84f), r = Math.round(nextX + gap * .84f);
-        int t = Math.round(nextY - gap * 2.65f), b = Math.round(nextY - gap * .66f);
-        if (l < 0 || r >= width || t < 0 || b >= height) return false;
-        var shape =
-                RawNumeralComponents.capture(
-                        gray, width, height, l, t, r, b, 139, () -> {}, () -> {});
-        int owners = 0;
-        for (var ink : shape.components()) {
-            float x = (ink.left + ink.right) * .5f;
-            float y = (ink.top + ink.bottom) * .5f;
-            if (ink.left <= l
-                    || ink.right >= r
-                    || ink.top <= t
-                    || ink.bottom >= b
-                    || Math.abs(x - nextX) > gap * .35f
-                    || Math.abs(y - headY) > gap * .39f
-                    || ink.bottom - ink.top + 1 < gap * .7f
-                    || ink.bottom - ink.top + 1 > gap * 1.5f
-                    || !TripletRhythmDetector.isIsolatedThree(ink, width)) continue;
-            owners++;
-        }
-        return owners == 1;
-    }
-
     /** A short, head-connected ledger tip is part of the printed pitch. */
     static boolean highLedgerOwnsDot(
             byte[] gray,
@@ -4841,7 +4719,7 @@ final class WrappedEighthTriplets {
         return headY < staffTop - gap * .8f
                 && labels[core.y() * width + core.x()] == OmrMeasurePostProcessor.SYMBOL
                 && Math.abs(headY - core.y()) <= gap * .25f
-                && headConnectedLedger(gray, width, height, headX, headY, core, gap, .48f);
+                && WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, headX, headY, core, gap, .48f);
     }
 
     private static boolean pairedFlatAfter(
@@ -4867,55 +4745,7 @@ final class WrappedEighthTriplets {
             float headY,
             WrappedTripletDotInk.Center core,
             float gap) {
-        return headConnectedLedger(gray, width, height, headX, headY, core, gap, .35f);
-    }
-
-    static boolean headConnectedLedger(
-            byte[] gray,
-            int width,
-            int height,
-            float headX,
-            float headY,
-            WrappedTripletDotInk.Center core,
-            float gap,
-            float maxTip) {
-        int left = Math.round(headX - gap), right = Math.round(core.x() + gap * .4f);
-        int top = Math.round(Math.min(core.y(), headY) - gap * .65f);
-        int bottom = Math.round(Math.max(core.y(), headY) + gap * .65f);
-        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
-        var graph =
-                RawNumeralComponents.capture(
-                        gray, width, height, left, top, right, bottom, 100, () -> {}, () -> {});
-        int radius = Math.max(1, Math.round(gap * .13f));
-        int cx = Math.round(headX), cy = Math.round(headY);
-        int leftLedger = Math.round(headX - gap * .60f);
-        int dark = 0;
-        for (int x = leftLedger; x < cx; x++) {
-            for (int y = core.y() - 2; y <= core.y() + 2; y++) {
-                if ((gray[y * width + x] & 255) > 120) continue;
-                dark++;
-                break;
-            }
-        }
-        if (dark < (cx - leftLedger) * .83f) return false;
-        if (!WrappedTripletRailInk.taperingLedgerTip(gray, width, headX, core, gap, maxTip)) return false;
-        for (var glyph : graph.components()) {
-            if (core.x() < glyph.left
-                    || core.x() > glyph.right
-                    || core.y() < glyph.top
-                    || core.y() > glyph.bottom
-                    || glyph.left > leftLedger + 1
-                    || glyph.size() < gap * gap * .55f) continue;
-            int center = 0;
-            boolean containsCore = false;
-            for (int i = 0; i < glyph.size(); i++) {
-                int pixel = glyph.pixel(i), x = pixel % width, y = pixel / width;
-                containsCore |= x == core.x() && y == core.y();
-                if (Math.abs(x - cx) <= radius && Math.abs(y - cy) <= radius) center++;
-            }
-            if (containsCore && center >= radius * radius * 4) return true;
-        }
-        return false;
+        return WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, headX, headY, core, gap, .35f);
     }
 
     /** Keep a head-connected middle shaft only if its ink reappears at both flanks' real rail. */
@@ -5219,7 +5049,7 @@ final class WrappedEighthTriplets {
         var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, a.get(0), b.get(0), gap);
         return ribbon.coverage() <= .46f
                 || alignedRuleGap && ribbon.coverage() < .75f
-                        && thinStaffRuleBetweenRails(gray, width, height, bar, a.get(0), b.get(0), gap, ribbon);
+                        && WrappedTripletRailInk.thinStaffRuleBetweenRails(gray, width, height, bar, a.get(0), b.get(0), gap, ribbon);
     }
 
     static WrappedTripletMeasure.Half doubleRailGroups(
@@ -5319,129 +5149,13 @@ final class WrappedEighthTriplets {
     static boolean provesUpperLedgerRailSequence(byte[] gray, int width, int height,
             List<MeasureRegion> bars, int measure, List<ScoreNoteEvent> notes,
             List<Integer> owners, boolean mixed) {
-        return provesUpperLedgerRailSequence(gray, width, height, bars, measure, notes, owners, mixed, false);
+        return WrappedLedgerTripletEvidence.provesUpperLedgerRailSequence(gray, width, height, bars, measure, notes, owners, mixed, false);
     }
 
     static boolean provesClosedUpperLedgerTriplets(byte[] gray, int width, int height,
             List<MeasureRegion> bars, int measure, List<ScoreNoteEvent> notes, List<Integer> owners) {
         return owners.size() == 12
-                && provesUpperLedgerRailSequence(gray, width, height, bars, measure, notes, owners, false, true);
-    }
-
-    /** A closed 4/4 lane can start on the staff and continue into separate high single-rail groups. */
-    static boolean provesStaffOverlaidLedgerTriplets(byte[] ink, int width, int height,
-            MeasureRegion bar, List<ScoreNoteEvent> notes, List<Integer> owners) {
-        float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-        if (owners.size() != 12 || gap < 12 || gap > 24) return false;
-        var staff = WrappedMeasureBoundaries.verifiedTripletStaff(ink, width, height, bar);
-        if (staff == null) staff = WrappedMeasureBoundaries.verifiedTripletStaff(ink, width, height, bar, true);
-        if (staff == null) return false;
-        float[] xs = new float[12], ys = new float[12];
-        var shafts = new ArrayList<PrintedBeamShafts.Shaft>(12);
-        var budget = new PrintedBeamShafts.Budget(800_000);
-        for (int i = 0; i < 12; i++) {
-            var note = notes.get(owners.get(i));
-            float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
-            float y = note.pageY() * height;
-            float[] rules = staff.at(x);
-            if (Math.abs(rules[1] - gap) > .14f * gap || y > rules[0] - 3.25f * rules[1]
-                    || i > 0 && (x - xs[i - 1] < 1.55f * gap || x - xs[i - 1] > 4.65f * gap)) return false;
-            var axes = PrintedBeamShafts.at(ink, width, height, x, y, gap, budget);
-            if (axes.size() != 1 || axes.get(0).direction() != 1 || budget.refused()) return false;
-            shafts.add(axes.get(0));
-            xs[i] = x;
-            ys[i] = y;
-        }
-        if (!WrappedMeasureBoundaries.confirmsClosedTripletBar(ink, width, height, bar, xs[0], xs[11])) return false;
-        for (int i = 0; i < 11; i++) {
-            var dot = WrappedTripletDotInk.uniqueCore(ink, width, height, xs[i], ys[i], xs[i + 1], gap);
-            if (dot != null && (notes.get(owners.get(i + 1)).writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_DOUBLE_SHARP
-                    || !ClosedDyadsBeforeHalf.sharpOwnsDotGap(ink, width, height, gap,
-                            xs[i], ys[i], xs[i + 1], ys[i + 1]))) return false;
-            var a = shafts.get(i);
-            var b = shafts.get(i + 1);
-            if (i % 3 == 2) {
-                if (!cutBetweenRecoveredGroups(ink, width, height, bar, a, b, gap)
-                        && !thinStaffRuleBetweenTripletShafts(ink, width, height, staff, a, b, gap)) return false;
-            } else if (!trackedRailCount(ink, width, height, staff, a, b, gap, 1)
-                    && !matchesBeamRails(ink, width, height, a, b, gap, 1)) return false;
-        }
-        return true;
-    }
-
-    private static boolean provesUpperLedgerRailSequence(byte[] gray, int width, int height,
-            List<MeasureRegion> bars, int measure, List<ScoreNoteEvent> notes,
-            List<Integer> owners, boolean mixed, boolean staffRuleFingerings) {
-        var bar = bars.get(measure);
-        var track = WrappedMeasureBoundaries.verifiedTripletStaff(gray, width, height, bar);
-        if (track == null) return false;
-        float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-        if (gap < 10 || gap > 25) return false;
-        var shafts = new ArrayList<PrintedBeamShafts.Shaft>(owners.size());
-        var budget = new PrintedBeamShafts.Budget(800_000);
-        float[] xs = new float[owners.size()], ys = new float[owners.size()];
-        for (int i = 0; i < owners.size(); i++) {
-            var note = notes.get(owners.get(i));
-            float x = (bar.left() + (bar.right() - bar.left()) * note.positionInMeasure()) * width;
-            float y = note.pageY() * height;
-            var staff = track.at(x);
-            boolean verified = track.verifiedAt(x)
-                    || i == owners.size() - 1 && track.verifiedAt(x - gap * 2);
-            if (note.stemDirection() != -1 || !verified
-                    || Math.abs(staff[1] - gap) > gap * .14f
-                    || y > staff[0] - staff[1] * 4 - gap * .80f
-                    || i > 0 && (x - xs[i - 1] < gap * 1.65f || x - xs[i - 1] > gap * 3.7f))
-                return false;
-            var source = PrintedBeamShafts.at(gray, width, height, x, y, gap, budget);
-            if (source.size() != 1 || source.get(0).direction() != 1) return false;
-            shafts.add(source.get(0));
-            xs[i] = x;
-            ys[i] = y;
-        }
-        float first = xs[0], last = xs[xs.length - 1];
-        if (mixed ? !WrappedMeasureBoundaries.confirmsInitialStaffBar(
-                            gray, width, height, bars, measure, first, last)
-                : !WrappedMeasureBoundaries.confirmsClosedTripletBar(
-                            gray, width, height, bar, first, last)) return false;
-        for (int i = 0; i + 1 < xs.length; i++) {
-            var dot = WrappedTripletDotInk.uniqueCore(gray, width, height, xs[i], ys[i], xs[i + 1], gap);
-            if (dot != null && !headConnectedLedger(gray, width, height, xs[i], ys[i], dot, gap, .48f)
-                    && !(staffRuleFingerings
-                            && notes.get(owners.get(i + 1)).writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FLAT
-                            && WrappedTripletDotInk.singleFlatOwns(
-                                    gray, width, height, dot, xs[i + 1], ys[i + 1], gap))) return false;
-            int rails = i < 6 || !mixed ? (i % 3 == 2 ? 0 : 1) : (i == 9 ? 0 : 2);
-            var a = shafts.get(i);
-            var b = shafts.get(i + 1);
-            if (!trackedRailCount(gray, width, height, track, a, b, gap, rails)
-                    && !(staffRuleFingerings && rails == 0
-                            && thinStaffRuleBetweenTripletShafts(gray, width, height, track, a, b, gap))) return false;
-        }
-        return !staffRuleFingerings || WrappedTripletRailInk.clearUnnumberedFingeringTriplets(
-                gray, width, height, bars, measure, notes, owners, gap, track, xs, ys, shafts);
-    }
-
-    /** A staff rule and its attached fingering may continue across a real break in the beam. */
-    private static boolean thinStaffRuleBetweenTripletShafts(byte[] gray, int width, int height,
-            StaffPitchTrack track, PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b, float gap) {
-        int first = (a.left() + a.right()) / 2 + Math.round(gap * .55f);
-        int last = (b.left() + b.right()) / 2 - Math.round(gap * .43f);
-        int collar = Math.round(gap * .45f), thickest = Math.round(gap * .255f);
-        int streak = 0, minimum = Math.round(gap * .90f);
-        for (int x = first; x <= last; x++) {
-            var staff = track.at(x);
-            int row = Math.round(staff[0] - 2 * staff[1]);
-            if (row - collar < 0 || row + collar >= height) return false;
-            // Require actual paper either side of the rule for an unbroken interval.
-            int ink = 0;
-            for (int y = row - collar; y <= row + collar; y++) {
-                if ((gray[y * width + x] & 255) < 155) ink++;
-            }
-            if ((gray[row * width + x] & 255) < 155 && ink <= thickest) {
-                if (++streak >= minimum) return true;
-            } else streak = 0;
-        }
-        return false;
+                && WrappedLedgerTripletEvidence.provesUpperLedgerRailSequence(gray, width, height, bars, measure, notes, owners, false, true);
     }
 
     static boolean trackedRailCount(byte[] gray, int width, int height,
@@ -5969,7 +5683,7 @@ final class WrappedEighthTriplets {
             if (dot != null) {
                 int step = notes.get(owners.get(i)).staffStep();
                 if (!systemOpening || step >= 0 && step <= 8
-                        || !headConnectedLedger(gray, width, height, x[i], y[i], dot, gap,
+                        || !WrappedTripletDotOwnership.headConnectedLedger(gray, width, height, x[i], y[i], dot, gap,
                                 systemOpening ? Math.round(gap * (wideStaff == null ? .35f : .48f)) / gap
                                         : wideStaff == null ? .35f : .48f)) {
                     var nextNote = notes.get(owners.get(i+1));
@@ -6083,78 +5797,10 @@ final class WrappedEighthTriplets {
         return ribbon.coverage() <= .46f
                 || staffRuleOnlyCut(gray, width, height, bar, left, right, gap, ribbon, true)
                 || ribbon.coverage() < .75f
-                        && thinStaffRuleBetweenRails(gray, width, height, bar, left, right, gap, ribbon);
+                        && WrappedTripletRailInk.thinStaffRuleBetweenRails(gray, width, height, bar, left, right, gap, ribbon);
     }
 
     /** A staff crossing can imitate part of a beam without joining the two shafts. */
-    /** A staff rule running through the endpoints of two groups is thinner than both beams. */
-    static boolean thinStaffRuleBetweenRails(
-            byte[] gray, int width, int height, MeasureRegion bar,
-            PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right, float gap, Ribbon ribbon) {
-        if (ribbon.coverage() <= .46f) return false;
-        var track = WrappedMeasureBoundaries.closedTripletStaff(gray, width, height, bar);
-        if (track == null) return false;
-        int from = (left.left() + left.right()) / 2;
-        int to = (right.left() + right.right()) / 2;
-        int inset = Math.round(gap * .45f);
-        int first = from + inset, last = to - inset;
-        if (last - first < gap * .70f || !track.verifiedAt(from) || !track.verifiedAt(to)) return false;
-        var mid = track.at((from + to) * .5f);
-        int rule = Math.round((mid[0] - (ribbon.leftY() + ribbon.rightY()) * .5f) / mid[1]);
-        if (rule < 0 || rule >= 5) return false;
-        if (ribbon.coverage() < .75f && !alignedStaffRuleGap(track, left, right, gap, ribbon, rule))
-            return false;
-        var a = track.at(from);
-        var b = track.at(to);
-        // A diagonal endpoint search can follow the same horizontal staff rule only within
-        // its wide sampling band. The subsequent thickness and masked-coverage tests still
-        // require that the independently tracked rule accounts for the full apparent seam.
-        if (Math.abs(a[0] - rule * a[1] - ribbon.leftY()) > gap * .65f
-                || Math.abs(b[0] - rule * b[1] - ribbon.rightY()) > gap * .65f)
-            return false;
-
-        int reference = rule < 4 ? rule + 1 : rule - 1;
-        int band = Math.round(gap * .28f), thin = Math.round(gap * .25f);
-        int darkColumns = 0;
-        for (int x = first; x <= last; x++) {
-            var at = track.at(x);
-            int same = WrappedTripletRailInk.ruleThickness(gray, width, height, x, Math.round(at[0] - rule * at[1]), band);
-            int near = WrappedTripletRailInk.ruleThickness(gray, width, height, x, Math.round(at[0] - reference * at[1]), band);
-            if (same > 0 && same <= thin && near > 0 && Math.abs(same - near) <= 1) darkColumns++;
-        }
-        if (darkColumns < (last - first + 1) * .88f) return false;
-
-        var bandInk = new RuleBand(first, java.util.stream.IntStream.rangeClosed(first, last)
-                .map(col -> {
-                    var ruleTrack = track.at(col);
-                    return Math.round(ruleTrack[0] - rule * ruleTrack[1]);
-                }).toArray(), band);
-        return WrappedTripletRailInk.bestRibbon(gray, width, height, left, right, gap, bandInk).coverage() <= .46f;
-    }
-
-    /** Nearby up-stem beam tips end above a rule which alone crosses their open handoff. */
-    private static boolean alignedStaffRuleGap(
-            StaffPitchTrack track, PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right,
-            float gap, Ribbon ribbon, int rule) {
-        if (left.direction() != -1 || right.direction() != -1) return false;
-        int from = (left.left() + left.right()) / 2, to = (right.left() + right.right()) / 2;
-        if (to - from < gap * 2.5f || to - from > gap * 4) return false;
-        var before = track.at(from);
-        var after = track.at(to);
-        float startRule = before[0] - rule * before[1], endRule = after[0] - rule * after[1];
-        float start = ribbon.leftY() - startRule, end = ribbon.rightY() - endRule;
-        float near = Math.min(Math.abs(start), Math.abs(end));
-        float far = Math.max(Math.abs(start), Math.abs(end));
-        if (near > gap * .12f || far < gap * .15f || far > gap * .36f
-                || Math.max(start, end) > gap * .12f || Math.min(start, end) > -gap * .15f)
-            return false;
-        float firstTip = left.endY() - startRule, lastTip = right.endY() - endRule;
-        return firstTip < -gap * .08f && lastTip < -gap * .08f
-                && Math.min(firstTip, lastTip) <= -gap * .30f
-                && Math.min(firstTip, lastTip) >= -gap * .55f
-                && Math.max(firstTip, lastTip) >= -gap * .24f;
-    }
-
     private static boolean compactFlatOwnsCore(byte[] gray, int width, int height,
             WrappedTripletDotInk.Center core, float noteX, float noteY, float gap) {
         float before = (noteX - core.x()) / gap;

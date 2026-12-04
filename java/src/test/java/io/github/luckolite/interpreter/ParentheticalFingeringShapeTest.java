@@ -63,9 +63,9 @@ public class ParentheticalFingeringShapeTest {
                 List.of(new MeasureRegion(0, 1, .2f, .8f)),
                 List.of(opening, closing), 1, List.of(), List.of());
         var ink = paper();
-        assertEquals(List.of(two), ParentheticalFingerings.staffCrossedTwos(
+        assertEquals(List.of(two), ParentheticalStaffFingering.staffCrossedTwos(
                 groups, List.of(two), score, ink, ink, WIDTH, HEIGHT));
-        assertEquals(List.of(), ParentheticalFingerings.staffCrossedTwos(
+        assertEquals(List.of(), ParentheticalStaffFingering.staffCrossedTwos(
                 groups, List.of(), score, ink, ink, WIDTH, HEIGHT));
     }
 

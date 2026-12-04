@@ -1074,8 +1074,8 @@ final class BeamedArtificialFourths {
             var second = WrappedTripletDotInk.uniqueCore(normalized, width, height, x, y, nextX, gap);
             if (first == null || second == null
                     || Math.abs(first.x() - second.x()) > 1 || Math.abs(first.y() - second.y()) > 1
-                    || WrappedEighthTriplets.headConnectedLedger(raw, width, height, x, y, first, gap, .38f)
-                    || WrappedEighthTriplets.headConnectedLedger(normalized, width, height, x, y, second, gap, .38f))
+                    || WrappedTripletDotOwnership.headConnectedLedger(raw, width, height, x, y, first, gap, .38f)
+                    || WrappedTripletDotOwnership.headConnectedLedger(normalized, width, height, x, y, second, gap, .38f))
                 return false;
         }
         return true;

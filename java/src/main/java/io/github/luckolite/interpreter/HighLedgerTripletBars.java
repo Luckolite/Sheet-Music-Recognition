@@ -193,8 +193,8 @@ final class HighLedgerTripletBars {
                     && ordinaryShape(edits, owners, 7)
                     && owners.stream().map(edits::get).allMatch(n -> n.beamCount() == 1)
                     && owners.stream().map(edits::get).filter(n -> n.staffStep() >= 10).count() >= 8
-                    && WrappedEighthTriplets.provesStaffOverlaidLedgerTriplets(gray, width, height, bar, edits, owners)
-                    && WrappedEighthTriplets.provesStaffOverlaidLedgerTriplets(raw, width, height, bar, edits, owners)) {
+                    && WrappedLedgerTripletEvidence.provesStaffOverlaidLedgerTriplets(gray, width, height, bar, edits, owners)
+                    && WrappedLedgerTripletEvidence.provesStaffOverlaidLedgerTriplets(raw, width, height, bar, edits, owners)) {
                 for (int i : owners) edits.set(i, edits.get(i).withTupletRatio(3, 2));
                 changed.add(m);
                 staffOverlaid.add(m);

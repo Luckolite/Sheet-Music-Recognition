@@ -37,7 +37,7 @@ public class StaffOverlaidTripletRailsTest {
         var ctor = ribbon.getDeclaredConstructor(float.class, int.class, int.class);
         ctor.setAccessible(true);
         var observed = ctor.newInstance(.94f, 98, 110);
-        var resolve = WrappedEighthTriplets.class.getDeclaredMethod("thinStaffRuleBetweenRails",
+        var resolve = WrappedTripletRailInk.class.getDeclaredMethod("thinStaffRuleBetweenRails",
                 byte[].class, int.class, int.class, MeasureRegion.class, PrintedBeamShafts.Shaft.class,
                 PrintedBeamShafts.Shaft.class, float.class, ribbon);
         resolve.setAccessible(true);

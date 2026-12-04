@@ -1837,13 +1837,37 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedTripletRailInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrappedTripletRailInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "6f1eb4847276beaecb0312dcfd6371c9b77bfb17",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared raster and rail predicates for wrapped eighth triplets.",
-      "source_sha256": "1562b340b8d7f225789ca2bc782a508e25269d4f53b3c7081e7f13e5cd096263",
-      "source_normalized_sha256": "1562b340b8d7f225789ca2bc782a508e25269d4f53b3c7081e7f13e5cd096263",
-      "standalone_sha256": "6883f6fe89fb271943cadb88ce0d2bccc73251b3418e97a322e45eccb9fea75f",
-      "standalone_normalized_sha256": "6883f6fe89fb271943cadb88ce0d2bccc73251b3418e97a322e45eccb9fea75f"
+      "parallel_interpreter_review": "Shared staff-rule and crop evidence moved from the wrapped detector.",
+      "source_sha256": "9fb048850419a96d8fe24fc5881d4aab1917a283c7dfb8886c59c0e17fee5838",
+      "source_normalized_sha256": "9fb048850419a96d8fe24fc5881d4aab1917a283c7dfb8886c59c0e17fee5838",
+      "standalone_sha256": "dfc8321831cc0f51a97567ccdb6ad183b433b6546af2afc5e83571a8c99095cc",
+      "standalone_normalized_sha256": "dfc8321831cc0f51a97567ccdb6ad183b433b6546af2afc5e83571a8c99095cc"
+    },
+    "WrappedLedgerTripletEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedLedgerTripletEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrappedLedgerTripletEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared ledger and staff-rule geometry for wrapped triplet ownership.",
+      "source_sha256": "f83ddc15b3bddd1542e0c213ccb7b1bd41719e55e4137b6fc8459d8fd701143b",
+      "source_normalized_sha256": "f83ddc15b3bddd1542e0c213ccb7b1bd41719e55e4137b6fc8459d8fd701143b",
+      "standalone_sha256": "5116a5418aaabac598ac836af9ecee61b6f9d8c668525dba98d9f38a28a47ac6",
+      "standalone_normalized_sha256": "5116a5418aaabac598ac836af9ecee61b6f9d8c668525dba98d9f38a28a47ac6"
+    },
+    "WrappedTripletDotOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedTripletDotOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrappedTripletDotOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared wrapped-triplet augmentation and ledger ownership checks.",
+      "source_sha256": "0f82ba372ccba000d9a1dffe7545a0a54bf8a6c7a92cf2cbe88561e19deb9aa9",
+      "source_normalized_sha256": "0f82ba372ccba000d9a1dffe7545a0a54bf8a6c7a92cf2cbe88561e19deb9aa9",
+      "standalone_sha256": "03940e7de83eb515de8808d9c79f1fed1beed04d43bf05014e8b0f07be750f8e",
+      "standalone_normalized_sha256": "03940e7de83eb515de8808d9c79f1fed1beed04d43bf05014e8b0f07be750f8e"
     },
     "WrappedEighthTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedEighthTriplets.java",
@@ -2373,12 +2397,18 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/BeamedArtificialFourths.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BeamedArtificialFourths.java",
       "license": "Apache-2.0",
-      "source_sha256": "83455008294390886af7d779ce957678130a6643c87c01b1e57bbf530421d864",
-      "source_normalized_sha256": "83455008294390886af7d779ce957678130a6643c87c01b1e57bbf530421d864",
+      "source_sha256": "f1810385526cc87813ea13ab7d352c9bc48b408c00685e8834af419cc5185561",
+      "source_normalized_sha256": "f1810385526cc87813ea13ab7d352c9bc48b408c00685e8834af419cc5185561",
       "harmonic_guide_review": {
         "app_commit": "68d2e9e1beb05bf160b685c1327490eef64c0356",
         "standalone_normalized_sha256": "0787d83e6db13ad158134dd5032dc2e4e73c0e63a0ab0542f3fdfc984cab306d",
         "scope": "Both adapters preserve optically proved beamed fourths with source-owned touching accidentals and stopped naturals. Standalone projects the harmonic and written beam roles to its event stream. Music Sheets retains them in its score and Guide extension."
+      },
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "wrapped_ledger_owner_review": {
+        "baseline_sha256": "0787d83e6db13ad158134dd5032dc2e4e73c0e63a0ab0542f3fdfc984cab306d",
+        "scoped_result_sha256": "348d51474156c3fafee1d4d0448c1cc3a2963c8a1dbef14ab65bf42904466f5c",
+        "scope": "Direct owner substitution for wrapped ledger evidence. Earlier whole-file standalone provenance is retained."
       }
     },
     "ArpeggioEvidence.java": {
@@ -3793,6 +3823,18 @@
       "standalone_sha256": "c836e94315605858d436701b70159c63aedb37384456c0058ee3a73d36402c47",
       "standalone_normalized_sha256": "c836e94315605858d436701b70159c63aedb37384456c0058ee3a73d36402c47"
     },
+    "DenseTieStrokeSlots.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/DenseTieStrokeSlots.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DenseTieStrokeSlots.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared cold stroke-cache storage and allocation with existing frontier paths intact.",
+      "source_sha256": "e1ad078577a80545bea22724f3f19fcc973eee3e9d932da5d74d3e233f7e2a2c",
+      "source_normalized_sha256": "e1ad078577a80545bea22724f3f19fcc973eee3e9d932da5d74d3e233f7e2a2c",
+      "standalone_sha256": "5ff6bec07ada5af9f10885e18b1ef3d3ff589450b18c43bd2a0c498a58190eb3",
+      "standalone_normalized_sha256": "5ff6bec07ada5af9f10885e18b1ef3d3ff589450b18c43bd2a0c498a58190eb3"
+    },
     "DenseTieArcContinuity.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DenseTieArcContinuity.java",
       "source_sha256": "119ef7d25bf3bae8c2d942857516770df6c39b4992798dc016bf9905c6adf724",
@@ -4606,16 +4648,30 @@
       "standalone_sha256": "666ac513ce3e28a98e23c702c5cbadd5fb878b50b55c9e32c341f22854c3fd40",
       "standalone_normalized_sha256": "666ac513ce3e28a98e23c702c5cbadd5fb878b50b55c9e32c341f22854c3fd40"
     },
+    "ConnectedSlidePortPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ConnectedSlidePortPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ConnectedSlidePortPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time selection preserves indexed pieces, reusable buffers, running offsets and budget charges.",
+      "source_sha256": "79c2045a4fea0a4bee5f6f76108715bad6ed090db453ef53192c7f7ce247aabc",
+      "source_normalized_sha256": "79c2045a4fea0a4bee5f6f76108715bad6ed090db453ef53192c7f7ce247aabc",
+      "standalone_sha256": "8083761178bc434328b70bb3227ee7cafbd5a3245faee9d72866b7437d0b43a0",
+      "standalone_normalized_sha256": "8083761178bc434328b70bb3227ee7cafbd5a3245faee9d72866b7437d0b43a0"
+    },
     "FiniteConnectedSlidePorts.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteConnectedSlidePorts.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FiniteConnectedSlidePorts.java",
       "license": "Apache-2.0",
       "review_note": "Reviewed global source-bound interpretation helper with namespace-equivalent standalone code and original procedural regressions. Unknown or conflicting evidence is retained; no score-specific rules, private fixtures or model changes.",
-      "source_sha256": "d04ea6619e8a1ed80704f0649d8508cfd5cf133ddbe1b111dce4905a13218da0",
-      "source_normalized_sha256": "5077d39be7cdddd75112035cf108ec290a2e0b97c6fe2b9a1a973932e3022fd3",
-      "standalone_sha256": "4b0824769f34cc6772c7a2fa0993477d34ad4479b1be6cdb87c0f80d737ead40",
-      "standalone_normalized_sha256": "4b0824769f34cc6772c7a2fa0993477d34ad4479b1be6cdb87c0f80d737ead40",
-      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority."
+      "source_sha256": "519200ab7c00fa171d124237628b38448f9365a20d7ced8526de0e24e352e0ae",
+      "source_normalized_sha256": "519200ab7c00fa171d124237628b38448f9365a20d7ced8526de0e24e352e0ae",
+      "standalone_sha256": "8d16380be7e4a507b36d1b227df529f1d7fb051ee3c42e15b5ef9034069ba1dd",
+      "standalone_normalized_sha256": "8d16380be7e4a507b36d1b227df529f1d7fb051ee3c42e15b5ef9034069ba1dd",
+      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "parallel_interpreter_review": "Namespace-identical slide recognition with original per-build fast paths selected at compile time."
     },
     "FiniteContactRoles.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteContactRoles.java",
@@ -6819,13 +6875,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDottedRibbonInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveDottedRibbonInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared octave ribbon dots and component geometry.",
-      "source_sha256": "b72671dd8117e20adcc96ced12c7dfafc2a500c3d05158461fec8b9b8e9696cb",
-      "source_normalized_sha256": "b72671dd8117e20adcc96ced12c7dfafc2a500c3d05158461fec8b9b8e9696cb",
-      "standalone_sha256": "74538e1253a62e8ac01f76d1fca258b5aa5cb107767c0a261e1a0c82163d469d",
-      "standalone_normalized_sha256": "74538e1253a62e8ac01f76d1fca258b5aa5cb107767c0a261e1a0c82163d469d"
+      "parallel_interpreter_review": "Shared crossed-slur and terminal hook geometry moved from the detector.",
+      "source_sha256": "a13101a554d29e85fdecbd31664896ca352b6e6ce25c3b5b7f4f8974e9bd85a1",
+      "source_normalized_sha256": "a13101a554d29e85fdecbd31664896ca352b6e6ce25c3b5b7f4f8974e9bd85a1",
+      "standalone_sha256": "9361cf400f1582e69c9e6e5707bb1ce69b90a7887f2a8ca30812420c18c4fc49",
+      "standalone_normalized_sha256": "9361cf400f1582e69c9e6e5707bb1ce69b90a7887f2a8ca30812420c18c4fc49"
     },
     "OctaveMarkInkEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkInkEvidence.java",
@@ -6850,6 +6906,18 @@
       "source_normalized_sha256": "1e7c6e4a0b4fc6fef46d250efc1312a5d79481a878fe7b8bb0932c1898e59d3f",
       "standalone_sha256": "65cb73be37cc01d4316a537c12fe5eef039d0b8f745ceacf4ddf52c72fd371a1",
       "standalone_normalized_sha256": "65cb73be37cc01d4316a537c12fe5eef039d0b8f745ceacf4ddf52c72fd371a1"
+    },
+    "OctaveNoteOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveNoteOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveNoteOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared octave span staff ownership and isolated tie transfer.",
+      "source_sha256": "10b483744245125b44a5f9a590cacf2734327a24773f34bff44615b61633bb42",
+      "source_normalized_sha256": "10b483744245125b44a5f9a590cacf2734327a24773f34bff44615b61633bb42",
+      "standalone_sha256": "1685f6601c703e4781199eb2126fbf5c1404dad74989524b0aef6627843de9c4",
+      "standalone_normalized_sha256": "1685f6601c703e4781199eb2126fbf5c1404dad74989524b0aef6627843de9c4"
     },
     "OctaveMarkDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkDetector.java",
@@ -11673,6 +11741,30 @@
       "standalone_sha256": "114926a1559f51d1bb1418c817f93a3222723c885d49d0ff2e8816fd23087831",
       "standalone_normalized_sha256": "114926a1559f51d1bb1418c817f93a3222723c885d49d0ff2e8816fd23087831"
     },
+    "ParentheticalStaffFingering.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalStaffFingering.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalStaffFingering.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared staff-crossed fingering mark ownership with original retention policy.",
+      "source_sha256": "60aa064fadcc59eadcc73bfa053fe08eed0616cb29f9dc467139e7d47ab1d8eb",
+      "source_normalized_sha256": "60aa064fadcc59eadcc73bfa053fe08eed0616cb29f9dc467139e7d47ab1d8eb",
+      "standalone_sha256": "170745de2dba383a086880e5b155519b41c3aa598464bcab2b03bff569657cf5",
+      "standalone_normalized_sha256": "170745de2dba383a086880e5b155519b41c3aa598464bcab2b03bff569657cf5"
+    },
+    "ParentheticalStaffFingeringPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalStaffFingeringPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalStaffFingeringPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time selection for the existing standalone retained-two short circuit.",
+      "source_sha256": "d14822e6c4458dc85ce841c04341c1cb99b3f39788e4c9aa532e7327ca71952c",
+      "source_normalized_sha256": "d14822e6c4458dc85ce841c04341c1cb99b3f39788e4c9aa532e7327ca71952c",
+      "standalone_sha256": "d0500a5fe9a6f98fb3817ea02c8ec2dc91faf0ba1f3192642f271868876c0ee5",
+      "standalone_normalized_sha256": "d0500a5fe9a6f98fb3817ea02c8ec2dc91faf0ba1f3192642f271868876c0ee5"
+    },
     "ParentheticalFingerings.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalFingerings.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalFingerings.java",
@@ -11751,6 +11843,54 @@
       "source_normalized_sha256": "0cc4b1353929bef5741019e5523209ffd0e6d661f1343009c3910c850cfafc60",
       "standalone_sha256": "ace9deb6a8adfa61ec5b047bfb6852e58798ca99655d5f7f0a45262a115169b0",
       "standalone_normalized_sha256": "ace9deb6a8adfa61ec5b047bfb6852e58798ca99655d5f7f0a45262a115169b0"
+    },
+    "OctaveFingeringEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveFingeringEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveFingeringEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared octave chord fingering rasters and digit ownership.",
+      "source_sha256": "ae9a50e7b3912772a15e6c802c1f0343cfc98fd8fef387d1d59ed5a265e6062d",
+      "source_normalized_sha256": "ae9a50e7b3912772a15e6c802c1f0343cfc98fd8fef387d1d59ed5a265e6062d",
+      "standalone_sha256": "8f82a7f6279329953652bb418460401f183097d940d0d00222c76b309818b043",
+      "standalone_normalized_sha256": "8f82a7f6279329953652bb418460401f183097d940d0d00222c76b309818b043"
+    },
+    "SixthFingeringEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/SixthFingeringEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/SixthFingeringEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared written sixth fingering glyph and stack evidence.",
+      "source_sha256": "2341e2a2dcb49b189ed15f1455d850ce2a6ac38dcbf893bc611c13cb052a104e",
+      "source_normalized_sha256": "2341e2a2dcb49b189ed15f1455d850ce2a6ac38dcbf893bc611c13cb052a104e",
+      "standalone_sha256": "d38f453a07f183c97d43e4902cddc17080b57c2cf095c4bc5e177acad23dd290",
+      "standalone_normalized_sha256": "d38f453a07f183c97d43e4902cddc17080b57c2cf095c4bc5e177acad23dd290"
+    },
+    "ThirdFingeringEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ThirdFingeringEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ThirdFingeringEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared written third fingering glyph and stack evidence.",
+      "source_sha256": "979059726ac5f7b4ce17bcc54e7061ecb27b196fda00466e6bf236d02b363d75",
+      "source_normalized_sha256": "979059726ac5f7b4ce17bcc54e7061ecb27b196fda00466e6bf236d02b363d75",
+      "standalone_sha256": "17e7cd637ce522228e684b9e658d9ffbbf30b31e520c6e804c5b675db884c0b9",
+      "standalone_normalized_sha256": "17e7cd637ce522228e684b9e658d9ffbbf30b31e520c6e804c5b675db884c0b9"
+    },
+    "TripletFingeringEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TripletFingeringEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TripletFingeringEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared triplet-terminal and isolated fingering evidence.",
+      "source_sha256": "4cd4b44be8931065b1a45d39fabc223e385703289854e218d2f6ea39b65409b2",
+      "source_normalized_sha256": "4cd4b44be8931065b1a45d39fabc223e385703289854e218d2f6ea39b65409b2",
+      "standalone_sha256": "20c0e4d9a4e57be9859341933b902d6bdeb857e0c8b6799d0f36130d1afc0c99",
+      "standalone_normalized_sha256": "20c0e4d9a4e57be9859341933b902d6bdeb857e0c8b6799d0f36130d1afc0c99"
     },
     "PrintedFingeringDigits.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedFingeringDigits.java",
@@ -13130,6 +13270,42 @@
       "standalone_sha256": "07b7de4c43a19a88825a8a0adfb3b8012a73309bae2073e28e31d02d98262aab",
       "standalone_normalized_sha256": "07b7de4c43a19a88825a8a0adfb3b8012a73309bae2073e28e31d02d98262aab"
     },
+    "JoinedTupletEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/JoinedTupletEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/JoinedTupletEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared beam and bracket numeral evidence for joined tuplets.",
+      "source_sha256": "d8325b5f969803c30376b95f8b540060412d60eaaed5ecdc1d53c7e5c890049b",
+      "source_normalized_sha256": "d8325b5f969803c30376b95f8b540060412d60eaaed5ecdc1d53c7e5c890049b",
+      "standalone_sha256": "a098842a9161cd1be24dc0690f2a72e02447d0e6ccc031be8d8e4a4941e00e35",
+      "standalone_normalized_sha256": "a098842a9161cd1be24dc0690f2a72e02447d0e6ccc031be8d8e4a4941e00e35"
+    },
+    "TripletOnsetOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TripletOnsetOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TripletOnsetOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared pitched onset and beam owner checks.",
+      "source_sha256": "257eaf983f27ed17469a47aeae75df7fb4fed204cd1db6cbf60f7f96393c379b",
+      "source_normalized_sha256": "257eaf983f27ed17469a47aeae75df7fb4fed204cd1db6cbf60f7f96393c379b",
+      "standalone_sha256": "ae9c3ea88bbbfa191d94bb7dfed70728c0707487a5158c2b084f045fd0a9bb1a",
+      "standalone_normalized_sha256": "ae9c3ea88bbbfa191d94bb7dfed70728c0707487a5158c2b084f045fd0a9bb1a"
+    },
+    "TripletRestAliases.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TripletRestAliases.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TripletRestAliases.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared above-staff rest alias evidence.",
+      "source_sha256": "0a958f09d1bccb1ce859864bf62171b2a83a043d17b61729dbcf4fe85996f1e1",
+      "source_normalized_sha256": "0a958f09d1bccb1ce859864bf62171b2a83a043d17b61729dbcf4fe85996f1e1",
+      "standalone_sha256": "5c5ea58d77bc6240cfa0f7a6905ea7c07369c35914c3b658e8097fef0fd450ee",
+      "standalone_normalized_sha256": "5c5ea58d77bc6240cfa0f7a6905ea7c07369c35914c3b658e8097fef0fd450ee"
+    },
     "TripletRhythmDetector.java": {
       "repeated_triplet_accidental_spacing_review": {
         "reviewed_app_commit": "58033678dd38d8c9bed41abe2e53cab0325ecba5",
@@ -13652,6 +13828,11 @@
         "baseline_sha256": "12075e4c958c8fc3a8a1552f8e538912a915a3bfb33f01964dfd96cbe8d0c1aa",
         "scoped_result_sha256": "1acebeb94d0ac512af859d1f64cc9b0b24180c1cf4f26bfe65d317f8aac34c3a",
         "scope": "Direct owner substitution for standalone prepared tablature OCR. Earlier whole-file provenance is retained."
+      },
+      "staff_crossed_fingering_owner_review": {
+        "baseline_sha256": "1acebeb94d0ac512af859d1f64cc9b0b24180c1cf4f26bfe65d317f8aac34c3a",
+        "scoped_result_sha256": "4a1b4fad1dfde15077b363934454d88206683159f3887abf5653a6b55439288e",
+        "scope": "Direct owner substitution for staff-crossed fingering. Earlier whole-file standalone provenance is retained."
       }
     },
     "java/src/main/java/io/github/luckolite/interpreter/PerformanceBridge.java": {

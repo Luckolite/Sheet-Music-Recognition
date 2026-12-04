@@ -4,6 +4,7 @@ package io.github.luckolite.interpreter;
 
 import io.github.luckolite.interpreter.WrappedEighthTriplets.ExcludedInk;
 import io.github.luckolite.interpreter.WrappedEighthTriplets.Ribbon;
+import io.github.luckolite.interpreter.WrappedEighthTriplets.RuleBand;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -150,5 +151,93 @@ final class WrappedTripletRailInk {
                 return false;
         }
         return true;
+    }
+
+    static boolean thinStaffRuleBetweenRails(
+            byte[] gray, int width, int height, MeasureRegion bar,
+            PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right, float gap, Ribbon ribbon) {
+        if (ribbon.coverage() <= .46f) return false;
+        var track = WrappedMeasureBoundaries.closedTripletStaff(gray, width, height, bar);
+        if (track == null) return false;
+        int from = (left.left() + left.right()) / 2;
+        int to = (right.left() + right.right()) / 2;
+        int inset = Math.round(gap * .45f);
+        int first = from + inset, last = to - inset;
+        if (last - first < gap * .70f || !track.verifiedAt(from) || !track.verifiedAt(to)) return false;
+        var mid = track.at((from + to) * .5f);
+        int rule = Math.round((mid[0] - (ribbon.leftY() + ribbon.rightY()) * .5f) / mid[1]);
+        if (rule < 0 || rule >= 5) return false;
+        if (ribbon.coverage() < .75f && !alignedStaffRuleGap(track, left, right, gap, ribbon, rule))
+            return false;
+        var a = track.at(from);
+        var b = track.at(to);
+        // A diagonal endpoint search can follow the same horizontal staff rule only within
+        // its wide sampling band. The subsequent thickness and masked-coverage tests still
+        // require that the independently tracked rule accounts for the full apparent seam.
+        if (Math.abs(a[0] - rule * a[1] - ribbon.leftY()) > gap * .65f
+                || Math.abs(b[0] - rule * b[1] - ribbon.rightY()) > gap * .65f)
+            return false;
+
+        int reference = rule < 4 ? rule + 1 : rule - 1;
+        int band = Math.round(gap * .28f), thin = Math.round(gap * .25f);
+        int darkColumns = 0;
+        for (int x = first; x <= last; x++) {
+            var at = track.at(x);
+            int same = ruleThickness(gray, width, height, x, Math.round(at[0] - rule * at[1]), band);
+            int near = ruleThickness(gray, width, height, x, Math.round(at[0] - reference * at[1]), band);
+            if (same > 0 && same <= thin && near > 0 && Math.abs(same - near) <= 1) darkColumns++;
+        }
+        if (darkColumns < (last - first + 1) * .88f) return false;
+
+        var bandInk = new RuleBand(first, java.util.stream.IntStream.rangeClosed(first, last)
+                .map(col -> {
+                    var ruleTrack = track.at(col);
+                    return Math.round(ruleTrack[0] - rule * ruleTrack[1]);
+                }).toArray(), band);
+        return bestRibbon(gray, width, height, left, right, gap, bandInk).coverage() <= .46f;
+    }
+
+    private static boolean alignedStaffRuleGap(
+            StaffPitchTrack track, PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right,
+            float gap, Ribbon ribbon, int rule) {
+        if (left.direction() != -1 || right.direction() != -1) return false;
+        int from = (left.left() + left.right()) / 2, to = (right.left() + right.right()) / 2;
+        if (to - from < gap * 2.5f || to - from > gap * 4) return false;
+        var before = track.at(from);
+        var after = track.at(to);
+        float startRule = before[0] - rule * before[1], endRule = after[0] - rule * after[1];
+        float start = ribbon.leftY() - startRule, end = ribbon.rightY() - endRule;
+        float near = Math.min(Math.abs(start), Math.abs(end));
+        float far = Math.max(Math.abs(start), Math.abs(end));
+        if (near > gap * .12f || far < gap * .15f || far > gap * .36f
+                || Math.max(start, end) > gap * .12f || Math.min(start, end) > -gap * .15f)
+            return false;
+        float firstTip = left.endY() - startRule, lastTip = right.endY() - endRule;
+        return firstTip < -gap * .08f && lastTip < -gap * .08f
+                && Math.min(firstTip, lastTip) <= -gap * .30f
+                && Math.min(firstTip, lastTip) >= -gap * .55f
+                && Math.max(firstTip, lastTip) >= -gap * .24f;
+    }
+
+    static boolean thinStaffRuleBetweenTripletShafts(byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b, float gap) {
+        int first = (a.left() + a.right()) / 2 + Math.round(gap * .55f);
+        int last = (b.left() + b.right()) / 2 - Math.round(gap * .43f);
+        int collar = Math.round(gap * .45f), thickest = Math.round(gap * .255f);
+        int streak = 0, minimum = Math.round(gap * .90f);
+        for (int x = first; x <= last; x++) {
+            var staff = track.at(x);
+            int row = Math.round(staff[0] - 2 * staff[1]);
+            if (row - collar < 0 || row + collar >= height) return false;
+            // Require actual paper either side of the rule for an unbroken interval.
+            int ink = 0;
+            for (int y = row - collar; y <= row + collar; y++) {
+                if ((gray[y * width + x] & 255) < 155) ink++;
+            }
+            if ((gray[row * width + x] & 255) < 155 && ink <= thickest) {
+                if (++streak >= minimum) return true;
+            } else streak = 0;
+        }
+        return false;
     }
 }

@@ -668,7 +668,7 @@ public final class Main {
                 }
                 fingerings = List.copyOf(combined);
             }
-            var extraTwos = ParentheticalFingerings.staffCrossedTwos(
+            var extraTwos = ParentheticalStaffFingering.staffCrossedTwos(
                     parenthetical, fingerings, score, gray, decoderGray == null ? gray : decoderGray,
                     width, height);
             var retained = new ArrayList<>(fingerings);

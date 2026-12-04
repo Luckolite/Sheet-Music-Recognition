@@ -13,19 +13,10 @@ final class DenseTieArcContinuity {
     private static final long BYTE_ONES = 0x0101010101010101L;
 
     /** Thin stroke centers from one system-end search on an unchanged raster. */
-    static final class StrokeCache {
-        private static final int SIZE = 512;
-        private int[] pixels, cutoffs, reaches, caps;
-        private float[] centers;
+    static final class StrokeCache extends DenseTieStrokeSlots {
 
         float center(StraightRows source, int at, int y, int height, int reach, float maximum) {
-            if (pixels == null) {
-                pixels = new int[SIZE];
-                cutoffs = new int[SIZE];
-                reaches = new int[SIZE];
-                caps = new int[SIZE];
-                centers = new float[SIZE];
-            }
+            if (pixels == null) allocateSlots();
             int cap = Float.floatToRawIntBits(maximum), pixelKey = at + 1;
             int key = at * 31 + source.inkLimit * 17 + reach * 5 + cap;
             int slot = ((key ^ (key >>> 16)) * 0x9e3779b9) >>> 23;

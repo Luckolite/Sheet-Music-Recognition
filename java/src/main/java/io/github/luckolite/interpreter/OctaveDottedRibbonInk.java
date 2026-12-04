@@ -292,4 +292,103 @@ final class OctaveDottedRibbonInk {
         }
         return -1;
     }
+
+    static boolean shallowDescendingSlur(RawNumeralComponents ink,
+            RawNumeralComponents.Component before, RawNumeralComponents.Component after,
+            int width, float gap) {
+        float first = dotX(before), next = dotX(after);
+        int center = Math.round((dotY(before) + dotY(after)) * .5f);
+        int high = center - Math.round(gap * .44f), low = center + Math.round(gap * .28f);
+        float left = first - gap * .80f, right = next + gap * .85f;
+        for (var component : ink.components()) {
+            if (component.top > high || component.bottom < low
+                    || component.left > first || component.right < next - gap * .3f) continue;
+            int upperInk = 0, lowerInk = 0, centerInk = 0, upperX = 0, lowerX = 0;
+            for (int i = 0; i < component.size(); i++) {
+                int pixel = component.pixel(i);
+                int row = pixel / width, column = pixel % width;
+                if (column < left || column > right) continue;
+                if (row == high) {
+                    upperInk++;
+                    upperX += column;
+                } else if (row == low) {
+                    lowerInk++;
+                    lowerX += column;
+                } else if (row == center) {
+                    centerInk++;
+                }
+            }
+            if (upperInk < gap * .38f || upperInk > gap * 1.2f
+                    || centerInk < gap * .82f || centerInk > gap * 1.65f
+                    || lowerInk < gap * .14f || lowerInk > gap * .48f
+                    || lowerInk > upperInk * .65f) continue;
+            float upper = (float) upperX / upperInk, lower = (float) lowerX / lowerInk;
+            if (Math.abs(upper - first) <= gap * .52f && Math.abs(lower - next) <= gap * .55f
+                    && lower - upper >= gap * 1.2f && lower - upper <= gap * 2.65f) return true;
+        }
+        return false;
+    }
+
+    static boolean compactDottedRibbonHasClosedEnd(
+            byte[] gray,
+            int width,
+            int height,
+            List<RawNumeralComponents.Component> dots,
+            float gap) {
+        var first = dots.get(0);
+        var last = dots.get(dots.size() - 1);
+        float span = last.right - first.left;
+        if (dots.size() < 12 || span < gap * 6.5f) return false;
+        int turns = dots.size() < 24 || span < gap * 12 ? 2 : 3;
+        var prior = first;
+        for (var dot : dots) {
+            if (dot.right - dot.left + 1 > gap * .62f
+                    || dot.bottom - dot.top + 1 > gap * .43f
+                    || Math.abs(dotY(dot) - dotY(first)) > gap * .36f
+                    || (dot != first && dot.left - prior.right - 1 > gap * .32f)) return false;
+            prior = dot;
+        }
+        int terminal = -1, columns = 0;
+        for (int x = last.left; x <= last.right; x++) {
+            boolean down = false;
+            for (int y = last.top; y <= last.bottom; y++) {
+                if (!OctaveDashInk.endsHorizontalDashes(gray, width, x, y, gap)) continue;
+                if (OctaveDashInk.hasDottedHook(gray, width, height, x, y, -1, gap, turns)) return false;
+                down |= OctaveDashInk.hasDottedHook(gray, width, height, x, y, 1, gap, turns);
+            }
+            if (!down) continue;
+            if (terminal >= 0 && x != terminal + 1) return false;
+            terminal = x;
+            columns++;
+        }
+        return columns >= 2;
+    }
+
+    static boolean denseRibbonHasOffsetReturn(
+            byte[] gray, int width, int height, List<RawNumeralComponents.Component> dots, float gap) {
+        var first = dots.get(0);
+        var last = dots.get(dots.size() - 1);
+        if (dots.size() < 30 || last.right - first.left < gap * 16) return false;
+        int fused = 0;
+        var prior = first;
+        for (int i = 0; i < dots.size(); i++) {
+            var dot = dots.get(i);
+            int wide = dot.right - dot.left + 1;
+            if (wide > gap * .62f
+                    && (i < 4 || i + 4 >= dots.size() || wide > gap * 1.12f || ++fused > 1)) return false;
+            if (dot.bottom - dot.top + 1 > gap * .43f
+                    || Math.abs(dotY(dot) - dotY(first)) > gap * .30f
+                    || (i > 0 && dot.left - prior.right - 1 > gap * .35f)) return false;
+            prior = dot;
+        }
+        if (fused != 1 || last.right + gap * 1.2f >= width) return false;
+        for (int y = last.top; y <= last.bottom; y++) {
+            if (!OctaveDashInk.endsHorizontalDashes(gray, width, last.right, y, gap)) continue;
+            boolean open = true;
+            for (int x = last.right + 1; x <= last.right + Math.round(gap); x++)
+                open &= (gray[y * width + x] & 255) >= 165;
+            if (open && OctaveDashInk.joinedDashHookDirection(gray, width, height, last.right, y, y, gap) == 1) return true;
+        }
+        return false;
+    }
 }

@@ -688,7 +688,7 @@ final class ClosedDottedHookCadence {
             } else {
                 var core = WrappedTripletDotInk.uniqueCore(gray, width, height, previous.x, previous.y,
                         head.x, gap);
-                if (core != null && !WrappedEighthTriplets.headConnectedLedger(
+                if (core != null && !WrappedTripletDotOwnership.headConnectedLedger(
                         gray, width, height, previous.x, previous.y, core, gap, .38f)) return false;
             }
         }
