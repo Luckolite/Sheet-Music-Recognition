@@ -491,7 +491,8 @@ public record ScoreNoteEvent(
                 beamCount,
                 writtenAccidental,
                 unbeamedDurationBeats,
-                tupletDivisor == 2 || tupletDivisor == 4 ? 1 : tupletDivisor,
+                tupletDivisor == 2 || tupletDivisor == 4 || tupletDivisor == NESTED_SEXTUPLET_ACTUAL
+                        ? 1 : tupletDivisor,
                 followingRestBeats,
                 articulations,
                 clefBottomDiatonic,
@@ -507,12 +508,12 @@ public record ScoreNoteEvent(
         if (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS)
             return switch (actual) {
                 case 3 -> 2;
-                case 5, 6, 7, NESTED_SEXTUPLET_ACTUAL -> 4;
+                case 5, 6, 7 -> 4;
                 default -> 1;
             };
         return switch (actual) {
             case 3 -> 2;
-            case 5, 6, 7, NESTED_SEXTUPLET_ACTUAL -> 4;
+            case 5, 6, 7 -> 4;
             case 8 -> 8;
             default -> 1;
         };
@@ -1356,7 +1357,9 @@ public record ScoreNoteEvent(
                 && clefBottomDiatonic != CLEF_ALTO
                 && clefBottomDiatonic != CLEF_TENOR) clefBottomDiatonic = CLEF_UNKNOWN;
         articulations &= NoteArticulation.ALL;
-        if ((articulations & NoteOrnament.GRACE) == 0) articulations &= ~NoteOrnament.GRACE_SLASH;
+        // A legacy all-bits mask carries no independently witnessed grace slash.
+        if (articulations == -1 || (articulations & NoteOrnament.GRACE) == 0)
+            articulations &= ~NoteOrnament.GRACE_SLASH;
         if (!Float.isFinite(followingRestBeats)
                 || followingRestBeats < 0
                 || followingRestBeats > 16) followingRestBeats = 0;

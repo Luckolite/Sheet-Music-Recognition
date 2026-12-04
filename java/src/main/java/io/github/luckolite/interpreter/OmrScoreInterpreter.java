@@ -2160,7 +2160,8 @@ final class OmrScoreInterpreter {
                             physicalStaff,
                             roundedLedgerGraces.contains(head),
                             staffs, heads)
-                            && upperLedgerSourcePhase(annotationGray, width, height, head, physicalStaff))
+                            && (roundedLedgerGraces.contains(head)
+                                    || upperLedgerSourcePhase(annotationGray, width, height, head, physicalStaff)))
                     && !bassSpaceHead
                     && !fixedPhaseUpperLedgerShaft(labels, gray, annotationGray, width, height, head,
                             physicalStaff, staff)
@@ -20735,6 +20736,7 @@ final class OmrScoreInterpreter {
         for (int line = 1; line <= inner; line++) {
             float row = staff.top - line * gap;
             if (Float.isFinite(upperLedgerWing(raw, width, height, head, row, gap))
+                    || Float.isFinite(printedLedgerLine(raw, width, height, head, row, gap, true, 196))
                     || shortGraceLedgerRule(raw, width, height, head, gap, row)
                     || BilateralLedgerContrast.proved(
                             raw, width, height, head.minX, head.maxX, row, gap))
