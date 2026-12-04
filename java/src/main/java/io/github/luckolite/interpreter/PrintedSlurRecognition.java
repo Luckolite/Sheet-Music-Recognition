@@ -256,7 +256,9 @@ final class PrintedSlurRecognition {
                     score.notes(), heads, prepared, score.measures());
             frames.addAll(extra.frames());
         }
-        return DetachedPhraseBows.add(captured, page, frames, score.notes(), raw, gray, width, height, score.measures());
+        var withDetached = DetachedPhraseBows.add(
+                captured, page, frames, score.notes(), raw, gray, width, height, score.measures());
+        return PrintedTripletBracket.exclude(withDetached, page, frames, raw, gray, width, height);
     }
 
     private static ScorePageInterpretation withPageEdges(

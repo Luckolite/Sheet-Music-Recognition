@@ -9,6 +9,7 @@ final class DetachedPhraseBows {
     private record Stroke(PrintedSlurContours.Bow bow, float error) {}
 
     private static final int[] LEVELS = {110, 135, 85, 156};
+    private static final int[] CHORD_LEVELS = {103};
     private static final int LIMIT = 4;
     private DetachedPhraseBows() {}
 
@@ -58,7 +59,9 @@ final class DetachedPhraseBows {
                 var first = heads.get(i);
                 var a = notes.get(first.owner());
                 if (a.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
-                for (int j = i + 1; j < heads.size() && j <= i + COLUMN_LOOKAHEAD; j++) {
+                for (int j = i + 1; j < heads.size() && j <= i + COLUMN_LOOKAHEAD + 1; j++) {
+                    boolean wideChordBow = j > i + COLUMN_LOOKAHEAD;
+                    if (wideChordBow && !chordAtFirst(heads, i, frame.track())) break;
                     var last = heads.get(j);
                     var b = notes.get(last.owner());
                     if (b.kind() != ScoreNoteEvent.Kind.PITCHED || first.staffIndex() != last.staffIndex()
@@ -76,7 +79,9 @@ final class DetachedPhraseBows {
                                 * (long) Math.ceil(Math.abs(first.y() - last.y()) + 4 * gap + 2);
                         budget -= pixels * LEVELS.length * 2;
                         if (budget < 0) return previous;
-                        var bow = agree(raw, gray, width, height, frame.track(), first, last, gap, side);
+                        var bow = wideChordBow
+                                ? agreeChordCore(raw, gray, width, height, frame.track(), first, last, gap, side)
+                                : agree(raw, gray, width, height, frame.track(), first, last, gap, side);
                         if (bow == null) continue;
                         var binding = PrintedSlurOwners.bindPixelCells(
                                 "printed-page-" + page + "-detached-" + first.owner() + "-"
@@ -121,6 +126,37 @@ final class DetachedPhraseBows {
 
     private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,
             PrintedSlurOwners.Location first, PrintedSlurOwners.Location last, float gap, int side) {
+        return read(gray, width, height, track, first, last, gap, side, LEVELS, false);
+    }
+
+    private static boolean chordAtFirst(List<? extends PrintedSlurOwners.Location> heads,
+            int index, StaffPitchTrack track) {
+        var a = heads.get(index);
+        float gap = track.at(a.x())[1];
+        for (int j = Math.max(0, index - 1); j < Math.min(heads.size(), index + 2); j++) {
+            if (j == index) continue;
+            var b = heads.get(j);
+            if (a.staffIndex() == b.staffIndex() && a.staffCount() == b.staffCount()
+                    && Math.abs(a.x() - b.x()) <= gap * .28f && Math.abs(a.y() - b.y()) >= gap * 1.55f)
+                return true;
+        }
+        return false;
+    }
+
+    /** A bright staff crossing can join a wide chord bow to a rule at the ordinary thresholds. */
+    private static PrintedSlurContours.Bow agreeChordCore(byte[] raw, byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
+            float gap, int side) {
+        var a = read(raw, width, height, track, first, last, gap, side, CHORD_LEVELS, true);
+        if (a.size() != 1 || a.get(0).error() > .065f) return null;
+        var b = read(gray, width, height, track, first, last, gap, side, CHORD_LEVELS, true);
+        if (b.size() != 1 || b.get(0).error() > .065f || !matches(a.get(0), b.get(0), gap)) return null;
+        return b.get(0).bow();
+    }
+
+    private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,
+            PrintedSlurOwners.Location first, PrintedSlurOwners.Location last, float gap, int side,
+            int[] levels, boolean skipSplitColumn) {
         float x0 = first.x(), y0 = first.y(), x1 = last.x(), y1 = last.y();
         float hi = Math.min(y0, y1), lo = Math.max(y0, y1);
         int l = Math.max(0, Math.round(x0 - .85f * gap)), r = Math.min(width - 1, Math.round(x1 + .85f * gap));
@@ -128,7 +164,7 @@ final class DetachedPhraseBows {
         int b = Math.min(height - 1, Math.round(side < 0 ? lo - .12f * gap : lo + 4 * gap));
         if (r - l < 12 || b <= t || r - l > 340 || b - t > 195) return List.of();
         var found = new ArrayList<Stroke>();
-        for (int threshold : LEVELS) {
+        for (int threshold : levels) {
             var ink = RawNumeralComponents.captureLongWindow(gray, width, height, l, t, r, b, threshold);
             for (var c : ink.components()) {
                 int span = c.right - c.left + 1;
@@ -147,11 +183,15 @@ final class DetachedPhraseBows {
                 int interruptions = 0;
                 for (int x = 0; x < span; x++) {
                     if (count[x] == 0 || count[x] > .62f * gap) break;
-                    if (max[x] - min[x] + 1 != count[x] && ++interruptions > 2) break;
+                    if (max[x] - min[x] + 1 != count[x]) {
+                        if (++interruptions > (skipSplitColumn ? 1 : 2)) break;
+                        if (skipSplitColumn && x > 0 && x + 1 < span) continue;
+                    }
                     cols.add(new PrintedSlurContours.ForeignRun(c.left + x,
                             List.of(new PrintedSlurContours.RawBand(min[x], max[x]))));
                 }
-                if (cols.size() != span) continue;
+                int omitted = skipSplitColumn ? interruptions : 0;
+                if (omitted > 1 || cols.size() + omitted != span) continue;
                 var bow = PrintedSlurContours.fitPixelCells(cols, track);
                 if (bow == null || bow.above() != (side < 0)) continue;
                 float startClear = side * (bow.start().y() - y0) / gap;

@@ -167,4 +167,35 @@ public class CurledTupletThreeTest {
     public void closedEightCannotMarkOtherwiseCompleteBeamGroup() throws Exception {
         for (var n : group(8, true)) assertEquals(1, n.tupletDivisor());
     }
+
+    @Test
+    public void slurRejectionNeedsBothHookedArmsAndThePrintedThree() throws Exception {
+        int width = 260, height = 160;
+        byte[] page = new byte[width * height];
+        Arrays.fill(page, (byte) 255);
+        for (int x = 50; x <= 105; x++) {
+            int y = Math.round(78 - (x - 50) * .12f);
+            for (int d = -1; d <= 1; d++) page[(y + d) * width + x] = 20;
+        }
+        for (int y = 78; y <= 94; y++)
+            Arrays.fill(page, y * width + 50, y * width + 53, (byte) 20);
+        for (int x = 139; x <= 194; x++) {
+            int y = Math.round(68 - (x - 139) * .12f);
+            for (int d = -1; d <= 1; d++) page[(y + d) * width + x] = 20;
+        }
+        for (int y = 61; y <= 78; y++)
+            Arrays.fill(page, y * width + 192, y * width + 195, (byte) 20);
+
+        assertFalse(PrintedTripletBracket.owns(page, width, height, 50, 87, 105, 71, 17));
+        var digit = glyph(3, 20, 0, -.10f, 1f);
+        for (int y = 0; y < digit.height(); y++)
+            for (int x = 0; x < digit.width(); x++)
+                page[(58 + y) * width + 111 + x] =
+                        digit.gray()[(digit.top() + y) * 100 + digit.left() + x];
+        assertTrue(PrintedTripletBracket.owns(page, width, height, 50, 87, 105, 71, 17));
+
+        for (int y = 68; y <= 78; y++)
+            Arrays.fill(page, y * width + 192, y * width + 195, (byte) 255);
+        assertFalse(PrintedTripletBracket.owns(page, width, height, 50, 87, 105, 71, 17));
+    }
 }
