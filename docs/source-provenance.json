@@ -9704,17 +9704,17 @@
     },
     "ScoreDynamicsDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreDynamicsDetector.java",
-      "source_sha256": "a174c91fcced4c50a17a7d23f8a563ea089098be62bbb57a79976befc1fa276a",
-      "source_normalized_sha256": "a174c91fcced4c50a17a7d23f8a563ea089098be62bbb57a79976befc1fa276a",
+      "source_sha256": "9de18aef6c587310664c28282e9ac08085a0e9a483f41d39ecd0453d1236a5a5",
+      "source_normalized_sha256": "9de18aef6c587310664c28282e9ac08085a0e9a483f41d39ecd0453d1236a5a5",
       "review_note": "Shared recognition and playback-direction changes ported with standalone adapters. Redistributable synthetic regressions cover the changed ink and direction rules.",
       "reviewed_app_base_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
       "reviewed_app_state": "Reviewed recognition108 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_sha256": "918b2841954cce9c095e0e1a5f3782e0eaa11536e84b5dc2639cfb9ff8a2e3b0",
-      "reviewed_app_commit": "3db1094ffc0958f4c07b55b1d0b53f813de0ce75",
+      "standalone_sha256": "b5496a684a1197fdb1a72f2d9d121ffa8f3ee653a94ab454361de465f33cb313",
+      "reviewed_app_commit": "c22294bc4963491e7cfbc82e47d246a768c6792f",
       "license": "Apache-2.0",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreDynamicsDetector.java",
       "recognition102_review_note": "Absolute dynamics snapped to exact source note columns use existing proved written/exported onsets. Compact lowercase dynamic reanchoring requires exactly one complete raw body covering one eligible note column; rival components abstain and existing exact anchors take precedence. Already-owned simultaneous same-pitch attacks merge only when both have positive finite equal written durations, preserving unequal original holds and source markings. Original constructed scalar/pixel regressions only; no song-specific rules, private score assets, models or record-layout changes.",
-      "standalone_normalized_sha256": "918b2841954cce9c095e0e1a5f3782e0eaa11536e84b5dc2639cfb9ff8a2e3b0",
+      "standalone_normalized_sha256": "b5496a684a1197fdb1a72f2d9d121ffa8f3ee653a94ab454361de465f33cb313",
       "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
       "complete_opposed_hairpin_review": "Complete short pairs use independently accepted ordinary long-wedge, literal two-rail, same-staff, common-axis, paper-gap and unique-neighbor proof. Optional publication follows all legacy recovery/scoping/events/normalization and retains the original claim window. Original procedural controls and bounded atomic refusal.",
       "complete_faint_arms_review": "An original dark fragment seeds complete connected literal locally contrasted arms. Existing enclosing-section, ordinary-long geometry and owner/arrival laws remain. Same-staff membership reuse includes gap/phase. Input-linear optional work and fixed storage prepay; complete-set refusal. Every old route and claim retains priority; original procedural regressions only.",
@@ -9724,7 +9724,8 @@
       "recognition151_review_note": "Both attach printed fp evidence when the verified glyph binds an onset and emits the ordered attack and sustain pair. Standalone reuses the paper estimate for the same three contrast passes.",
       "curve_performance_review": "Reviewed public decoder optimizations ported to the app and native worker. App-specific callers and processing contracts are preserved. Android API 26 uses equivalent scalar operations for unavailable Java library methods.",
       "app_optimization_port_review": "Shares packed ink components in the same staff-local dynamics proof.",
-      "shared_dynamics_ties_review": "Namespace-equivalent detector with existing event-admission policy selected at the paired-wedge caller. Shared staff votes, bounded same-staff glyph grouping, and backend-selected paper scan preserve each runtime output."
+      "shared_dynamics_ties_review": "Namespace-equivalent detector with existing event-admission policy selected at the paired-wedge caller. Shared staff votes, bounded same-staff glyph grouping, and backend-selected paper scan preserve each runtime output.",
+      "parallel_interpreter_review": "Both interpreter sources restore the same accented Italian qualifier in dynamic text and token matching."
     },
     "ScoreExpressionDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreExpressionDetector.java",
@@ -13391,12 +13392,13 @@
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/ClosedCounterRestTransactionTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/ClosedCounterRestTransactionTest.java",
       "license": "Apache-2.0",
-      "source_sha256": "80487b88963c3bf2d12e4df9e913e4890d8035eea435a205b91e77bcf8051d19",
-      "source_normalized_sha256": "80487b88963c3bf2d12e4df9e913e4890d8035eea435a205b91e77bcf8051d19",
-      "standalone_sha256": "c2b06f0fb8ab85fa294898e9dadbea34d8fdaccc8846d33c2449a26972579c1e",
-      "standalone_normalized_sha256": "58e7671b94e8ba5ff3dec9c753901cf2799043a2deb7eaa67df8ba32d3e3a51e",
-      "reviewed_app_commit": "db250b52c54b69b5a16701867836692143094b04",
-      "closed_counter_review": "Exact independently reviewed app source; package adaptation and existing standalone AOSP formatting only. Complete original-source proof, exact accepted-event identity transaction, explicit mapped aliases, unchanged legacy scheduling and whole-legacy funding refusal. Original Apache-2.0 fixtures; no private score assets."
+      "source_sha256": "d19f19422b033f33097fb9bff5dce5df9d56ee6efaa28ce8e9a707614cb8776a",
+      "source_normalized_sha256": "d19f19422b033f33097fb9bff5dce5df9d56ee6efaa28ce8e9a707614cb8776a",
+      "standalone_sha256": "7d3bf3af38c10b3447999621217eea437caf28f60e6118b596980a32d1dbb48c",
+      "standalone_normalized_sha256": "7d3bf3af38c10b3447999621217eea437caf28f60e6118b596980a32d1dbb48c",
+      "reviewed_app_commit": "c22294bc4963491e7cfbc82e47d246a768c6792f",
+      "closed_counter_review": "Exact independently reviewed app source; package adaptation and existing standalone AOSP formatting only. Complete original-source proof, exact accepted-event identity transaction, explicit mapped aliases, unchanged legacy scheduling and whole-legacy funding refusal. Original Apache-2.0 fixtures; no private score assets.",
+      "parallel_interpreter_review": "Both fixtures invoke the production rest evidence owner and keep every original identity assertion."
     },
     "PartialBowlRestOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PartialBowlRestOriginalTest.java",

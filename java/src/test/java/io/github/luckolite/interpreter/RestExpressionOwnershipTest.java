@@ -88,8 +88,8 @@ public class RestExpressionOwnershipTest {
     }
 
     @Test
-    public void literalWholeInThreeFourRemainsUnresolved() {
-        var rest = new ScoreRestEvent(0, .5f, 116f / H, 8f / H, 0, 1, 4);
+    public void offCenterLiteralWholeInThreeFourRemainsUnresolved() {
+        var rest = new ScoreRestEvent(0, .38f, 116f / H, 8f / H, 0, 1, 4);
         var r = detect(page(List.of(rest), true), "rit.", rails());
         assertEquals(1, r.expressiveEvents().size());
         assertTrue(r.expressiveEvents().get(0).start().isEmpty());

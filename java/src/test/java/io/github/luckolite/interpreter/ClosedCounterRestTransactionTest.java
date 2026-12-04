@@ -96,7 +96,7 @@ public class ClosedCounterRestTransactionTest {
     }
 
     @Test
-    public void onlyExactEventsAndExplicitProducerDotAliasesAreRemoved() throws Exception {
+    public void onlyExactEventsAndExplicitProducerDotAliasesAreRemoved() {
         byte[] raw = ClosedCounterRestInkTest.bowl();
         var notes = ClosedCounterRestInkTest.notes(raw);
         var scope = ClosedCounterRestInvocation.open(raw, 400, 240, notes);
@@ -105,14 +105,10 @@ public class ClosedCounterRestTransactionTest {
         var staff =
                 new SixteenthRestDetector.Staff(
                         80, 120, 10, 0, 1, StaffPitchTrack.linear(400, 120, 10, 0));
-        Method m =
-                Arrays.stream(SixteenthRestDetector.class.getDeclaredMethods())
-                        .filter(x -> x.getName().equals("sourceCounterRest"))
-                        .findFirst()
-                        .orElseThrow();
-        m.setAccessible(true);
-        var mapped = (ScoreRestEvent) m.invoke(null, source, staff, M, 400, 240, 0, 240, scope);
-        var dotAlias = (ScoreRestEvent) m.invoke(null, source, staff, M, 400, 240, 0, 240, scope);
+        var mapped =
+                PrintedRestFrameEvidence.sourceCounterRest(source, staff, M, 400, 240, 0, 240, scope);
+        var dotAlias =
+                PrintedRestFrameEvidence.sourceCounterRest(source, staff, M, 400, 240, 0, 240, scope);
         assertNotSame(mapped, dotAlias);
         var equal =
                 new ScoreRestEvent(

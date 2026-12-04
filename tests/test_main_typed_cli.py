@@ -91,7 +91,7 @@ public final class SheetInterpreter {
     }
     static ScorePageInterpretation analyze(byte[] labels, byte[] gray, int width, int height,
             Annotations annotations, MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs) {
+            TablaturePlatform.Prepared preparedTabs) {
         return physicalPage < 0 ? analyze(labels, gray, width, height, annotations)
                 : analyze(labels, gray, width, height, annotations, ocr, physicalPage);
     }
@@ -108,7 +108,7 @@ public final class SheetInterpreter {
 
     static AnalyzedPage analyzeWithPrintedSources(byte[] labels, byte[] gray, int width, int height,
             Annotations annotations, MusicalOcr ocr, int physicalPage, byte[] decoderGray,
-            TablatureDecoder.Prepared preparedTabs, ScoreMeterChange inheritedMeter,
+            TablaturePlatform.Prepared preparedTabs, ScoreMeterChange inheritedMeter,
             Integer initialKeyFifths, boolean standardViolin) {
         var score = analyze(labels, gray, width, height, annotations, ocr, physicalPage,
                 decoderGray, preparedTabs);

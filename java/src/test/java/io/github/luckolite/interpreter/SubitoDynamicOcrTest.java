@@ -35,6 +35,9 @@ public class SubitoDynamicOcrTest {
         assertTrue(ScoreDynamicsDetector.dynamicLine("pi\u00f9 p"));
         assertTrue(ScoreDynamicsDetector.dynamicLine("piu p"));
         assertFalse(ScoreDynamicsDetector.dynamicLine("pi\u00f9 subscription p"));
+        assertEquals(3, ScoreDynamicsDetector.level("f pi\u00f9 animato"), 0);
+        assertEquals(3, ScoreDynamicsDetector.level("f piu animato"), 0);
+        assertTrue(Float.isNaN(ScoreDynamicsDetector.level("f pi\u00f9 arbitrary")));
     }
 
     @Test
