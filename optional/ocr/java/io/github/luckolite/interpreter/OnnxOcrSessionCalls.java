@@ -12,6 +12,23 @@ import static io.github.luckolite.interpreter.OnnxOcrInference.SUPPORTS_REQUEST_
 
 /** Tensor ownership, invocation, and artifact checking for ONNX OCR. */
 final class OnnxOcrSessionCalls {
+    static final String STOCK_DETECTOR_V4_SHA =
+            "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9";
+    static final String STOCK_DETECTOR_V5_SHA =
+            "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae";
+    static final String STOCK_RECOGNIZER_SHA =
+            "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a";
+    static final String STOCK_DICTIONARY_SHA =
+            "1169fb297871f7a14d6a0f20c14af56de789c48b170e59dfb66950448e31c062";
+
+    static void configureCpuThreads(OrtSession.SessionOptions options, int intraOpThreads)
+            throws OrtException {
+        options.setIntraOpNumThreads(intraOpThreads);
+        options.setInterOpNumThreads(1);
+        // Keep spinning during a run, then release idle workers between runs.
+        options.addConfigEntry("session.force_spinning_stop", "1");
+    }
+
     static float[][] detectDirect(
             OrtEnvironment environment, OrtSession detector, FloatBuffer input,
             int width, int height, OrtSession.RunOptions options) throws Exception {

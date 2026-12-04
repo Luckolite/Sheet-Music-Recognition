@@ -14,6 +14,7 @@ public final class PortableOcr extends OcrRasterPacking {
     static final boolean CACHES_PACKING_GEOMETRY = true;
     static final boolean SKIPS_OPAQUE_ALPHA_BLEND = true;
     static final boolean TIGHTENS_WORDS_DURING_ASSEMBLY = true;
+    static final boolean PRESIZES_DETECTED_BLOCKS = true;
 
     public static final String REVISION = "portable-ocr-1";
 
@@ -142,17 +143,7 @@ public final class PortableOcr extends OcrRasterPacking {
             var words = DecodedOcrWords.words(decoded, box, probabilities.length, rw, contentWidth, width, isInk);
             if (!words.isEmpty()) lines.add(new OcrText.Line(decoded.text(), box, words));
         }
-        lines.sort(
-                Comparator.comparingInt((OcrText.Line l) -> l.box().top)
-                        .thenComparingInt(l -> l.box().left));
-        var blocks = new ArrayList<OcrText.Block>(lines.size());
-        var text = new StringBuilder();
-        for (var line : lines) {
-            if (text.length() > 0) text.append('\n');
-            text.append(line.text());
-            blocks.add(new OcrText.Block(line.text(), line.box(), List.of(line)));
-        }
-        return new OcrText(text.toString(), blocks, OcrText.Grouping.DETECTED_LINES);
+        return OcrDetectedRegions.groupLines(lines);
     }
 
     private float[][] detectGray(
@@ -245,9 +236,7 @@ public final class PortableOcr extends OcrRasterPacking {
         }
         if (firstEnd < 0 || last + 1 - start < 6) return List.of(box);
         int middle = (firstEnd + start) / 2;
-        return List.of(
-                new OcrText.Box(box.left, box.top, box.right, middle),
-                new OcrText.Box(box.left, middle, box.right, box.bottom));
+        return OcrDetectedRegions.splitStackedBox(box, middle);
     }
 
     private static final int INITIAL_COMPONENT_QUEUE = 4_096;
@@ -328,13 +317,8 @@ public final class PortableOcr extends OcrRasterPacking {
                     }
             }
             if (tail < 3 || r - l < 2 || b - t < 2 || score / tail < .5) continue;
-            double margin = (r - l + 1.0) * (b - t + 1) * 1.5 / (2 * (r - l + b - t + 2));
-            int left = Math.max(0, (int) Math.floor((l - margin) * width / mw));
-            int right = Math.min(width, (int) Math.ceil((r + 1 + margin) * width / mw));
-            int top = Math.max(0, (int) Math.floor((t - margin) * height / mh));
-            int bottom = Math.min(height, (int) Math.ceil((b + 1 + margin) * height / mh));
-            if (right > left && bottom > top)
-                result.add(new OcrText.Box(left, top, right, bottom));
+            var box = OcrDetectedRegions.detectorBox(l, t, r, b, width, height, mw, mh);
+            if (box != null) result.add(box);
             if (result.size() > 1000)
                 throw new IllegalArgumentException("Too many OCR regions");
         }

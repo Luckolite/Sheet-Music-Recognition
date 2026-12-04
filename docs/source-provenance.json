@@ -6927,13 +6927,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDashInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveDashInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared physical octave ribbon hook and tail raster evidence.",
-      "source_sha256": "bfb4977b4d08cd44d8ec3892eaca0d35fb9dbce3e4ef61071172844f4219bb6f",
-      "source_normalized_sha256": "bfb4977b4d08cd44d8ec3892eaca0d35fb9dbce3e4ef61071172844f4219bb6f",
-      "standalone_sha256": "e83f63019a8c0513d8e94aaf6e9eb7fc7cddef43f7dd27a440fa1d1d55ed8a67",
-      "standalone_normalized_sha256": "e83f63019a8c0513d8e94aaf6e9eb7fc7cddef43f7dd27a440fa1d1d55ed8a67"
+      "parallel_interpreter_review": "Shared dash traversal retains Android long-dash hook handling and standalone subpixel endpoints.",
+      "source_sha256": "f5ee3fe35db2f909ff9b8b34ea6eee02dd5f4a1082de5faf3199c93e006d5c6a",
+      "source_normalized_sha256": "f5ee3fe35db2f909ff9b8b34ea6eee02dd5f4a1082de5faf3199c93e006d5c6a",
+      "standalone_sha256": "0dc8fe43295ccb85f2d1ee7e38de990822bbb8aa1e0f535f2a113d356ea5cf8d",
+      "standalone_normalized_sha256": "0dc8fe43295ccb85f2d1ee7e38de990822bbb8aa1e0f535f2a113d356ea5cf8d"
     },
     "OctaveDottedRibbonInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDottedRibbonInk.java",
@@ -6963,25 +6963,25 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkInkPolicy.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveMarkInkPolicy.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Compile-time choices preserve the existing paired direct dot scan and standalone displaced-hook reads.",
-      "source_sha256": "1e7c6e4a0b4fc6fef46d250efc1312a5d79481a878fe7b8bb0932c1898e59d3f",
-      "source_normalized_sha256": "1e7c6e4a0b4fc6fef46d250efc1312a5d79481a878fe7b8bb0932c1898e59d3f",
-      "standalone_sha256": "65cb73be37cc01d4316a537c12fe5eef039d0b8f745ceacf4ddf52c72fd371a1",
-      "standalone_normalized_sha256": "65cb73be37cc01d4316a537c12fe5eef039d0b8f745ceacf4ddf52c72fd371a1"
+      "parallel_interpreter_review": "Compile-time flags retain the existing endpoint and staff-owner paths.",
+      "source_sha256": "2cc99f5f13cfc23b4fd95a903a1e61f02ebd3ac02db37d7334f82ece891ef85a",
+      "source_normalized_sha256": "2cc99f5f13cfc23b4fd95a903a1e61f02ebd3ac02db37d7334f82ece891ef85a",
+      "standalone_sha256": "96573625c9af1b649d65b875f874b64f895b8073defb8cb2021e95fccc6868ca",
+      "standalone_normalized_sha256": "96573625c9af1b649d65b875f874b64f895b8073defb8cb2021e95fccc6868ca"
     },
     "OctaveNoteOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveNoteOwnership.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveNoteOwnership.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared octave span staff ownership and isolated tie transfer.",
-      "source_sha256": "10b483744245125b44a5f9a590cacf2734327a24773f34bff44615b61633bb42",
-      "source_normalized_sha256": "10b483744245125b44a5f9a590cacf2734327a24773f34bff44615b61633bb42",
-      "standalone_sha256": "1685f6601c703e4781199eb2126fbf5c1404dad74989524b0aef6627843de9c4",
-      "standalone_normalized_sha256": "1685f6601c703e4781199eb2126fbf5c1404dad74989524b0aef6627843de9c4"
+      "parallel_interpreter_review": "Shared staff ownership with the original unambiguous staff scan.",
+      "source_sha256": "9ad1e1269659e92335e5624dfa2ca9c67be17cb22257af3cc5727cd654703ab3",
+      "source_normalized_sha256": "9ad1e1269659e92335e5624dfa2ca9c67be17cb22257af3cc5727cd654703ab3",
+      "standalone_sha256": "07298cdf59c2f13dce39723f2bcd73d79518b7768a3fb95ac7d3b6a708a2be29",
+      "standalone_normalized_sha256": "07298cdf59c2f13dce39723f2bcd73d79518b7768a3fb95ac7d3b6a708a2be29"
     },
     "OctaveMarkDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkDetector.java",
@@ -7420,13 +7420,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OnnxOcrSessionCalls.java",
       "standalone_path": "optional/ocr/java/io/github/luckolite/interpreter/OnnxOcrSessionCalls.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "cc073d9363c03d917ef890f8428ea7120c790991",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Share ORT tensor scopes, invocation and artifact checking with the runtime-specific request capability.",
-      "source_sha256": "a21804adfd13c913bbe4e5585f04735d69f779f80a1f8418b780384234a8d983",
-      "source_normalized_sha256": "a21804adfd13c913bbe4e5585f04735d69f779f80a1f8418b780384234a8d983",
-      "standalone_sha256": "9a003a16db68fe22b57f7825cb7cd2936d90790e586e9a0527a3366aff41d299",
-      "standalone_normalized_sha256": "9a003a16db68fe22b57f7825cb7cd2936d90790e586e9a0527a3366aff41d299"
+      "parallel_interpreter_review": "Shared stock OCR model pins and CPU session thread setup with existing provider and cleanup behavior.",
+      "source_sha256": "a625a84b9560913ac07639299f10998f2b75d19fd85c16fb23ea16f7c6d4818d",
+      "source_normalized_sha256": "a625a84b9560913ac07639299f10998f2b75d19fd85c16fb23ea16f7c6d4818d",
+      "standalone_sha256": "a79546361c6991a4b3182f2b06a630a015eff1d3d905254587ec63c107e52771",
+      "standalone_normalized_sha256": "a79546361c6991a4b3182f2b06a630a015eff1d3d905254587ec63c107e52771"
     },
     "OnnxOcrInference.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OnnxOcrInference.java",
@@ -7981,6 +7981,18 @@
       "source_normalized_sha256": "968953b8192acba6d00b1cf04b43fb0060fe164ddd27d307eeba06b4f9b3418a",
       "standalone_sha256": "22c42f52efcc6bded9f8317a8a8099d88844a7eaa21cf3ab8b6290554080971a",
       "standalone_normalized_sha256": "22c42f52efcc6bded9f8317a8a8099d88844a7eaa21cf3ab8b6290554080971a"
+    },
+    "OcrDetectedRegions.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OcrDetectedRegions.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OcrDetectedRegions.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shares OCR crop expansion, stacked-region partition and block ordering. Both raster scans stay in their original paths.",
+      "source_sha256": "d1785a756dd0e75e3b8f1ee126961a5c5ed79633ed813de44b13759f996b68f0",
+      "source_normalized_sha256": "d1785a756dd0e75e3b8f1ee126961a5c5ed79633ed813de44b13759f996b68f0",
+      "standalone_sha256": "c809ad34a5de2f2803ce3ef45df91e0a53b5c10686e3cc21a517846966086f67",
+      "standalone_normalized_sha256": "c809ad34a5de2f2803ce3ef45df91e0a53b5c10686e3cc21a517846966086f67"
     },
     "PortableOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableOcr.java",
@@ -9436,6 +9448,18 @@
       "standalone_sha256": "342a7faedde4e941a1140d21c683ec699e3f8d68ce90bada30d43e4564f5c815",
       "standalone_normalized_sha256": "342a7faedde4e941a1140d21c683ec699e3f8d68ce90bada30d43e4564f5c815"
     },
+    "PrintedSystemNumberPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedSystemNumberPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time crop and vote choices preserve the original list, map and set paths.",
+      "source_sha256": "4ee8fc7cc52b6e8735e0da6ff3bd22d8006f3675268999cd8d2baca7bde3228b",
+      "source_normalized_sha256": "4ee8fc7cc52b6e8735e0da6ff3bd22d8006f3675268999cd8d2baca7bde3228b",
+      "standalone_sha256": "85dc53653d0762dc57ec48471e45ac3a99ddce510c86d355ab59d7327d04d27f",
+      "standalone_normalized_sha256": "85dc53653d0762dc57ec48471e45ac3a99ddce510c86d355ab59d7327d04d27f"
+    },
     "PrintedSystemNumberOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedSystemNumberOcr.java",
       "reviewed_app_commit": "6079736ee2bbca6a3c5e114b3bc7c6758199e2e3",
@@ -9571,16 +9595,30 @@
       "standalone_sha256": "bdaed08ee7a04e39c4640aed8fa91bc1d63eba249f8a00e5a6910655d7c59d34",
       "standalone_normalized_sha256": "bdaed08ee7a04e39c4640aed8fa91bc1d63eba249f8a00e5a6910655d7c59d34"
     },
+    "PrintedTempoSpanPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpanPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoSpanPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time choices retain cached standalone queries and Android printed-dot and opening-tempo recovery.",
+      "source_sha256": "bba4029406dce96de2f5dce75d923b95a84fe5acb843461ad8bacfb5752e8791",
+      "source_normalized_sha256": "bba4029406dce96de2f5dce75d923b95a84fe5acb843461ad8bacfb5752e8791",
+      "standalone_sha256": "87e842e6e19c947083526adf56bf2838c51e6b2dc80dd5d3f9b0feb55280d97f",
+      "standalone_normalized_sha256": "87e842e6e19c947083526adf56bf2838c51e6b2dc80dd5d3f9b0feb55280d97f"
+    },
     "PrintedTempoSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpans.java",
-      "source_sha256": "41a7865b7cba527b4ae24e8807177a6f0cd7172130740985fee0f99583ed807c",
-      "source_normalized_sha256": "41a7865b7cba527b4ae24e8807177a6f0cd7172130740985fee0f99583ed807c",
-      "standalone_sha256": "2a82fd80b34d43a356003284d6b804c8f3b336372cf216fc9bb3b5e76705faa5",
+      "source_sha256": "7c4b989b00422c9df927cc8e4040a440248bd181250ba0a7c56e7067a14ed41f",
+      "source_normalized_sha256": "7c4b989b00422c9df927cc8e4040a440248bd181250ba0a7c56e7067a14ed41f",
+      "standalone_sha256": "39dde40c48b25ca08228846efaf76f3f971a15c7c2f1d490f8f4d0d59776c85e",
       "reviewed_source_state": "working-tree",
       "review_note": "Use complete independently witnessed single-part staff rails and an anchored expression side to own printed tempo-dash continuations; competing expression claims veto shared runs, while generic ownership and numeric endpoint rules remain unchanged. Reject an upper partial quarter-rest proposal only when one connected complete open-chevron core owns every dark pixel plus its immediate antialias fringe. Ordinary and lower rest grammar remain unchanged. Twenty-nine original geometric regressions; no private score assets, song predicates, model or wire changes.",
-      "reviewed_app_commit": "e932121e3febc95fd480c5ffa12a7d2a835009d1",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoSpans.java",
-      "printed_numeric_boundary_note": "Use independently printed equations and their written bar boundaries for named tempos and accelerations after counted rests."
+      "printed_numeric_boundary_note": "Use independently printed equations and their written bar boundaries for named tempos and accelerations after counted rests.",
+      "parallel_interpreter_review": "Namespace-identical span application with the original restoration routes and query caching.",
+      "standalone_normalized_sha256": "39dde40c48b25ca08228846efaf76f3f971a15c7c2f1d490f8f4d0d59776c85e"
     },
     "PrintedTremoloEndpointValue.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTremoloEndpointValue.java",
@@ -13212,14 +13250,14 @@
     },
     "TempoChangeDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoChangeDetector.java",
-      "source_sha256": "ff380e6233a73af99711ff17804961eb7195d08e430f685e7172c06af9f76970",
-      "source_normalized_sha256": "ff380e6233a73af99711ff17804961eb7195d08e430f685e7172c06af9f76970",
+      "source_sha256": "87775b9eba74027a8f4406c5628adfce2325c59fa79517014c4279b9e477baa1",
+      "source_normalized_sha256": "87775b9eba74027a8f4406c5628adfce2325c59fa79517014c4279b9e477baa1",
       "review_note": "Own an elevated complete opening metronome equation through an independently printed part caption, paired header rows, unique staff and clear corridor. Recover clipped meter crop staff geometry only with agreeing bilateral printed-rule witnesses and owned stacked ink. Add blank context around isolated OCR digits without changing source pixels, scale consensus or font thresholds. Sixty-six original procedural and licensed-font regressions; no private score assets, song predicates, model or wire-layout changes.",
       "reviewed_source_state": "committed-app-source",
-      "standalone_sha256": "82cb985f56fcc08ad5fc4b48ee7ef0b5a8ec96f36d1706045810dfdb99440013",
-      "reviewed_app_commit": "e932121e3febc95fd480c5ffa12a7d2a835009d1",
+      "standalone_sha256": "5c81d672978be3271576df3461df6ae7faf9e9f3fab4ad1f34f62d30f1b98d49",
+      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TempoChangeDetector.java",
-      "standalone_normalized_sha256": "82cb985f56fcc08ad5fc4b48ee7ef0b5a8ec96f36d1706045810dfdb99440013",
+      "standalone_normalized_sha256": "5c81d672978be3271576df3461df6ae7faf9e9f3fab4ad1f34f62d30f1b98d49",
       "license": "Apache-2.0",
       "current_source_review": "Small hollow metronome pulse and elevated system ownership match after namespace and formatting. Standalone keeps its existing fast return when either input of both subsequent contextual loops is empty, so the same ordinary result is returned.",
       "reviewed_app_state": "Reviewed and committed recognition 147 sources. Original synthetic controls cover tempo dots, paired equation strokes, and a compact staff with real musical ink.",
@@ -13230,7 +13268,8 @@
       "stacked_section_tempo_note": "A complete optical equation and its aligned title and bar number can identify the first bar of the following system.",
       "raised_numeric_tempo_note": "Attach optically proved metronome equations above high ledger notes to their written attack.",
       "wrapped_approximate_tempo_note": "Recognize a parenthesized approximate metronome equation inside a printed heading with independent glyph, equals, and digit proof.",
-      "printed_numeric_boundary_note": "Use independently printed equations and their written bar boundaries for named tempos and accelerations after counted rests."
+      "printed_numeric_boundary_note": "Use independently printed equations and their written bar boundaries for named tempos and accelerations after counted rests.",
+      "parallel_interpreter_review": "Namespace-identical outer search with the original lower and elevated owner paths."
     },
     "TempoEquationInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TempoEquationInk.java",

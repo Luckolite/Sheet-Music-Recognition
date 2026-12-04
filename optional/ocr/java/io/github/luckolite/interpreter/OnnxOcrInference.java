@@ -20,10 +20,6 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
             "eb51cd1c2164b2db1fa342cb2d4ca41760f3a0f5c49ce11133886e674ef43c7f";
     private static final String WINDOWS_DETECTOR_LIBRARY_SHA =
             "8c1ee63c6529d4f7eced11719fa23a0badd63915924e1282f68b54d6deab9d10";
-    private static final String DETECTOR_V4_SHA =
-            "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9";
-    private static final String DETECTOR_V5_SHA =
-            "4d97c44a20d30a81aad087d6a396b08f786c4635742afc391f6621f5c6ae78ae";
     private static final String FUSED_DETECTOR_SHA =
             "60a49903b55f3333ffe3bfc9b52fc93d791a4b9bf33d7373387924abfd18f1d4";
 
@@ -70,33 +66,28 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
         boolean fusedDetector = !recognizerOnly && OnnxOcrSessionCalls.verify(
                 detectorPath,
                 detectorLibrary == null
-                        ? Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA)
+                        ? Set.of(OnnxOcrSessionCalls.STOCK_DETECTOR_V4_SHA, OnnxOcrSessionCalls.STOCK_DETECTOR_V5_SHA)
                         : packedLibrary == null
                                 ? Set.of(FUSED_DETECTOR_SHA)
-                                : Set.of(DETECTOR_V4_SHA, DETECTOR_V5_SHA, FUSED_DETECTOR_SHA))
+                                : Set.of(OnnxOcrSessionCalls.STOCK_DETECTOR_V4_SHA, OnnxOcrSessionCalls.STOCK_DETECTOR_V5_SHA, FUSED_DETECTOR_SHA))
                 .equals(FUSED_DETECTOR_SHA);
         OnnxOcrSessionCalls.verify(
                 recognizerPath,
                 Set.of(packedLibrary == null
-                        ? "b20bd37c168a570f583afbc8cd7925603890efbcdc000a59e22c269d160b5f5a"
+                        ? OnnxOcrSessionCalls.STOCK_RECOGNIZER_SHA
                         : "751b79329b420192022f8e9901bbdb243c60efa627f8abbc9d08b6fb4b47f740"));
         OnnxOcrSessionCalls.verify(
                 recognizerPath + ".dictionary",
-                Set.of("1169fb297871f7a14d6a0f20c14af56de789c48b170e59dfb66950448e31c062"));
+                Set.of(OnnxOcrSessionCalls.STOCK_DICTIONARY_SHA));
         OrtSession openedDetector = null, openedRecognizer = null;
         OrtSession.SessionOptions packedOptions = null, registeredDetectorOptions = null;
         try {
             try (var options = new OrtSession.SessionOptions()) {
-                options.setIntraOpNumThreads(2);
-                options.setInterOpNumThreads(1);
-                // Keep spinning during a run, then release idle workers between runs.
-                options.addConfigEntry("session.force_spinning_stop", "1");
+                OnnxOcrSessionCalls.configureCpuThreads(options, 2);
                 if (!recognizerOnly) {
                     if (fusedDetector) {
                         registeredDetectorOptions = new OrtSession.SessionOptions();
-                        registeredDetectorOptions.setIntraOpNumThreads(2);
-                        registeredDetectorOptions.setInterOpNumThreads(1);
-                        registeredDetectorOptions.addConfigEntry("session.force_spinning_stop", "1");
+                        OnnxOcrSessionCalls.configureCpuThreads(registeredDetectorOptions, 2);
                         pinLibrary(detectorLibrary);
                         registeredDetectorOptions.registerCustomOpLibrary(detectorLibrary);
                     }
@@ -108,9 +99,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
                     openedRecognizer = environment.createSession(recognizerPath, options);
                 } else {
                     packedOptions = new OrtSession.SessionOptions();
-                    packedOptions.setIntraOpNumThreads(4);
-                    packedOptions.setInterOpNumThreads(1);
-                    packedOptions.addConfigEntry("session.force_spinning_stop", "1");
+                    OnnxOcrSessionCalls.configureCpuThreads(packedOptions, 4);
                     packedOptions.setMemoryPatternOptimization(false);
                     pinLibrary(packedLibrary);
                     packedOptions.registerCustomOpLibrary(packedLibrary);

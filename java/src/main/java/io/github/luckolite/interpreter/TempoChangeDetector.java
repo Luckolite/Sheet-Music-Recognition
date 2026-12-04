@@ -8,13 +8,18 @@ import java.util.List;
 
 /** Conservative detector for printed note-equals-number tempo marks. */
 final class TempoChangeDetector {
-    static final boolean PROVES_SPLIT_DECIMALS = false;
-    static final boolean CHECKS_LOW_RATE_TWICE = false;
-    static final boolean ACCEPTS_ROOT_EQUALS = false;
-    static final boolean SKIPS_EMPTY_TEMPO_SEARCH = true;
+    static final boolean PROVES_SPLIT_DECIMALS = PrintedTempoSpanPolicy.PROVES_SPLIT_DECIMALS;
+    static final boolean CHECKS_LOW_RATE_TWICE = PrintedTempoSpanPolicy.CHECKS_LOW_RATE_TWICE;
+    static final boolean ACCEPTS_ROOT_EQUALS = PrintedTempoSpanPolicy.ACCEPTS_ROOT_EQUALS;
+    static final boolean SKIPS_EMPTY_TEMPO_SEARCH = PrintedTempoSpanPolicy.SKIPS_EMPTY_TEMPO_SEARCH;
 
     static final java.util.regex.Pattern ISOLATED_DIGITS =
             java.util.regex.Pattern.compile("([0-9]{2,3})[)\\]]?");
+    static final java.util.regex.Pattern APPROXIMATE_EQUATION =
+                java.util.regex.Pattern.compile(
+                        "^[♩♪♫♬√J.•]?\\s*=\\s*(?:ca\\.?|c\\.|circa|~|\u2248)\\s*([0-9]{2,3})$",
+                        java.util.regex.Pattern.CASE_INSENSITIVE);
+
     static final java.util.regex.Pattern DECIMAL_EQUATION =
             java.util.regex.Pattern.compile("^[Jj♩♪.]?\\s*=\\s*([0-9]{2,3})\\.([0-9]{1,17})$");
     static final java.util.regex.Pattern RANGE_EQUATION =
@@ -51,7 +56,11 @@ final class TempoChangeDetector {
             java.util.Map<MeasureNumberReconciler.NumberToken, Integer> provedEquals,
             java.util.Map<MeasureNumberReconciler.NumberToken, Double> decimalRates,
             TempoDirectionGeometry geometry) {
-        return TempoEquationDetection.detectProved(tokens, gray, width, height, measures, provedEquals, decimalRates, geometry, null, List.of(), null, null, null);
+        return TempoEquationDetection.detectProved(tokens, gray, width, height, measures, provedEquals, decimalRates,
+                geometry, null, List.of(),
+                PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT ? java.util.Set.of() : null,
+                PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT ? List.of() : null,
+                PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT ? List.of() : null);
     }
 
     static final java.util.regex.Pattern NAMED_TEMPO_HEADING =
@@ -84,15 +93,31 @@ final class TempoChangeDetector {
                     digits, gray, width, height, equals, 165, digitHeight, dark)
                     || Math.abs(light[2] - dark[2]) > 2 || Math.abs(light[7] - dark[7]) > 2) continue;
             double bpm = pulse * token.value();
-            var note = highTempoOwner(score, staffs, light[2], light[7], width, height);
-            if (note == null || score.tempoChanges().stream()
-                    .anyMatch(mark -> mark.measureIndex() == note.measureIndex() && mark.bpm() == bpm)) continue;
+            RaisedTempoOwner owner;
+            ScoreNoteEvent note;
+            if (PrintedTempoSpanPolicy.RESTORES_ELEVATED_OPENINGS) {
+                owner = highTempoOwner(score, staffs, gray, light[2], light[7], width, height);
+                if (owner == null) continue;
+                note = owner.note();
+                if (score.tempoChanges().stream()
+                        .anyMatch(mark -> mark.measureIndex() == note.measureIndex() && mark.bpm() == bpm)) continue;
+            } else {
+                note = highTempoOwner(score, staffs, light[2], light[7], width, height);
+                if (note == null || score.tempoChanges().stream()
+                        .anyMatch(mark -> mark.measureIndex() == note.measureIndex() && mark.bpm() == bpm)) continue;
+            }
             float beats = meter.beatsInMeasure(note.measureIndex());
             if (!Float.isFinite(beats) || beats <= 0) continue;
             try (var timing = ScoreNoteTiming.beginTimingSession(score)) {
                 var placement = ScoreNoteTiming.writtenPlacement(note, score.notes(), beats).orElse(null);
-                if (placement == null || placement.grace() || placement.onsetBeats() < 0
-                        || placement.onsetBeats() >= beats) continue;
+                if (PrintedTempoSpanPolicy.RESTORES_ELEVATED_OPENINGS) {
+                    if (placement == null || placement.grace() || placement.onsetBeats() < 0
+                            || placement.onsetBeats() >= beats
+                            || owner.requiresBarStart() && placement.onsetBeats() != 0) continue;
+                } else {
+                    if (placement == null || placement.grace() || placement.onsetBeats() < 0
+                            || placement.onsetBeats() >= beats) continue;
+                }
                 var change = new ScoreTempoChange(note.measureIndex(),
                         (float) (placement.onsetBeats() / beats), bpm, pulse);
                 if (!added.contains(change)) added.add(change);
@@ -104,6 +129,58 @@ final class TempoChangeDetector {
                 .thenComparingDouble(ScoreTempoChange::positionInMeasure));
         return score.withTempoChanges(added);
     }
+
+    private record RaisedTempoOwner(ScoreNoteEvent note, boolean requiresBarStart) {}
+
+    private static RaisedTempoOwner highTempoOwner(
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] gray, int glyphX, int glyphBottom, int width, int height) {
+        RaisedTempoOwner selected = null;
+        float nearest = Float.POSITIVE_INFINITY;
+        boolean ambiguous = false;
+        for (var staff : staffs) {
+            float gap = staff.gap();
+            float clearance = staff.top() - glyphBottom;
+            if (gap < 6 || clearance < gap * 6.25f || clearance > gap * 13) continue;
+            float center = (staff.top() + staff.bottom()) * .5f / height;
+            for (var note : score.notes()) {
+                if (note.staffIndex() != staff.index() || note.staffCount() != staff.count()
+                        || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()) continue;
+                var bar = score.measures().get(note.measureIndex());
+                float y = note.pageY() * height;
+                float elevation = staff.top() - y;
+                if (center < bar.top() || center > bar.bottom()
+                        || elevation < gap * 3.25f || y - glyphBottom < gap * 1.5f
+                        || y - glyphBottom > gap * 6) continue;
+                float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+                if (x < glyphX - gap * .3f || x - glyphX > gap * 2.4f) continue;
+                boolean closerToStaff = clearance < gap * 7 || elevation < gap * 4;
+                if (closerToStaff) {
+                    // A closer equation must sit over the opening of a bar with proved staff rails.
+                    float edge = bar.left() * width;
+                    if (staff.index() != 0 || x - edge > gap * 1.9f
+                            || glyphX < edge - gap * .3f || glyphX - edge > gap * 1.5f
+                            || Math.abs(x - glyphX) > gap * 1.2f
+                            || PrintedDirectionStaff.printedRules(
+                                    gray, width, height, x, staff.bottom(), gap) == null) continue;
+                }
+                float distance = Math.abs(x - glyphX);
+                if (distance < nearest - 1) {
+                    selected = new RaisedTempoOwner(note, closerToStaff);
+                    nearest = distance;
+                    ambiguous = false;
+                } else if (Math.abs(distance - nearest) <= 1
+                        && (note.measureIndex() != selected.note().measureIndex()
+                            || note.staffIndex() != selected.note().staffIndex()
+                            || Math.abs(note.positionInMeasure()
+                                    - selected.note().positionInMeasure()) > .003f)) {
+                    ambiguous = true;
+                }
+            }
+        }
+        return ambiguous ? null : selected;
+    }
+
 
     private static ScoreNoteEvent highTempoOwner(
             ScorePageInterpretation score, List<PlayingTechniqueDetector.Staff> staffs,
@@ -169,14 +246,22 @@ final class TempoChangeDetector {
             int width,
             int height,
             List<MeasureRegion> measures, List<BeatGlyph> beatGlyphs) {
+        if (PrintedTempoSpanPolicy.PASSES_NOTE_CONTEXT) {
+            return detectWithWords(tokens, words, gray, width, height, measures, beatGlyphs,
+                    List.of(), List.of());
+        }
         return TempoEquationDetection.detectWithWords(tokens, words, gray, width, height, measures, beatGlyphs,
                 null, null);
     }
 
-    static final java.util.regex.Pattern APPROXIMATE_EQUATION =
-            java.util.regex.Pattern.compile(
-                        "^[♩♪♫♬√J.•]?\\s*=\\s*(?:ca\\.?|c\\.|circa|~|\u2248)\\s*([0-9]{2,3})$",
-                        java.util.regex.Pattern.CASE_INSENSITIVE);
+    static List<ScoreTempoChange> detectWithWords(
+            List<MeasureNumberReconciler.NumberToken> tokens,
+            List<PlayingTechniqueDetector.Word> words,
+            byte[] gray, int width, int height, List<MeasureRegion> measures,
+            List<BeatGlyph> beatGlyphs, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests) {
+        return TempoEquationDetection.detectWithWords(tokens, words, gray, width, height, measures, beatGlyphs,
+                notes, rests);
+    }
 
     record TempoRange(MeasureNumberReconciler.NumberToken lower, int equalsLeft) { }
 
