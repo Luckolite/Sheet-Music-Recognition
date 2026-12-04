@@ -1204,7 +1204,7 @@ final class PrintedCadenceDurations {
         var strip = new byte[span * (bottom - top)];
         for (int y = top; y < bottom; y++)
             System.arraycopy(gray, y * width + x, strip, (y - top) * span, span);
-        var rails = StaffPitchTrack.broadStraightPitch(strip, span, bottom - top, hint - top, gap, false);
+        var rails = StaffPitchRasterEvidence.broadStraightPitch(strip, span, bottom - top, hint - top, gap, false);
         if (rails != null) rails[0] += top;
         return rails;
     }

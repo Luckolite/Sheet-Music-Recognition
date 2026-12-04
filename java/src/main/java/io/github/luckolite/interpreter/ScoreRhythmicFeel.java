@@ -19,6 +19,11 @@ public final class ScoreRhythmicFeel {
     private static final Pattern SWING = Pattern.compile(
             "(?:swing\\s+(?:8ths?|eighths?)(?:\\s+[a-z♩♪♫.]?\\s*=\\s*\\d{2,3})?"
                     + "|rock\\s+swing|(?:back|return)\\s+to\\s+swing)[.!]?");
+    // OCR can fuse the opening tempo and engraving equation with the parenthetical caption.
+    private static final Pattern MELODY_SHUFFLE = RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE ? Pattern.compile(
+            "(?:(?:[a-z♩♪♫.]\\s*=\\s*\\d{2,3}\\s*;\\s*[a-z♩♪♫.=\\s]{1,18})?\\s*"
+                    + "\\(shuffle\\s+feel\\s+only\\s+on\\s+the\\s+melody\\s+line\\)"
+                    + "|shuffle\\s+feel\\s+only\\s+on\\s+the\\s+melody\\s+line)[.!]?") : null;
     private static final Pattern STRAIGHT = Pattern.compile(
             "(?:play\\s+straight|straight\\s+(?:8ths?|eighths?))[.!]?");
 
@@ -36,29 +41,51 @@ public final class ScoreRhythmicFeel {
     private ScoreRhythmicFeel() {}
 
     private static Feel parse(String printed) {
-        String text = printed.stripLeading();
-        if (text.isEmpty()) return null;
-        char initial = Character.toLowerCase(text.charAt(0));
-        if (initial != 's' && initial != 'r' && initial != 'b' && initial != 'p') return null;
-        text = text.stripTrailing().toLowerCase(Locale.ROOT);
-        if (initial != 'p' && SWING.matcher(text).matches()) return Feel.SWING;
-        if ((initial == 'p' || initial == 's') && STRAIGHT.matcher(text).matches())
-            return Feel.STRAIGHT;
-        return null;
+        if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
+            String text = printed.strip().toLowerCase(Locale.ROOT);
+            if (SWING.matcher(text).matches() || MELODY_SHUFFLE.matcher(text).matches()) return Feel.SWING;
+            if (STRAIGHT.matcher(text).matches()) return Feel.STRAIGHT;
+            return null;
+        } else {
+            String text = printed.stripLeading();
+            if (text.isEmpty()) return null;
+            char initial = Character.toLowerCase(text.charAt(0));
+            if (initial != 's' && initial != 'r' && initial != 'b' && initial != 'p') return null;
+            text = text.stripTrailing().toLowerCase(Locale.ROOT);
+            if (initial != 'p' && SWING.matcher(text).matches()) return Feel.SWING;
+            if ((initial == 'p' || initial == 's') && STRAIGHT.matcher(text).matches())
+                return Feel.STRAIGHT;
+            return null;
+        }
     }
 
     /** Validate the original caption when loading a persisted or projected direction. */
     public static Optional<Feel> read(ScoreExpressiveEvent event) {
-        String qualifier = event.qualifierText();
-        if ((!Feel.SWING.qualifier.equals(qualifier) && !Feel.STRAIGHT.qualifier.equals(qualifier))
-                || event.kind() != ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
-                || event.scope() != ScoreExpressiveEvent.Scope.SCORE
-                || event.start().filter(anchor -> anchor.quarterBeatOffset() == 0).isEmpty())
-            return Optional.empty();
+        String qualifier;
+        if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
+            if (event.kind() != ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
+                    || event.start().filter(anchor -> anchor.quarterBeatOffset() == 0).isEmpty())
+                return Optional.empty();
+        } else {
+            qualifier = event.qualifierText();
+            if ((!Feel.SWING.qualifier.equals(qualifier) && !Feel.STRAIGHT.qualifier.equals(qualifier))
+                    || event.kind() != ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
+                    || event.scope() != ScoreExpressiveEvent.Scope.SCORE
+                    || event.start().filter(anchor -> anchor.quarterBeatOffset() == 0).isEmpty())
+                return Optional.empty();
+        }
         for (var evidence : event.evidence()) {
             if (!SOURCE.equals(evidence.sourceId())) continue;
             var feel = parse(evidence.printedText());
-            if (feel != null && feel.qualifier.equals(qualifier)) return Optional.of(feel);
+            if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
+                if (feel == null || !feel.qualifier.equals(event.qualifierText())) continue;
+                boolean solo = MELODY_SHUFFLE.matcher(evidence.printedText().strip().toLowerCase(Locale.ROOT)).matches();
+                if (solo ? event.scope() == ScoreExpressiveEvent.Scope.PART
+                        && event.staffIndex() == 0 && event.staffCount() == 1
+                        : event.scope() == ScoreExpressiveEvent.Scope.SCORE) return Optional.of(feel);
+            } else {
+                if (feel != null && feel.qualifier.equals(qualifier)) return Optional.of(feel);
+            }
         }
         return Optional.empty();
     }
@@ -66,8 +93,8 @@ public final class ScoreRhythmicFeel {
     static List<ScoreExpressiveEvent> capture(
             ScorePageInterpretation score, List<PlayingTechniqueDetector.Word> words,
             List<PlayingTechniqueDetector.Staff> staffs, int width, int height) {
-        TreeMap<Integer, ScoreExpressiveEvent> changes = null;
-        HashSet<Integer> ambiguous = null;
+        TreeMap<Integer, ScoreExpressiveEvent> changes = RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE ? new TreeMap<>() : null;
+        HashSet<Integer> ambiguous = RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE ? new HashSet<>() : null;
         for (var word : words) {
             if (word == null || word.text() == null) continue;
             var feel = parse(word.text());
@@ -75,25 +102,33 @@ public final class ScoreRhythmicFeel {
                     || word.bottom() > 1 || word.top() < 0
                     || !(word.left() < word.right()) || !(word.top() < word.bottom())) continue;
             var binding = RhythmicFeelBarline.bind(score.measures(), staffs, word, width, height);
-            if (binding == null || ambiguous != null && ambiguous.contains(binding.measure())) continue;
-            if (changes == null) changes = new TreeMap<>();
+            if (binding == null || (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE
+                    ? ambiguous.contains(binding.measure())
+                    : ambiguous != null && ambiguous.contains(binding.measure()))) continue;
+            if (!RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE && changes == null) changes = new TreeMap<>();
             var staff = binding.staff();
+            boolean solo;
+            if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
+                solo = MELODY_SHUFFLE.matcher(word.text().strip().toLowerCase(Locale.ROOT)).matches();
+                if (solo && staff.count() != 1) continue;
+            }
             var event = new ScoreExpressiveEvent(
                     SOURCE + ":" + binding.measure() + ":" + feel.name(),
                     ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION,
                     Optional.of(new ScoreAnchor(binding.measure(), 0)), Optional.empty(),
-                    ScoreExpressiveEvent.Scope.SCORE, staff.index(), staff.count(),
+                    RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE && solo ? ScoreExpressiveEvent.Scope.PART : ScoreExpressiveEvent.Scope.SCORE,
+                    staff.index(), staff.count(),
                     Optional.empty(), ScoreExpressiveEvent.Strength.UNSPECIFIED, feel.qualifier,
                     List.of(new ScoreExpressiveEvent.Evidence(
                             SOURCE, 0, word.left(), staff.index(), staff.count(), word.text())));
             var previous = changes.putIfAbsent(binding.measure(), event);
             if (previous != null && !previous.qualifierText().equals(event.qualifierText())) {
                 changes.remove(binding.measure());
-                if (ambiguous == null) ambiguous = new HashSet<>();
+                if (!RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE && ambiguous == null) ambiguous = new HashSet<>();
                 ambiguous.add(binding.measure());
             }
         }
-        return changes == null ? List.of() : List.copyOf(changes.values());
+        return !RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE && changes == null ? List.of() : List.copyOf(changes.values());
     }
 
     public static boolean hasSwing(List<ScoreExpressiveEvent> expressions) {
@@ -104,6 +139,13 @@ public final class ScoreRhythmicFeel {
     }
 
     public record Interval(double start, double end) {}
+
+    private record Change(Feel feel, boolean solo) {
+        Change merge(Change other) {
+            if (feel != other.feel) return new Change(Feel.STRAIGHT, false);
+            return new Change(feel, solo && other.solo);
+        }
+    }
 
     private record Pulse(int measure, int staff, int index) {}
 
@@ -118,29 +160,47 @@ public final class ScoreRhythmicFeel {
     public static Map<Integer, Interval> swingPairs(
             List<ScoreNavigationNoteProjection.SourceNote> sounding, List<ScoreNoteEvent> written,
             ScoreMeterMap meter, List<ScoreExpressiveEvent> expressions) {
-        return swingPairs(sounding, written, meter, expressions, ignored -> true);
+        return swingPairs(sounding, written, meter, expressions, RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE ? null : ignored -> true);
     }
 
     public static Map<Integer, Interval> swingPairs(
             List<ScoreNavigationNoteProjection.SourceNote> sounding, List<ScoreNoteEvent> written,
             ScoreMeterMap meter, List<ScoreExpressiveEvent> expressions, IntPredicate eligible) {
-        TreeMap<Integer, Feel> changes = null;
-        for (var event : expressions) {
-            var feel = read(event);
-            if (feel.isEmpty()) continue;
-            if (changes == null) changes = new TreeMap<>();
-            changes.merge(event.start().orElseThrow().measureIndex(), feel.orElseThrow(),
-                    (old, next) -> old == next ? old : Feel.STRAIGHT);
+        TreeMap<Integer, Change> scoped;
+        TreeMap<Integer, Feel> changes;
+        if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
+            scoped = new TreeMap<Integer, Change>();
+            for (var event : expressions)
+                read(event).ifPresent(feel -> scoped.merge(event.start().orElseThrow().measureIndex(),
+                        new Change(feel, event.scope() == ScoreExpressiveEvent.Scope.PART), Change::merge));
+            if (scoped.values().stream().noneMatch(change -> change.feel() == Feel.SWING)) return Map.of();
+        } else {
+            changes = null;
+            for (var event : expressions) {
+                var feel = read(event);
+                if (feel.isEmpty()) continue;
+                if (changes == null) changes = new TreeMap<>();
+                changes.merge(event.start().orElseThrow().measureIndex(), feel.orElseThrow(),
+                        (old, next) -> old == next ? old : Feel.STRAIGHT);
+            }
+            if (changes == null || !changes.containsValue(Feel.SWING)) return Map.of();
         }
-        if (changes == null || !changes.containsValue(Feel.SWING)) return Map.of();
         var pulses = new HashMap<Pulse, Pair>();
         for (var sound : sounding) {
             var note = written.get(sound.sourceIndex());
-            var feel = changes.floorEntry(note.measureIndex());
-            if (feel == null || feel.getValue() != Feel.SWING || !eligible.test(sound.sourceIndex())
-                    || note.tupletDivisor() != 1
-                    || note.tiedFromPrevious() || note.boundaryTies() != 0
-                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
+                var feel = scoped.floorEntry(note.measureIndex());
+                if (feel == null || feel.getValue().feel() != Feel.SWING || note.tupletDivisor() != 1
+                        || feel.getValue().solo() && (note.staffIndex() != 0 || note.staffCount() != 1)
+                        || note.tiedFromPrevious() || note.boundaryTies() != 0
+                        || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            } else {
+                var feel = changes.floorEntry(note.measureIndex());
+                if (feel == null || feel.getValue() != Feel.SWING || !eligible.test(sound.sourceIndex())
+                        || note.tupletDivisor() != 1
+                        || note.tiedFromPrevious() || note.boundaryTies() != 0
+                        || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            }
             double barStart = meter.startBeat(note.measureIndex());
             double barLength = meter.beatsInMeasure(note.measureIndex());
             double start = sound.startBeat() - barStart, end = sound.endBeat() - barStart;

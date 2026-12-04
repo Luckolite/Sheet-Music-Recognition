@@ -14528,7 +14528,7 @@ final class OmrScoreInterpreter {
         for (Staff staff : staffs) {
             if (!staff.printedPhase && !staff.printedSlope) {
                 float[] straight =
-                        StaffPitchTrack.straightPitch(
+                        StaffPitchRasterEvidence.straightPitch(
                                 labels, gray, width, height, staff.pitchBottom, staff.pitchGap);
                 if (straight != null) {
                     staff.pitchBottom = straight[0];
@@ -15178,7 +15178,7 @@ final class OmrScoreInterpreter {
             // even on a skewed scan; beams do not. Do not let such a candidate
             // move the pitch reference by an entire staff gap.
             int before = first + start - 1, after = first + end + 1;
-            if (RawStaffLineDetector.peakHasThinSupport(gray, width, offset + (first + peak) * stride,
+            if (RawStaffRasterSupport.peakHasThinSupport(gray, width, offset + (first + peak) * stride,
                     before < 0 ? -1 : offset + before * stride,
                     after >= height ? -1 : offset + after * stride, requiredSupport)) continue;
             int thinColumns = 0, maxThickness = Math.max(3, Math.round(raw.gap() * .4f));
@@ -15287,7 +15287,7 @@ final class OmrScoreInterpreter {
             int stripWidth, Staff staff) {
         int offset = top * width + left;
         int maxThickness = Math.max(3, Math.round(staff.gap * .4f));
-        int[] thinStrength = RawStaffLineDetector.thinRowStrength(
+        int[] thinStrength = RawStaffRasterSupport.thinRowStrength(
                 gray, offset, width, stripWidth, height, maxThickness);
         float[] best = null;
         float distance = Float.MAX_VALUE;
@@ -15329,7 +15329,7 @@ final class OmrScoreInterpreter {
                 // A linear prediction that rounds to the same row at both ends stays there.
                 if (x <= width - Long.BYTES
                         && Math.round(base + slope * (x + 7 - halfWidth)) == center) {
-                    columns += RawStaffLineDetector.darkColumns(gray, first * width + x,
+                    columns += RawStaffRasterSupport.darkColumns(gray, first * width + x,
                             width, last - first + 1);
                     x += Long.BYTES;
                 } else {
@@ -32250,7 +32250,7 @@ final class OmrScoreInterpreter {
             boolean shiftedGap = Math.abs(complete[1] - gap) > gap * .04f;
             if (shiftedRule || shiftedGap) {
                 // Verify the five original rules once when either the phase or spacing changed.
-                float[] broad = StaffPitchTrack.broadStraightPitch(
+                float[] broad = StaffPitchRasterEvidence.broadStraightPitch(
                         gray, width, height, referenceBottom, gap, false);
                 if (broad != null && (shiftedRule || Math.abs(complete[1] - broad[1]) > gap * .035f))
                     return broad;

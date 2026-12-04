@@ -18,7 +18,7 @@ public class TupletBlankRowTest {
         Arrays.fill(pixels, (byte)255);
         for (int y=0;y<rows.length;y++) for (int x=0;x<width;x++)
             if (rows[y].charAt(x)=='#') pixels[y*width+x]=0;
-        var matcher = TripletRhythmDetector.class.getDeclaredMethod("looksLikeThree",
+        var matcher = TupletNumeralShapes.class.getDeclaredMethod("looksLikeThree",
                 byte[].class,int.class,int.class,int.class,int.class,int.class);
         matcher.setAccessible(true);
         assertFalse((boolean)matcher.invoke(null,pixels,width,0,0,width,rows.length));

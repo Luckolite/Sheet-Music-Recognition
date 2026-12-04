@@ -54,7 +54,7 @@ public class TupletRecoveryConsistencyTest {
         var constructor=glyphClass.getDeclaredConstructor(int.class,int.class,int.class,int.class);
         constructor.setAccessible(true);
         Object glyph=constructor.newInstance(119,145,130,166);
-        var method=TripletRhythmDetector.class.getDeclaredMethod("validNumeralContext",
+        var method=TupletNumeralSearch.class.getDeclaredMethod("validNumeralContext",
                 byte[].class,int.class,int.class,glyphClass,float.class,float.class,float.class,int.class);
         method.setAccessible(true);
         assertFalse((boolean)method.invoke(null,staffScene(false),400,240,glyph,100f,150f,12f,3));

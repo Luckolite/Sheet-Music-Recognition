@@ -15,13 +15,13 @@ import java.util.Map;
 
 /** Recovers long five-line staffs directly from page pixels when the semantic mask is incomplete. */
 final class RawStaffLineDetector {
-    private static final int DARK = 170;
+    static final int DARK = 170;
     private static final VarHandle GRAY_WORDS =
             MethodHandles.byteArrayViewVarHandle(long[].class, ByteOrder.nativeOrder());
-    private static final long BYTE_HIGH_BITS = 0x8080808080808080L;
+    static final long BYTE_HIGH_BITS = 0x8080808080808080L;
     // Two set upper bits in every byte prove every sample is at least 192.
     private static final long BRIGHT_BLOCK_MASK = 0xc0c0c0c0c0c0c0c0L;
-    private static final long BRIGHT_LOW_BITS = 0x0101010101010101L * (DARK + 1 - 128);
+    static final long BRIGHT_LOW_BITS = 0x0101010101010101L * (DARK + 1 - 128);
 
     private RawStaffLineDetector() {}
 
@@ -39,7 +39,7 @@ final class RawStaffLineDetector {
         }
     }
 
-    private record Candidate(int[] rows, float gap, float score) {}
+    record Candidate(int[] rows, float gap, float score) {}
     private record RuleProbe(int row, int flank, int minimumRun) {}
     private static final Comparator<Candidate> BY_DESCENDING_SCORE =
             Comparator.comparingDouble(Candidate::score).reversed();
@@ -88,13 +88,8 @@ final class RawStaffLineDetector {
         return List.copyOf(copy);
     }
 
-    private static long darkPixels(byte[] gray, int at) {
-        return darkLanes((long) GRAY_WORDS.get(gray, at));
-    }
-
-    private static long darkLanes(long word) {
-        // Set each high bit before subtracting so no byte can borrow from its neighbor.
-        return ~(((word | BYTE_HIGH_BITS) - BRIGHT_LOW_BITS) & word) & BYTE_HIGH_BITS;
+    static long darkPixels(byte[] gray, int at) {
+        return RawStaffRasterSupport.darkLanes((long) GRAY_WORDS.get(gray, at));
     }
 
     static int countDarkRow(byte[] gray, int start, int width) {
@@ -107,74 +102,13 @@ final class RawStaffLineDetector {
             if (DARK < 192
                     && (first & second & third & fourth & BRIGHT_BLOCK_MASK) == BRIGHT_BLOCK_MASK)
                 continue;
-            strength += Long.bitCount(darkLanes(first)) + Long.bitCount(darkLanes(second))
-                    + Long.bitCount(darkLanes(third)) + Long.bitCount(darkLanes(fourth));
+            strength += Long.bitCount(RawStaffRasterSupport.darkLanes(first)) + Long.bitCount(RawStaffRasterSupport.darkLanes(second))
+                    + Long.bitCount(RawStaffRasterSupport.darkLanes(third)) + Long.bitCount(RawStaffRasterSupport.darkLanes(fourth));
         }
         for (; at <= end - Long.BYTES; at += Long.BYTES)
             strength += Long.bitCount(darkPixels(gray, at));
         for (; at < end; at++) {
             strength += ((gray[at] & 0xff) - (DARK + 1)) >>> 31;
-        }
-        return strength;
-    }
-
-    /** Count supported columns in an eight-column window around a predicted rule. */
-    static int darkColumns(byte[] gray, int at, int stride, int rows) {
-        long ink = 0;
-        for (int i = 0; i < rows && ink != BYTE_HIGH_BITS; i++, at += stride)
-            ink |= darkPixels(gray, at);
-        return Long.bitCount(ink);
-    }
-
-    /** A dark peak bounded by paper on both sides belongs to the measured thin band. */
-    static boolean peakHasThinSupport(byte[] gray, int width, int peak, int above, int below,
-            float required) {
-        int hits = 0, x = 0;
-        for (; x <= width - Long.BYTES; x += Long.BYTES) {
-            long dark = darkPixels(gray, peak + x);
-            if (above >= 0) dark &= ~darkPixels(gray, above + x);
-            if (below >= 0) dark &= ~darkPixels(gray, below + x);
-            hits += Long.bitCount(dark);
-            if (hits >= required) return true;
-            if (hits + (width - x - Long.BYTES) < required) return false;
-        }
-        for (; x < width; x++)
-            if ((gray[peak + x] & 255) <= DARK
-                    && (above < 0 || (gray[above + x] & 255) > DARK)
-                    && (below < 0 || (gray[below + x] & 255) > DARK)) hits++;
-        return hits >= required;
-    }
-
-    /** Count pixels in short vertical runs, clipping each run at the strip boundaries. */
-    static int[] thinRowStrength(byte[] gray, int offset, int stride, int width, int height,
-            int maximumThickness) {
-        int[] strength = new int[height];
-        long[] ink = new long[height];
-        int x = 0;
-        for (; x <= width - Long.BYTES; x += Long.BYTES) {
-            for (int y = 0, at = offset + x; y < height; y++, at += stride)
-                ink[y] = darkPixels(gray, at);
-            long thick = 0;
-            for (int y = 0; y < height; y++) {
-                long row = ink[y];
-                thick &= row;
-                if (y < height - maximumThickness) {
-                    long continuing = row & ~thick;
-                    for (int i = 1; continuing != 0 && i <= maximumThickness; i++)
-                        continuing &= ink[y + i];
-                    thick |= continuing;
-                }
-                strength[y] += Long.bitCount(row & ~thick);
-            }
-        }
-        for (; x < width; x++) {
-            int start = 0;
-            for (int y = 0; y <= height; y++) {
-                if (y < height && (gray[offset + y * stride + x] & 255) <= DARK) continue;
-                if (y - start <= maximumThickness)
-                    for (int row = start; row < y; row++) strength[row]++;
-                start = y + 1;
-            }
         }
         return strength;
     }
@@ -810,33 +744,9 @@ final class RawStaffLineDetector {
                                                         && connectedToStaff(
                                                                 staff, candidates, gray, width, height))
                                                     || (staff.gap() > median * 1.47f
-                                                        && corroboratedLargerStaff(
+                                                        && RawStaffRasterSupport.corroboratedLargerStaff(
                                                                 staff, candidates, median, gray, width))))
                         : null));
-    }
-
-    static boolean corroboratedLargerStaff(
-            StaffLines staff, List<StaffLines> candidates, float median, byte[] gray, int width) {
-        if (staff.gap() <= median * 1.47f || !widePrintedStaff(staff, gray, width)) return false;
-        for (StaffLines peer : candidates) {
-            if (peer == staff || peer.gap() <= median * 1.47f
-                    || Math.abs(peer.gap() - staff.gap()) > staff.gap() * .10f) continue;
-            float separation = Math.max(peer.top() - staff.bottom(), staff.top() - peer.bottom());
-            if (separation > staff.gap() * 4 && widePrintedStaff(peer, gray, width)) return true;
-        }
-        return false;
-    }
-
-    private static boolean widePrintedStaff(StaffLines staff, byte[] gray, int width) {
-        int scanWidth = width / 4;
-        int minimum = Math.round(scanWidth * .80f);
-        for (int row : staff.rows()) {
-            int left = row * width + width / 8;
-            int right = row * width + width * 5 / 8;
-            if (countDarkRow(gray, left, scanWidth) < minimum
-                    || countDarkRow(gray, right, scanWidth) < minimum) return false;
-        }
-        return true;
     }
 
     /** A cue-sized part is real when a printed system rule joins it to another five-line staff. */
@@ -1003,77 +913,9 @@ final class RawStaffLineDetector {
         }
     }
 
-    /** Searches sorted projection peaks and retains the original endpoint and tie order. */
-    private static List<Candidate> unbudgetedStaffCandidates(
-            List<Integer> peaks, int[] strength, int minimumStrength, int height) {
-        var result = new ArrayList<Candidate>();
-        int peakCount = peaks.size();
-        if (peakCount < 5) return result;
-        int[] peakRows = new int[peakCount];
-        for (int i = 0; i < peakCount; i++) peakRows[i] = peaks.get(i);
-        int[] rows = new int[5], rangeStarts = new int[3];
-        float maximumGap = Math.max(40f, height * .035f);
-        float minimumScore = minimumStrength * 4.5f;
-        for (int first = 0; first + 4 < peakCount; first++) {
-            int top = peakRows[first], topStrength = strength[top];
-            rows[0] = top;
-            Arrays.fill(rangeStarts, first + 1);
-            for (int last = first + 4; last < peakCount; last++) {
-                int bottom = peakRows[last];
-                float gap = (bottom - top) / 4f;
-                if (gap < 2.5f) continue;
-                if (gap > maximumGap) break;
-                float tolerance = Math.max(2f, gap * .24f);
-                float error = 0f;
-                int totalStrength = topStrength + strength[bottom];
-                int previousIndex = first;
-                for (int line = 1; line < 4; line++) {
-                    float expected = top + line * gap;
-                    int cursor = rangeStarts[line - 1];
-                    // Reuse the lower bound, correcting for float rounding.
-                    while (cursor > first + 1 && expected - peakRows[cursor - 1] <= tolerance)
-                        cursor--;
-                    while (cursor < last && expected - peakRows[cursor] > tolerance)
-                        cursor++;
-                    rangeStarts[line - 1] = cursor;
-                    int bestIndex = -1, bestRow = -1;
-                    float bestDistance = Float.MAX_VALUE;
-                    for (int index = Math.max(previousIndex + 1, cursor); index < last; index++) {
-                        int row = peakRows[index];
-                        float distance = Math.abs(row - expected);
-                        if (row > expected && (distance > tolerance || distance > bestDistance)) break;
-                        if (distance > tolerance) continue;
-                        if (distance < bestDistance
-                                || (distance == bestDistance && bestIndex >= 0
-                                        && strength[row] > strength[bestRow])) {
-                            bestIndex = index;
-                            bestRow = row;
-                            bestDistance = distance;
-                            // Distinct rows below the float precision boundary cannot tie at zero.
-                            if (distance == 0f && row < (1 << 24) - 1) break;
-                        }
-                    }
-                    if (bestIndex < 0 || last - bestIndex < 4 - line) break;
-                    rows[line] = bestRow;
-                    totalStrength += strength[bestRow];
-                    previousIndex = bestIndex;
-                    error += Math.max(0f, bestDistance - .5f);
-                    if (line == 3) {
-                        float score = totalStrength - error * minimumStrength * .75f;
-                        if (score >= minimumScore) {
-                            rows[4] = bottom;
-                            result.add(new Candidate(rows.clone(), gap, score));
-                        }
-                    }
-                }
-            }
-        }
-        return result;
-    }
-
     private static List<Candidate> staffCandidates(
             List<Integer> peaks, int[] strength, int minimumStrength, int height) {
-        return unbudgetedStaffCandidates(peaks, strength, minimumStrength, height);
+        return RawStaffCandidateSearch.unbudgetedStaffCandidates(peaks, strength, minimumStrength, height);
     }
 
     private static List<Candidate> staffCandidates(
@@ -1083,7 +925,7 @@ final class RawStaffLineDetector {
             int height,
             FaintQuarterRestInk.Budget quarterBudget) {
         if (quarterBudget == null)
-            return unbudgetedStaffCandidates(peaks, strength, minimumStrength, height);
+            return RawStaffCandidateSearch.unbudgetedStaffCandidates(peaks, strength, minimumStrength, height);
         FaintQuarterRestInk.charge(quarterBudget, 1, 0);
 
         List<Candidate> result =

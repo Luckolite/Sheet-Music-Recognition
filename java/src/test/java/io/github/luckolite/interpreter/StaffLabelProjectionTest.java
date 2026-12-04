@@ -53,7 +53,7 @@ public class StaffLabelProjectionTest {
                             for (int row = first; row <= y; row++) expected[row]++;
                     }
                 }
-                assertArrayEquals(expected, RawStaffLineDetector.thinRowStrength(
+                assertArrayEquals(expected, RawStaffRasterSupport.thinRowStrength(
                         gray, offset, stride, width, height, thickness));
             }
         }

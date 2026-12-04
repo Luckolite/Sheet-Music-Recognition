@@ -3326,13 +3326,15 @@
     "ContrastedFourPreservationTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/ContrastedFourPreservationTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/ContrastedFourPreservationTest.java",
-      "source_sha256": "0d5c8b26d8a5ba81d816abfc9660426862f89b8a83358a235f6f3e8a03bc004e",
-      "source_normalized_sha256": "0d5c8b26d8a5ba81d816abfc9660426862f89b8a83358a235f6f3e8a03bc004e",
-      "standalone_sha256": "baf370ac18e78b4eae56a320f42da9dc4ef1cea3a8b9150645b916b056d31b5a",
+      "source_sha256": "2d335f212e844c5aa17114298da64bc6bd24a06276a58cd02abc64a695571992",
+      "source_normalized_sha256": "2d335f212e844c5aa17114298da64bc6bd24a06276a58cd02abc64a695571992",
+      "standalone_sha256": "47d58f62e8cd7894cc5781b56f4a2bfdbd5877e11c5caddccd94d7e38252efd8",
       "license": "Apache-2.0",
       "recognition100_review_note": "Photometric tuplet retries retain independently owned complete original-four contradiction; only contained retry ink from the same full component is refused as three. Typed grace-to-grace slur endpoint fallback requires ordinary end-owner absence, unique grace start, both unchanged strict raw body proofs and existing staff/side/vertical/order/pitch/tie guards. No new contour thresholds, model, audio or wire layout.",
-      "reviewed_app_commit": "2a877be06c1df81e5ecaad9da96abd9ac45486b5",
-      "reviewed_app_state": "Reviewed recognition100 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_app_state": "Reviewed recognition100 source committed; cumulative matched rollout deferred during active goal.",
+      "parallel_interpreter_review": "Direct fixture call retargeted to the shared contrasted tuplet numeral search.",
+      "standalone_normalized_sha256": "47d58f62e8cd7894cc5781b56f4a2bfdbd5877e11c5caddccd94d7e38252efd8"
     },
     "ConvergingStaffStrokes.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ConvergingStaffStrokes.java",
@@ -4213,15 +4215,17 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintDirectionRails.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FaintDirectionRails.java",
       "license": "Apache-2.0",
-      "source_sha256": "aef9235b3ef88d22dbfbe1501576e3ded74428680ab2b786976ad39342fe76bd",
-      "source_normalized_sha256": "aef9235b3ef88d22dbfbe1501576e3ded74428680ab2b786976ad39342fe76bd",
-      "reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
+      "source_sha256": "ebc0808bdfc1459fe8faea673e5d7158f3ccb4e6e080a78f853f022d844c75aa",
+      "source_normalized_sha256": "ebc0808bdfc1459fe8faea673e5d7158f3ccb4e6e080a78f853f022d844c75aa",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
       "scoped_reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
-      "standalone_sha256": "bfe6823dcb40d55742a8a79f0c360f32d3f1bd63457c175056940dab7dbdead4",
+      "standalone_sha256": "fe1cbec0f8f00266319e367ad1ceff4d330a31bed6f6c72e4b995639205e977a",
       "review_note": "Reviewed exposure-invariant bilateral five-rule contrast and exact nonempty printed-column membership; original synthetic regressions contain no private score material.",
       "reviewed_source_state": "Committed app source;236app and224standalone focused tests;actualfive-page native source acceptance. Clocks/modifier bindings and cumulative installed/Hub gates remain open.",
       "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "parallel_interpreter_review": "Direct staff rail call retargeted to shared raw staff raster evidence.",
+      "standalone_normalized_sha256": "fe1cbec0f8f00266319e367ad1ceff4d330a31bed6f6c72e4b995639205e977a"
     },
     "FaintDynamicGlyphComponents.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintDynamicGlyphComponents.java",
@@ -4466,6 +4470,30 @@
       "recognition89_review_note": "Reviewed global contextual changes and namespace twins, procedural original regressions, resource and preservation checks. No private fixtures, model, dependency, wire or audio changes.",
       "reviewed_app_commit": "3462beda0a9bdf64c9c1e1d26986e7fbc6622cf0",
       "reviewed_app_state": "Compatible recognition89 batch committed; cumulative paired rollout deferred during active goal."
+    },
+    "FiniteSlideRasterInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteSlideRasterInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FiniteSlideRasterInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared slide raster components, line geometry and ownership evidence.",
+      "source_sha256": "ad7e05651e9096a39216f8fcfc2e77790f1cc8372e7c7544df2761acb23a130d",
+      "source_normalized_sha256": "ad7e05651e9096a39216f8fcfc2e77790f1cc8372e7c7544df2761acb23a130d",
+      "standalone_sha256": "4cf06649a82354fb7555c58a07c511f816431487223abb922f1b12288ca4e930",
+      "standalone_normalized_sha256": "4cf06649a82354fb7555c58a07c511f816431487223abb922f1b12288ca4e930"
+    },
+    "FiniteSlideRasterPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteSlideRasterPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FiniteSlideRasterPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time selection of each build\u2019s existing strided raster and budget paths.",
+      "source_sha256": "d533371daf94145d7a0a4c5bdb7ddd87a8f66cc1d5a5f80f71f90ea60a7d4b0a",
+      "source_normalized_sha256": "d533371daf94145d7a0a4c5bdb7ddd87a8f66cc1d5a5f80f71f90ea60a7d4b0a",
+      "standalone_sha256": "666ac513ce3e28a98e23c702c5cbadd5fb878b50b55c9e32c341f22854c3fd40",
+      "standalone_normalized_sha256": "666ac513ce3e28a98e23c702c5cbadd5fb878b50b55c9e32c341f22854c3fd40"
     },
     "FiniteConnectedSlidePorts.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteConnectedSlidePorts.java",
@@ -8102,17 +8130,19 @@
     },
     "PrintedDirectionStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionStaff.java",
-      "source_sha256": "9d7e77951539f45b7ec4530e74e73644b853e870121a96f6f2b937345c948622",
-      "source_normalized_sha256": "9d7e77951539f45b7ec4530e74e73644b853e870121a96f6f2b937345c948622",
+      "source_sha256": "ebe6619c74fce0737456c2795e708abbb1922d736d5daa7706eeb6af2068cf3b",
+      "source_normalized_sha256": "ebe6619c74fce0737456c2795e708abbb1922d736d5daa7706eeb6af2068cf3b",
       "reviewed_source_state": "working-tree; paired reviewed patch; grouped checks/publication pending",
       "review_note": "Preserve strict local staff proof, then permit independently supported faint five-rail evidence with bounded geometry and agreement across crop widths. When the original owner-required rail fit fails at the unique final written measure, a full-width strict window shifted inside that domain must retain the original query frame, all five query/link rails, unchanged bilateral contrast support and phase agreement. Legacy/interior rail APIs are unchanged.",
-      "reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
       "reviewed_app_base_commit": "51fcc1c40fdaee203d09be6ac848665267f8cec9",
-      "standalone_sha256": "9914384a4bced68b537f8983e3bcbb05d7dd05255ec0133abfea8bcc358d1841",
+      "standalone_sha256": "fb9e881b4f83a753e836d4f5b8221b5ddbec9772ce967a774f64310a4564d53f",
       "scoped_reviewed_app_commit": "8cada5c76f75338925bc8e5e9bffc0a8b464ce67",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedDirectionStaff.java",
       "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "parallel_interpreter_review": "Direct staff rail call retargeted to shared raw staff raster evidence.",
+      "standalone_normalized_sha256": "fb9e881b4f83a753e836d4f5b8221b5ddbec9772ce967a774f64310a4564d53f"
     },
     "PrintedDirectionWordStaff.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionWordStaff.java",
@@ -9356,6 +9386,30 @@
       "reviewed_app_commit": "cddbd144d0d9ee40de9003832da9c0f283f74a93",
       "app_optimization_port_review": "Reviewed standalone prerequisite shared by section-sweep tremolo extraction."
     },
+    "RawStaffCandidateSearch.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffCandidateSearch.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawStaffCandidateSearch.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared unbudgeted raw staff candidate search.",
+      "source_sha256": "32eda0700ff71335cccda3ff40f610da799a4551729d33eb9e05f247dd864785",
+      "source_normalized_sha256": "32eda0700ff71335cccda3ff40f610da799a4551729d33eb9e05f247dd864785",
+      "standalone_sha256": "2b8989a52d29240695d97a86504e478f4dbd9d9073b1fd7e1b5d87c48e0b11bd",
+      "standalone_normalized_sha256": "2b8989a52d29240695d97a86504e478f4dbd9d9073b1fd7e1b5d87c48e0b11bd"
+    },
+    "RawStaffRasterSupport.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffRasterSupport.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawStaffRasterSupport.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared thin-row and rail raster support in the existing staff paths.",
+      "source_sha256": "42b7dae8e43c581a8a3385cff280f0b50188ed8e52286229d1762a6f1ab7af40",
+      "source_normalized_sha256": "42b7dae8e43c581a8a3385cff280f0b50188ed8e52286229d1762a6f1ab7af40",
+      "standalone_sha256": "012f824c36b104af45a4d30986e38833dad6eb26d99384ba5dec457b7b5877e9",
+      "standalone_normalized_sha256": "012f824c36b104af45a4d30986e38833dad6eb26d99384ba5dec457b7b5877e9"
+    },
     "RawStaffLineDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffLineDetector.java",
       "source_sha256": "00288a2ddf2a287743008adca5a9a29bb2b6745a091bbe04f0e1180e133e6168",
@@ -10589,17 +10643,30 @@
       "standalone_sha256": "3245095187ce88d2236e2940c3cd831ff04bbab897c55b3cb740ac47f7b28aeb",
       "standalone_normalized_sha256": "3245095187ce88d2236e2940c3cd831ff04bbab897c55b3cb740ac47f7b28aeb"
     },
+    "RhythmicFeelSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RhythmicFeelSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RhythmicFeelSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time choice preserves melody-only shuffle ownership and the existing scoped and score-wide projection rules.",
+      "source_sha256": "2bf58e052ab628e0458f2a31b26d0653de25ff74d05d799a3b5f0bad76746d5b",
+      "source_normalized_sha256": "2bf58e052ab628e0458f2a31b26d0653de25ff74d05d799a3b5f0bad76746d5b",
+      "standalone_sha256": "816f13d9e0ec84ec7c3ebf799d3748c7784c06b0c3ea79381928606fdc3cb653",
+      "standalone_normalized_sha256": "816f13d9e0ec84ec7c3ebf799d3748c7784c06b0c3ea79381928606fdc3cb653"
+    },
     "ScoreRhythmicFeel.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmicFeel.java",
-      "source_sha256": "15a771a98d66a8088aa95f52b404fb55ac6bcb74efe1e20ac2694e63774a279f",
-      "source_normalized_sha256": "15a771a98d66a8088aa95f52b404fb55ac6bcb74efe1e20ac2694e63774a279f",
-      "reviewed_app_commit": "2f6aa294fbf3bfeaf1dbdb356b3cbb97e4d23530",
+      "source_sha256": "7ab4cb6679ed5e8c319b5b10fa2a2902b4109ce5b47ee3f113f9dc4a3971091e",
+      "source_normalized_sha256": "7ab4cb6679ed5e8c319b5b10fa2a2902b4109ce5b47ee3f113f9dc4a3971091e",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreRhythmicFeel.java",
-      "standalone_sha256": "73c9636b3354a4e86fa0c8909b8a3cabc7acd135549fb2d20dc7efb6a2fb3a82",
-      "standalone_normalized_sha256": "73c9636b3354a4e86fa0c8909b8a3cabc7acd135549fb2d20dc7efb6a2fb3a82",
+      "standalone_sha256": "3c0d30e8e001f048952b34c0c32de3c1127ad522108880680c25cf97a880a0b5",
+      "standalone_normalized_sha256": "3c0d30e8e001f048952b34c0c32de3c1127ad522108880680c25cf97a880a0b5",
       "license": "Apache-2.0",
       "review_note": "Package-only port of printed eighth-note feel capture and exact two-to-one playback pairing. Uses the established framed expressive direction payload.",
-      "rhythmic_feel_review": "Whole-file parity after namespace adaptation. Printed commands use the existing guide expression frame. Paired Android and Windows controls retain ordinary timing and exact staff and note ownership."
+      "rhythmic_feel_review": "Whole-file parity after namespace adaptation. Printed commands use the existing guide expression frame. Paired Android and Windows controls retain ordinary timing and exact staff and note ownership.",
+      "parallel_interpreter_review": "Namespace-identical rhythmic feel capture and projection. The previous source-specific caption and filtering rules remain selected at compile time."
     },
     "ScoreRhythmGeometry.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreRhythmGeometry.java",
@@ -11863,6 +11930,18 @@
       "license": "Apache-2.0",
       "review_note": "Staff-joined compact approaches require one destination, verified five-rule frame, stable bilateral row backgrounds, bounded complete nonclipped residual ownership, and existing head/phrase guards; source-free procedural controls only."
     },
+    "StaffPitchRasterEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchRasterEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffPitchRasterEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared straight-staff pitch geometry and raster corroboration.",
+      "source_sha256": "b4a363ef025bacd87c2d44777947343cfb0ff365e7c2bcb0431df57c8a940f67",
+      "source_normalized_sha256": "b4a363ef025bacd87c2d44777947343cfb0ff365e7c2bcb0431df57c8a940f67",
+      "standalone_sha256": "61dd7c30c80e5e34d26180cf1bacc35aab4443e82fe234f3b97edbe21a8c96b1",
+      "standalone_normalized_sha256": "61dd7c30c80e5e34d26180cf1bacc35aab4443e82fe234f3b97edbe21a8c96b1"
+    },
     "StaffPitchTrack.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffPitchTrack.java",
       "source_sha256": "a400723a9dae85a0530875b387c5afe316a6ea3de88146aa8dad6dfbce652433",
@@ -12340,12 +12419,14 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TerminalDirectionRails.java",
       "license": "Apache-2.0",
       "review_note": "Complete strict terminal written-domain rail window with original nine slopes, three reference shifts, bilateral contrast support and five-rail link to actual query; no private score fixture, model, dependency or format change.",
-      "source_sha256": "fbad844ccc66dec4bc989c2d1f9e593b96ed40c363b64fcd1f9e45d4f553316a",
-      "source_normalized_sha256": "fbad844ccc66dec4bc989c2d1f9e593b96ed40c363b64fcd1f9e45d4f553316a",
-      "standalone_sha256": "d3a493b781103ec9fa393ef4e798815824f1c861a043dc51a9f1278b6c25546c",
+      "source_sha256": "faa76c8ec8b64a71c0571ac9deb91312f3a9e0e507160f5138d3c1b68be1a1ae",
+      "source_normalized_sha256": "faa76c8ec8b64a71c0571ac9deb91312f3a9e0e507160f5138d3c1b68be1a1ae",
+      "standalone_sha256": "633d3d4a6cda78f87e59d0e9b94893301b967781ccc940769d6b9867717a178d",
       "reviewed_source_state": "working-tree; paired reviewed patch; grouped checks/publication pending",
-      "reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "parallel_interpreter_review": "Direct staff rail call retargeted to shared raw staff raster evidence.",
+      "standalone_normalized_sha256": "633d3d4a6cda78f87e59d0e9b94893301b967781ccc940769d6b9867717a178d"
     },
     "TerminatedStemCaretOwnershipTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/TerminatedStemCaretOwnershipTest.java",
@@ -12476,6 +12557,54 @@
       "review_note": "Merge identical shared tremolo facts across retained page projections in stable order; reject conflicting full payloads and preserve strict endpoint and note ownership validation. Original synthetic page projections only; no private score data.",
       "current_source_review": "Package-only equivalent source and original regression reviewed. No recognition model, clock policy, serialization layout, native API or decoder source selection changes."
     },
+    "TupletBracketEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletBracketEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletBracketEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed tuplet bracket ownership and geometry.",
+      "source_sha256": "39b4c57d47cedfb96c7eed7e6b7a537126fe13325821eb0da56a166e3eedd41b",
+      "source_normalized_sha256": "39b4c57d47cedfb96c7eed7e6b7a537126fe13325821eb0da56a166e3eedd41b",
+      "standalone_sha256": "0f6660038c1011f35cd5fe6160feaea2ea992866294b936612884a0c25ba0325",
+      "standalone_normalized_sha256": "0f6660038c1011f35cd5fe6160feaea2ea992866294b936612884a0c25ba0325"
+    },
+    "TupletNumeralOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletNumeralOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletNumeralOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared assignment of printed tuplet numerals to written notes.",
+      "source_sha256": "b9b5cc7eebe55e42fc5a0710f0da7adc8ae61152b8cdfa5e74dbe0b824bd414f",
+      "source_normalized_sha256": "b9b5cc7eebe55e42fc5a0710f0da7adc8ae61152b8cdfa5e74dbe0b824bd414f",
+      "standalone_sha256": "d7403821b8b132edb539ff2418556d1abac58f1f72c1486c5e6b6f0ee1dbc50e",
+      "standalone_normalized_sha256": "d7403821b8b132edb539ff2418556d1abac58f1f72c1486c5e6b6f0ee1dbc50e"
+    },
+    "TupletNumeralSearch.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletNumeralSearch.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletNumeralSearch.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared contrast and local context in tuplet numeral search.",
+      "source_sha256": "ca667317c676eb3ced32e232d8cb3c8cfd25e4804fe02875b751d9bc4105af32",
+      "source_normalized_sha256": "ca667317c676eb3ced32e232d8cb3c8cfd25e4804fe02875b751d9bc4105af32",
+      "standalone_sha256": "639b1a3cde10d956e473edfcd1f0e66afa938e618b43b42aec2d79ad7e917587",
+      "standalone_normalized_sha256": "639b1a3cde10d956e473edfcd1f0e66afa938e618b43b42aec2d79ad7e917587"
+    },
+    "TupletNumeralShapes.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletNumeralShapes.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TupletNumeralShapes.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared raster shape tests for printed tuplet numerals.",
+      "source_sha256": "3614fdb44231739e508e6c099cd3ec8c99cc9b26b2bb48e0d682b4316435dba1",
+      "source_normalized_sha256": "3614fdb44231739e508e6c099cd3ec8c99cc9b26b2bb48e0d682b4316435dba1",
+      "standalone_sha256": "07b7de4c43a19a88825a8a0adfb3b8012a73309bae2073e28e31d02d98262aab",
+      "standalone_normalized_sha256": "07b7de4c43a19a88825a8a0adfb3b8012a73309bae2073e28e31d02d98262aab"
+    },
     "TripletRhythmDetector.java": {
       "repeated_triplet_accidental_spacing_review": {
         "reviewed_app_commit": "58033678dd38d8c9bed41abe2e53cab0325ecba5",
@@ -12557,13 +12686,15 @@
     "TupletFiveTerminalBandTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/TupletFiveTerminalBandTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/TupletFiveTerminalBandTest.java",
-      "source_sha256": "28dc46008c229b02936ce6b743a49f47d0c570f5a6031e6abd6d311688c94bd3",
-      "source_normalized_sha256": "61d88e542fb190cf77ebf0882ce2a295d2229ee71c0efc57fb7f372b2068fbf4",
-      "standalone_sha256": "9ffecb4c2b9876d87a9e6c6ad1d367b1127046d5ebb7c341db200d311f35c39c",
+      "source_sha256": "5c4988385caf10c8b266699c216f6c43d34daa2be74d2ecdb4dc0462e69f5ed7",
+      "source_normalized_sha256": "5c4988385caf10c8b266699c216f6c43d34daa2be74d2ecdb4dc0462e69f5ed7",
+      "standalone_sha256": "e9c1912bc13c5dc13c8918434185ef246a23d4a66c51674f6236d8bc163ebb06",
       "license": "Apache-2.0",
       "recognition93_review_note": "Reviewed recognition93: complete same-owner accent/returning-slur partitions carry their proven chevron classification through the ordinary caller; dot recognition and subsequent contrast/text/numeral/semantic guards remain. The released slur fit and complete finite-strip proof are retained, with one prepaid weighted8M search ledger and at most8 bounded strip certificates; no absolute CPU cap claim. One independent high-arch synthetic rendering remains uncovered. Complete legato directions preserve original unresolved expressive text, without a new performance policy. Tuplet five reads its terminal raster band. A new full-depth bulb-only rest scan requires a complete two-bulb sixteenth and existing note/raw-beam/staff/text ownership. Original procedural regressions only; models, Guide291/audio97 and record layouts unchanged.",
-      "reviewed_app_commit": "e50bb69f50332fce5050e8ca8a65196e9078d1cb",
-      "reviewed_app_state": "Reviewed recognition93 source committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_commit": "1fb82c7d95761c95656331c4ccb90e9a0858bf10",
+      "reviewed_app_state": "Reviewed recognition93 source committed; cumulative matched rollout deferred during active goal.",
+      "parallel_interpreter_review": "Direct fixture call retargeted to shared tuplet raster evidence.",
+      "standalone_normalized_sha256": "e9c1912bc13c5dc13c8918434185ef246a23d4a66c51674f6236d8bc163ebb06"
     },
     "TupletNumeralBeamBand.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TupletNumeralBeamBand.java",

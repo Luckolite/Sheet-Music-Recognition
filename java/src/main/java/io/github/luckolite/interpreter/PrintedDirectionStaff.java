@@ -265,7 +265,7 @@ final class PrintedDirectionStaff {
             java.util.Arrays.fill(rowCounts, 0);
             for (float shift : shifts) {
                 var found =
-                        StaffPitchTrack.broadStraightPitch(
+                        StaffPitchRasterEvidence.broadStraightPitch(
                                 crop, w, h, hint - top + shift, gap, false, rowCounts);
                 if (found == null) continue;
                 boolean bilateral = true;

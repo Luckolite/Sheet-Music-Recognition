@@ -19,7 +19,7 @@ public class BroadStaffPitchTest {
 
     @Test
     public void smallSpacingErrorIsCorrectedBeforeItChangesHighLedgerPitch() {
-        float[] pitch = StaffPitchTrack.broadStraightPitch(staff(5), 400, 180, 139, 13.25f);
+        float[] pitch = StaffPitchRasterEvidence.broadStraightPitch(staff(5), 400, 180, 139, 13.25f);
         assertNotNull(pitch);
         assertEquals(140, pitch[0], .01);
         assertEquals(14, pitch[1], .01);
@@ -28,16 +28,16 @@ public class BroadStaffPitchTest {
 
     @Test
     public void fourRulesCannotRecalibratePitch() {
-        assertNull(StaffPitchTrack.broadStraightPitch(staff(4), 400, 180, 139, 13.25f));
+        assertNull(StaffPitchRasterEvidence.broadStraightPitch(staff(4), 400, 180, 139, 13.25f));
     }
 
     @Test
     public void accurateSpacingIsLeftAlone() {
-        assertNull(StaffPitchTrack.broadStraightPitch(staff(5), 400, 180, 140, 14));
+        assertNull(StaffPitchRasterEvidence.broadStraightPitch(staff(5), 400, 180, 140, 14));
     }
 
     @Test
     public void aWholeRulePhaseShiftIsRejected() {
-        assertNull(StaffPitchTrack.broadStraightPitch(staff(5), 400, 180, 126, 13.25f));
+        assertNull(StaffPitchRasterEvidence.broadStraightPitch(staff(5), 400, 180, 126, 13.25f));
     }
 }

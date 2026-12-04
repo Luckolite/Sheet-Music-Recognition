@@ -1116,7 +1116,7 @@ final class OmrMeasurePostProcessor {
             int left = percentileColumn(columns, total, .012f);
             int right = percentileColumn(columns, total, .988f);
             boolean independentScale = representedIndex < 0
-                    && RawStaffLineDetector.corroboratedLargerStaff(
+                    && RawStaffRasterSupport.corroboratedLargerStaff(
                             raw, rawStaffs, usualGap, detectionGray, width);
             if (independentScale) {
                 // The percentile trims genuine printed ends on a fully corroborated wider staff.
