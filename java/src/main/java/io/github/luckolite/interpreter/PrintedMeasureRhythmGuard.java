@@ -10,6 +10,8 @@ import java.util.Set;
 
 /** Rejects an inferred separator contradicted by two complete written voices. */
 final class PrintedMeasureRhythmGuard extends PrintedMeasureRhythmEvidence {
+    static final boolean RECORD_REJECTED_OCR_ROW_ANCHORS = true;
+
     private PrintedMeasureRhythmGuard() {}
 
     static List<MeasureRegion> reconcile(
@@ -42,7 +44,7 @@ final class PrintedMeasureRhythmGuard extends PrintedMeasureRhythmEvidence {
         fitted = WrittenMeasureRowPreservation.preserveCountNeutralRows(raw, fitted, gray, width, height);
         fitted = preservePrintedBoundaries(raw, fitted, labels, gray, width, height);
         fitted = WrittenMeasureRowPreservation.preserveShiftedBoundary(raw, fitted, gray, width, height);
-        fitted = rejectUnprintedRows(raw, fitted, labels, gray, width, height, rejectedAnchorTops);
+        fitted = PrintedMeasureRhythmEvidence.rejectUnprintedRows(raw, fitted, labels, gray, width, height, rejectedAnchorTops);
         fitted = restoreThreeBeatRows(raw, fitted, labels, gray, width, height);
         fitted = WrittenMeasureRowPreservation.preserveFinalRestRow(raw, fitted, labels, gray, width, height);
         if (gray != null && !fitted.isEmpty()) {
@@ -636,80 +638,7 @@ final class PrintedMeasureRhythmGuard extends PrintedMeasureRhythmEvidence {
             byte[] gray,
             int width,
             int height) {
-        return rejectUnprintedRows(raw, fitted, labels, gray, width, height, new HashSet<>());
-    }
-
-    static List<MeasureRegion> rejectUnprintedRows(
-            List<MeasureRegion> raw,
-            List<MeasureRegion> fitted,
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            Set<Float> rejectedAnchorTops) {
-        if (raw.isEmpty()
-                || labels == null
-                || gray == null
-                || labels.length != width * height
-                || gray.length != width * height) return fitted;
-        List<MeasureRegion> result = new ArrayList<>();
-        List<RawStaffLineDetector.StaffLines> printedStaffs = null;
-        for (var region : fitted) {
-            float top = region.top(), bottom = region.bottom();
-            float middle = (top + bottom) * .5f;
-            MeasureRegion above = null, below = null;
-            boolean overlaps = false, observedRow = false;
-            for (var observed : raw) {
-                overlaps |= observed.top() <= bottom && observed.bottom() >= top;
-                if (observed.top() <= middle && observed.bottom() >= middle) {
-                    observedRow = true;
-                    break;
-                }
-                if (observed.bottom() < middle
-                        && (above == null || observed.bottom() > above.bottom())) above = observed;
-                if (observed.top() > middle && (below == null || observed.top() < below.top()))
-                    below = observed;
-            }
-            if (overlaps) {
-                if (observedRow || above == null || below == null) {
-                    result.add(region);
-                    continue;
-                }
-                float gapTop = Math.max(top, above.bottom());
-                float gapBottom = Math.min(bottom, below.top());
-                if (2 * (gapBottom - gapTop) < bottom - top) {
-                    result.add(region);
-                    continue;
-                }
-                if (printedStaffs == null)
-                    printedStaffs = RawStaffLineDetector.detect(gray, width, height);
-                if (!ownsPrintedStaff(above, printedStaffs, height)
-                        || !ownsPrintedStaff(below, printedStaffs, height)
-                        || ownsPrintedStaff(region, printedStaffs, height)) {
-                    result.add(region);
-                    continue;
-                }
-                // An OCR row in the gap cannot borrow staff pixels from a neighboring measure.
-                top = gapTop;
-                bottom = gapBottom;
-            }
-            int left = Math.max(0, Math.round(region.left() * width));
-            int right = Math.min(width, Math.round(region.right() * width));
-            if (hasStaffInk(
-                    labels,
-                    gray,
-                    width,
-                    left,
-                    right,
-                    Math.max(0, Math.round(top * height)),
-                    Math.min(height, Math.round(bottom * height)))) {
-                result.add(region);
-            } else if (overlaps) {
-                // MeasureNumberReconciler places a generated row at the anchor's exact top.
-                rejectedAnchorTops.add(region.top());
-            }
-        }
-        return List.copyOf(result);
+        return PrintedMeasureRhythmEvidence.rejectUnprintedRows(raw, fitted, labels, gray, width, height, new HashSet<>());
     }
 
     /** OCR counts cannot erase separators visibly spanning the original measure row. */

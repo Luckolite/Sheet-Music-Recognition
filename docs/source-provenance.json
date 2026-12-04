@@ -15659,13 +15659,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OnnxOcrSessionCalls.java",
       "standalone_path": "optional/ocr/java/io/github/luckolite/interpreter/OnnxOcrSessionCalls.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
+      "reviewed_app_commit": "1bd495ecc3afed5855ae90c36929f0eef7c76a9d",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared stock OCR model pins and CPU session thread setup with existing provider and cleanup behavior.",
-      "source_sha256": "a625a84b9560913ac07639299f10998f2b75d19fd85c16fb23ea16f7c6d4818d",
-      "source_normalized_sha256": "a625a84b9560913ac07639299f10998f2b75d19fd85c16fb23ea16f7c6d4818d",
-      "standalone_sha256": "a79546361c6991a4b3182f2b06a630a015eff1d3d905254587ec63c107e52771",
-      "standalone_normalized_sha256": "a79546361c6991a4b3182f2b06a630a015eff1d3d905254587ec63c107e52771"
+      "parallel_interpreter_review": "Shared verified dictionary loading and session cleanup while retaining caller-owned runtime options.",
+      "source_sha256": "83d76c6638cad4b44253ad9983a812471309b4d9817675c012483c43335111f2",
+      "source_normalized_sha256": "83d76c6638cad4b44253ad9983a812471309b4d9817675c012483c43335111f2",
+      "standalone_sha256": "0edd4fe3533dde966b6f94db49b60fa1a9d0a7b261205c1337341d2c6c9e41f3",
+      "standalone_normalized_sha256": "0edd4fe3533dde966b6f94db49b60fa1a9d0a7b261205c1337341d2c6c9e41f3"
     },
     "OpeningWordInkTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/OpeningWordInkTest.java",
@@ -15802,13 +15802,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedMeasureRhythmEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedMeasureRhythmEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "8f1b8a9c12675863804df6a17c93292be5a381e3",
+      "reviewed_app_commit": "1bd495ecc3afed5855ae90c36929f0eef7c76a9d",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared restored stem-cut and local printed-barline proof, preserving the existing consumer order.",
-      "source_sha256": "2f1b4dfcfd511ac0bc344aa1866bb30151b2c43bed54ef805cc36bf392a9018b",
-      "source_normalized_sha256": "2f1b4dfcfd511ac0bc344aa1866bb30151b2c43bed54ef805cc36bf392a9018b",
-      "standalone_sha256": "3564385d9225116136c4f71ebd0e3e8a51fa1c3f061992548d3a0d7d4a411e31",
-      "standalone_normalized_sha256": "3564385d9225116136c4f71ebd0e3e8a51fa1c3f061992548d3a0d7d4a411e31"
+      "parallel_interpreter_review": "Shared row rejection with compile-time standalone rejected-anchor bookkeeping.",
+      "source_sha256": "dee76c02f23f043a46d1dbab1d1f8b8a469766e80163457e19615ac980d593b5",
+      "source_normalized_sha256": "dee76c02f23f043a46d1dbab1d1f8b8a469766e80163457e19615ac980d593b5",
+      "standalone_sha256": "802b061684615d7239e840d9731a7e466f0d8ff0d59a36ad6fa9b5637be1653f",
+      "standalone_normalized_sha256": "802b061684615d7239e840d9731a7e466f0d8ff0d59a36ad6fa9b5637be1653f"
     },
     "CaptionedRepeatCountOcr.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CaptionedRepeatCountOcr.java",

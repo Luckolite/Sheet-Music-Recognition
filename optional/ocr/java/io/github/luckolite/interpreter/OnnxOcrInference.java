@@ -114,11 +114,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
                     openedRecognizer = environment.createSession(recognizerPath, packedOptions);
                 }
             }
-            dictionary =
-                    List.copyOf(
-                            java.nio.file.Files.readAllLines(
-                                    new java.io.File(recognizerPath + ".dictionary").toPath(),
-                                    java.nio.charset.StandardCharsets.UTF_8));
+            dictionary = OnnxOcrSessionCalls.readDictionary(recognizerPath + ".dictionary");
         } catch (Exception | Error failure) {
             OnnxOcrSessionCalls.closeAfterFailure(openedDetector, failure);
             OnnxOcrSessionCalls.closeAfterFailure(openedRecognizer, failure);
@@ -160,21 +156,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
 
     public void close() throws OrtException {
         closed = true;
-        try {
-            if (detector != null) detector.close();
-        } catch (OrtException | RuntimeException | Error failure) {
-            OnnxOcrSessionCalls.closeAfterFailure(recognizer, failure);
-            OnnxOcrSessionCalls.closeAfterFailure(recognizerOptions, failure);
-            OnnxOcrSessionCalls.closeAfterFailure(detectorOptions, failure);
-            throw failure;
-        }
-        try {
-            recognizer.close();
-        } catch (OrtException | RuntimeException | Error failure) {
-            OnnxOcrSessionCalls.closeAfterFailure(recognizerOptions, failure);
-            OnnxOcrSessionCalls.closeAfterFailure(detectorOptions, failure);
-            throw failure;
-        }
+        OnnxOcrSessionCalls.closeSessions(detector, recognizer, recognizerOptions, detectorOptions);
         try {
             if (recognizerOptions != null) recognizerOptions.close();
         } catch (RuntimeException | Error failure) {

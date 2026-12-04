@@ -73,6 +73,32 @@ final class OnnxOcrSessionCalls {
         return options == null ? session.run(inputs) : session.run(inputs, options);
     }
 
+    /** Close opened OCR sessions before their options, preserving the first failure. */
+    static void closeSessions(OrtSession detector, OrtSession recognizer,
+            OrtSession.SessionOptions recognizerOptions, OrtSession.SessionOptions detectorOptions)
+            throws OrtException {
+        try {
+            if (detector != null) detector.close();
+        } catch (OrtException | RuntimeException | Error failure) {
+            closeAfterFailure(recognizer, failure);
+            closeAfterFailure(recognizerOptions, failure);
+            closeAfterFailure(detectorOptions, failure);
+            throw failure;
+        }
+        try {
+            recognizer.close();
+        } catch (OrtException | RuntimeException | Error failure) {
+            closeAfterFailure(recognizerOptions, failure);
+            closeAfterFailure(detectorOptions, failure);
+            throw failure;
+        }
+    }
+
+    static List<String> readDictionary(String path) throws java.io.IOException {
+        return List.copyOf(java.nio.file.Files.readAllLines(
+                new java.io.File(path).toPath(), java.nio.charset.StandardCharsets.UTF_8));
+    }
+
     static void closeAfterFailure(AutoCloseable resource, Throwable failure) {
         if (resource != null)
             try {
