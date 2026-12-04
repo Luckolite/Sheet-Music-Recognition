@@ -793,45 +793,6 @@ final class PrintedCadenceDurations extends PrintedCadenceEvidence {
         return false;
     }
 
-    /** A wide same-row half dyad needs independent opening and closing rules. */
-    private static boolean closedInlineHalf(byte[] gray, int width, int height,
-            MeasureRegion before, MeasureRegion measure, MeasureRegion next, List<ScoreNoteEvent> chord) {
-        if (gray == null || gray.length != (long) width * height || chord.size() != 2
-                || measure.cadenceQuarterBeats() != 0) return false;
-        var a = chord.get(0);
-        var b = chord.get(1);
-        if (a.staffStep() == b.staffStep() || a.stemDirection() == 0
-                || a.stemDirection() != b.stemDirection()
-                || a.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                || b.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY) return false;
-        float left = measure.left() * width, right = measure.right() * width;
-        float gap = (measure.bottom() - measure.top()) * height / 8.2f, span = right - left;
-        if (gap < 9 || gap > 30 || span <= 8 * gap || span > 9 * gap
-                || Math.abs(before.top() - measure.top()) * height > gap * .5f
-                || Math.abs(next.top() - measure.top()) * height > gap * .5f
-                || (left - before.right() * width) < gap * .6f
-                || (left - before.right() * width) > gap * 1.7f
-                || (next.left() * width - right) < gap * .6f
-                || (next.left() * width - right) > gap * 1.7f) return false;
-        float first = Math.min(a.positionInMeasure(), b.positionInMeasure());
-        float last = Math.max(a.positionInMeasure(), b.positionInMeasure());
-        if (first < .27f || last > .54f || (last - first) * span > gap * .30f) return false;
-        var rails = PrintedDirectionStaff.printedRules(gray, width, height, left + gap * 1.85f,
-                measure.bottom() * height - 2.1f * gap, gap);
-        if (rails == null) return false;
-        int top = Math.round(rails[0] - 4 * rails[1]), bottom = Math.round(rails[0]);
-        gap = rails[1];
-        var staff = new PlayingTechniqueDetector.Staff(top, bottom, gap, 0, 1);
-        int opening = boundaryColumn(gray, width, staff, (before.right() * width + left) / 2, true, false);
-        int closing = boundaryColumn(gray, width, staff, (right + next.left() * width) / 2, false, false);
-        return opening >= 0 && closing >= 0
-                && !ClosedHeadBarlineGuard.attached(gray, width, height, opening, top, bottom, gap)
-                && !DottedDyadMeasureSeparator.continuesBeyondStaff(gray, width, height, opening, top, bottom, gap)
-                && !DottedDyadMeasureSeparator.continuesBeyondStaff(gray, width, height, closing, top, bottom, gap)
-                && emptyOutsideChord(gray, width, staff, left, right,
-                        left + first * span, left + last * span, false);
-    }
-
     /** A short terminal bar cannot always provide a full-width staff sample around its chord. */
     static boolean compactTerminalQuarter(byte[] gray, int width, int height, MeasureRegion measure,
             MeasureRegion next, List<ScoreNoteEvent> chord) {
@@ -969,45 +930,6 @@ final class PrintedCadenceDurations extends PrintedCadenceEvidence {
         float outer = right + gap * .35f;
         return completeCadence(gray, width, rightStaff, left, outer, first, last,
                 outer, false, true, hasAccidental);
-    }
-
-    static boolean closedAfterFit(byte[] gray, int width, int height, MeasureRegion bar,
-            List<ScoreNoteEvent> chord, float expansion) {
-        if (gray == null || gray.length != (long) width * height) return false;
-        float left = bar.left() * width, right = bar.right() * width;
-        float span = right - left, hint = (bar.bottom() - bar.top()) * height / 8.2f;
-        if (hint < 8 || hint > 28 || span < hint * 3.5f || span > hint * 8f) return false;
-        var rules = PrintedDirectionStaff.printedRules(
-                gray, width, height, right - 2.6f * hint, bar.bottom() * height - 2.1f * hint, hint);
-        if (rules == null) return false;
-        float gap = rules[1], top = rules[0] - 4 * gap;
-        if (top < 0 || rules[0] >= height) return false;
-        var staff = new PlayingTechniqueDetector.Staff(top, rules[0], gap, 0, 1);
-        double first = chord.stream().mapToDouble(ScoreNoteEvent::positionInMeasure).min().orElseThrow();
-        double last = chord.stream().mapToDouble(ScoreNoteEvent::positionInMeasure).max().orElseThrow();
-        if (first < .15 || last > .8 || (last - first) * span > gap * .4) return false;
-        int opening = boundaryColumn(gray, width, staff, left - gap * .53f, true, false);
-        if (opening < 0 || ClosedHeadBarlineGuard.attached(
-                gray, width, height, opening, Math.round(top), Math.round(rules[0]), gap)
-                || DottedDyadMeasureSeparator.continuesBeyondStaff(
-                gray, width, height, opening, Math.round(top), Math.round(rules[0]), gap))
-            return false;
-        boolean accidental = chord.stream().anyMatch(
-                note -> note.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY);
-        float outer = right + gap * expansion;
-        return completeCadence(gray, width, staff, left, outer, left + first * span,
-                left + last * span, outer, false, true, accidental);
-    }
-
-    private static boolean completeCadence(
-            byte[] gray, int width, PlayingTechniqueDetector.Staff staff,
-            float left, float right, double first, double last,
-            float boundary, boolean nextHasMeter, boolean terminal, boolean hasAccidental) {
-        int stroke = boundaryColumn(gray, width, staff, boundary, nextHasMeter, terminal);
-        // A thick terminal bar may be bounded by its right edge in the measure geometry.
-        // Start the exclusion at the first proved stroke, before counting any interior ink.
-        return stroke >= 0 && emptyOutsideChord(gray, width, staff, left,
-                Math.min(right, stroke + staff.gap() * .45f), first, last, hasAccidental);
     }
 
     static boolean emptyOutsideChord(

@@ -154,7 +154,7 @@ final class MeasureNumberReconciler {
             boolean finalRowWithRest = index + 1 == rows.size() && !rowRests.isEmpty();
             // A complete terminal grand-staff bar overrides the guessed thirds.
             if (expectedFromTypicalFinalRow && expected == 3 && row.measures.size() == 1
-                    && rowRests.isEmpty() && PrintedMeasureRhythmGuard.completeTerminalNumberedGrandStaffBar(
+                    && rowRests.isEmpty() && PrintedCompoundMeasureEvidence.completeTerminalNumberedGrandStaffBar(
                             row.measures.get(0), labels, gray, width, height)) {
                 expected = 1;
                 expectedFromTypicalFinalRow = false;

@@ -185,7 +185,7 @@ public final class ScoreNoteTiming {
             List<RhythmGroup> found = rhythmGroups.get(voice);
             if (found != null) return found;
             rhythmGroupCalculations++;
-            List<RhythmGroup> result = buildRhythmGroups(voice);
+            List<RhythmGroup> result = ScoreWrittenAttackClock.buildRhythmGroups(voice);
             if (rhythmGroups.size() >= 8192) rhythmGroups.clear();
             rhythmGroups.put(voice, result);
             return result;
@@ -660,196 +660,12 @@ public final class ScoreNoteTiming {
     static double voiceBeatInMeasure(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, double safeBeats) {
         var session = SESSION.get();
-        if (session == null) return uncachedVoiceBeat(target, notes, safeBeats);
+        if (session == null) return ScoreWrittenAttackClock.uncachedVoiceBeat(target, notes, safeBeats);
         var key = new TimingKey(target, safeBeats, 0, false);
         Double found = session.get(notes, key);
         return found != null
                 ? found
-                : session.put(notes, key, uncachedVoiceBeat(target, notes, safeBeats));
-    }
-
-    private static double uncachedVoiceBeat(
-            ScoreNoteEvent target, List<ScoreNoteEvent> notes, double safeBeats) {
-        List<ScoreNoteEvent> voice = measureVoice(target, notes);
-        double movingOnset = ScoreWrittenVoiceClocks.onsetUnderHeldTremolo(target, voice, safeBeats);
-        if (Double.isFinite(movingOnset)) return movingOnset;
-        List<RhythmGroup> groups = rhythmGroups(voice);
-        if (groups.isEmpty()) return beatInMeasure(target, (float) safeBeats);
-        double[] parallelClock = ScoreWrittenVoiceClocks.parallelWrittenClock(groups, safeBeats);
-        if (parallelClock != null) {
-            double onset = ScoreRhythmGeometry.leadingRest(groups);
-            for (int i = 0; i < groups.size(); i++) {
-                if (groups.get(i).contains(target)) return onset;
-                onset += parallelClock[i] + ScoreRhythmGeometry.followingRest(groups.get(i));
-            }
-        }
-        double pickupStart = openingPickupStart(target, notes, safeBeats);
-        if (Double.isFinite(pickupStart)) {
-            double onset = pickupStart;
-            for (RhythmGroup group : groups) {
-                if (group.contains(target)) return onset;
-                onset += group.writtenDuration();
-            }
-        }
-        // A half-note melody can overlap a short beamed tail in another voice on this same
-        // staff. Its sounding length must not push that tail (or its tie) later in the bar.
-        if (!hasIndependentSustain(target)
-                && groups.get(0).notes.stream().allMatch(ScoreNoteTiming::hasIndependentSustain)) {
-            List<RhythmGroup> tail =
-                    groups.stream()
-                            .filter(
-                                    g ->
-                                            g.notes.stream()
-                                                    .noneMatch(
-                                                            ScoreNoteTiming::hasIndependentSustain))
-                            .toList();
-            double[] written = tail.stream().mapToDouble(RhythmGroup::writtenDuration).toArray();
-            boolean printedTail = ScoreRhythmGeometry.completePrintedRestRhythm(tail, safeBeats);
-            double start =
-                    printedTail
-                            ? ScoreRhythmGeometry.leadingRest(tail)
-                            : ScoreRhythmGeometry.contiguousTailRunStart(tail, written, safeBeats);
-            if (Double.isFinite(start) && start < groups.get(0).writtenDuration() - .03125) {
-                for (int i = 0; i < tail.size(); i++) {
-                    if (tail.get(i).contains(target)) return start;
-                    start += written[i] + (printedTail ? ScoreRhythmGeometry.followingRest(tail.get(i)) : 0);
-                }
-            }
-        }
-        if (ScoreRhythmGeometry.completePrintedRestRhythm(groups, safeBeats)
-                || ScoreWrittenVoiceClocks.sharedShortRestRhythm(target, notes, groups, safeBeats)) {
-            double onset = ScoreRhythmGeometry.leadingRest(groups);
-            for (RhythmGroup group : groups) {
-                if (group.contains(target)) return onset;
-                onset += group.writtenDuration() + ScoreRhythmGeometry.followingRest(group);
-            }
-        }
-        double[] exactDotted = ScoreRhythmGeometry.implicitDottedTripletDurations(groups, safeBeats);
-        if (exactDotted == null) exactDotted = ScoreRhythmGeometry.repeatedDottedSixteenths(groups, safeBeats);
-        if (exactDotted != null) {
-            double onset = 0;
-            for (int i = 0; i < groups.size(); i++) {
-                if (groups.get(i).contains(target)) return onset;
-                onset += exactDotted[i];
-            }
-        }
-        double[] durations = stabilizedDurations(groups, safeBeats);
-        double tailStart = ScoreRhythmGeometry.contiguousTailRunStart(groups, durations, safeBeats);
-        if (Double.isFinite(tailStart)) {
-            double onset = tailStart;
-            for (int i = 0; i < groups.size(); i++) {
-                if (groups.get(i).contains(target)) return onset;
-                onset += durations[i];
-            }
-        }
-        double grid = ScoreWrittenVoiceClocks.rhythmicGrid(voice);
-        float systemHeaderShift = systemHeaderShift(target, notes);
-        float firstPosition = ScoreSystemGeometry.correctedSystemPosition(groups.get(0).position, systemHeaderShift);
-        boolean startsAtBarline =
-                ScoreWrittenVoiceClocks.startsAtBarline(target, notes, groups, durations, safeBeats, firstPosition);
-        boolean fillsMeasure = ScoreRhythmGeometry.fillsMeasure(durations, safeBeats);
-        boolean overfillsMeasure = ScoreRhythmGeometry.overfillsMeasure(durations, safeBeats);
-        double positionPerBeat = ScoreRhythmGeometry.learnedPositionPerBeat(groups, durations, safeBeats);
-        double firstSpatial = ScoreRhythmGeometry.quantize(firstPosition * safeBeats, grid);
-        boolean underDetectedMeasure =
-                ScoreRhythmGeometry.underDetectedMeasure(
-                        groups,
-                        durations,
-                        safeBeats,
-                        grid,
-                        systemHeaderShift,
-                        startsAtBarline,
-                        firstSpatial);
-        // The final note may sustain through the barline, but every remaining attack must
-        // begin before it. Reserve the written intervals up to that final attack.
-        double[] timeToLastAttack = new double[groups.size()];
-        for (int index = groups.size() - 2; index >= 0; index--)
-            timeToLastAttack[index] = durations[index] + timeToLastAttack[index + 1];
-        double previousOnset = 0, previousDuration = Double.NaN;
-        double previousPosition = Double.NaN;
-        for (int index = 0; index < groups.size(); index++) {
-            RhythmGroup group = groups.get(index);
-            double groupPosition = ScoreSystemGeometry.correctedSystemPosition(group.position, systemHeaderShift);
-            double spatial = ScoreRhythmGeometry.quantize(groupPosition * safeBeats, grid);
-            // Engraving padding shifts every note, not just the first one. Move the whole clock
-            // to the barline so un-beamed notes do not begin late and then rush to catch up.
-            // A genuine leading rest leaves startsAtBarline false and keeps its spatial onset.
-            if (startsAtBarline) {
-                // Remove the engraved left inset before quantizing. Quantizing the inset and
-                // onset independently can erase one short-rest slot when both land on opposite
-                // sides of a grid midpoint.
-                spatial = ScoreRhythmGeometry.quantize(Math.max(0, groupPosition - firstPosition) * safeBeats, grid);
-            }
-            // An optically incomplete bar can still have a confidently read leading rest.
-            double leading = ScoreRhythmGeometry.leadingRest(groups);
-            double onset = index == 0 && leading < safeBeats ? Math.max(spatial, leading) : spatial;
-            // A read leading rest already accounts for its silence. Small
-            // engraving insets must not add a second, invented rest slot.
-            if (index == 0
-                    && leading > 0
-                    && leading < safeBeats
-                    && spatial - leading <= safeBeats * MAX_ORDINARY_MEASURE_INSET) onset = leading;
-            if (index > 0 && Double.isFinite(previousDuration)) {
-                double writtenRest = ScoreRhythmGeometry.followingRest(groups.get(index - 1));
-                // A rest between attacks must leave room for the later written notes in this
-                // measure. A misplaced whole-rest glyph cannot move them beyond the barline.
-                if (writtenRest > 0
-                        && previousOnset + previousDuration + writtenRest + timeToLastAttack[index]
-                                >= safeBeats - .001) writtenRest = 0;
-                double predicted = previousOnset + previousDuration + writtenRest;
-                double positionGap =
-                        Double.isFinite(previousPosition)
-                                ? groupPosition - previousPosition
-                                : Double.POSITIVE_INFINITY;
-                double expectedPositionGap = previousDuration * positionPerBeat;
-                double restBeats =
-                        !fillsMeasure && writtenRest <= 0
-                                ? ScoreRhythmGeometry.inferredShortRest(
-                                        positionGap, previousDuration, positionPerBeat, grid)
-                                : 0;
-                boolean clearWrittenRest =
-                        restBeats > 0 && predicted + restBeats <= safeBeats + grid * .5;
-                // Once the symbols account for the complete measure, the horizontal engraving is
-                // no longer timing evidence: every bar has the same beat count whether a publisher
-                // draws it narrow, wide, or under a slur. In an incomplete optical measure, keep
-                // geometry only for a conspicuously large gap that can represent a written rest.
-                if (overfillsMeasure) {
-                    // Corrupt values used to advance past beat four and then fall back to a
-                    // smaller spatial onset. ActiveScoreNotes consequently treated distinct
-                    // notes across the bar as one giant chord. In an overfull optical measure,
-                    // symbol durations are self-contradictory, so geometry is the safer clock;
-                    // retain strict reading order even when quantization lands twice on a slot.
-                    double separation = Math.min(grid, safeBeats / groups.size());
-                    onset = Math.max(spatial, previousOnset + separation);
-                } else if (writtenRest > 0) onset = predicted;
-                else if (underDetectedMeasure) onset = Math.max(predicted, spatial);
-                else if (clearWrittenRest) onset = predicted + restBeats;
-                else if (predicted < safeBeats
-                        && (fillsMeasure
-                                || spatial < predicted
-                                || positionGap <= 0
-                                || positionGap <= Math.max(.075, expectedPositionGap * 1.8)))
-                    onset = predicted;
-
-                // Every group is sorted in printed reading order. Conflicting dot/beam evidence
-                // must never make a later group move backwards and merge several attacks into a
-                // giant chord. If the clock is already at the bar's edge, share the remaining
-                // fraction between this and the still-unvisited groups rather than crossing it.
-                if (onset <= previousOnset) {
-                    double remainingSlots = groups.size() - index + 1.0;
-                    double separation =
-                            Math.min(
-                                    grid,
-                                    Math.max(.001, (safeBeats - previousOnset) / remainingSlots));
-                    onset = previousOnset + separation;
-                }
-            }
-            if (group.contains(target)) return onset;
-            previousOnset = onset;
-            previousDuration = durations[index];
-            previousPosition = groupPosition;
-        }
-        return beatInMeasure(target, (float) safeBeats);
+                : session.put(notes, key, ScoreWrittenAttackClock.uncachedVoiceBeat(target, notes, safeBeats));
     }
 
     static double candidateCrossStaffOnset(
@@ -921,7 +737,7 @@ public final class ScoreNoteTiming {
                 || ScoreWrittenVoiceClocks.sharedShortRestRhythm(target, notes, groups, safeBeats))
             return advanceDurationBeats(target);
         double[] durations = ScoreRhythmGeometry.implicitDottedTripletDurations(groups, safeBeats);
-        if (durations == null) durations = stabilizedDurations(groups, safeBeats);
+        if (durations == null) durations = ScoreWrittenDurationRepair.stabilizedDurations(groups, safeBeats);
         for (int index = 0; index < groups.size(); index++)
             if (groups.get(index).contains(target)) return durations[index];
         return advanceDurationBeats(target);
@@ -1083,123 +899,7 @@ public final class ScoreNoteTiming {
 
     static List<RhythmGroup> rhythmGroups(List<ScoreNoteEvent> voice) {
         TimingSession session = SESSION.get();
-        return session == null ? buildRhythmGroups(voice) : session.groups(voice);
-    }
-
-    /** Groups are read-only after assembly; reuse them only for an unchanged session snapshot. */
-    private static List<RhythmGroup> buildRhythmGroups(List<ScoreNoteEvent> voice) {
-        List<RhythmGroup> groups = new ArrayList<>();
-        for (ScoreNoteEvent note : voice) {
-            RhythmGroup group = groups.isEmpty() ? null : groups.get(groups.size() - 1);
-            if (group == null || note.positionInMeasure() - group.position > SAME_ONSET_POSITION) {
-                group = new RhythmGroup(note.positionInMeasure());
-                groups.add(group);
-            }
-            group.add(note);
-        }
-        return groups;
-    }
-
-    private static double[] stabilizedDurations(List<RhythmGroup> groups) {
-        return stabilizedDurations(groups, Double.NaN);
-    }
-
-    private static double[] stabilizedDurations(List<RhythmGroup> groups, double beatsPerMeasure) {
-        double[] raw = new double[groups.size()];
-        double[] result = new double[groups.size()];
-        for (int index = 0; index < groups.size(); index++)
-            raw[index] = result[index] = groups.get(index).writtenDuration();
-        if (groups.size() < 3) return result;
-        double written = 0;
-        for (double value : raw) written += value;
-        // Chord heads share one attack/rest slot. Known silence occupies bar time just as
-        // notes do; omitting it makes otherwise sound short flags look like missing beats.
-        double silence = ScoreRhythmGeometry.leadingRest(groups);
-        for (RhythmGroup group : groups) silence += ScoreRhythmGeometry.followingRest(group);
-        double noteBudget =
-                Double.isFinite(beatsPerMeasure)
-                                && Double.isFinite(silence)
-                                && silence >= 0
-                                && silence < beatsPerMeasure
-                        ? beatsPerMeasure - silence
-                        : beatsPerMeasure;
-        double[] optical = raw.clone();
-        // Exact symbol accounting is stronger than a spacing-based repair vote. Otherwise
-        // eighth-quarter-eighth figures that already fill the bar become six equal eighths.
-        if (Double.isFinite(beatsPerMeasure)
-                && Double.isFinite(written)
-                && Math.abs(written - noteBudget) < .001) return result;
-        double[] continued = ScoreRhythmGeometry.continuedPrintedTuplets(groups, raw, beatsPerMeasure);
-        if (continued != null) return continued;
-        // Repeated equal triplets are sometimes engraved without another numeral.
-        // Accept only a complete, uniform beamed lane whose exact 3:2 ratio fills
-        // the selected meter; arbitrary overfull or partly missing bars stay optical.
-        if (ScoreRhythmGeometry.implicitTriplets(groups, raw, beatsPerMeasure)) {
-            for (int i = 0; i < result.length; i++) result[i] *= 2.0 / 3.0;
-            return result;
-        }
-        // A single locally contradicted beam that exactly repairs an overfull bar is stronger
-        // evidence than a measure-wide spacing vote. Preserve the opening quarter and mixed
-        // eighth/sixteenth groups instead of flattening the entire phrase.
-        if (Double.isFinite(noteBudget) && written > noteBudget) {
-            for (int index = 1; index + 1 < groups.size(); index++) {
-                RhythmGroup current = groups.get(index);
-                int left = groups.get(index - 1).beamCount(),
-                        right = groups.get(index + 1).beamCount();
-                if (left <= 0
-                        || left != right
-                        || current.hasReliableLongDuration()
-                        || current.augmentationDots() > 0
-                        || current.hasTuplet()
-                        || groups.get(index - 1).hasTuplet()
-                        || groups.get(index + 1).hasTuplet()
-                        || !ScoreRhythmGeometry.denseMissingBeam(groups, index)) continue;
-                double candidate = ScoreRhythmGeometry.durationForBeam(left, 0);
-                if (Math.abs(written - raw[index] + candidate - noteBudget) < .001) {
-                    result[index] = candidate;
-                    return result;
-                }
-            }
-        }
-
-        // The model can miss one end of a sloped two-note beam. Treat a dense note surrounded by
-        // the same subdivision as part of that run. If the supposed dot is followed by an
-        // ordinary short slot, it is an articulation/ink fragment rather than duration evidence.
-        for (int index = 1; index + 1 < groups.size(); index++) {
-            RhythmGroup current = groups.get(index);
-            if (current.beamCount() > 0
-                    || current.hasReliableLongDuration()
-                    || current.hasTuplet()
-                    || ScoreRhythmGeometry.hasEngravedQuarterSlot(groups, index)) continue;
-            if (groups.get(index - 1).hasTuplet() || groups.get(index + 1).hasTuplet()) continue;
-            int leftBeams = groups.get(index - 1).beamCount();
-            int rightBeams = groups.get(index + 1).beamCount();
-            if (leftBeams <= 0 || leftBeams != rightBeams || !ScoreRhythmGeometry.denseMissingBeam(groups, index))
-                continue;
-            raw[index] =
-                    result[index] = ScoreRhythmGeometry.durationForBeam(leftBeams, ScoreRhythmGeometry.recoveredBeamDots(groups, index));
-        }
-        // At the first/last note there are not two neighbours to vote. Recover only when the
-        // adjacent beamed note and the local engraved slot agree with the measure's ordinary gap.
-        ScoreRhythmGeometry.recoverEdgeBeam(groups, raw, result, 0, 1);
-        ScoreRhythmGeometry.recoverEdgeBeam(groups, raw, result, groups.size() - 1, groups.size() - 2);
-        ScoreRhythmGeometry.stabilizeEqualSpacingRuns(groups, raw, result);
-        ScoreRhythmGeometry.raiseToGeometricSubdivisionFloor(groups, result, beatsPerMeasure);
-        // Engraving is not proportional time. A compressed quarter followed by a long run
-        // may look like another short slot. Reject a repair set that makes known symbol
-        // accounting worse (or merely swaps underfill for equal overfill).
-        if (Double.isFinite(beatsPerMeasure)
-                && Double.isFinite(written)
-                && groups.get(groups.size() - 1).position - groups.get(0).position > .65f) {
-            double repaired = 0;
-            for (double value : result) repaired += value;
-            double rawError = Math.abs(written - noteBudget);
-            double repairedError = Math.abs(repaired - noteBudget);
-            if (Double.isFinite(repaired)
-                    && repairedError > .001
-                    && repairedError >= rawError - .001) return optical;
-        }
-        return result;
+        return session == null ? ScoreWrittenAttackClock.buildRhythmGroups(voice) : session.groups(voice);
     }
 
     static boolean hasImplicitDottedTriplet(
@@ -1207,37 +907,6 @@ public final class ScoreNoteTiming {
         if (grace(note) || note.beamCount() == 0 || note.tupletDivisor() != 1) return false;
         List<RhythmGroup> groups = rhythmGroups(measureVoice(note, notes));
         return ScoreRhythmGeometry.implicitDottedTripletDurations(groups, beats) != null;
-    }
-
-    private static double openingPickupStart(
-            ScoreNoteEvent target, List<ScoreNoteEvent> notes, double beats) {
-        if (!target.compactOpening()) return Double.NaN;
-        List<ScoreNoteEvent> opening =
-                measureNotes(target, notes).stream().filter(n -> !grace(n)).toList();
-        if (opening.isEmpty()
-                || opening.stream()
-                        .anyMatch(
-                                n ->
-                                        !n.compactOpening()
-                                                || n.leadingRestBeats() > 0
-                                                || n.followingRestBeats() > 0
-                                                || n.tiedFromPrevious())) return Double.NaN;
-        double span = 0;
-        java.util.Set<String> seen = new java.util.HashSet<>();
-        for (ScoreNoteEvent note : opening) {
-            if (!seen.add(note.staffIndex() + ":" + note.staffCount())) continue;
-            double voice = 0;
-            for (RhythmGroup group : rhythmGroups(measureVoice(note, opening))) {
-                double duration = group.writtenDuration();
-                if (!Double.isFinite(duration) || duration <= 0) return Double.NaN;
-                voice += duration;
-            }
-            // Every printed part must account for the same pickup span. Otherwise an omitted
-            // rest or a separate voice still needs resolving before changing the shared clock.
-            if (span > 0 && Math.abs(span - voice) > .0001) return Double.NaN;
-            span = voice;
-        }
-        return span > 0 && span < beats - .0001 ? beats - span : Double.NaN;
     }
 
     /**

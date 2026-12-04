@@ -837,9 +837,9 @@ final class PrintedMeasureRhythmGuard {
             for (int i = 1; complete && i < pieces.size(); i++) {
                 float cut = (pieces.get(i - 1).right() + pieces.get(i).left()) * .5f;
                 complete = PrintedMeasureBoundaryEvidence.printedBarline(region, cut, gray, width, height)
-                        || printedDoubleBarline(region, cut, gray, width, height)
+                        || PrintedMeasureBoundaryEvidence.printedDoubleBarline(region, cut, gray, width, height)
                         || printedBarlineNearCut(region, cut, gray, width, height)
-                        || finiteDetectedSeparator(region, cut, labels, gray, width, height)
+                        || PrintedMeasureBoundaryEvidence.finiteDetectedSeparator(region, cut, labels, gray, width, height)
                         || pieces.size() == 2 && provesDottedHalfClosingBar(
                                 pieces.get(0), pieces.get(1), raw, labels, gray, width, height);
                 if (!complete && pieces.size() == 2 && provesClosedOctaveQuarter(
@@ -888,14 +888,14 @@ final class PrintedMeasureRhythmGuard {
         var local = List.of(header, before, cadence);
         var analyzed = OmrScoreInterpreter.analyze(labels, gray, width, height, local);
         if (analyzed.rests().stream().anyMatch(rest -> rest.measureIndex() > 0)) return false;
-        var run = completeSixteenthOctaves(analyzed.notes(), 1, before, width, height);
+        var run = PrintedOctaveRunEvidence.completeSixteenthOctaves(analyzed.notes(), 1, before, width, height);
         if (run.size() != 24) return false;
         if (run.stream().anyMatch(note -> note.stemDirection() == 0))
             run = verifyOctaveShaft(run, before, gray, width, height, staff.gap());
         if (!ClosedSixteenthPairBeforeHalf.closedOctaveRailsBeforeTieValidation(
                 run, before, gray, width, height, staff.gap(), staff.bottom())) return false;
         var chord = analyzed.notes().stream().filter(note -> note.measureIndex() == 2).toList();
-        if (chord.size() != 2 || chord.stream().anyMatch(note -> !plainQuarterOwner(note))) return false;
+        if (chord.size() != 2 || chord.stream().anyMatch(note -> !PrintedOctaveRunEvidence.plainQuarterOwner(note))) return false;
         var a = chord.get(0);
         var b = chord.get(1);
         if (Math.abs(a.staffStep() - b.staffStep()) != 7 || a.stemDirection() != b.stemDirection())
@@ -918,19 +918,6 @@ final class PrintedMeasureRhythmGuard {
                 || Math.abs(one.endY() - two.endY()) > gap * .12f) return false;
         return MeterFontMatcher.standaloneReadings(labels, gray, width, height, local, analyzed.notes())
                 .contains(new ScoreMeterChange(0, 3, 4));
-    }
-
-    private static boolean plainQuarterOwner(ScoreNoteEvent note) {
-        return note.kind() == ScoreNoteEvent.Kind.PITCHED
-                && note.staffIndex() == 0 && note.staffCount() == 1
-                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
-                && note.unbeamedDurationBeats() == 1 && note.beamCount() == 0
-                && note.augmentationDots() == 0 && note.tupletDivisor() == 1
-                && note.stemDirection() != 0 && !note.crossStaffBeam()
-                && !note.tiedFromPrevious() && note.boundaryTies() == 0
-                && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0
-                && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                && (note.articulations() & NoteOrnament.GRACE) == 0;
     }
 
     /** A lone dotted half can authenticate a separator on a former system-ending bar. */
@@ -1021,66 +1008,6 @@ final class PrintedMeasureRhythmGuard {
         return PrintedMeasureBoundaryEvidence.printedBarline(local, cut, gray, width, height, true);
     }
 
-    /** A detected two-rule separator can sit inside a crop with extra vertical padding. */
-    private static boolean finiteDetectedSeparator(MeasureRegion bar, float cut,
-            byte[] labels, byte[] gray, int width, int height) {
-        float gap = (bar.bottom() - bar.top()) * height / 8f;
-        if (gap < 8 || gap > 30) return false;
-        float x = cut * width;
-        float center = (bar.top() + bar.bottom()) * height * .5f;
-        var staff = PrintedDirectionStaff.printedRules(gray, width, height, x, center + 2 * gap, gap);
-        if (staff == null) return false;
-        int[] rows = new int[5];
-        for (int i = 0; i < rows.length; i++) rows[i] = Math.round(staff[0] - (4 - i) * staff[1]);
-        return OmrMeasurePostProcessor.provesFiniteBarline(
-                labels, gray, width, height, Math.round(x), rows, staff[1], 0);
-    }
-
-    private static boolean printedDoubleBarline(
-            MeasureRegion region, float cut, byte[] gray, int width, int height) {
-        int top = Math.max(0, Math.round(region.top() * height));
-        int bottom = Math.min(height - 1, Math.round(region.bottom() * height));
-        int center = Math.round(cut * width);
-        int left = Math.max(0, center - Math.round(width * .065f));
-        int right = Math.min(width - 1, center + Math.round(width * .065f));
-        int cropWidth = right - left + 1, cropHeight = bottom - top + 1;
-        if (cropWidth < 24 || cropHeight < 20) return false;
-        byte[] crop = new byte[cropWidth * cropHeight];
-        for (int y = top; y <= bottom; y++)
-            System.arraycopy(gray, y * width + left, crop, (y - top) * cropWidth, cropWidth);
-        var staffs = RawStaffLineDetector.detect(crop, cropWidth, cropHeight);
-        if (staffs.size() != 1) return false;
-        var staff = staffs.get(0);
-        int a = top + staff.top(), b = top + staff.bottom();
-        float gap = staff.gap();
-        int reach = Math.max(3, Math.round(gap * .8f));
-        int firstRail = -1, lastRail = -1;
-        for (int x = Math.max(0, center - reach); x <= Math.min(width - 1, center + reach); x++) {
-            int dark = 0;
-            for (int y = a; y <= b; y++) if ((gray[y * width + x] & 255) < 150) dark++;
-            if (dark < (b - a + 1) * .93f) continue;
-            int outside = 0;
-            for (int edge = 0; edge < 2; edge++)
-                for (int distance = 3; distance <= Math.round(gap * .5f); distance++) {
-                    int y = edge == 0 ? a - distance : b + distance;
-                    if (y < 0 || y >= height || (gray[y * width + x] & 255) < 150) outside++;
-                }
-            if (outside > 2) continue;
-            if (firstRail < 0) firstRail = x;
-            lastRail = x;
-        }
-        if (firstRail < 0 || lastRail - firstRail < gap * .44f) return false;
-        for (int x = firstRail + 2; x <= lastRail - 2; x++) {
-            boolean clear = true;
-            for (int space = 0; space < 4; space++) {
-                int y = Math.round(a + (space + .5f) * (b - a) / 4);
-                if ((gray[y * width + x] & 255) < 180) clear = false;
-            }
-            if (clear) return true;
-        }
-        return false;
-    }
-
     private record Span(double beats, int groups, boolean allBeamed) {}
 
     static List<MeasureRegion> preserveCompleteRuns(
@@ -1111,7 +1038,7 @@ final class PrintedMeasureRhythmGuard {
                     || Math.abs(pieces.get(0).left() - region.left()) > .006f
                     || Math.abs(pieces.get(1).right() - region.right()) > .006f) continue;
             float cut = (pieces.get(0).right() + pieces.get(1).left()) * .5f;
-            var octaves = completeSixteenthOctaves(notes, index, region, width, height);
+            var octaves = PrintedOctaveRunEvidence.completeSixteenthOctaves(notes, index, region, width, height);
             if (!octaves.isEmpty() && gray != null
                     && !PrintedMeasureBoundaryEvidence.printedBarline(region, cut, gray, width, height, true)) {
                 if (staffs == null) staffs = RawStaffLineDetector.detect(gray, width, height);
@@ -1152,35 +1079,6 @@ final class PrintedMeasureRhythmGuard {
         return List.copyOf(result);
     }
 
-    private static List<ScoreNoteEvent> completeSixteenthOctaves(
-            List<ScoreNoteEvent> notes, int index, MeasureRegion region, int width, int height) {
-        var local = notes.stream()
-                .filter(n -> n.measureIndex() == index)
-                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure))
-                .toList();
-        if ((local.size() != 24 && local.size() != 32) || local.stream().anyMatch(n ->
-                n.staffCount() != 1 || n.staffIndex() != 0
-                || n.beamCount() != 2 || n.augmentationDots() != 0
-                || n.tupletDivisor() != 1 || n.unbeamedDurationBeats() != 0))
-            return List.of();
-        float gap = (region.bottom() - region.top()) * height / 8.2f;
-        float span = (region.right() - region.left()) * width;
-        boolean unresolved = false;
-        for (int i = 0; i < local.size(); i += 2) {
-            var a = local.get(i);
-            var b = local.get(i + 1);
-            if (Math.abs(a.staffStep() - b.staffStep()) != 7
-                    || (b.positionInMeasure() - a.positionInMeasure()) * span > gap * .33f)
-                return List.of();
-            int first = a.stemDirection(), second = b.stemDirection();
-            if (local.size() == 24 && (first == 0 || second == 0)) {
-                if (first == second || unresolved) return List.of();
-                unresolved = true;
-            } else if (first != second) return List.of();
-        }
-        return local;
-    }
-
     private static boolean ownsSingleStaffRun(
             List<MeasureRegion> raw, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests,
             int index, List<ScoreNoteEvent> octaves, List<RawStaffLineDetector.StaffLines> staffs,
@@ -1218,7 +1116,7 @@ final class PrintedMeasureRhythmGuard {
         for (int other = 0; other < raw.size(); other++) {
             var peer = raw.get(other);
             if (other == index || !WrittenMeasureRowPreservation.sameRow(peer, region)) continue;
-            var head = completeSixteenthOctaves(notes, other, peer, width, height);
+            var head = PrintedOctaveRunEvidence.completeSixteenthOctaves(notes, other, peer, width, height);
             if (head.size() != octaves.size()) continue;
             if (!fourBeat && ClosedSixteenthPairBeforeHalf.closedOctaveRailsBeforeTieValidation(
                     head, peer, gray, width, height, rails.gap(), rails.bottom())) return true;
@@ -1397,56 +1295,4 @@ final class PrintedMeasureRhythmGuard {
         return result;
     }
 
-    static boolean completeTerminalNumberedGrandStaffBar(
-            MeasureRegion region, byte[] labels, byte[] gray, int width, int height) {
-        if (gray == null || labels == null || gray.length != (long) width * height
-                || labels.length != gray.length || region.cadenceQuarterBeats() != 0) return false;
-        float span = region.right() - region.left();
-        if (span < .5f || !PrintedMeasureBoundaryEvidence.printedBarline(region, region.right(), gray, width, height)
-                || PrintedMeasureBoundaryEvidence.printedBarline(region, region.left() + span / 3f, gray, width, height)
-                || PrintedMeasureBoundaryEvidence.printedBarline(region, region.left() + span * 2f / 3f, gray, width, height))
-            return false;
-        var analyzed = OmrScoreInterpreter.analyze(labels, gray, width, height, List.of(region));
-        return synchronizedEighthLanes(analyzed.notes(), analyzed.rests());
-    }
-
-    /** Two source staves must carry the same eight literal attack or rest columns. */
-    private static boolean synchronizedEighthLanes(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests) {
-        if (notes.stream().anyMatch(n -> n.staffCount() != 2 || n.staffIndex() < 0 || n.staffIndex() > 1
-                || n.kind() != ScoreNoteEvent.Kind.PITCHED || n.visualSize() != ScoreNoteEvent.VisualSize.FULL
-                || n.beamCount() != 1 || n.tupletDivisor() != 1 || n.tupletNormalNotes() != 1
-                || n.stemDirection() == 0 || n.crossStaffBeam() || n.augmentationDots() != 0
-                || (n.articulations() & NoteOrnament.GRACE) != 0)
-                || rests.stream().anyMatch(r -> r.staffCount() != 2 || r.staffIndex() < 0
-                        || r.staffIndex() > 1 || r.isFullMeasure() || r.durationBeats() != .5))
-            return false;
-        var upper = eighthColumns(0, notes, rests);
-        var lower = eighthColumns(1, notes, rests);
-        if (upper.size() != 8 || lower.size() != 8) return false;
-        for (int i = 0; i < 8; i++)
-            if (Math.abs(upper.get(i) - lower.get(i)) > .012f) return false;
-        return true;
-    }
-
-    private static List<Float> eighthColumns(int staff, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests) {
-        var voice = notes.stream().filter(n -> n.staffIndex() == staff)
-                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
-        if (voice.isEmpty()) return List.of();
-        int stem = voice.get(0).stemDirection();
-        var columns = new ArrayList<Float>();
-        for (var note : voice) {
-            if (note.stemDirection() != stem) return List.of();
-            float x = note.positionInMeasure();
-            if (columns.isEmpty() || x - columns.get(columns.size() - 1) > .012f) columns.add(x);
-        }
-        if (columns.size() < 6) return List.of();
-        for (var rest : rests) {
-            if (rest.staffIndex() != staff) continue;
-            float x = rest.positionInMeasure();
-            if (columns.stream().anyMatch(column -> Math.abs(column - x) <= .012f)) return List.of();
-            columns.add(x);
-        }
-        columns.sort(Float::compare);
-        return columns;
-    }
 }

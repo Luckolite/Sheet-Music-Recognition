@@ -236,4 +236,64 @@ final class PrintedMeasureBoundaryEvidence {
                 && (gray[away * width + sampleX] & 255) >= ink
                 && verifiedRuleBand(gray, width, height, boundaryX, toward, toward, gap);
     }
+
+    static boolean finiteDetectedSeparator(MeasureRegion bar, float cut,
+            byte[] labels, byte[] gray, int width, int height) {
+        float gap = (bar.bottom() - bar.top()) * height / 8f;
+        if (gap < 8 || gap > 30) return false;
+        float x = cut * width;
+        float center = (bar.top() + bar.bottom()) * height * .5f;
+        var staff = PrintedDirectionStaff.printedRules(gray, width, height, x, center + 2 * gap, gap);
+        if (staff == null) return false;
+        int[] rows = new int[5];
+        for (int i = 0; i < rows.length; i++) rows[i] = Math.round(staff[0] - (4 - i) * staff[1]);
+        return OmrMeasurePostProcessor.provesFiniteBarline(
+                labels, gray, width, height, Math.round(x), rows, staff[1], 0);
+    }
+
+    /** A detected two-rule separator can sit inside a crop with extra vertical padding. */
+    static boolean printedDoubleBarline(
+            MeasureRegion region, float cut, byte[] gray, int width, int height) {
+        int top = Math.max(0, Math.round(region.top() * height));
+        int bottom = Math.min(height - 1, Math.round(region.bottom() * height));
+        int center = Math.round(cut * width);
+        int left = Math.max(0, center - Math.round(width * .065f));
+        int right = Math.min(width - 1, center + Math.round(width * .065f));
+        int cropWidth = right - left + 1, cropHeight = bottom - top + 1;
+        if (cropWidth < 24 || cropHeight < 20) return false;
+        byte[] crop = new byte[cropWidth * cropHeight];
+        for (int y = top; y <= bottom; y++)
+            System.arraycopy(gray, y * width + left, crop, (y - top) * cropWidth, cropWidth);
+        var staffs = RawStaffLineDetector.detect(crop, cropWidth, cropHeight);
+        if (staffs.size() != 1) return false;
+        var staff = staffs.get(0);
+        int a = top + staff.top(), b = top + staff.bottom();
+        float gap = staff.gap();
+        int reach = Math.max(3, Math.round(gap * .8f));
+        int firstRail = -1, lastRail = -1;
+        for (int x = Math.max(0, center - reach); x <= Math.min(width - 1, center + reach); x++) {
+            int dark = 0;
+            for (int y = a; y <= b; y++) if ((gray[y * width + x] & 255) < 150) dark++;
+            if (dark < (b - a + 1) * .93f) continue;
+            int outside = 0;
+            for (int edge = 0; edge < 2; edge++)
+                for (int distance = 3; distance <= Math.round(gap * .5f); distance++) {
+                    int y = edge == 0 ? a - distance : b + distance;
+                    if (y < 0 || y >= height || (gray[y * width + x] & 255) < 150) outside++;
+                }
+            if (outside > 2) continue;
+            if (firstRail < 0) firstRail = x;
+            lastRail = x;
+        }
+        if (firstRail < 0 || lastRail - firstRail < gap * .44f) return false;
+        for (int x = firstRail + 2; x <= lastRail - 2; x++) {
+            boolean clear = true;
+            for (int space = 0; space < 4; space++) {
+                int y = Math.round(a + (space + .5f) * (b - a) / 4);
+                if ((gray[y * width + x] & 255) < 180) clear = false;
+            }
+            if (clear) return true;
+        }
+        return false;
+    }
 }

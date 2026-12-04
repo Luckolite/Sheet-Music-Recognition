@@ -23,6 +23,20 @@ SUPPORTED_GUIDE_VERSIONS = tuple(range(260, 309))
 MAX_GUIDE_BYTES = 128 * 1024 * 1024
 
 
+# Taking aliases keeps row construction local to the encoder's existing format branches.
+_NOTE_FIELDS = semantic_wire.GUIDE_NOTE_FIELDS
+(
+    (_BOUNDARY_TIES_VERSION, _BOUNDARY_TIES_FIELDS),
+    (_TUPLET_NORMAL_VERSION, _TUPLET_NORMAL_FIELDS),
+    (_STEM_DIRECTION_VERSION, _STEM_DIRECTION_FIELDS),
+    (_ATTACK_KIND_VERSION, _ATTACK_KIND_FIELDS),
+    (_VISUAL_SIZE_VERSION, _VISUAL_SIZE_FIELDS),
+    (_HARMONIC_OFFSET_VERSION, _HARMONIC_OFFSET_FIELDS),
+    (_OPEN_STRING_TOUCH_VERSION, _OPEN_STRING_TOUCH_FIELDS),
+) = semantic_wire.GUIDE_NOTE_EXTENSIONS
+_valid_boundary_ties = semantic_wire.valid_boundary_ties
+
+
 def _field(row, name):
     if name not in row:
         raise ValueError(f"Missing guide field: {name}")
@@ -44,18 +58,6 @@ def _records(stream, rows, fields, maximum):
             raise ValueError("Invalid guide record")
         _pack(stream, "".join(code for _, code in fields),
               *(_field(row, name) for name, _ in fields))
-
-
-def _valid_boundary_ties(value):
-    if type(value) is not int or value < 0 or value & ~((1 << 22) - 1):
-        return False
-    if not value & 16:
-        return value <= 15
-    string = value >> 5 & 7
-    count = 6 + (value >> 8 & 1)
-    fret = value >> 9 & 63
-    effective_open = value >> 15 & 127
-    return bool(value & 15) and string < count and fret <= 36 and effective_open + fret <= 127
 
 
 def _signature_records(stream, rows, fields, measure_count, guide_version):
@@ -95,28 +97,21 @@ def encode(score, guide_version=GUIDE_VERSION):
         normalized_measures.append(dict(row, cadenceQuarterBeats=cadence))
     _records(output, normalized_measures, measure_fields, 10_000)
     _pack(output, "i", _field(score, "firstMeasureNumber"))
-    note_fields = (
-        ("measureIndex", "i"), ("positionInMeasure", "f"), ("staffStep", "i"),
-        ("staffIndex", "i"), ("staffCount", "i"), ("pageY", "f"),
-        ("tiedFromPrevious", "?"), ("augmentationDots", "i"), ("beamCount", "i"),
-        ("writtenAccidental", "i"), ("unbeamedDurationBeats", "f"),
-        ("tupletDivisor", "i"), ("followingRestBeats", "f"), ("articulations", "i"),
-        ("clefBottomDiatonic", "i"), ("crossStaffBeam", "?"),
-        ("leadingRestBeats", "f"), ("compactOpening", "?"), ("octaveShift", "i"))
-    if guide_version >= 262:
-        note_fields += (("boundaryTies", "i"),)
-    if guide_version >= 276:
-        note_fields += (("tupletNormalNotes", "i"),)
-    if guide_version >= 281:
-        note_fields += (("stemDirection", "i"),)
-    if guide_version >= 282:
-        note_fields += (("kind", "B"),)
-    if guide_version >= 293:
-        note_fields += (("visualSize", "B"),)
-    if guide_version >= 300:
-        note_fields += (("harmonicSemitones", "B"),)
-    if guide_version >= 301:
-        note_fields += (("touchStep", "b"), ("touchY", "f"), ("touchAccidental", "b"))
+    note_fields = _NOTE_FIELDS
+    if guide_version >= _BOUNDARY_TIES_VERSION:
+        note_fields += _BOUNDARY_TIES_FIELDS
+    if guide_version >= _TUPLET_NORMAL_VERSION:
+        note_fields += _TUPLET_NORMAL_FIELDS
+    if guide_version >= _STEM_DIRECTION_VERSION:
+        note_fields += _STEM_DIRECTION_FIELDS
+    if guide_version >= _ATTACK_KIND_VERSION:
+        note_fields += _ATTACK_KIND_FIELDS
+    if guide_version >= _VISUAL_SIZE_VERSION:
+        note_fields += _VISUAL_SIZE_FIELDS
+    if guide_version >= _HARMONIC_OFFSET_VERSION:
+        note_fields += _HARMONIC_OFFSET_FIELDS
+    if guide_version >= _OPEN_STRING_TOUCH_VERSION:
+        note_fields += _OPEN_STRING_TOUCH_FIELDS
     notes = score["notes"]
     if not isinstance(notes, list) or any(not isinstance(row, dict)
             or not _valid_boundary_ties(row.get("boundaryTies", 0)) for row in notes):
