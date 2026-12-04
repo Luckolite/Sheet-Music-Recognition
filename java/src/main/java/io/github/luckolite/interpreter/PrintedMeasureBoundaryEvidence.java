@@ -247,7 +247,7 @@ final class PrintedMeasureBoundaryEvidence {
         if (staff == null) return false;
         int[] rows = new int[5];
         for (int i = 0; i < rows.length; i++) rows[i] = Math.round(staff[0] - (4 - i) * staff[1]);
-        return OmrMeasurePostProcessor.provesFiniteBarline(
+        return FiniteBarlineEvidence.provesFiniteBarline(
                 labels, gray, width, height, Math.round(x), rows, staff[1], 0);
     }
 

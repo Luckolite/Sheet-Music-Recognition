@@ -29,7 +29,7 @@ public class VerifiedClosingBoundaryTest {
     }
 
     boolean read() {
-        return OmrMeasurePostProcessor.verifiedClosingBoundary(
+        return StaffEndpointInk.verifiedClosingBoundary(
                 labels, gray, W, H, EDGE, rows, GAP, 0, null);
     }
 
@@ -95,7 +95,7 @@ public class VerifiedClosingBoundaryTest {
         bar(EDGE, 128, true, true);
         int[] shifted = {104, 116, 128, 140, 152};
         assertFalse(
-                OmrMeasurePostProcessor.verifiedClosingBoundary(
+                StaffEndpointInk.verifiedClosingBoundary(
                         labels, gray, W, H, EDGE, shifted, GAP, 0, null));
     }
 }

@@ -54,14 +54,14 @@ public class CompleteStaffEvidencePriorityTest {
     @Test
     public void completeFaintRulesOutrankNarrowOccludedEstimate() throws Exception {
         fixture(true);
-        assertNull(StaffPitchTrack.localPrintedRules(labels, gray, W, H, 180, 170, 190, 136, 14));
+        assertNull(StaffLocalRules.localPrintedRules(labels, gray, W, H, 180, 170, 190, 136, 14));
         assertArrayEquals(
                 new float[] {139, 15.5f},
-                StaffPitchTrack.localOccludedRules(labels, gray, W, H, 180, 170, 190, 136, 14),
+                StaffLocalRules.localOccludedRules(labels, gray, W, H, 180, 170, 190, 136, 14),
                 .001f);
         assertArrayEquals(
                 new float[] {136, 14},
-                StaffPitchTrack.localFadedRules(labels, gray, W, H, 180, 170, 190, 136, 14),
+                StaffLocalRules.localFadedRules(labels, gray, W, H, 180, 170, 190, 136, 14),
                 .001f);
         assertArrayEquals(new float[] {136, 14}, local(), .001f);
         assertEquals(-5, Math.round((local()[0] - 170) * 2 / local()[1]));
@@ -70,7 +70,7 @@ public class CompleteStaffEvidencePriorityTest {
     @Test
     public void partialEstimateRemainsAvailableWithoutCompleteFaintRules() throws Exception {
         fixture(false);
-        assertNull(StaffPitchTrack.localFadedRules(labels, gray, W, H, 180, 170, 190, 136, 14));
+        assertNull(StaffLocalRules.localFadedRules(labels, gray, W, H, 180, 170, 190, 136, 14));
         assertArrayEquals(new float[] {139, 15.5f}, local(), .001f);
     }
 

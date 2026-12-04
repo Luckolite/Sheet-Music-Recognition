@@ -69,7 +69,7 @@ public class OccludedStaffRuleTest {
     public void missingOuterRuleIsNotTreatedAsBeamOcclusion() {
         page(4, false, true);
         assertNull(
-                StaffPitchTrack.localOccludedRules(
+                StaffLocalRules.localOccludedRules(
                         labels, gray, width, height, 302, 289, 315, 204, 16.5f));
     }
 
@@ -77,7 +77,7 @@ public class OccludedStaffRuleTest {
     public void rawBeamPatternWithoutStaffLabelsIsRejected() {
         page(-1, true, false);
         assertNull(
-                StaffPitchTrack.localOccludedRules(
+                StaffLocalRules.localOccludedRules(
                         labels, gray, width, height, 302, 289, 315, 204, 16.5f));
     }
 
@@ -85,7 +85,7 @@ public class OccludedStaffRuleTest {
     public void completeGroupOneStaffGapAwayCannotChangePhase() {
         page(-1, true, true);
         assertNull(
-                StaffPitchTrack.localOccludedRules(
+                StaffLocalRules.localOccludedRules(
                         labels, gray, width, height, 302, 289, 315, 188, 16.5f));
     }
 
@@ -94,7 +94,7 @@ public class OccludedStaffRuleTest {
         page(-1, true, true);
         for (int x = 247; x <= 288; x++) for (int y = 157; y <= 167; y++) gray[y * width + x] = 10;
         assertNull(
-                StaffPitchTrack.localOccludedRules(
+                StaffLocalRules.localOccludedRules(
                         labels, gray, width, height, 302, 289, 315, 204, 16.5f));
     }
 }

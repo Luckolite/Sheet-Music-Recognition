@@ -253,4 +253,73 @@ final class StaffPitchRasterEvidence {
         Arrays.sort(sorted);
         return sorted[sorted.length / 2];
     }
+
+    static boolean printedRuleOnBothSides(
+            byte[] gray,
+            int width,
+            int height,
+            float x,
+            int headLeft,
+            int headRight,
+            float row,
+            float slope,
+            int left,
+            int right,
+            int exclusion,
+            int band,
+            int flank,
+            int inkThreshold) {
+        int flankOffset;
+        if (StaffRasterSourcePolicy.SHORT_CIRCUIT_RULE_PROOFS) flankOffset = flank * width;
+        for (int side = 0; side < 2; side++) {
+            if (StaffRasterSourcePolicy.SHORT_CIRCUIT_RULE_PROOFS) {
+                int first = Math.max(0, side == 0 ? left : headRight + exclusion + 1);
+                int last = Math.min(width - 1, side == 0 ? headLeft - exclusion - 1 : right);
+                int samples = last - first + 1;
+                if (samples < 8) return false;
+                float required = samples * .6f;
+                int supported = 0;
+                for (int xx = first; xx <= last && supported < required; xx++) {
+                    if (supported + last - xx + 1 < required) return false;
+                    int center = Math.round(row + (xx - x) * slope);
+                    int start = Math.max(flank, center - band);
+                    int end = Math.min(height - 1 - flank, center + band);
+                    for (int y = start, pixel = start * width + xx; y <= end; y++, pixel += width) {
+                        int value = gray[pixel] & 255;
+                        if (value <= inkThreshold
+                                && (gray[pixel - flankOffset] & 255) >= value + 12
+                                && (gray[pixel + flankOffset] & 255) >= value + 12) {
+                            supported++;
+                            break;
+                        }
+                    }
+                }
+                if (supported < required) return false;
+            } else {
+                int first = side == 0 ? left : headRight + exclusion + 1,
+                        last = side == 0 ? headLeft - exclusion - 1 : right;
+                int samples = 0, supported = 0;
+                for (int xx = first; xx <= last; xx++) {
+                    if (xx < 0 || xx >= width) continue;
+                    samples++;
+                    boolean ink = false;
+                    int center = Math.round(row + (xx - x) * slope);
+                    for (int y = Math.max(flank, center - band);
+                            y <= Math.min(height - 1 - flank, center + band);
+                            y++) {
+                        int value = gray[y * width + xx] & 255;
+                        if (value <= inkThreshold
+                                && (gray[(y - flank) * width + xx] & 255) >= value + 12
+                                && (gray[(y + flank) * width + xx] & 255) >= value + 12) {
+                            ink = true;
+                            break;
+                        }
+                    }
+                    if (ink) supported++;
+                }
+                if (samples < 8 || supported < samples * .6f) return false;
+            }
+        }
+        return true;
+    }
 }

@@ -58,7 +58,7 @@ public class ProvedOccludedPhaseTest {
         page(true);
         assertArrayEquals(
                 new float[] {208.5f, 16.5f},
-                StaffPitchTrack.localOccludedRules(labels, gray, W, H, 302, 289, 315, 208, 15.5f),
+                StaffLocalRules.localOccludedRules(labels, gray, W, H, 302, 289, 315, 208, 15.5f),
                 .01f);
         assertArrayEquals(new float[] {208, 15.5f}, local(15.5f, true), .01f);
     }
@@ -85,7 +85,7 @@ public class ProvedOccludedPhaseTest {
                 labels[y * W + x] = 4;
             }
         float[] complete =
-                StaffPitchTrack.localPrintedRules(labels, gray, W, H, 302, 289, 315, 208, 15.5f);
+                StaffLocalRules.localPrintedRules(labels, gray, W, H, 302, 289, 315, 208, 15.5f);
         assertNotNull("Fixture must reach complete-rule path", complete);
         assertArrayEquals(complete, local(15.5f, true), .01f);
     }

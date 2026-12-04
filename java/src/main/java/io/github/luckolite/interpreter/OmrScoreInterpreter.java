@@ -17262,9 +17262,9 @@ final class OmrScoreInterpreter {
                 || previous.bottom + previous.pitchGap * 3 > head.centerY
                 || owner.top <= head.centerY) return null;
         float bottom = owner.pitchBottom + owner.pitchSlope * (head.centerX - width * .5f);
-        float[] normalized = StaffPitchTrack.localPrintedRules(labels, gray, width, height,
+        float[] normalized = StaffLocalRules.localPrintedRules(labels, gray, width, height,
                 head.centerX, head.minX, head.maxX, bottom, gap);
-        float[] source = StaffPitchTrack.localPrintedRules(labels, raw, width, height,
+        float[] source = StaffLocalRules.localPrintedRules(labels, raw, width, height,
                 head.centerX, head.minX, head.maxX, bottom, gap);
         if (normalized == null || source == null
                 || Math.abs(normalized[0] - source[0]) > gap * .06f
@@ -31597,7 +31597,7 @@ final class OmrScoreInterpreter {
             if (staff.printedPhase && Math.abs(local[0] - referenceBottom) >= gap * .72f) {
                 // A track can follow beams near a system edge. Preserve the established phase
                 // when all five printed rules independently survive at the note's column.
-                float[] anchored = StaffPitchTrack.localPrintedRules(
+                float[] anchored = StaffLocalRules.localPrintedRules(
                         labels, gray, width, height, head.centerX, head.minX, head.maxX,
                         referenceBottom, gap);
                 if (samePrintedPhase(anchored, referenceBottom, gap)) return anchored;
@@ -31619,7 +31619,7 @@ final class OmrScoreInterpreter {
                         gray, width, height, head.centerX, referenceBottom, gap);
         float[] complete =
                 shaded
-                        ? StaffPitchTrack.localRules(
+                        ? StaffLocalRules.localRules(
                                 labels,
                                 gray,
                                 width,
@@ -31630,7 +31630,7 @@ final class OmrScoreInterpreter {
                                 referenceBottom,
                                 gap,
                                 curved)
-                        : StaffPitchTrack.localPrintedRules(
+                        : StaffLocalRules.localPrintedRules(
                                 labels,
                                 gray,
                                 width,
@@ -31644,7 +31644,7 @@ final class OmrScoreInterpreter {
         // whose obscured rule is inferred from neighboring observations.
         if (complete == null)
             complete =
-                    StaffPitchTrack.localFadedRules(
+                    StaffLocalRules.localFadedRules(
                             labels,
                             gray,
                             width,
@@ -31656,7 +31656,7 @@ final class OmrScoreInterpreter {
                             gap);
         if (complete == null) {
             complete =
-                    StaffPitchTrack.localOccludedRules(
+                    StaffLocalRules.localOccludedRules(
                             labels,
                             gray,
                             width,

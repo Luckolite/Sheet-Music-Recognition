@@ -1,10 +1,9 @@
 # Copyright 2026 Luckolite
 # SPDX-License-Identifier: Apache-2.0
-"""Write a desktop score result in a supported Android guide-cache wire format.
+"""Write a score result in the selected Android guide-cache wire format.
 
-This is derived cache data. The source PDF and previously saved guides are never
-modified by this module. The default stays at Guide302 for existing callers.
-Pass an explicit format to encode newer retained layout records.
+The encoded guide is derived data. The writer uses the default wire version
+for this distribution unless the caller requests an explicit version.
 """
 
 import io
@@ -13,13 +12,16 @@ import os
 import struct
 import tempfile
 from pathlib import Path
-from . import semantic_wire
+if __package__:
+    from . import guide_writer_policy as policy, semantic_wire
+else:
+    import guide_writer_policy as policy
+    import semantic_wire
 
 
-# Recognition revisions 264/265/266/267/268/269/270/271/272/273/274/275 retain the complete framed 263 record layout.
-RECOGNITION_REVISION = 197
-GUIDE_VERSION = 302
-SUPPORTED_GUIDE_VERSIONS = tuple(range(260, 309))
+RECOGNITION_REVISION = policy.RECOGNITION_REVISION
+GUIDE_VERSION = policy.GUIDE_VERSION
+SUPPORTED_GUIDE_VERSIONS = policy.SUPPORTED_GUIDE_VERSIONS
 MAX_GUIDE_BYTES = 128 * 1024 * 1024
 
 
@@ -53,11 +55,14 @@ def _records(stream, rows, fields, maximum):
     if not isinstance(rows, list) or len(rows) > maximum:
         raise ValueError("Invalid guide record count")
     _pack(stream, "i", len(rows))
+    if not rows:
+        return
+    format_code = "".join(code for _, code in fields)
+    field_names = tuple(name for name, _ in fields)
     for row in rows:
         if not isinstance(row, dict):
             raise ValueError("Invalid guide record")
-        _pack(stream, "".join(code for _, code in fields),
-              *(_field(row, name) for name, _ in fields))
+        _pack(stream, format_code, *(_field(row, name) for name in field_names))
 
 
 def _signature_records(stream, rows, fields, measure_count, guide_version):
@@ -91,8 +96,7 @@ def encode(score, guide_version=GUIDE_VERSION):
             raise ValueError("Invalid printed cadence duration")
         if guide_version < 302 and cadence:
             raise ValueError("Printed cadences require guide302")
-        # Preserve standalone Guide302 output. The app-compatible extension starts at 303.
-        if guide_version == 303 and cadence > 2:
+        if cadence > 2 and guide_version in policy.LIMITED_CADENCE_VERSIONS:
             raise ValueError("Three-beat printed cadences require guide304")
         normalized_measures.append(dict(row, cadenceQuarterBeats=cadence))
     _records(output, normalized_measures, measure_fields, 10_000)
@@ -121,16 +125,18 @@ def encode(score, guide_version=GUIDE_VERSION):
         if guide_version < 284 and row.get("boundaryTies", 0) & 16:
             raise ValueError("Typed tab tie identity requires guide284")
         actual = _field(row, "tupletDivisor")
-        if type(actual) is int and actual in (2, 4):
+        if policy.HAS_OCTUPLETS and actual == 8 and guide_version < 312:
+            raise ValueError("Printed octuplets require guide312")
+        if type(actual) is int and actual in policy.EXPLICIT_NORMAL_DIVISORS:
             if guide_version < 288:
                 raise ValueError("Compound tuplets require guide288")
             if "tupletNormalNotes" not in row:
                 raise ValueError("Compound tuplets require an explicit normal count")
-        default_normal = {3: 2, 5: 4, 6: 4, 7: 4}.get(actual, 1)
+        default_normal = policy.DEFAULT_NORMAL_COUNTS.get(actual, 1)
         normal = row.get("tupletNormalNotes", default_normal)
-        if (type(actual) is not int or actual not in (1, 2, 3, 4, 5, 6, 7)
+        if (type(actual) is not int or actual not in policy.TUPLET_DIVISORS
                 or type(normal) is not int or not 1 <= normal <= 16
-                or actual == 1 and normal != 1):
+                or actual == 1 and normal != 1 or actual == 35 and normal != 4):
             raise ValueError("Invalid tuplet ratio")
         if guide_version < 276 and normal != default_normal:
             raise ValueError("Explicit tuplet ratio requires guide276")
@@ -245,7 +251,7 @@ def encode(score, guide_version=GUIDE_VERSION):
     if not isinstance(directions,list) or not isinstance(expressions,list):
         raise ValueError("Invalid semantic record lists")
     if guide_version >= 263:
-        if guide_version < semantic_wire.TEMPO_MARKING_VERSION:
+        if policy.LOWER_LEGACY_TEMPO and guide_version < semantic_wire.TEMPO_MARKING_VERSION:
             # Older guides can retain the words, staff and anchor as a generic direction.
             expressions = [
                 dict(row, kind="UNRESOLVED_DIRECTION")
@@ -268,10 +274,16 @@ def encode(score, guide_version=GUIDE_VERSION):
     if 261 <= guide_version < 263:
         _records(output, directions, (("measureBoundary", "i"), ("kind", "i")), (len(measures)+1)*4)
     if guide_version >= 285:
-        from . import slur_wire
+        if __package__:
+            from . import slur_wire
+        else:
+            import slur_wire
         output.write(slur_wire.encode_source(score.get("slurSource"), len(score["notes"])))
     elif score.get("slurSource") is not None:
-        from . import slur_wire
+        if __package__:
+            from . import slur_wire
+        else:
+            import slur_wire
         if not slur_wire.is_empty_source(score["slurSource"], len(score["notes"])):
             raise ValueError("Legacy guide format cannot preserve retained slur source")
     pickup = score.get("openingPickup", False)
@@ -283,25 +295,37 @@ def encode(score, guide_version=GUIDE_VERSION):
         _pack(output, "B", int(pickup))
     elif pickup:
         raise ValueError("Legacy guide format cannot preserve opening pickup proof")
-    from . import tremolo_wire
+    if __package__:
+        from . import tremolo_wire
+    else:
+        import tremolo_wire
     tremolo = tremolo_wire.encode_source(score.get("tremoloSource"), len(score["notes"]), allow_clock_policies=guide_version >= 298)
     if guide_version >= 289:
         output.write(tremolo)
     elif tremolo != tremolo_wire.encode_source(None, len(score["notes"])):
         raise ValueError("Legacy guide format cannot preserve tremolo source")
-    from . import multi_rest_wire
+    if __package__:
+        from . import multi_rest_wire
+    else:
+        import multi_rest_wire
     groups = multi_rest_wire.checked_score(score)
     if guide_version >= 292:
         output.write(multi_rest_wire.encode_groups(groups, len(measures)))
     elif groups:
         raise ValueError("Legacy guide format cannot preserve printed rest groups")
-    from . import beam_source
+    if __package__:
+        from . import beam_source
+    else:
+        import beam_source
     if guide_version >= 297:
         output.write(beam_source.encode_source(
             score.get("beamSource"), len(notes), engraved_tuplets=guide_version >= 307))
     else:
         beam_source.require_legacy_compatible(score.get("beamSource"), len(notes))
-    from . import clock_context
+    if __package__:
+        from . import clock_context
+    else:
+        import clock_context
     context = score.get("clockContextSource")
     if context is None:
         context = clock_context.unavailable(len(notes), len(measures), len(score.get("rests", [])))
@@ -309,8 +333,11 @@ def encode(score, guide_version=GUIDE_VERSION):
         output.write(clock_context.encode(context, len(notes), len(measures), len(score.get("rests", []))))
     else:
         clock_context.require_legacy_compatible(context, len(notes), len(measures), len(score.get("rests", [])))
-    if guide_version >= 303:
-        from . import measure_continuations
+    if policy.VALIDATE_LEGACY_EXTENSIONS or guide_version >= 303:
+        if __package__:
+            from . import measure_continuations
+        else:
+            import measure_continuations
         output.write(measure_continuations.encode(
             score.get("printedMeasureContinuations", []), normalized_measures, guide_version))
         accidentals = score.get("printedAccidentals", [])
@@ -331,8 +358,9 @@ def encode(score, guide_version=GUIDE_VERSION):
                         or notes[owner]["writtenAccidental"] != accidental):
                     raise ValueError("Invalid printed accidental ownership")
                 natural_prefix = row.get("naturalPrefix")
-                if "naturalPrefix" in row and (natural_prefix is not True or accidental not in (-1, 1)):
-                    raise ValueError("Natural prefix requires a printed flat or sharp")
+                if "naturalPrefix" in row and (
+                        natural_prefix is not True or accidental not in policy.NATURAL_PREFIX_SIGNS):
+                    raise ValueError(policy.NATURAL_PREFIX_ERROR)
                 if natural_prefix and accidental == 1 and guide_version < 308:
                     raise ValueError("Natural-sharp requires guide308")
                 # Legacy guides preserve the flat alteration without its cancellation prefix.
@@ -359,6 +387,12 @@ def encode(score, guide_version=GUIDE_VERSION):
                     raise ValueError("Invalid pending Roman ownership")
                 _pack(output, "iBB", owner, number, int(placement == "BELOW"))
                 prior = owner
+    if policy.printed_expression_wire is not None:
+        expression_wire = policy.printed_expression_wire
+        output.write(expression_wire.encode(
+            score, available=guide_version >= expression_wire.WIRE_VERSION,
+            artificial_touches=guide_version >= expression_wire.ARTIFICIAL_TOUCH_WIRE_VERSION,
+            supplemental_fingerings=guide_version >= expression_wire.SUPPLEMENTAL_FINGERING_WIRE_VERSION))
     if output.tell() > MAX_GUIDE_BYTES:
         raise ValueError("Guide exceeds cache limit")
     return output.getvalue()

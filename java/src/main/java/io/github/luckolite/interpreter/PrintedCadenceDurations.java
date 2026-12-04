@@ -369,42 +369,6 @@ final class PrintedCadenceDurations extends PrintedCadenceEvidence {
         return active != null && active.numerator() == 4 && active.denominator() == 4;
     }
 
-    /** Two closed quarters and two sixteenths joined to a final eighth at a system end. */
-    private static ScoreNoteEvent closedNote(ScoreNoteEvent note, float duration, float position) {
-        return closedNote(note, duration, position, note.augmentationDots());
-    }
-
-    private static ScoreNoteEvent closedNote(
-            ScoreNoteEvent note, float duration, float position, int augmentationDots) {
-        return new ScoreNoteEvent(
-                note.measureIndex(),
-                position,
-                note.staffStep(),
-                note.staffIndex(),
-                note.staffCount(),
-                note.pageY(),
-                note.tiedFromPrevious(),
-                augmentationDots,
-                0,
-                note.writtenAccidental(),
-                duration,
-                note.tupletDivisor(),
-                note.followingRestBeats(),
-                note.articulations(),
-                note.clefBottomDiatonic(),
-                note.crossStaffBeam(),
-                note.leadingRestBeats(),
-                note.compactOpening(),
-                note.octaveShift(),
-                note.boundaryTies(),
-                note.tupletNormalNotes(),
-                note.stemDirection(),
-                note.kind(),
-                note.visualSize(),
-                note.harmonicSemitones(),
-                note.openStringTouch());
-    }
-
     static boolean enclosedQuarterAfterSixteenths(
             byte[] labels,
             byte[] gray,
@@ -738,61 +702,6 @@ final class PrintedCadenceDurations extends PrintedCadenceEvidence {
     }
 
     /** The two hollow heads share one shaft in an independently closed system end. */
-    private static boolean leftClosedHalfDyad(
-            byte[] gray, int width, int height, MeasureRegion before, MeasureRegion bar,
-            MeasureRegion next, List<ScoreNoteEvent> chord) {
-        if (gray == null || gray.length != (long) width * height || chord.size() != 2
-                || bar.cadenceQuarterBeats() != 0 || next.top() <= bar.bottom()) return false;
-        var lower = chord.get(0);
-        var upper = chord.get(1);
-        if (lower.pageY() < upper.pageY()) {
-            var swap = lower;
-            lower = upper;
-            upper = swap;
-        }
-        if (!exactCadenceNote(lower, 2) || !exactCadenceNote(upper, 1)
-                || !ordinaryWideQuarter(lower) || !ordinaryWideQuarter(upper)
-                || lower.stemDirection() != 1 || upper.stemDirection() != 1) return false;
-        float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-        float left = bar.left() * width, right = bar.right() * width, span = right - left;
-        if (gap < 8 || gap > 25 || span < gap * 4 || span > gap * 7
-                || Math.abs(before.top() - bar.top()) * height > gap * .35f
-                || (bar.left() - before.right()) * width < gap * .55f
-                || (bar.left() - before.right()) * width > gap * 1.55f) return false;
-        float ax = left + span * lower.positionInMeasure(), bx = left + span * upper.positionInMeasure();
-        float first = Math.min(ax, bx), last = Math.max(ax, bx);
-        float floor = bar.bottom() * height - 2.1f * gap;
-        if (last - first > gap * .34f || first - left < gap * 1.4f
-                || right - last < gap * 2.4f) return false;
-        var rails = PrintedDirectionStaff.printedRules(gray, width, height, right - gap * 2.5f, floor, gap);
-        if (rails == null) return false;
-        gap = rails[1];
-        var staff = new PlayingTechniqueDetector.Staff(rails[0] - 4 * gap, rails[0], gap, 0, 1);
-        int top = Math.round(staff.top()), bottom = Math.round(staff.bottom());
-        if (top < 0 || bottom >= height) return false;
-        int opening = boundaryColumn(gray, width, staff, (left + before.right()*width)*.5f, true, false);
-        int ending = boundaryColumn(gray, width, staff, right, false, true);
-        if (opening < 0 || ending < 0
-                || ClosedHeadBarlineGuard.attached(gray, width, height, opening, top, bottom, gap)
-                || DottedDyadMeasureSeparator.continuesBeyondStaff(gray, width, height, opening, top, bottom, gap)
-                || !emptyOutsideChord(gray, width, staff, left, ending + gap *.4f, first, last, false))
-            return false;
-        float ay=lower.pageY()*height, by=upper.pageY()*height;
-        if (ay-by < gap*1.25f || ay-by > gap*2.8f
-                || !hollowPocket(gray,width,height,ax,ay,gap)
-                || !hollowPocket(gray,width,height,bx,by,gap)) return false;
-        int start = Math.round(by-gap*1.4f), end = Math.round(ay-gap*.23f);
-        if (start < 0 || end >= height) return false;
-        for (int shaft = Math.round(last + gap*.16f); shaft <= Math.round(first + gap*.75f); shaft++) {
-            if (shaft < 0 || shaft >= width) continue;
-            int missing=0;
-            for (int y=start;y<=end;y++)
-                if ((gray[y*width+shaft]&255)>=155) missing++;
-            if (missing<=Math.round(gap*.11f)) return true;
-        }
-        return false;
-    }
-
     /** A short terminal bar cannot always provide a full-width staff sample around its chord. */
     static boolean compactTerminalQuarter(byte[] gray, int width, int height, MeasureRegion measure,
             MeasureRegion next, List<ScoreNoteEvent> chord) {

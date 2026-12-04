@@ -82,7 +82,7 @@ public class WhiteStaffEdgeTest {
     }
 
     private static float[] printed(byte[][] ink) {
-        return StaffPitchTrack.localPrintedRules(ink[0], ink[1], W, H, 210, 203, 217, 136, 16);
+        return StaffLocalRules.localPrintedRules(ink[0], ink[1], W, H, 210, 203, 217, 136, 16);
     }
 
     @Test

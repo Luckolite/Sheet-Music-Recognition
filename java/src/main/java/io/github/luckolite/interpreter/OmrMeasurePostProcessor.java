@@ -21,14 +21,14 @@ final class OmrMeasurePostProcessor {
     static final float MAX_HEAD_LEDGER_GAPS = 6.75f;
 
     /** Faint scanned barlines are commonly mid-gray after PDF rendering. */
-    private static final int RAW_BARLINE_DARK = 205;
+    static final int RAW_BARLINE_DARK = 205;
 
     /** Two staves in one grand staff are close; consecutive compact violin systems are not. */
     private static final float MAX_GRAND_STAFF_SEPARATION_GAPS = 6.75f;
 
     /** A printed bracket/shared barline is stronger evidence than whitespace. Duet and orchestral
      * layouts can leave a wider gap between connected staves than a compact grand staff does. */
-    private static final float MAX_CONNECTED_STAFF_SEPARATION_GAPS = 16f;
+    static final float MAX_CONNECTED_STAFF_SEPARATION_GAPS = 16f;
     // An ensemble voice can be isolated by a lyric line while sharing its interior bar columns.
     private static final float MAX_ALIGNED_CONNECTED_STAFF_SEPARATION_GAPS = 18f;
     private static final float MAX_MULTIPLE_RULE_STAFF_SEPARATION_GAPS = 80f;
@@ -314,7 +314,7 @@ final class OmrMeasurePostProcessor {
         float slope = estimateStaffSlope(labels, width, height);
         int[] rowStrength = new int[height];
         float centerX = width / 2f;
-        int staffPixelCount = projectStaffLabels(labels, 0, width, height, slope, rowStrength);
+        int staffPixelCount = StaffLabelProjection.projectStaffLabels(labels, 0, width, height, slope, rowStrength);
         int minimumStrength = Math.max(10, width / 80);
         byte[] semanticGray = gray;
         if (gray != null && slope != 0f) {
@@ -546,7 +546,7 @@ final class OmrMeasurePostProcessor {
                         StaffEndpointInk.rawStaffColumns(
                                 gray, width, height, ruleRows, staff.gap, staff.slope, staff.track);
                 if (StaffEndpointInk.continuousPrintedRight(continuation, printedRight, staff.gap) >= staff.right - 1
-                        && verifiedClosingBoundary(
+                        && StaffEndpointInk.verifiedClosingBoundary(
                                 labels,
                                 gray,
                                 width,
@@ -842,7 +842,7 @@ final class OmrMeasurePostProcessor {
                                 for (int line = 0; line < 5; line++)
                                     frameRows[line] = Math.round(frame.top + line * frame.gap);
                                 closingProved &=
-                                        verifiedClosingBoundary(
+                                        StaffEndpointInk.verifiedClosingBoundary(
                                                 labels,
                                                 gray,
                                                 width,
@@ -1371,7 +1371,7 @@ final class OmrMeasurePostProcessor {
         // upper boundary as the lower one, so projection cannot merge those rows.
         // For row zero, a float displacement above y + .5 is at least one ULP above it.
         if (bounded && ((long) count * activeColumns <= flatScore * 1.05
-                || cannotBeatFlatThreshold(columnCounts, activeColumns, flatScore * 1.05))) return 0f;
+                || StaffLabelProjection.cannotBeatFlatThreshold(columnCounts, activeColumns, flatScore * 1.05))) return 0f;
         // Group repeated x coordinates so the angle sweep translates each column once.
         boolean grouped = bounded && activeColumns <= count / 4;
         int[] xs = new int[grouped ? activeColumns : count], ys = new int[count];
@@ -1404,13 +1404,13 @@ final class OmrMeasurePostProcessor {
         float centerX = width / 2f;
         int[] projection = new int[height];
         long horizontalScore = bounded ? flatScore
-                : staffProjectionScore(xs, ys, height, centerX, 0f, projection, columnEnds);
+                : StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, 0f, projection, columnEnds);
         long bestScore = horizontalScore;
         // Camera angles and book gutters can exceed the old roughly three-degree range.
         for (int step = -24; step <= 24; step++) {
             if (step == 0) continue; // Horizontal score was computed above.
             float slope = step * 0.006f;
-            long score = staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
+            long score = StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
             if (score > bestScore) {
                 bestScore = score;
                 bestSlope = slope;
@@ -1422,118 +1422,13 @@ final class OmrMeasurePostProcessor {
         for (int step = -5; step <= 5; step++) {
             if (step == 0) continue; // The coarse winner was already scored.
             float slope = coarseSlope + step * .0006f;
-            long score = staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
+            long score = StaffLabelProjection.staffProjectionScore(xs, ys, height, centerX, slope, projection, columnEnds);
             if (score > bestScore) {
                 bestScore = score;
                 bestSlope = slope;
             }
         }
         return bestScore > horizontalScore * 1.05 ? bestSlope : 0f;
-    }
-
-    private static boolean cannotBeatFlatThreshold(int[] columns, int active, double threshold) {
-        int depth = 0;
-        for (int count : columns) depth = Math.max(depth, count);
-        int[] depths = new int[depth + 1];
-        for (int count : columns) depths[count]++;
-        // Two columns can coincide on at most the smaller of their pixel counts.
-        // Nest all columns' rows to reach that upper bound for every pair at once.
-        long upper = 0;
-        for (int level = 1; level <= depth; level++) {
-            upper += (long) active * active;
-            if (upper > threshold) return false;
-            active -= depths[level];
-        }
-        return true;
-    }
-
-    private static long staffProjectionScore(
-            int[] xs, int[] ys, int height, float centerX, float slope) {
-        int[] projection = new int[height];
-        for (int i = 0; i < xs.length; i++) {
-            int row = Math.round(ys[i] - slope * (xs[i] - centerX));
-            if (row >= 0 && row < height) projection[row]++;
-        }
-        long score = 0;
-        for (int value : projection) score += (long) value * value;
-        return score;
-    }
-
-    private static long staffProjectionScore(
-            int[] xs, int[] ys, int height, float centerX, float slope, int[] projection, int[] columnEnds) {
-        Arrays.fill(projection, 0);
-        if (columnEnds != null) {
-            int i = 0;
-            for (int column = 0; column < columnEnds.length; column++) {
-                float displacement = slope * (xs[column] - centerX);
-                int shift = Math.round(-displacement);
-                double residual = Math.abs((double) displacement + shift);
-                // At an exact half the translated integers are still exactly representable.
-                // Otherwise allow for rounding the subtraction anywhere in this column.
-                if (residual == .5 || .5 - residual > .5 * Math.ulp(height + Math.abs(displacement))) {
-                    for (; i < columnEnds[column]; i++) {
-                        int row = ys[i] + shift;
-                        if (row >= 0 && row < height) projection[row]++;
-                    }
-                } else {
-                    for (; i < columnEnds[column]; i++) {
-                        int row = Math.round(ys[i] - displacement);
-                        if (row >= 0 && row < height) projection[row]++;
-                    }
-                }
-            }
-        } else {
-            for (int i = 0; i < xs.length; i++) {
-                int row = Math.round(ys[i] - slope * (xs[i] - centerX));
-                if (row >= 0 && row < height) projection[row]++;
-            }
-        }
-        long score = 0;
-        for (int value : projection) score += (long) value * value;
-        return score;
-    }
-
-    /** Recheck an existing closing edge with ordinary bar and attached-head guards. */
-    static boolean verifiedClosingBoundary(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            int edge,
-            int[] rows,
-            float gap,
-            float slope,
-            StaffPitchTrack track) {
-        if (labels == null
-                || gray == null
-                || width < 1
-                || height < 1
-                || labels.length != (long) width * height
-                || gray.length != labels.length
-                || rows == null
-                || rows.length != 5
-                || !Float.isFinite(gap)
-                || gap < 6
-                || !Float.isFinite(slope)
-                || edge < gap * 4
-                || edge + gap * 4 >= width) return false;
-        // A nearby false candidate can suppress a real closing bar through minimum
-        // measure width. Center this independent check on the previously proved edge.
-        var boundaries =
-                findBoundaries(
-                        labels,
-                        gray,
-                        width,
-                        height,
-                        rows,
-                        gap,
-                        Math.round(edge - gap * 4),
-                        Math.round(edge + gap * 4),
-                        slope,
-                        track);
-        for (int i = 1; i + 1 < boundaries.size(); i++)
-            if (Math.abs(boundaries.get(i) - edge) <= 2) return true;
-        return false;
     }
 
     private static List<Integer> findBoundaries(
@@ -1549,7 +1444,7 @@ final class OmrMeasurePostProcessor {
         return findBoundaries(labels, gray, width, height, rows, gap, left, right, slope, null);
     }
 
-    private static List<Integer> findBoundaries(
+    static List<Integer> findBoundaries(
             byte[] labels,
             byte[] gray,
             int width,
@@ -1614,7 +1509,7 @@ final class OmrMeasurePostProcessor {
             }
             boolean enoughCoverage = covered >= semanticMinimum || (gray != null && covered >= span * .85f);
             boolean touchesTop =
-                    enoughCoverage && hasVerticalInk(
+                    enoughCoverage && FiniteBarlineEvidence.hasVerticalInk(
                             labels,
                             width,
                             height,
@@ -1623,7 +1518,7 @@ final class OmrMeasurePostProcessor {
                             top,
                             Math.min(bottom, Math.round(top + gap)));
             boolean touchesBottom =
-                    enoughCoverage && hasVerticalInk(
+                    enoughCoverage && FiniteBarlineEvidence.hasVerticalInk(
                             labels,
                             width,
                             height,
@@ -1657,7 +1552,7 @@ final class OmrMeasurePostProcessor {
             if (gray != null
                     && semanticCandidate
                     && rawColumn == Integer.MIN_VALUE
-                    && isolatedFullHeightRule(gray, width, height, x, rows, gap, shift)) {
+                    && FiniteBarlineEvidence.isolatedFullHeightRule(gray, width, height, x, rows, gap, shift)) {
                 int[] adjustedRows = rows.clone();
                 for (int index = 0; index < adjustedRows.length; index++) adjustedRows[index]--;
                 rawColumn =
@@ -1694,8 +1589,8 @@ final class OmrMeasurePostProcessor {
                                 220,
                                 track == null ? 12 : 32, paperWindow);
             if (rawColumn == Integer.MIN_VALUE && touchesTop && touchesBottom && covered >= span * .8f
-                    && provesFiniteBarline(labels, gray, width, height, x, rows, gap, shift)) {
-                var local = connectionStaffRows(gray, width, height, x, rows, gap, shift);
+                    && FiniteBarlineEvidence.provesFiniteBarline(labels, gray, width, height, x, rows, gap, shift)) {
+                var local = FiniteBarlineEvidence.connectionStaffRows(gray, width, height, x, rows, gap, shift);
                 float localGap = (local[4] - local[0]) * .25f;
                 if (MeterComponentSeeds.hasStackAfterRule(
                         labels, gray, width, height, x, Math.round(local[0]), localGap)) {
@@ -1722,7 +1617,7 @@ final class OmrMeasurePostProcessor {
                                 >= Math.max(3, Math.round(gap * .65f));
                 if (attachedHead
                         && gray != null
-                        && isolatedFullHeightRule(gray, width, height, x, rows, gap, shift))
+                        && FiniteBarlineEvidence.isolatedFullHeightRule(gray, width, height, x, rows, gap, shift))
                     attachedHead =
                             headTouchesPrintedStroke(
                                     labels,
@@ -1737,7 +1632,7 @@ final class OmrMeasurePostProcessor {
                                     shift);
                 if (!attachedHead)
                     attachedHead =
-                            distantHeadOnSameStem(labels, gray, width, height, x, top, bottom, gap);
+                            FiniteBarlineEvidence.distantHeadOnSameStem(labels, gray, width, height, x, top, bottom, gap);
                 if (!attachedHead
                         && gray != null
                         && countLabel(
@@ -1750,7 +1645,7 @@ final class OmrMeasurePostProcessor {
                                         top,
                                         bottom)
                                 >= gap * .6f
-                        && !isolatedFullHeightRule(gray, width, height, x, rows, gap, shift))
+                        && !FiniteBarlineEvidence.isolatedFullHeightRule(gray, width, height, x, rows, gap, shift))
                     attachedHead =
                             BarlineHeadOwnership.symbolHeadTouchesColumn(labels, width, height, x, top, bottom, gap);
             }
@@ -1759,7 +1654,7 @@ final class OmrMeasurePostProcessor {
             if (semanticBar && !attachedHead && rawSpansStaff && rawColumn != x) {
                 int headTop = Math.round(top - gap * 1.5f), headBottom = Math.round(bottom + gap * 1.5f);
                 attachedHead =
-                        distantHeadOnSameStem(
+                        FiniteBarlineEvidence.distantHeadOnSameStem(
                                         labels, gray, width, height, rawColumn, top, bottom, gap)
                                 || countLabel(
                                                         labels,
@@ -1797,7 +1692,7 @@ final class OmrMeasurePostProcessor {
                                     top,
                                     bottom)
                             >= gap * .6f
-                    && !isolatedFullHeightRule(gray, width, height, rawColumn, rows, gap, shift))
+                    && !FiniteBarlineEvidence.isolatedFullHeightRule(gray, width, height, rawColumn, rows, gap, shift))
                 attachedHead =
                         BarlineHeadOwnership.symbolHeadTouchesColumn(labels, width, height, rawColumn, top, bottom, gap);
             // Raw pixels validate a semantic candidate, but never create one by themselves:
@@ -1845,50 +1740,8 @@ final class OmrMeasurePostProcessor {
         return ~(((mismatch & LABEL_LOW_BITS) + LABEL_LOW_BITS) | mismatch | LABEL_LOW_BITS);
     }
 
-    static int countStaffLabels(byte[] labels, int at, int end) {
-        int count = 0;
-        for (; at <= end - Long.BYTES; at += Long.BYTES)
-            count += Long.bitCount(staffLabelBits(labels, at));
-        for (; at < end; at++) if (labels[at] == STAFF) count++;
-        return count;
-    }
-
-    private static long staffLabelBits(byte[] labels, int at) {
+    static long staffLabelBits(byte[] labels, int at) {
         return zeroLabelBytes((long) LABEL_WORDS.get(labels, at) ^ (STAFF * 0x0101010101010101L));
-    }
-
-    /** Project a crop in local y coordinates, counting even the staff pixels projected outside it. */
-    static int projectStaffLabels(byte[] labels, int offset, int width, int height,
-            float slope, int[] projection) {
-        int total = 0;
-        float centerX = width * .5f;
-        boolean horizontal = slope == 0 && height <= (1 << 24);
-        for (int y = 0, row = offset; y < height; y++, row += width) {
-            if (horizontal) {
-                int count = countStaffLabels(labels, row, row + width);
-                projection[y] += count;
-                total += count;
-                continue;
-            }
-            int x = 0;
-            for (; x <= width - Long.BYTES; x += Long.BYTES) {
-                long bits = staffLabelBits(labels, row + x);
-                total += Long.bitCount(bits);
-                while (bits != 0) {
-                    int column = x + Long.numberOfTrailingZeros(bits) / Byte.SIZE;
-                    int target = Math.round(y - slope * (column - centerX));
-                    if (target >= 0 && target < height) projection[target]++;
-                    bits &= bits - 1;
-                }
-            }
-            for (; x < width; x++) {
-                if (labels[row + x] != STAFF) continue;
-                int target = Math.round(y - slope * (x - centerX));
-                if (target >= 0 && target < height) projection[target]++;
-                total++;
-            }
-        }
-        return total;
     }
 
     private static int[] flatBarlineCoverage(
@@ -1927,109 +1780,8 @@ final class OmrMeasurePostProcessor {
         return end;
     }
 
-    private static boolean isVerticalInk(byte label) {
+    static boolean isVerticalInk(byte label) {
         return label == STEM_OR_REST || label == SYMBOL;
-    }
-
-    /** Checks the printed rule before letting nearby symbols veto its boundary. */
-    static boolean provesFiniteBarline(byte[] labels, byte[] gray, int width, int height,
-            int center, int[] rows, float gap, float shift) {
-        if (gray == null || gap < 8 || gap > 32 || center < 0 || center >= width) return false;
-        var printed = connectionStaffRows(gray, width, height, center, rows, gap, shift);
-        if (printed == null) return false;
-        int top = Math.round(printed[0]), bottom = Math.round(printed[4]);
-        int radius = Math.max(1, Math.round(gap * .12f));
-        for (int x = center - radius; x <= center + radius; x++) {
-            if (!finiteRuleAxis(gray, width, height, x, top, bottom, printed, gap)) continue;
-            if (ClosedHeadBarlineGuard.attached(gray, width, height, x, top, bottom, gap)) continue;
-            if (labels != null
-                    && (headTouchesColumn(labels, gray, width, height, x,
-                                Math.round(top - gap * 1.5f), Math.round(bottom + gap * 1.5f),
-                                rows, gap, shift)
-                            || distantHeadOnSameStem(labels, gray, width, height, x, top, bottom, gap)))
-                continue;
-            return true;
-        }
-        return false;
-    }
-
-    private static boolean finiteRuleAxis(byte[] gray, int width, int height, int x,
-            int top, int bottom, float[] rows, float gap) {
-        int reach = Math.round(gap * .38f);
-        int maxTail = Math.round(gap * 1.22f);
-        if (x - reach < 0 || x + reach >= width || top - maxTail < 1 || bottom + maxTail >= height - 1)
-            return false;
-        int missing = 0;
-        for (int y = top; y <= bottom; y++) {
-            if ((gray[y * width + x] & 255) >= 150 && ++missing > 1) return false;
-        }
-        // A displaced staff boundary can extend a short distance at one end.
-        // Check continuity so a separate mark or line of text cannot extend it.
-        int above = ruleTail(gray, width, x, top, -1, maxTail);
-        int below = ruleTail(gray, width, x, bottom, 1, maxTail);
-        if (Math.min(above, below) > 2) return false;
-        if (above > maxTail || below > maxTail) {
-            int sign = above > maxTail ? -1 : 1;
-            int edge = sign < 0 ? top : bottom;
-            if (!joinsDistantStaff(gray, width, height, x, edge, sign, maxTail, gap)) return false;
-        }
-        int clearSpaces = 0;
-        for (int i = 1; i < rows.length; i++) {
-            int mid = Math.round((rows[i - 1] + rows[i]) * .5f);
-            int clear = 0;
-            for (int y = mid - 2; y <= mid + 2; y++)
-                if ((gray[y * width + x - reach] & 255) >= 180
-                        && (gray[y * width + x + reach] & 255) >= 180) clear++;
-            if (clear >= 4) clearSpaces++;
-        }
-        return clearSpaces >= 3;
-    }
-
-    /** An uninterrupted shared barline can cross even a widely spaced pair of staves. */
-    private static boolean joinsDistantStaff(byte[] gray, int width, int height,
-            int x, int edge, int sign, int shortTail, float gap) {
-        int far = edge + sign * (shortTail + 1);
-        while (far > 0 && far < height - 1 && (gray[(far + sign) * width + x] & 255) < 150)
-            far += sign;
-        if (Math.abs(far - edge) < gap * 8) return false;
-        int[] seed = new int[5];
-        float start = sign < 0 ? far : far - gap * 4;
-        for (int i = 0; i < seed.length; i++) seed[i] = Math.round(start + i * gap);
-        var remote = connectionStaffRows(gray, width, height, x, seed, gap, 0);
-        return remote != null && Math.abs(remote[sign < 0 ? 0 : 4] - far) <= 2;
-    }
-
-    private static int ruleTail(byte[] gray, int width, int x, int edge, int sign, int limit) {
-        int length = 0;
-        while (length <= limit && (gray[(edge + sign * (length + 1)) * width + x] & 255) < 150)
-            length++;
-        return length;
-    }
-
-    private static boolean isolatedFullHeightRule(
-            byte[] gray, int w, int h, int x, int[] rows, float gap, float shift) {
-        int top = Math.round(rows[0] + shift),
-                bottom = Math.round(rows[4] + shift),
-                hit = 0,
-                outside = 0,
-                samples = 0;
-        for (int y = Math.max(0, top); y <= Math.min(h - 1, bottom); y++) {
-            boolean dark = false;
-            for (int dx = -1; dx <= 1; dx++)
-                if (x + dx >= 0 && x + dx < w && (gray[y * w + x + dx] & 255) < 150) dark = true;
-            if (dark) hit++;
-        }
-        for (int d = Math.max(3, Math.round(gap * .3f)); d <= gap; d++)
-            for (int y : new int[] {top - d, bottom + d}) {
-                if (y < 0 || y >= h) continue;
-                samples++;
-                boolean dark = false;
-                for (int dx = -1; dx <= 1; dx++)
-                    if (x + dx >= 0 && x + dx < w && (gray[y * w + x + dx] & 255) < 150)
-                        dark = true;
-                if (dark) outside++;
-            }
-        return hit >= (bottom - top + 1) * .95f && outside <= samples * .15f;
     }
 
     /** Check the attached head at the solid part of the same antialiased shaft. */
@@ -2075,7 +1827,7 @@ final class OmrMeasurePostProcessor {
 
     /** Dense engraving can put an unrelated head inside the old broad stem-veto box.
      * Require an actual ink connection, ignoring the staff lines that join everything. */
-    private static boolean headTouchesColumn(
+    static boolean headTouchesColumn(
             byte[] labels,
             byte[] gray,
             int width,
@@ -2101,10 +1853,10 @@ final class OmrMeasurePostProcessor {
             float gap,
             float shift,
             int originRadius) {
-        float[] printedRows = connectionStaffRows(gray, width, height, x, rows, gap, shift, false);
+        float[] printedRows = FiniteBarlineEvidence.connectionStaffRows(gray, width, height, x, rows, gap, shift, false);
         float[] roundedRows =
                 printedRows == null
-                        ? connectionStaffRows(gray, width, height, x, rows, gap, shift, true)
+                        ? FiniteBarlineEvidence.connectionStaffRows(gray, width, height, x, rows, gap, shift, true)
                         : null;
         java.util.Map<Integer, Boolean> separatedHeads = new java.util.HashMap<>();
         boolean verifiedPrintedRows = printedRows != null;
@@ -2136,7 +1888,7 @@ final class OmrMeasurePostProcessor {
                             // Its row cannot claim a separately printed staff-height shaft.
                             if (y < printedRows[0] || y > printedRows[4]) {
                                 if (isolatedRule == null)
-                                    isolatedRule = isolatedFullHeightRule(
+                                    isolatedRule = FiniteBarlineEvidence.isolatedFullHeightRule(
                                             gray, width, height, x, rows, gap, shift);
                                 if (isolatedRule) continue;
                             }
@@ -2145,7 +1897,7 @@ final class OmrMeasurePostProcessor {
                                 for (float row : roundedRows)
                                     roundedRule |= Math.abs(y - row) <= Math.max(1, gap * .25f);
                             if (roundedRule
-                                    && isolatedFullHeightRule(
+                                    && FiniteBarlineEvidence.isolatedFullHeightRule(
                                             gray, width, height, x, rows, gap, shift)
                                     && BarlineHeadOwnership.separatedRuleHead(
                                             labels,
@@ -2160,163 +1912,6 @@ final class OmrMeasurePostProcessor {
                             return true;
                         }
                     }
-        }
-        return false;
-    }
-
-    /** Use thin bilateral raw rules when semantic centers drift into the spaces.
-     * Require all five lines; short ledger rules and nearby beams cannot relocate a staff. */
-    private static float[] connectionStaffRows(
-            byte[] gray, int width, int height, int x, int[] rows, float gap, float shift) {
-        return connectionStaffRows(gray, width, height, x, rows, gap, shift, true);
-    }
-
-    private static float[] connectionStaffRows(
-            byte[] gray,
-            int width,
-            int height,
-            int x,
-            int[] rows,
-            float gap,
-            float shift,
-            boolean sampledWidth) {
-        float[] original = new float[5], refined = new float[5];
-        for (int line = 0; line < 5; line++) original[line] = rows[line] + shift;
-        int inner = Math.max(3, Math.round(gap * .45f));
-        int outer = Math.max(inner + 3, Math.round(gap * 2f));
-        if (x - outer < 0 || x + outer >= width) return null;
-        for (int line = 0; line < 5; line++) {
-            int top = Math.max(0, (int) Math.floor(original[line] - gap * .32f));
-            int bottom = Math.min(height - 1, (int) Math.ceil(original[line] + gap * .32f));
-            int first = -1, last = -1;
-            for (int y = top; y <= bottom; y++) {
-                int left = 0, right = 0;
-                for (int d = inner; d <= outer; d++) {
-                    if ((gray[y * width + x - d] & 255) < 150) left++;
-                    if ((gray[y * width + x + d] & 255) < 150) right++;
-                }
-                if (Math.min(left, right) < (outer - inner + 1) * .8f) continue;
-                if (last >= 0 && y != last + 1) return null;
-                if (first < 0) first = y;
-                last = y;
-            }
-            if (first < 0
-                    || last - first + 1
-                            > Math.max(2, sampledWidth ? Math.ceil(gap * .3f) : gap * .3f))
-                return null;
-            refined[line] = (first + last) / 2f;
-            if (line > 0 && Math.abs(refined[line] - refined[line - 1] - gap) > gap * .2f)
-                return null;
-        }
-        return refined;
-    }
-
-    /** High ledger heads still veto their own long stem, but not an unrelated bar on the next row. */
-    private static boolean distantHeadOnSameStem(
-            byte[] labels, int width, int height, int x, int top, int bottom, float gap) {
-        return distantHeadOnSameStem(labels, null, width, height, x, top, bottom, gap);
-    }
-
-    private static boolean distantHeadOnSameStem(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            int x,
-            int top,
-            int bottom,
-            float gap) {
-        // A blurred semantic edge may sit three pixels from its proven raw stem.
-        // Raw continuity remains mandatory before an extended head can own the column.
-        int radius = gray == null ? 2 : Math.min(3, Math.max(2, Math.round(gap * .2f)));
-        for (int direction : new int[] {-1, 1}) {
-            int start = direction < 0 ? top : bottom;
-            int misses = 0;
-            for (int distance = 1;
-                    distance <= gap * MAX_CONNECTED_STAFF_SEPARATION_GAPS * 2;
-                    distance++) {
-                int y = start + direction * distance;
-                if (y < 0 || y >= height) break;
-                boolean stem = false, headTouchesStem = false;
-                for (int dx = -radius; dx <= radius; dx++) {
-                    int xx = x + dx;
-                    if (xx < 0 || xx >= width) continue;
-                    byte label = labels[y * width + xx];
-                    if (isVerticalInk(label) || label == NOTEHEAD || label == STAFF) stem = true;
-                    headTouchesStem |= label == NOTEHEAD;
-                }
-                if (stem) misses = 0;
-                else if (++misses > Math.max(2, gap * .28f)) break;
-                if (distance < gap * 1.4f || !headTouchesStem) continue;
-                if (countLabel(
-                                        labels,
-                                        width,
-                                        height,
-                                        NOTEHEAD,
-                                        Math.round(x - gap * .88f),
-                                        Math.round(x + gap * .88f),
-                                        y - 2,
-                                        y + 2)
-                                >= Math.max(3, Math.round(gap * .65f))
-                        && (gray == null || rawDistantStem(gray, width, height, x, start, y, gap)))
-                    return true;
-            }
-        }
-        return false;
-    }
-
-    /** A semantic bridge through paper cannot claim ownership of a separately printed barline. */
-    private static boolean rawDistantStem(
-            byte[] gray, int width, int height, int x, int from, int to, float gap) {
-        int first = Math.min(from, to),
-                last = Math.max(from, to),
-                surround = Math.max(4, Math.round(gap * 2));
-        if (first < 0 || last >= height) return false;
-        int[] tones = new int[256], limits = new int[last - first + 1];
-        for (int y = first; y <= last; y++) {
-            Arrays.fill(tones, 0);
-            int n = 0;
-            for (int xx = Math.max(0, x - surround);
-                    xx <= Math.min(width - 1, x + surround);
-                    xx++) {
-                tones[gray[y * width + xx] & 255]++;
-                n++;
-            }
-            int paper = 0, seen = tones[0], target = (n * 3 + 3) / 4;
-            while (seen < target && paper < 255) seen += tones[++paper];
-            limits[y - first] = Math.min(RAW_BARLINE_DARK, Math.max(0, paper - 12));
-        }
-        // A dark staff crossing has no local paper percentile. Its antialiased shaft pixel
-        // can be slightly lighter than that rule while still being continuous printed ink.
-        boolean[] ruleCrossings = new boolean[limits.length];
-        for (int row = first; row <= last; row++) {
-            int dark = 0, samples = 0;
-            for (int xx = Math.max(0, x - surround); xx <= Math.min(width - 1, x + surround); xx++) {
-                samples++;
-                if ((gray[row * width + xx] & 255) <= RAW_BARLINE_DARK) dark++;
-            }
-            ruleCrossings[row - first] = dark >= samples * .9f;
-        }
-        for (int row = 0; row < ruleCrossings.length; row++) {
-            if (!ruleCrossings[row]) continue;
-            int end = row + 1;
-            while (end < ruleCrossings.length && ruleCrossings[end]) end++;
-            if (end - row > Math.max(2, Math.round(gap * .2f)))
-                Arrays.fill(ruleCrossings, row, end, false);
-            row = end - 1;
-        }
-        for (int origin = Math.max(0, x - 2); origin <= Math.min(width - 1, x + 2); origin++) {
-            int hits = 0, longest = 0, run = 0;
-            for (int y = first; y <= last; y++) {
-                int tone = gray[y * width + origin] & 255;
-                if (tone <= limits[y - first]
-                        || ruleCrossings[y - first] && tone <= RAW_BARLINE_DARK) {
-                    hits++;
-                    longest = Math.max(longest, ++run);
-                } else run = 0;
-            }
-            int span = last - first + 1;
-            if (hits >= span * .8f && longest >= span * .5f) return true;
         }
         return false;
     }
@@ -2641,7 +2236,7 @@ final class OmrMeasurePostProcessor {
                         && everySpace
                         && covered >= sampled * .90f
                         && branched <= widthSamples * .35f
-                        && !oscillatingVerticalStroke(
+                        && !FiniteBarlineEvidence.oscillatingVerticalStroke(
                                 gray, width, height, origin, rows, gap, shift, ruleSlope, top,
                                 inkCutoff)) return origin;
             }
@@ -2653,7 +2248,7 @@ final class OmrMeasurePostProcessor {
      * Ignore staff-rule rows and require repeated reversals, not one beam/head intersection.
      * The axis follows the tested bar slope, so a straight tilted rule is not a wave. */
     /** A quantized thick wave can hide in its center while both ink edges still turn. */
-    private static final class StrokeEdgeTurns {
+    static final class StrokeEdgeTurns {
         double extreme = Double.NaN,
                 minimum = Double.POSITIVE_INFINITY,
                 maximum = Double.NEGATIVE_INFINITY;
@@ -2682,78 +2277,6 @@ final class OmrMeasurePostProcessor {
         boolean repeated(float gap, double amplitude) {
             return turns >= 4 && maximum - minimum >= gap * amplitude;
         }
-    }
-
-    private static boolean oscillatingVerticalStroke(
-            byte[] gray,
-            int width,
-            int height,
-            int origin,
-            int[] rows,
-            float gap,
-            float shift,
-            float slope,
-            int cutoffTop,
-            int[] cutoffs) {
-        int radius = Math.max(3, Math.round(gap * .45f)), turns = 0, direction = 0;
-        double extreme = Double.NaN,
-                minimum = Double.POSITIVE_INFINITY,
-                maximum = Double.NEGATIVE_INFINITY;
-        double excursion = Math.max(1.1, gap * .08);
-        var leftEdge = new StrokeEdgeTurns();
-        var rightEdge = new StrokeEdgeTurns();
-        float centerY = (rows[0] + rows[4]) * .5f + shift;
-        for (int y = Math.max(0, Math.round(rows[0] + shift));
-                y <= Math.min(height - 1, Math.round(rows[4] + shift));
-                y++) {
-            boolean rule = false;
-            for (int row : rows)
-                if (Math.abs(y - row - shift) <= Math.max(1, gap * .18f)) rule = true;
-            if (rule) continue;
-            int axis = Math.round(origin - slope * (y - centerY));
-            int left = axis, right = axis, cutoff = cutoffs[y - cutoffTop];
-            if (axis < 0 || axis >= width || (gray[y * width + axis] & 255) > cutoff) continue;
-            while (left > Math.max(0, axis - radius)
-                    && (gray[y * width + left - 1] & 255) <= cutoff) left--;
-            while (right < Math.min(width - 1, axis + radius)
-                    && (gray[y * width + right + 1] & 255) <= cutoff) right++;
-            if (left == axis - radius || right == axis + radius) continue;
-            leftEdge.add(left - axis, Math.max(1, gap * .04));
-            rightEdge.add(right - axis, Math.max(1, gap * .04));
-            double center = (left + right) * .5 - axis;
-            minimum = Math.min(minimum, center);
-            maximum = Math.max(maximum, center);
-            if (Double.isNaN(extreme)) {
-                extreme = center;
-                continue;
-            }
-            if (direction == 0) {
-                if (Math.abs(center - extreme) >= excursion) {
-                    direction = center > extreme ? 1 : -1;
-                    extreme = center;
-                }
-            } else if (direction * (center - extreme) >= 0) extreme = center;
-            else if (Math.abs(center - extreme) >= excursion) {
-                turns++;
-                direction = -direction;
-                extreme = center;
-            }
-        }
-        // Width flares at staff crossings can reverse both edges while the axis stays straight.
-        // Repeated edge motion qualifies a wave only with an oscillating center as well.
-        return turns >= 4 && maximum - minimum >= gap * .15
-                || turns >= 2
-                        && (leftEdge.repeated(gap, .15) && rightEdge.turns >= 4
-                                || rightEdge.repeated(gap, .15) && leftEdge.turns >= 4);
-    }
-
-    private static boolean hasVerticalInk(
-            byte[] labels, int width, int height, int centerX, int radiusX, int top, int bottom) {
-        for (int y = Math.max(0, top); y <= Math.min(height - 1, bottom); y++)
-            for (int x = Math.max(0, centerX - radiusX);
-                    x <= Math.min(width - 1, centerX + radiusX);
-                    x++) if (isVerticalInk(labels[y * width + x])) return true;
-        return false;
     }
 
     /** A stacked pair of fours can have a continuous right stroke. Its two
@@ -2974,8 +2497,8 @@ final class OmrMeasurePostProcessor {
                     u[i] = Math.round(upper.top + i * gap);
                     l[i] = Math.round(lower.top + i * lower.gap);
                 }
-                float[] upperRows = connectionStaffRows(gray, width, height, x, u, gap, 0),
-                        lowerRows = connectionStaffRows(gray, width, height, x, l, lower.gap, 0);
+                float[] upperRows = FiniteBarlineEvidence.connectionStaffRows(gray, width, height, x, u, gap, 0),
+                        lowerRows = FiniteBarlineEvidence.connectionStaffRows(gray, width, height, x, l, lower.gap, 0);
                 if (upperRows == null || lowerRows == null) continue;
                 if (GrandStaffBarlineInk.grandThinAxis(
                         gray, width, x, upper.top, lower.bottom, gap, upperRows, lowerRows)) {
@@ -3061,7 +2584,7 @@ final class OmrMeasurePostProcessor {
                 float gap = Math.max(previous.lastStaff.gap, staff.gap);
                 boolean compactAligned =
                         verticalGap <= gap * MAX_GRAND_STAFF_SEPARATION_GAPS
-                                && aligned(previous.boundaries, staff.boundaries, width, gap);
+                                && MeasureBoundaryColumns.aligned(previous.boundaries, staff.boundaries, width, gap);
                 boolean visiblyConnected =
                         gray != null
                                 && (verticalGap <= gap * MAX_CONNECTED_STAFF_SEPARATION_GAPS
@@ -3130,7 +2653,7 @@ final class OmrMeasurePostProcessor {
                     previous.members.add(staff);
                     previous.gap = (previous.gap + staff.gap) / 2f;
                     previous.boundaries =
-                            mergeBoundaries(upperBoundaries, lowerBoundaries, width, previous.gap);
+                            MeasureBoundaryColumns.mergeBoundaries(upperBoundaries, lowerBoundaries, width, previous.gap);
                     if (paleLeftConnector)
                         previous.boundaries = recoverPalePairedBars(
                                 previous.boundaries, gray, width, height, upper, staff, previous.gap);
@@ -3531,82 +3054,6 @@ final class OmrMeasurePostProcessor {
             if ((gray[i] & 0xff) >= minimum) return true;
         }
         return false;
-    }
-
-    /** A barline can be faint on only one stave of a grand staff. Once the staves are known to
-     * align, retain the union of their independently detected boundaries instead of selecting
-     * whichever stave happened to produce the larger list. */
-    private static List<Integer> mergeBoundaries(
-            List<Integer> first, List<Integer> second, int width, float gap) {
-        int tolerance = Math.max(Math.round(gap * 2.2f), width / 38);
-        // Match only across staves, one-to-one. Pooling both lists first allowed two distinct
-        // accepted bars from the same stave to merge merely because their spacing was narrow.
-        int rows = first.size(), columns = second.size();
-        if (rows > 32 || columns > 32)
-            return first.size() >= second.size() ? List.copyOf(first) : List.copyOf(second);
-        int[][] matches = new int[rows + 1][columns + 1];
-        long[][] costs = new long[rows + 1][columns + 1];
-        byte[][] steps = new byte[rows + 1][columns + 1];
-        for (int i = rows; i >= 0; i--)
-            for (int j = columns; j >= 0; j--) {
-                if (i == rows && j == columns) continue;
-                int best = -1;
-                long cost = Long.MAX_VALUE;
-                if (i < rows) {
-                    best = matches[i + 1][j];
-                    cost = costs[i + 1][j];
-                    steps[i][j] = 1;
-                }
-                if (j < columns
-                        && (matches[i][j + 1] > best
-                                || matches[i][j + 1] == best && costs[i][j + 1] < cost)) {
-                    best = matches[i][j + 1];
-                    cost = costs[i][j + 1];
-                    steps[i][j] = 2;
-                }
-                if (i < rows && j < columns) {
-                    long distance = Math.abs((long) first.get(i) - second.get(j));
-                    int paired = matches[i + 1][j + 1] + 1;
-                    long pairedCost = costs[i + 1][j + 1] + distance;
-                    if (distance <= tolerance
-                            && (paired > best || paired == best && pairedCost <= cost)) {
-                        best = paired;
-                        cost = pairedCost;
-                        steps[i][j] = 3;
-                    }
-                }
-                matches[i][j] = best;
-                costs[i][j] = cost;
-            }
-        List<Integer> merged = new ArrayList<>();
-        for (int i = 0, j = 0; i < rows || j < columns; ) {
-            if (steps[i][j] == 3) {
-                merged.add((int) Math.round(((long) first.get(i++) + second.get(j++)) / 2d));
-            } else if (steps[i][j] == 1) merged.add(first.get(i++));
-            else merged.add(second.get(j++));
-        }
-        merged.sort(Integer::compare);
-        // The per-stave detector already rejects implausibly busy systems. Keep that same safety
-        // ceiling after merging rather than allowing two noisy masks to amplify each other.
-        if (merged.size() > 32)
-            return first.size() >= second.size() ? List.copyOf(first) : List.copyOf(second);
-        return List.copyOf(merged);
-    }
-
-    private static boolean aligned(
-            List<Integer> first, List<Integer> second, int width, float gap) {
-        int smaller = Math.min(first.size(), second.size());
-        if (smaller < 2 || Math.abs(first.size() - second.size()) > 1) return false;
-        int tolerance = Math.max(Math.round(gap * 2.2f), width / 38);
-        int matches = 0;
-        for (int value : first) {
-            for (int other : second)
-                if (Math.abs(value - other) <= tolerance) {
-                    matches++;
-                    break;
-                }
-        }
-        return matches >= Math.ceil(smaller * 0.72f);
     }
 
     private static void addMeasures(

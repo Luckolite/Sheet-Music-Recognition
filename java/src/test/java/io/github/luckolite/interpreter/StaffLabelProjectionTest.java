@@ -25,7 +25,7 @@ public class StaffLabelProjectionTest {
                         int target = Math.round(y - slope * (x - width * .5f));
                         if (target >= 0 && target < height) expected[target]++;
                     }
-                assertEquals(count, OmrMeasurePostProcessor.projectStaffLabels(
+                assertEquals(count, StaffLabelProjection.projectStaffLabels(
                         labels, offset, width, height, slope, actual));
                 assertArrayEquals(expected, actual);
             }

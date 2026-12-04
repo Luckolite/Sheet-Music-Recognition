@@ -4,6 +4,7 @@ package io.github.luckolite.interpreter;
 
 import static io.github.luckolite.interpreter.OmrMeasurePostProcessor.MAX_HEAD_LEDGER_GAPS;
 import static io.github.luckolite.interpreter.OmrMeasurePostProcessor.NOTEHEAD;
+import static io.github.luckolite.interpreter.OmrMeasurePostProcessor.findBoundaries;
 import static io.github.luckolite.interpreter.OmrMeasurePostProcessor.thinHorizontalInk;
 
 /** Follows printed staff rules and admits supported notes beyond the initial staff bounds. */
@@ -168,5 +169,48 @@ final class StaffEndpointInk {
         int supported = 0;
         for (int x = left; x <= right; x++) if (columns[x] >= 4) supported++;
         return supported >= (right - left + 1) * .90f;
+    }
+
+    /** Recheck an existing closing edge with ordinary bar and attached-head guards. */
+    static boolean verifiedClosingBoundary(
+            byte[] labels,
+            byte[] gray,
+            int width,
+            int height,
+            int edge,
+            int[] rows,
+            float gap,
+            float slope,
+            StaffPitchTrack track) {
+        if (labels == null
+                || gray == null
+                || width < 1
+                || height < 1
+                || labels.length != (long) width * height
+                || gray.length != labels.length
+                || rows == null
+                || rows.length != 5
+                || !Float.isFinite(gap)
+                || gap < 6
+                || !Float.isFinite(slope)
+                || edge < gap * 4
+                || edge + gap * 4 >= width) return false;
+        // A nearby false candidate can suppress a real closing bar through minimum
+        // measure width. Center this independent check on the previously proved edge.
+        var boundaries =
+                findBoundaries(
+                        labels,
+                        gray,
+                        width,
+                        height,
+                        rows,
+                        gap,
+                        Math.round(edge - gap * 4),
+                        Math.round(edge + gap * 4),
+                        slope,
+                        track);
+        for (int i = 1; i + 1 < boundaries.size(); i++)
+            if (Math.abs(boundaries.get(i) - edge) <= 2) return true;
+        return false;
     }
 }

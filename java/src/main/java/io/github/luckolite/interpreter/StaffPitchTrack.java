@@ -564,45 +564,7 @@ final class StaffPitchTrack {
         return false;
     }
 
-    static float[] localRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return localRules(
-                labels, gray, width, height, x, headLeft, headRight, referenceBottom, gap, false);
-    }
-
-    static float[] localRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap,
-            boolean curved) {
-        // Curled paper can turn sharply after the final reliable wide sample.
-        // Compare complete rules in a sloped window instead of extrapolating
-        // the last wide-strip slope past the printed note.
-        // Require page-level curvature evidence before trying inclined rules:
-        // beams on a flat staff can otherwise form a competing tilted pattern.
-        if (!curved) {
-            return localRulesWithSlope(labels, gray, width, height, x, headLeft, headRight,
-                    referenceBottom, gap, 0);
-        }
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, false, false, 205);
-    }
-
-    private static float[] retryLocalRules(
+    static float[] retryLocalRules(
             byte[] labels, byte[] gray, int width, int height, float x, int headLeft,
             int headRight, float referenceBottom, float gap, boolean bilateral,
             boolean occluded, int threshold) {
@@ -624,22 +586,6 @@ final class StaffPitchTrack {
             if (found != null) return found;
         }
         return null;
-    }
-
-    /** White paper can curl beyond the last broad sample. Require all five rules
-     * on both sides of the head before replacing that broad pitch reference. */
-    static float[] localPrintedRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, true, false, 205);
     }
 
     /** A flat main staff can curl only after the broad sampling windows end.
@@ -714,7 +660,7 @@ final class StaffPitchTrack {
                 if (found == null) continue;
                 int ruleLeft = Math.max(0, Math.round(x - left - gap * 3.5f)),
                         ruleRight = Math.min(w - 1, Math.round(x - left + gap * 3.5f));
-                if (printedRuleOnBothSides(
+                if (StaffPitchRasterEvidence.printedRuleOnBothSides(
                                 local,
                                 w,
                                 h,
@@ -729,7 +675,7 @@ final class StaffPitchTrack {
                                 band,
                                 flank,
                                 170)
-                        || printedRuleOnBothSides(
+                        || StaffPitchRasterEvidence.printedRuleOnBothSides(
                                 local,
                                 w,
                                 h,
@@ -752,40 +698,7 @@ final class StaffPitchTrack {
         return best;
     }
 
-    /** A pale local group still needs all five contrasted rules on both sides
-     * and the same semantic staff support as the ordinary printed-rule path. */
-    static float[] localFadedRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, true, false, 225);
-    }
-
-    /** A beam may cover one rule beside a head near the printed staff edge.
-     * Keep nine independently contrasted side/rule observations and require
-     * thick ink plus a staff label at the single covered observation. */
-    static float[] localOccludedRules(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float referenceBottom,
-            float gap) {
-        return retryLocalRules(labels, gray, width, height, x, headLeft, headRight,
-                referenceBottom, gap, true, true, 205);
-    }
-
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -837,7 +750,7 @@ final class StaffPitchTrack {
                 false);
     }
 
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -866,7 +779,7 @@ final class StaffPitchTrack {
                 205);
     }
 
-    private static float[] localRulesWithSlope(
+    static float[] localRulesWithSlope(
             byte[] labels,
             byte[] gray,
             int width,
@@ -1061,7 +974,7 @@ final class StaffPitchTrack {
                 float expected =
                         base < referenceBottom ? referenceBottom : referenceBottom - 4 * gap;
                 if (Math.abs(outside - expected) < gap * .35f
-                        && printedRuleOnBothSides(
+                        && StaffPitchRasterEvidence.printedRuleOnBothSides(
                                 gray,
                                 width,
                                 height,
@@ -1101,49 +1014,6 @@ final class StaffPitchTrack {
                                     inkThreshold))) return new float[] {base, spacing};
         }
         return null;
-    }
-
-    private static boolean printedRuleOnBothSides(
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            int headLeft,
-            int headRight,
-            float row,
-            float slope,
-            int left,
-            int right,
-            int exclusion,
-            int band,
-            int flank,
-            int inkThreshold) {
-        int flankOffset = flank * width;
-        for (int side = 0; side < 2; side++) {
-            int first = Math.max(0, side == 0 ? left : headRight + exclusion + 1);
-            int last = Math.min(width - 1, side == 0 ? headLeft - exclusion - 1 : right);
-            int samples = last - first + 1;
-            if (samples < 8) return false;
-            float required = samples * .6f;
-            int supported = 0;
-            for (int xx = first; xx <= last && supported < required; xx++) {
-                if (supported + last - xx + 1 < required) return false;
-                int center = Math.round(row + (xx - x) * slope);
-                int start = Math.max(flank, center - band);
-                int end = Math.min(height - 1 - flank, center + band);
-                for (int y = start, pixel = start * width + xx; y <= end; y++, pixel += width) {
-                    int value = gray[pixel] & 255;
-                    if (value <= inkThreshold
-                            && (gray[pixel - flankOffset] & 255) >= value + 12
-                            && (gray[pixel + flankOffset] & 255) >= value + 12) {
-                        supported++;
-                        break;
-                    }
-                }
-            }
-            if (supported < required) return false;
-        }
-        return true;
     }
 
     static int contrastCount(byte[] gray, int start, int length, int flank) {

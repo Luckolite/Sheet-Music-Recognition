@@ -102,4 +102,124 @@ final class RawStaffRasterSupport {
         }
         return true;
     }
+
+    /** Distributed local variation supplies positive image-texture evidence, not just missing rules. */
+    static boolean hasBackgroundTexture(
+            StaffLines staff, byte[] gray, int width, int height) {
+        int size = Math.max(4, Math.round(staff.gap()));
+        if (StaffRasterSourcePolicy.SHORT_CIRCUIT_RULE_PROOFS) {
+            int top = Math.max(0, staff.top()), lastY = Math.min(staff.bottom(), height - size);
+            if (top > lastY || size > width) return false;
+            int stride = size <= width / 2 ? size * 2 : width;
+            int total = (1 + (lastY - top) / size) * (1 + (width - size) / stride);
+            int required = Math.max(16, (int) Math.ceil(total * .2));
+            if (total < required) return false;
+            int count = size * size, remaining = total, textured = 0;
+            for (int y = top; y <= lastY; y += size)
+                for (int x = 0; x <= width - size; x += stride) {
+                    long sum = 0, squares = 0;
+                    for (int yy = y; yy < y + size; yy++) {
+                        int start = yy * width + x;
+                        for (int p = start, end = start + size; p < end; p++) {
+                            int value = gray[p] & 255;
+                            sum += value;
+                            squares += (long) value * value;
+                        }
+                    }
+                    double mean = sum / (double) count;
+                    if (squares / (double) count - mean * mean > 25 && ++textured >= required)
+                        return true;
+                    if (textured + --remaining < required) return false;
+                }
+            return false;
+        } else {
+            int total = 0, textured = 0;
+            for (int y = Math.max(0, staff.top()); y <= staff.bottom() && y + size <= height; y += size)
+                for (int x = 0; x + size <= width; x += size * 2) {
+                    long sum = 0, squares = 0;
+                    int count = size * size;
+                    for (int yy = y; yy < y + size; yy++)
+                        for (int xx = x; xx < x + size; xx++) {
+                            int value = gray[yy * width + xx] & 255;
+                            sum += value;
+                            squares += (long) value * value;
+                        }
+                    double mean = sum / (double) count;
+                    if (squares / (double) count - mean * mean > 25) textured++;
+                    total++;
+                }
+            return textured >= 16 && textured >= total * .2;
+        }
+    }
+
+    /** Parallel local contrast preserves faint or short rules without treating unrelated texture as a staff. */
+    static boolean hasLocalContrastedRule(
+            StaffLines staff, byte[] gray, int width, int height) {
+        int radius = Math.max(1, Math.round(staff.gap() * .35f)),
+                flank = Math.max(2, Math.round(staff.gap() * .35f));
+        if (StaffRasterSourcePolicy.SHORT_CIRCUIT_RULE_PROOFS) {
+            int[] rows = staff.rows();
+            int[] starts = new int[rows.length], ends = new int[rows.length];
+            for (int i = 0; i < rows.length; i++) {
+                starts[i] = Math.max(flank, rows[i] - radius);
+                ends[i] = Math.min(height - flank - 1, rows[i] + radius);
+            }
+            int minimumCount = Math.max(24, Math.round(staff.gap() * 4));
+            int minimumRunThree = Math.max(12, Math.round(staff.gap() * 8));
+            int minimumRunFour = Math.max(12, Math.round(staff.gap() * 3));
+            int countThree = 0, runThree = 0, countFour = 0, runFour = 0;
+            boolean hasRunThree = false, hasRunFour = false;
+            for (int x = 0; x < width; x++) {
+                int hits = 0;
+                for (int i = 0; i < rows.length && hits + rows.length - i >= 3; i++) {
+                    for (int y = starts[i]; y <= ends[i]; y++) {
+                        int value = gray[y * width + x] & 255;
+                        if ((gray[(y - flank) * width + x] & 255) >= value + 4
+                                && (gray[(y + flank) * width + x] & 255) >= value + 4) {
+                            hits++;
+                            break;
+                        }
+                    }
+                }
+                if (hits >= 3) {
+                    countThree++;
+                    if (++runThree >= minimumRunThree) hasRunThree = true;
+                    if (countThree >= minimumCount && hasRunThree) return true;
+                } else runThree = 0;
+                if (hits >= 4) {
+                    countFour++;
+                    if (++runFour >= minimumRunFour) hasRunFour = true;
+                    if (countFour >= minimumCount && hasRunFour) return true;
+                } else runFour = 0;
+            }
+            return false;
+        } else {
+            int[] hits = new int[width];
+            for (int row : staff.rows())
+                for (int x = 0; x < width; x++) {
+                    for (int y = Math.max(flank, row - radius);
+                            y <= Math.min(height - flank - 1, row + radius);
+                            y++) {
+                        int value = gray[y * width + x] & 255;
+                        if ((gray[(y - flank) * width + x] & 255) >= value + 4
+                                && (gray[(y + flank) * width + x] & 255) >= value + 4) {
+                            hits[x]++;
+                            break;
+                        }
+                    }
+                }
+            for (int minimum : new int[] {3, 4}) {
+                int count = 0, run = 0, longest = 0;
+                for (int n : hits)
+                    if (n >= minimum) {
+                        count++;
+                        longest = Math.max(longest, ++run);
+                    } else run = 0;
+                if (count >= Math.max(24, Math.round(staff.gap() * 4))
+                        && longest >= Math.max(12, Math.round(staff.gap() * (minimum == 3 ? 8 : 3))))
+                    return true;
+            }
+            return false;
+        }
+    }
 }

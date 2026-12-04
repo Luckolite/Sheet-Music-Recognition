@@ -221,7 +221,7 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
                     return (rules == 0
                                     || rules <= 2 && ConvergingStaffStrokes.matches(
                                             gray, width, height, staff.rows(), staff.gap()))
-                                && !hasLocalContrastedRule(staff, gray, width, height)
+                                && !RawStaffRasterSupport.hasLocalContrastedRule(staff, gray, width, height)
                                 && StaffPitchTrack.detectForMeasures(
                                                 gray,
                                                 width,
@@ -274,8 +274,8 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
                 staff -> staff.top() > upperBoundary
                             && staff.bottom() < lowerBoundary
                             && evidence.paleRules(staff) <= 1
-                            && hasBackgroundTexture(staff, gray, width, height)
-                            && !hasLocalContrastedRule(staff, gray, width, height)
+                            && RawStaffRasterSupport.hasBackgroundTexture(staff, gray, width, height)
+                            && !RawStaffRasterSupport.hasLocalContrastedRule(staff, gray, width, height)
                             && !evidence.parallelRules(staff)
                             && StaffPitchTrack.detectForMeasures(
                                             gray,
@@ -285,36 +285,6 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
                                             staff.bottom(),
                                             staff.gap())
                                     == null);
-    }
-
-    /** Distributed local variation supplies positive image-texture evidence, not just missing rules. */
-    private static boolean hasBackgroundTexture(
-            StaffLines staff, byte[] gray, int width, int height) {
-        int size = Math.max(4, Math.round(staff.gap()));
-        int top = Math.max(0, staff.top()), lastY = Math.min(staff.bottom(), height - size);
-        if (top > lastY || size > width) return false;
-        int stride = size <= width / 2 ? size * 2 : width;
-        int total = (1 + (lastY - top) / size) * (1 + (width - size) / stride);
-        int required = Math.max(16, (int) Math.ceil(total * .2));
-        if (total < required) return false;
-        int count = size * size, remaining = total, textured = 0;
-        for (int y = top; y <= lastY; y += size)
-            for (int x = 0; x <= width - size; x += stride) {
-                long sum = 0, squares = 0;
-                for (int yy = y; yy < y + size; yy++) {
-                    int start = yy * width + x;
-                    for (int p = start, end = start + size; p < end; p++) {
-                        int value = gray[p] & 255;
-                        sum += value;
-                        squares += (long) value * value;
-                    }
-                }
-                double mean = sum / (double) count;
-                if (squares / (double) count - mean * mean > 25 && ++textured >= required)
-                    return true;
-                if (textured + --remaining < required) return false;
-            }
-        return false;
     }
 
     /** Interior semantic texture must contradict both neighboring printed scales before rejection. */
@@ -376,48 +346,6 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
         }
     }
 
-    /** Parallel local contrast preserves faint or short rules without treating unrelated texture as a staff. */
-    private static boolean hasLocalContrastedRule(
-            StaffLines staff, byte[] gray, int width, int height) {
-        int radius = Math.max(1, Math.round(staff.gap() * .35f)),
-                flank = Math.max(2, Math.round(staff.gap() * .35f));
-        int[] rows = staff.rows();
-        int[] starts = new int[rows.length], ends = new int[rows.length];
-        for (int i = 0; i < rows.length; i++) {
-            starts[i] = Math.max(flank, rows[i] - radius);
-            ends[i] = Math.min(height - flank - 1, rows[i] + radius);
-        }
-        int minimumCount = Math.max(24, Math.round(staff.gap() * 4));
-        int minimumRunThree = Math.max(12, Math.round(staff.gap() * 8));
-        int minimumRunFour = Math.max(12, Math.round(staff.gap() * 3));
-        int countThree = 0, runThree = 0, countFour = 0, runFour = 0;
-        boolean hasRunThree = false, hasRunFour = false;
-        for (int x = 0; x < width; x++) {
-            int hits = 0;
-            for (int i = 0; i < rows.length && hits + rows.length - i >= 3; i++) {
-                for (int y = starts[i]; y <= ends[i]; y++) {
-                    int value = gray[y * width + x] & 255;
-                    if ((gray[(y - flank) * width + x] & 255) >= value + 4
-                            && (gray[(y + flank) * width + x] & 255) >= value + 4) {
-                        hits++;
-                        break;
-                    }
-                }
-            }
-            if (hits >= 3) {
-                countThree++;
-                if (++runThree >= minimumRunThree) hasRunThree = true;
-                if (countThree >= minimumCount && hasRunThree) return true;
-            } else runThree = 0;
-            if (hits >= 4) {
-                countFour++;
-                if (++runFour >= minimumRunFour) hasRunFour = true;
-                if (countFour >= minimumCount && hasRunFour) return true;
-            } else runFour = 0;
-        }
-        return false;
-    }
-
     private static List<StaffLines> detectFromStrength(
             int[] rowStrength, int minimumStrength, int height, boolean filterScale) {
         return detectFromStrength(rowStrength, minimumStrength, height, filterScale, null);
@@ -459,7 +387,7 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
 
         if (rowStrength == null || rowStrength.length != height || minimumStrength <= 0)
             return (quarterBudget == null || quarterBudget.allocate(1, 128) ? List.of() : null);
-        List<Integer> peaks = localPeaks(rowStrength, minimumStrength, quarterBudget);
+        List<Integer> peaks = RawStaffCandidateSearch.localPeaks(rowStrength, minimumStrength, quarterBudget);
         if (quarterBudget == null && peaks.size() < 5) return List.of();
         List<Candidate> candidates =
                 staffCandidates(peaks, rowStrength, minimumStrength, height, quarterBudget);
@@ -588,98 +516,6 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
             }
         }
         return false;
-    }
-
-    private static List<Integer> localPeaks(int[] strength, int minimumStrength) {
-        return localPeaks(strength, minimumStrength, null);
-    }
-
-    private static List<Integer> localPeaks(
-            int[] strength, int minimumStrength, FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        List<Integer> raw =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<>()
-                        : null);
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int row = 0; row < strength.length; row++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                int rowStrength = strength[row];
-                if (rowStrength < minimumStrength) continue;
-                int first = Math.max(0, row - 2), last = Math.min(strength.length - 1, row + 2);
-                boolean peak;
-                if (quarterBudget == null || quarterBudget.tryPrepayLocal(2L + last - first)) {
-                    peak = prominentPeak(strength, row, first, last, rowStrength);
-                } else {
-                    boolean maximum = true, prominent = false;
-                    FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                    for (int check = first; check <= last; check++) {
-                        FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        int neighbor = strength[check];
-                        if (neighbor > rowStrength) maximum = false;
-                        if (neighbor < rowStrength) prominent = true;
-                    }
-                    peak = maximum && prominent;
-                }
-
-                if (peak) {
-                    if (quarterBudget == null) mergePeak(raw, row, strength, null);
-                    else FaintQuarterRestInk.add(
-                            quarterBudget, raw, FaintQuarterRestInk.boxInt(quarterBudget, row));
-                }
-            }
-        }
-
-        if (quarterBudget == null) return raw;
-        // A thick or antialiased staff line may have two equally dark center rows. Keep only its
-        // strongest center before looking for the five-line periodic pattern.
-        List<Integer> merged =
-                (quarterBudget == null || quarterBudget.allocate(1, 256)
-                        ? new ArrayList<>()
-                        : null);
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 64);
-            for (int row : raw) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-                mergePeak(merged, row, strength, quarterBudget);
-            }
-        }
-
-        return merged;
-    }
-
-    private static boolean prominentPeak(int[] strength, int row, int first, int last,
-            int rowStrength) {
-        if (row - first == 2 && last - row == 2) {
-            int before = strength[first], previous = strength[row - 1];
-            int next = strength[row + 1], after = strength[last];
-            int maximum = Math.max(Math.max(before, previous), Math.max(next, after));
-            return maximum <= rowStrength
-                    && (before < rowStrength || previous < rowStrength
-                            || next < rowStrength || after < rowStrength);
-        }
-        boolean prominent = false;
-        for (int check = first; check <= last; check++) {
-            int neighbor = strength[check];
-            if (neighbor > rowStrength) return false;
-            if (neighbor < rowStrength) prominent = true;
-        }
-        return prominent;
-    }
-
-    private static void mergePeak(
-            List<Integer> peaks, int row, int[] strength, FaintQuarterRestInk.Budget budget) {
-        int last = peaks.size() - 1;
-        int previous = last < 0 ? -1 : peaks.get(last);
-        if (last < 0 || row - previous > 3) {
-            FaintQuarterRestInk.add(budget, peaks, FaintQuarterRestInk.boxInt(budget, row));
-        } else if (strength[row] > strength[previous]) {
-            FaintQuarterRestInk.set(budget, peaks, last, FaintQuarterRestInk.boxInt(budget, row));
-        }
     }
 
     private static List<Candidate> staffCandidates(

@@ -63,11 +63,11 @@ public class ProvedStaffPitchPhaseTest {
     }
 
     private void prerequisite() {
-        assertNull(StaffPitchTrack.localPrintedRules(labels, gray, W, H, 280, 270, 290, 200, 20));
-        assertNull(StaffPitchTrack.localFadedRules(labels, gray, W, H, 280, 270, 290, 200, 20));
+        assertNull(StaffLocalRules.localPrintedRules(labels, gray, W, H, 280, 270, 290, 200, 20));
+        assertNull(StaffLocalRules.localFadedRules(labels, gray, W, H, 280, 270, 290, 200, 20));
         assertArrayEquals(
                 new float[] {195, 20},
-                StaffPitchTrack.localOccludedRules(labels, gray, W, H, 280, 270, 290, 200, 20),
+                StaffLocalRules.localOccludedRules(labels, gray, W, H, 280, 270, 290, 200, 20),
                 .001f);
     }
 
@@ -98,7 +98,7 @@ public class ProvedStaffPitchPhaseTest {
     public void completeLocalFiveRulesCanCorrectProvedSeed() throws Exception {
         page(false);
         assertNotNull(
-                StaffPitchTrack.localPrintedRules(labels, gray, W, H, 280, 270, 290, 207, 20));
+                StaffLocalRules.localPrintedRules(labels, gray, W, H, 280, 270, 290, 207, 20));
         assertArrayEquals(new float[] {200, 20}, local(207, 171, true), .001f);
     }
 }
