@@ -27,6 +27,13 @@ dynamics, and hairpins. The app keeps its existing recognition and guide
 formats and uses portable packed byte loads and stores. The additional
 regressions use original geometry and licensed font fixtures.
 
+## Nested printed tuplets
+
+The Apache-2.0 optical check is shared with Music Sheets. It couples both
+numerals to the original hooked bracket, eighth rest and two beam rails.
+Standalone playback and MusicXML preserve the compound ratio and printed
+groups. The MusicXML regression is procedural and uses no source score data.
+
 ## Source map
 
 Recognition 136 repairs complete clef and signature roles, physical staff expression ownership, phrase contours and complete beam/voice clocks. New source helpers are explicitly included in the Android/desktop selection. Original procedural and existing OFL font regressions contain no private score material. Guide 299, audio 101 and model weights/layouts are unchanged. See [asymmetric phrase arches](asymmetric-phrase-arches.md) for the added analytic geometry family.

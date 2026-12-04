@@ -32,6 +32,64 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
      * A printed rest occupies one rhythmic slot just as a chord attack does. Virtual events are
      * used only for grouping and never returned as sounding notes.
      */
+    private static List<ScoreNoteEvent> markNestedSextuplets(
+            List<ScoreNoteEvent> marked, int noteCount, List<ScoreRestEvent> rests,
+            List<Integer> restIndices, List<MeasureRegion> measures,
+            byte[] gray, byte[] sourceGray, int width, int height) {
+        List<ScoreNoteEvent> result = marked;
+        var noteIndicesByMeasure = new java.util.HashMap<Integer, List<Integer>>();
+        for (int i = 0; i < noteCount; i++)
+            noteIndicesByMeasure.computeIfAbsent(marked.get(i).measureIndex(), ignored -> new ArrayList<>()).add(i);
+        for (int slot = 0; slot < restIndices.size(); slot++) {
+            var rest = rests.get(restIndices.get(slot));
+            if (rest.durationBeats() != .5 || rest.staffCount() != 1
+                    || rest.measureIndex() < 0 || rest.measureIndex() >= measures.size()) continue;
+            var following = new ArrayList<Integer>(6);
+            for (int i : noteIndicesByMeasure.getOrDefault(rest.measureIndex(), List.of())) {
+                var note = marked.get(i);
+                if (note.staffIndex() == rest.staffIndex() && note.staffCount() == rest.staffCount()
+                        && note.positionInMeasure() > rest.positionInMeasure()) following.add(i);
+            }
+            if (following.size() != 6) continue;
+            following.sort(Comparator.comparingDouble(i -> marked.get(i).positionInMeasure()));
+            var measure = measures.get(rest.measureIndex());
+            float start = measure.left() * width, span = (measure.right() - measure.left()) * width;
+            float gap = (measure.bottom() - measure.top()) * height / 8;
+            float restX = start + span * rest.positionInMeasure();
+            float[] xs = new float[6], ys = new float[6];
+            boolean eligible = true;
+            for (int i = 0; i < following.size(); i++) {
+                var note = marked.get(following.get(i));
+                if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()
+                        || note.beamCount() != 2 || note.augmentationDots() != 0 || note.stemDirection() != 1
+                        || (note.articulations() & NoteOrnament.GRACE) != 0) {
+                    eligible = false;
+                    break;
+                }
+                xs[i] = start + span * note.positionInMeasure();
+                ys[i] = note.pageY() * height;
+            }
+            if (!eligible || rests.stream().anyMatch(other -> other.measureIndex() == rest.measureIndex()
+                    && other.staffIndex() == rest.staffIndex()
+                    && other.positionInMeasure() > rest.positionInMeasure())) continue;
+            if (!hasNestedSextuplet(gray, width, height, xs, ys, restX, gap)
+                    && (sourceGray == gray || !hasNestedSextuplet(sourceGray, width, height, xs, ys, restX, gap)))
+                continue;
+            if (result == marked) result = new ArrayList<>(marked);
+            result.set(noteCount + slot, marked.get(noteCount + slot).withTupletRatio(3, 2));
+            for (int i : following) result.set(i, marked.get(i).withTupletRatio(
+                    ScoreNoteEvent.NESTED_SEXTUPLET_ACTUAL, ScoreNoteEvent.NESTED_SEXTUPLET_NORMAL));
+        }
+        return result;
+    }
+
+    private static boolean hasNestedSextuplet(byte[] gray, int width, int height,
+            float[] xs, float[] ys, float restX, float gap) {
+        return NestedSextupletPrint.prove(gray, width, height, xs, ys, restX, gap,
+                (endpoint, near, top, bottom) ->
+                        TupletBracketEvidence.connectedBracketHook(gray, width, height, endpoint, near, top, bottom, gap)) != null;
+    }
+
     static Rhythm withRests(
             List<ScoreNoteEvent> notes,
             List<ScoreRestEvent> rests,
@@ -87,6 +145,8 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                         new PrintedTupletBeamOwner.LiteralWork(8_000_000),
                         aliases.isEmpty() ? rests : rests.stream().filter(r -> !aliases.contains(r)).toList(),
                         printedStaffs);
+        marked = markNestedSextuplets(marked, notes.size(), rests, restIndices, measures,
+                gray, sourceGray, width, height);
         List<ScoreRestEvent> scaled = new ArrayList<>(rests);
         for (int i = 0; i < restIndices.size(); i++) {
             int index = restIndices.get(i);

@@ -65,8 +65,9 @@ def ticks(value):
 def note_type(node, duration, event=None):
     actual = event.get('tupletActualNotes', 1) if event else 1
     normal = event.get('tupletNormalNotes', 1) if event else 1
-    if (type(actual) is not int or type(normal) is not int or actual not in (1,2,3,4,5,6,7)
-            or not 1 <= normal <= 16 or actual == 1 and normal != 1):
+    if (type(actual) is not int or type(normal) is not int or actual not in (1,2,3,4,5,6,7,9)
+            or not 1 <= normal <= 16 or actual == 1 and normal != 1
+            or actual == 9 and normal != 4):
         raise ValueError('Unsupported explicit tuplet ratio')
     if actual != 1:
         for denominator, name in ((1,'whole'), (2,'half'), (4,'quarter'), (8,'eighth'),
@@ -1358,6 +1359,41 @@ def emit_rest_gap(measure, start, end, voice, symbols, literal_edges=()):
             emit_note(measure, duration, voice, fragment_end=cursor, rest_symbols=symbols)
 
 
+def _nested_sextuplets(ordered, literal_edges):
+    """Validate the one-rest outer triplet and six explicitly scaled inner attacks."""
+    groups = {}
+    member = DIVISIONS // 9
+    eighth = DIVISIONS // 3
+    for i in range(1, len(ordered) - 5):
+        first = ordered[i][0][0]
+        rest = first - eighth
+        if ordered[i - 1][0][1] != rest or rest not in literal_edges or first not in literal_edges:
+            continue
+        for j, ((start, end), heads) in enumerate(ordered[i:i+6]):
+            if (len(heads) != 1 or (start, end) != (first + j * member, first + (j + 1) * member)
+                    or heads[0]['start'] != start or heads[0]['end'] != end
+                    or not heads[0]['retainedTupletRatio']
+                    or (heads[0].get('tupletActualNotes'), heads[0].get('tupletNormalNotes')) != (9, 4)):
+                break
+        else:
+            groups[first] = rest, first + 6 * member
+    return groups
+
+
+def _nested_tuplet_mark(note, number, edge, counts=None, base_type=None):
+    notation = note.find('notations')
+    if notation is None:
+        notation = element(note, 'notations')
+    mark = element(notation, 'tuplet', type=edge, number=number)
+    if counts:
+        mark.set('show-number', 'actual')
+        mark.set('bracket', 'yes' if number == 1 else 'no')
+        for field, count in zip(('tuplet-actual', 'tuplet-normal'), counts):
+            count_node = element(mark, field)
+            element(count_node, 'tuplet-number', count)
+            element(count_node, 'tuplet-type', base_type)
+
+
 def _write_inferred_tuplets(elements, eligible):
     """Give complete, contiguous ratio groups explicit visual endpoints."""
     group = []
@@ -1696,7 +1732,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             actual, normal = n.get('tupletActualNotes'), n.get('tupletNormalNotes', 1)
             tuplet_source = source_notes[owner] if type(owner) is int and 0 <= owner < len(source_notes) else {}
             events[-1]['retainedTupletRatio'] = (
-                actual in (2, 3, 4, 5, 6, 7) and actual != normal
+                actual in (2, 3, 4, 5, 6, 7, 9) and actual != normal
                 and (tuplet_source.get('tupletDivisor', actual), tuplet_source.get('tupletNormalNotes', normal))
                 == (actual, normal)
                 and not n.get('durationFallback') and note_index not in paired_tremolos)
@@ -2370,6 +2406,8 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                     if n['voice'] == voice:
                         segments[max(a,n['start']),min(b,n['end'])].append(n)
                 ordered = sorted(segments.items())
+                nested = _nested_sextuplets(ordered, literal_edges)
+                nested_releases = {end for _, end in nested.values()}
                 pair_edges = {}
                 for i, ((start, end), chord) in enumerate(ordered[:-1]):
                     if (start, end) in pair_edges:
@@ -2386,7 +2424,14 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                         pair_edges[start, end] = 'start'
                         pair_edges[next_start, next_end] = 'stop'
                 for (start, end), chord in ordered:
-                    if start > cursor:
+                    if start in nested:
+                        rest, _ = nested[start]
+                        if cursor != rest:
+                            raise ValueError('Nested tuplet rest overlaps another event')
+                        printed_rest = emit_note(measure, start - rest, voice, fragment_end=start,
+                                                 rest_symbols=rest_symbols)
+                        _nested_tuplet_mark(printed_rest, 1, 'start', (3, 2), 'eighth')
+                    elif start > cursor:
                         emit_rest_gap(measure, cursor, start, voice, rest_symbols, literal_edges)
                     fragment_start = start
                     for duration in duration_parts(end-start, chord):
@@ -2407,6 +2452,11 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                                       slide_stop=fragment_start==n['start'] and 'slide_stop' in n,
                                       fragment_end=fragment_end, articulation_flags=articulation_flags[ci],
                                       attack_fragment=fragment_start==n['start'], bow_direction=bow_directions[ci])
+                            if ci == 0 and fragment_start in nested:
+                                _nested_tuplet_mark(emitted, 2, 'start', (6, 4), '16th')
+                            if ci == 0 and fragment_end in nested_releases:
+                                _nested_tuplet_mark(emitted, 2, 'stop')
+                                _nested_tuplet_mark(emitted, 1, 'stop')
                             mark = n.get('retainedPrintedString')
                             if fragment_start == n['start'] and mark is not None:
                                 owner = n['sourceIdentity']
@@ -2432,7 +2482,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                                 elif edge == 'start' and tuplet_mark == 'UNNUMBERED':
                                     tuplet.set('show-number', 'none')
                                     tuplet.set('bracket', 'no')
-                            if ci == 0 and n['retainedTupletRatio'] and all(head['retainedTupletRatio']
+                            if ci == 0 and n.get('tupletActualNotes') != 9 and n['retainedTupletRatio'] and all(head['retainedTupletRatio']
                                                and (head['tupletActualNotes'], head.get('tupletNormalNotes', 1))
                                                == (n['tupletActualNotes'], n.get('tupletNormalNotes', 1))
                                                for head in chord[1:]):

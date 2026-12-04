@@ -503,12 +503,12 @@ public record ScoreNoteEvent(
         if (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS)
             return switch (actual) {
                 case 3 -> 2;
-                case 5, 6, 7 -> 4;
+                case 5, 6, 7, NESTED_SEXTUPLET_ACTUAL -> 4;
                 default -> 1;
             };
         return switch (actual) {
             case 3 -> 2;
-            case 5, 6, 7 -> 4;
+            case 5, 6, 7, NESTED_SEXTUPLET_ACTUAL -> 4;
             case 8 -> 8;
             default -> 1;
         };
@@ -522,6 +522,7 @@ public record ScoreNoteEvent(
                 && actual != 5
                 && actual != 6
                 && actual != 7
+                && actual != NESTED_SEXTUPLET_ACTUAL
                 && (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS
                         || actual != 8 && actual != DENSE_TUPLET_ACTUAL))
             throw new IllegalArgumentException("Unsupported tuplet actual count");
@@ -1195,6 +1196,8 @@ public record ScoreNoteEvent(
                 1);
     }
 
+    static final int NESTED_SEXTUPLET_ACTUAL = 9;
+    static final int NESTED_SEXTUPLET_NORMAL = 4;
     static final int DENSE_TUPLET_ACTUAL = 35;
     static final int DENSE_TUPLET_NORMAL = 4;
 
@@ -1358,20 +1361,15 @@ public record ScoreNoteEvent(
                 && tupletDivisor != 5
                 && tupletDivisor != 6
                 && tupletDivisor != 7
+                && tupletDivisor != NESTED_SEXTUPLET_ACTUAL
                 && (!ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS
                         || tupletDivisor != 8 && tupletDivisor != DENSE_TUPLET_ACTUAL)) tupletDivisor = 1;
-        if (ScoreNoteSourcePolicy.EXTENDED_PRINTED_TUPLETS) {
-            if (tupletNormalNotes < 1
-                    || tupletNormalNotes > 16
-                    || tupletDivisor == 1 && tupletNormalNotes != 1
-                    || tupletDivisor == DENSE_TUPLET_ACTUAL && tupletNormalNotes != DENSE_TUPLET_NORMAL)
-                throw new IllegalArgumentException("Invalid tuplet normal count");
-        } else {
-            if (tupletNormalNotes < 1
-                    || tupletNormalNotes > 16
-                    || tupletDivisor == 1 && tupletNormalNotes != 1)
-                throw new IllegalArgumentException("Invalid tuplet normal count");
-        }
+        if (tupletNormalNotes < 1
+                || tupletNormalNotes > 16
+                || tupletDivisor == 1 && tupletNormalNotes != 1
+                || tupletDivisor == NESTED_SEXTUPLET_ACTUAL && tupletNormalNotes != NESTED_SEXTUPLET_NORMAL
+                || tupletDivisor == DENSE_TUPLET_ACTUAL && tupletNormalNotes != DENSE_TUPLET_NORMAL)
+            throw new IllegalArgumentException("Invalid tuplet normal count");
         augmentationDots = Math.max(0, Math.min(2, augmentationDots));
         beamCount = Math.max(0, Math.min(4, beamCount));
         if (writtenAccidental < ACCIDENTAL_DOUBLE_FLAT

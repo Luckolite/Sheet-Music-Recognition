@@ -63,6 +63,28 @@ class MusicXmlTests(unittest.TestCase):
         invalid_pair = dict(pair, upperStaffIndex=False)
         self.assertEqual(2, len(self.export(events, beats=(4,), pair=invalid_pair, notes=notes).findall('part')))
 
+    def test_nested_triplet_retains_rest_and_sextuplet_membership(self):
+        events = [dict(note(60, 0, 3), measureIndex=0, sourceNoteIndex=0)]
+        events += [dict(note(62+i, (30+i)/9, 1/9), measureIndex=0, sourceNoteIndex=i+1,
+                        tupletActualNotes=9, tupletNormalNotes=4) for i in range(6)]
+        notes = [dict(measureIndex=0, staffIndex=0, staffCount=1, positionInMeasure=.15,
+                      tupletDivisor=1, tupletNormalNotes=1)]
+        notes += [dict(measureIndex=0, staffIndex=0, staffCount=1, positionInMeasure=.52+.075*i,
+                       tupletDivisor=9, tupletNormalNotes=4) for i in range(6)]
+        rest = dict(measureIndex=0, staffIndex=0, staffCount=1,
+                    positionInMeasure=.4, durationBeats=1/3)
+        root = self.export(events, beats=(4,), notes=notes, rests=[rest])
+        row = root.findall('./part/measure/note')
+        self.assertEqual([3*DIVISIONS, DIVISIONS//3] + [DIVISIONS//9]*6,
+                         [int(n.findtext('duration')) for n in row])
+        self.assertIsNotNone(row[1].find('rest'))
+        self.assertEqual('eighth', row[1].findtext('type'))
+        self.assertEqual('3', row[1].findtext('notations/tuplet/tuplet-actual/tuplet-number'))
+        self.assertEqual('6', row[2].findtext('notations/tuplet/tuplet-actual/tuplet-number'))
+        self.assertEqual(['2', '1'], [t.get('number') for t in row[-1].findall('notations/tuplet')])
+        control = self.export(events, beats=(4,), notes=notes)
+        self.assertIsNone(control.find('.//tuplet[@number="2"]'))
+
     def test_key_meter_tempo_and_triplet(self):
         root=self.export([note(61,0,1/3)],beats=(4,3),keyChanges=[dict(measureIndex=0,fifths=-2)],meterChanges=[dict(measureIndex=1,numerator=3,denominator=4)],tempoChanges=[dict(measureIndex=1,positionInMeasure=.5,bpm=90)])
         self.assertEqual('D',root.findtext('part/measure/note/pitch/step'))
