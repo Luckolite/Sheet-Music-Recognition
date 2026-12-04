@@ -164,8 +164,8 @@ final class ClosedDownstemCompoundQuarters {
                 .withOpenStringTouch(new ScoreNoteEvent.OpenStringTouch(openStep, open.pageY(),
                         ScoreNoteEvent.ACCIDENTAL_FROM_KEY));
         var firstUpper = high.note.withOctaveShift(0).withHarmonicSemitones(24);
-        var highIdentity = Main.noteIdentity(firstUpper, key);
-        var nextIdentity = Main.noteIdentity(upper, key);
+        var highIdentity = HarmonicEventNotation.noteIdentity(firstUpper, key);
+        var nextIdentity = HarmonicEventNotation.noteIdentity(upper, key);
         if (!highIdentity.get("midi").equals(events.get(high.owner).get("midi"))
                 || !Integer.valueOf(lowerMidi + 28).equals(events.get(low.owner).get("midi"))
                 || !nextIdentity.get("midi").equals(events.get(next.owner).get("midi"))
@@ -288,7 +288,7 @@ final class ClosedDownstemCompoundQuarters {
         var natural = OpenStringHarmonics.sounding(touchMidi);
         var base = n.withOctaveShift(0).withHarmonicSemitones(24).withOpenStringTouch(
                 new ScoreNoteEvent.OpenStringTouch(a.staffStep(), a.pageY(), a.writtenAccidental()));
-        var identity = Main.noteIdentity(base, key);
+        var identity = HarmonicEventNotation.noteIdentity(base, key);
         if (natural == null || !Integer.valueOf(touchMidi).equals(openEvent.get("midi"))
                 || !Boolean.TRUE.equals(identity.get("artificialHarmonicFourth"))
                 || !identity.get("midi").equals(baseEvent.get("midi"))
@@ -342,7 +342,7 @@ final class ClosedDownstemCompoundQuarters {
                 || Math.abs(alias.y - (f[0] - alias.note.staffStep() * .5f * gap)) > gap * .33f
                 || !ArtificialHarmonics.filledQuarterCore(ink, width, height, stopped.x, stopped.y, gap)
                 || !ArtificialHarmonics.quarterTouchDiamond(labels, ink, width, height, stopped.x, stopped.y, gap)
-                || !FingeringAnnotationFilter.detachedOpenZeroAbove(ink, width, height, alias.x, alias.y, gap))
+                || !FingeringNumeralEvidence.detachedOpenZeroAbove(ink, width, height, alias.x, alias.y, gap))
             return false;
         var axes = PrintedBeamShafts.at(ink, width, height, stopped.x, stopped.y, gap,
                 new PrintedBeamShafts.Budget(45_000));
@@ -398,7 +398,7 @@ final class ClosedDownstemCompoundQuarters {
         if (a.size() != 1 || b.size() != 1 || a.get(0).direction() != 1 || b.get(0).direction() != 1
                 || !PrintedBeamShafts.at(ink, width, height, alias.x, alias.y, gap, budget).isEmpty()
                 || budget.refused() || ArtificialHarmonics.filledQuarterCore(ink, width, height, alias.x, alias.y, gap)
-                || !FingeringAnnotationFilter.stackedOpenFingering(
+                || !FingeringNumeralEvidence.stackedOpenFingering(
                         ink, width, height, alias.x, alias.y, b.get(0).endY(), gap)
                 || !ArtificialHarmonics.filledQuarterCore(ink, width, height, high.x, high.y, gap)
                 || !ArtificialHarmonics.filledQuarterCore(ink, width, height, low.x, low.y, gap)
@@ -448,7 +448,7 @@ final class ClosedDownstemCompoundQuarters {
                 if (n.stemDirection() != -1 || n.harmonicSemitones() != 24 || open == null
                         || n.staffStep() - open.staffStep() != 2
                         || !Boolean.TRUE.equals(e.get("artificialHarmonicFourth"))
-                        || !Main.completeCompoundQuarter(e, starts[bar] + slot, starts[bar] + slot + 1)) paired = false;
+                        || !HarmonicEventNotation.completeCompoundQuarter(e, starts[bar] + slot, starts[bar] + slot + 1)) paired = false;
             }
             if (paired)
                 for (int owner : row) {

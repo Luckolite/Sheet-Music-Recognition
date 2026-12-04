@@ -30,9 +30,7 @@ public final class StemlessWholeFourthTest {
     @Test
     public void standaloneExportsTheProvedTouchAccidentalAndSoundingPitch() throws Exception {
         var stopped = apply(true, true, -1, -1).get(0);
-        var identity = Main.class.getDeclaredMethod("noteIdentity", ScoreNoteEvent.class, int.class);
-        identity.setAccessible(true);
-        var event = (java.util.Map<?, ?>) identity.invoke(null, stopped, -1);
+        var event = HarmonicEventNotation.noteIdentity(stopped, -1);
         assertEquals(58, event.get("writtenMidi"));
         assertEquals(63, event.get("harmonicTouchMidi"));
         assertEquals(82, event.get("midi"));

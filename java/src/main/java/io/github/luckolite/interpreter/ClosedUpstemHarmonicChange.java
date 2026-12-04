@@ -100,9 +100,9 @@ final class ClosedUpstemHarmonicChange {
                     || lower.openStringTouch() != null || upper.openStringTouch() != null
                     || first.stemDirection() != 1 || lower.stemDirection() != 1 || upper.stemDirection() != 1
                     || first.staffStep() != lower.staffStep() || upper.staffStep() - lower.staffStep() != 4
-                    || !Main.completeCompoundQuarter(events.get(a), starts[bar], starts[bar] + 1)
-                    || !Main.completeCompoundQuarter(events.get(b), starts[bar] + 1, starts[bar] + 2)
-                    || !Main.completeCompoundQuarter(events.get(c), starts[bar] + 1, starts[bar] + 2)
+                    || !HarmonicEventNotation.completeCompoundQuarter(events.get(a), starts[bar], starts[bar] + 1)
+                    || !HarmonicEventNotation.completeCompoundQuarter(events.get(b), starts[bar] + 1, starts[bar] + 2)
+                    || !HarmonicEventNotation.completeCompoundQuarter(events.get(c), starts[bar] + 1, starts[bar] + 2)
                     || !Boolean.TRUE.equals(events.get(a).get("artificialHarmonicFourth"))
                     || !Boolean.TRUE.equals(events.get(c).get("artificialHarmonicFourth"))) continue;
             int written = pitch(lower.diatonicPitchIdentity(), keys[bar]);

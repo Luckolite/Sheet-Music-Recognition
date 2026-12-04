@@ -2019,7 +2019,7 @@ final class PrintedFingeringDigits {
             if (nearby.size() != 1) continue;
             var head = nearby.get(0);
             var bar = score.measures().get(head.note().measureIndex());
-            if (!FingeringAnnotationFilter.crossedFingeringThreeInk(words, bar, raw, normalized,
+            if (!FingeringNumeralEvidence.crossedFingeringThreeInk(words, bar, raw, normalized,
                     width, height, x, y)) continue;
 
             // Both planes must preserve the real downstem and a clear gap from its beam to the numeral.

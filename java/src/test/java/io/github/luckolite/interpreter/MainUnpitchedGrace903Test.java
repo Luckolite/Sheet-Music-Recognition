@@ -32,7 +32,7 @@ public class MainUnpitchedGrace903Test {
         var source =
                 note().withKind(ScoreNoteEvent.Kind.UNPITCHED)
                         .withArticulations(NoteOrnament.GRACE);
-        assertThrows(IOException.class, () -> Main.noteIdentity(source, 0));
+        assertThrows(IOException.class, () -> HarmonicEventNotation.noteIdentity(source, 0));
     }
 
     @Test
@@ -41,14 +41,14 @@ public class MainUnpitchedGrace903Test {
                 note().withKind(ScoreNoteEvent.Kind.UNPITCHED)
                         .withArticulations(
                                 NoteOrnament.GRACE | TabEffect.encode(TabEffect.DEAD, 0));
-        assertThrows(IOException.class, () -> Main.noteIdentity(source, 0));
+        assertThrows(IOException.class, () -> HarmonicEventNotation.noteIdentity(source, 0));
     }
 
     @Test
     public void pitchedGraceRetainsExactLegacyPitchIdentity() throws Exception {
         assertEquals(
                 "{\"midi\":64,\"clefInferred\":false}",
-                Main.json(Main.noteIdentity(note().withArticulations(NoteOrnament.GRACE), 0)));
+                Main.json(HarmonicEventNotation.noteIdentity(note().withArticulations(NoteOrnament.GRACE), 0)));
     }
 
     @Test
@@ -56,7 +56,7 @@ public class MainUnpitchedGrace903Test {
         var source =
                 note().withKind(ScoreNoteEvent.Kind.UNPITCHED)
                         .withArticulations(TabEffect.encode(TabEffect.DEAD, 0));
-        var identity = Main.noteIdentity(source, 0);
+        var identity = HarmonicEventNotation.noteIdentity(source, 0);
         assertEquals("UNPITCHED", identity.get("kind"));
         assertEquals("E", identity.get("displayStep"));
         assertFalse(identity.containsKey("midi"));

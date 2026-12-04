@@ -411,7 +411,7 @@ final class UpstemCompoundHarmonicQuarters {
                 && (n.openStringTouch() != null) == lowerNatural
                 && Integer.valueOf(owner).equals(e.get("sourceNoteIndex"))
                 && Integer.valueOf(midi(n.staffStep(), n.writtenAccidental(), key)).equals(e.get("midi"))
-                && Double.valueOf(onset).equals(e.get("startBeat")) && Main.completeCompoundQuarter(e, onset, onset + 1);
+                && Double.valueOf(onset).equals(e.get("startBeat")) && HarmonicEventNotation.completeCompoundQuarter(e, onset, onset + 1);
     }
 
     private static List<Quarter> prove(ScorePageInterpretation score, List<Integer> owners,

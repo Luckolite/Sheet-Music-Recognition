@@ -136,4 +136,70 @@ final class FingeringNumeralEvidence {
         }
         return result;
     }
+
+    static boolean crossedFingeringThreeInk(List<PlayingTechniqueDetector.Word> words,
+            MeasureRegion bar, byte[] raw, byte[] normalized, int width, int height, float x, float y) {
+        float gap = (bar.bottom() - bar.top()) * height / 8.2f;
+        if (gap < 12 || gap > 24) return false;
+        float bottom = bar.bottom() * height - gap * 2.1f;
+        for (byte[] plane : new byte[][] {raw, normalized}) {
+            var staff = PrintedDirectionStaff.printedRules(plane, width, height, x, bottom, gap);
+            var budget = new PrintedBeamShafts.Budget(100_000);
+            if (staff == null || y - staff[0] < staff[1] * .16f || y - staff[0] > staff[1] * .65f
+                    || !PrintedBeamShafts.at(plane, width, height, x, y, staff[1], budget).isEmpty()
+                    || budget.refused()) return false;
+            var ink = FingeringNumeralEvidence.fingerInkWithoutRule(plane, width, height, x, staff);
+            if (ink.isEmpty()) return false;
+            int agreeing = 0;
+            float best = 0, bestOther = 0;
+            for (var word : words) {
+                String digit = word.text().strip();
+                if (!Set.of("1", "2", "3", "4").contains(digit)) continue;
+                float centerX = (word.left() + word.right()) * width * .5f;
+                float centerY = (word.top() + word.bottom()) * height * .5f;
+                if (Math.abs(centerX - x) < gap * 3 || Math.abs(centerX - x) > gap * 58
+                        || Math.abs(centerY - y) > gap * .55f) continue;
+                // The reference numeral itself can hide staff rows locally. Its baseline
+                // must be near the measured staff and the mask still proves the crossing rule.
+                float cueFloor = centerY - staff[1] * .29f;
+                if (Math.abs(cueFloor - staff[0]) > gap * .35f) continue;
+                float similarity = FingeringNumeralEvidence.sameFingerGlyph(ink,
+                        FingeringNumeralEvidence.fingerInkWithoutRule(plane, width, height, centerX, new float[]{cueFloor,staff[1]}));
+                if ("3".equals(digit)) {
+                    if (similarity >= .635f) agreeing++;
+                    best = Math.max(best, similarity);
+                } else {
+                    bestOther = Math.max(bestOther, similarity);
+                }
+            }
+            if (agreeing < 2 || best < .675f || best - bestOther < .065f) return false;
+        }
+        return true;
+    }
+
+    static boolean detachedOpenZeroAbove(byte[] ink, int width, int height,
+            float x, float headY, float gap) {
+        var glyph = FingeringNumeralEvidence.completeNumeralInk(ink, width, height,
+                x - .93f * gap, headY - 3.02f * gap, x + .93f * gap, headY - 1.39f * gap, gap);
+        if (glyph == null) return false;
+        int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
+        return h >= .98f * gap && h <= 1.33f * gap && w >= h * .60f && w <= h * .89f
+                && Math.abs((glyph.left + glyph.right) * .5f - x) <= .24f * gap
+                && OctaveClefDigit.holes(ink, width, glyph.left, glyph.top, w, h) == 1;
+    }
+
+    static boolean stackedOpenFingering(byte[] ink, int width, int height,
+            float x, float aliasY, float tip, float gap) {
+        float left = x - .91f * gap, right = x + .91f * gap;
+        float split = tip + 1.4f * gap;
+        if (aliasY - tip < .8f * gap || aliasY - tip > 1.25f * gap
+                || !FingeringNumeralEvidence.completeTwoCounterNumeral(ink, width, height, x, aliasY,
+                        left, tip + .1f * gap, right, split, gap)) return false;
+        var zero = FingeringNumeralEvidence.completeNumeralInk(ink, width, height, left, split, right, tip + 3.4f * gap, gap);
+        if (zero == null) return false;
+        int w = zero.right - zero.left + 1, h = zero.bottom - zero.top + 1;
+        return h >= .99f * gap && h <= 1.4f * gap && w >= .61f * h && w <= .84f * h
+                && Math.abs((zero.left + zero.right) * .5f - x) <= .24f * gap
+                && OctaveClefDigit.holes(ink, width, zero.left, zero.top, w, h) == 1;
+    }
 }

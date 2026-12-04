@@ -35,7 +35,7 @@ public final class InterruptedLedgerStemBarlineTest {
                 labels[y * WIDTH + x] = OmrMeasurePostProcessor.NOTEHEAD;
                 if (printedHead) gray[y * WIDTH + x] = 0;
             }
-        return OmrMeasurePostProcessor.interruptedLedgerDownstem(
+        return LedgerStemEvidence.interruptedLedgerDownstem(
                 labels, gray, WIDTH, HEIGHT, COLUMN, TOP, GAP);
     }
 }

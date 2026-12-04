@@ -763,67 +763,9 @@ public final class ScoreNoteTiming {
         if (target == null || notes == null || beats != 4) return null;
         var voice = measureVoice(target, notes);
         var session = SESSION.get();
-        var placements = session == null ? restLedSixteenthClock(voice)
-                : session.restLedSixteenths.computeIfAbsent(voice, ScoreNoteTiming::restLedSixteenthClock);
+        var placements = session == null ? OpposedSixteenthVoice.restLedSixteenthClock(voice)
+                : session.restLedSixteenths.computeIfAbsent(voice, OpposedSixteenthVoice::restLedSixteenthClock);
         return placements.get(target);
-    }
-
-    private static java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement> restLedSixteenthClock(
-            List<ScoreNoteEvent> voice) {
-        if (voice.size() < 16 || voice.size() > 30) return java.util.Map.of();
-        var groups = rhythmGroups(voice);
-        int count = groups.size();
-        if (count != 15 || ScoreRhythmGeometry.leadingRest(groups) != .25) return java.util.Map.of();
-        float first = groups.get(0).position, last = groups.get(count - 1).position;
-        float step = (last - first) / (count - 1);
-        if (step < .045f || last < .90f || 1 - last > 1.4f * step) return java.util.Map.of();
-
-        int held = -1;
-        ScoreNoteEvent dotted = null;
-        for (int i = 0; i < count; i++) {
-            var group = groups.get(i);
-            if (Math.abs(group.position - (first + i * step)) > .55f * step
-                    || i > 0 && group.position - groups.get(i - 1).position < .60f * step)
-                return java.util.Map.of();
-            for (var note : group.notes) {
-                if (note.kind() != ScoreNoteEvent.Kind.PITCHED || grace(note)
-                        || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
-                        || note.beamCount() != 2 || note.tupletDivisor() != 1
-                        || note.crossStaffBeam() || note.tiedFromPrevious()
-                        || note.followingRestBeats() != 0 || i > 0 && note.leadingRestBeats() != 0)
-                    return java.util.Map.of();
-                if (note.augmentationDots() > 0) {
-                    if (dotted != null || note.augmentationDots() != 1) return java.util.Map.of();
-                    held = i;
-                    dotted = note;
-                }
-            }
-        }
-        if (held < 2 || held + 4 >= count || groups.get(held).notes.size() != 1
-                || !hasSharedOpposedStem(groups.get(held + 3))) return java.util.Map.of();
-        var next = groups.get(held + 1).notes;
-        var following = groups.get(held + 2).notes;
-        if (next.stream().anyMatch(note -> note.stemDirection() > 0)
-                || following.stream().noneMatch(note -> note.stemDirection() < 0)
-                || following.stream().anyMatch(note -> note.stemDirection() > 0)) return java.util.Map.of();
-
-        var placements = new java.util.IdentityHashMap<ScoreNoteEvent, OpposedSixteenthVoice.Placement>();
-        for (int i = 0; i < count; i++)
-            for (var note : groups.get(i).notes)
-                placements.put(note, new OpposedSixteenthVoice.Placement(
-                        (i + 1) * .25, note == dotted ? .75 : .25));
-        return placements;
-    }
-
-    private static boolean hasSharedOpposedStem(RhythmGroup group) {
-        for (var up : group.notes) {
-            if (up.stemDirection() <= 0) continue;
-            for (var down : group.notes)
-                if (down.stemDirection() < 0 && down.staffStep() == up.staffStep()
-                        && down.positionInMeasure() == up.positionInMeasure()
-                        && down.pageY() == up.pageY()) return true;
-        }
-        return false;
     }
 
     private static OpposedSixteenthVoice.Placement opposedSixteenthPlacement(
@@ -832,22 +774,8 @@ public final class ScoreNoteTiming {
             return null;
         var voice = measureVoice(target, notes);
         var session = SESSION.get();
-        return session == null ? opposedSixteenthClock(voice).get(target)
-                : session.opposedSixteenths.computeIfAbsent(voice, ScoreNoteTiming::opposedSixteenthClock).get(target);
-    }
-
-    private static java.util.Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement> opposedSixteenthClock(
-            List<ScoreNoteEvent> voice) {
-        if (voice.isEmpty()) return java.util.Map.of();
-        if (voice.get(0).staffIndex() == 1) {
-            var clock = OpposedSixteenthVoice.find(voice);
-            return clock == null ? OpposedRestLedDuple.bassPlacements(voice) : clock.placements();
-        }
-        var clock = OpposedSixteenthVoice.eighthsOverSixteenths(voice);
-        if (clock == null) return java.util.Map.of();
-        var placements = new java.util.IdentityHashMap<ScoreNoteEvent, OpposedSixteenthVoice.Placement>();
-        for (var note : voice) placements.put(note, clock.placement(note));
-        return placements;
+        return session == null ? OpposedSixteenthVoice.opposedSixteenthClock(voice).get(target)
+                : session.opposedSixteenths.computeIfAbsent(voice, OpposedSixteenthVoice::opposedSixteenthClock).get(target);
     }
 
 

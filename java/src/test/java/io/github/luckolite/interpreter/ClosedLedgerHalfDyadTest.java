@@ -54,8 +54,8 @@ public final class ClosedLedgerHalfDyadTest {
                         ScoreNoteTiming.beatInMeasure(head, after.notes(), capacities[0]), 0);
             }
         }
-        assertEquals(74, Main.noteIdentity(after.notes().get(0), 0).get("midi"));
-        assertEquals(59, Main.noteIdentity(after.notes().get(1), 0).get("midi"));
+        assertEquals(74, HarmonicEventNotation.noteIdentity(after.notes().get(0), 0).get("midi"));
+        assertEquals(59, HarmonicEventNotation.noteIdentity(after.notes().get(1), 0).get("midi"));
     }
 
     @Test

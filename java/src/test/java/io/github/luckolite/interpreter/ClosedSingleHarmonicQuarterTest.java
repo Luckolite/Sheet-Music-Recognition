@@ -47,7 +47,7 @@ public class ClosedSingleHarmonicQuarterTest {
         var revised = ClosedSingleHarmonicQuarter.capture(score, new byte[ink.length], ink, ink, WIDTH, HEIGHT);
         assertEquals(1, revised.measures().get(1).cadenceQuarterBeats());
         assertEquals(List.of(score.notes().get(0).withHarmonicSemitones(24)), revised.notes());
-        var identity = Main.noteIdentity(revised.notes().get(0), 2);
+        var identity = HarmonicEventNotation.noteIdentity(revised.notes().get(0), 2);
         assertEquals(59, identity.get("writtenMidi"));
         assertEquals(64, identity.get("harmonicTouchMidi"));
         assertEquals(83, identity.get("midi"));
@@ -96,7 +96,7 @@ public class ClosedSingleHarmonicQuarterTest {
                 score, new byte[ink.length], ink, ink, WIDTH, HEIGHT);
         assertEquals(1, revised.measures().get(1).cadenceQuarterBeats());
         assertEquals(List.of(score.notes().get(0).withHarmonicSemitones(24)), revised.notes());
-        var identity = Main.noteIdentity(revised.notes().get(0), 2);
+        var identity = HarmonicEventNotation.noteIdentity(revised.notes().get(0), 2);
         assertEquals(57, identity.get("writtenMidi"));
         assertEquals(62, identity.get("harmonicTouchMidi"));
         assertEquals(81, identity.get("midi"));

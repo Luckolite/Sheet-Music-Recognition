@@ -40,7 +40,7 @@ public class LeaningLedgerBarlineTest {
     }
 
     private static boolean owned(byte[] labels, byte[] gray) throws Exception {
-        var proof = OmrMeasurePostProcessor.class.getDeclaredMethod("leaningLedgerBeamStem",
+        var proof = LedgerStemEvidence.class.getDeclaredMethod("leaningLedgerBeamStem",
                 byte[].class, byte[].class, int.class, int.class, int.class, float.class, float.class);
         proof.setAccessible(true);
         return (boolean) proof.invoke(null, labels, gray, WIDTH, HEIGHT, COLUMN, (float) TOP, GAP);

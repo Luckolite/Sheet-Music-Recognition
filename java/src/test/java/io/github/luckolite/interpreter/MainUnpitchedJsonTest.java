@@ -36,8 +36,8 @@ public class MainUnpitchedJsonTest {
     @Test
     public void typedIdentityOmitsMidiAndIgnoresKey() throws Exception {
         var unpitched = note(.1f).withKind(ScoreNoteEvent.Kind.UNPITCHED);
-        var identity = Main.noteIdentity(unpitched, 7);
-        assertEquals(identity, Main.noteIdentity(unpitched, -7));
+        var identity = HarmonicEventNotation.noteIdentity(unpitched, 7);
+        assertEquals(identity, HarmonicEventNotation.noteIdentity(unpitched, -7));
         assertEquals("UNPITCHED", identity.get("kind"));
         assertEquals("E", identity.get("displayStep"));
         assertEquals(4, identity.get("displayOctave"));
@@ -50,13 +50,13 @@ public class MainUnpitchedJsonTest {
     @Test
     public void legacyPitchedIdentityJsonStaysExact() throws Exception {
         assertEquals(
-                "{\"midi\":64,\"clefInferred\":false}", Main.json(Main.noteIdentity(note(.1f), 0)));
+                "{\"midi\":64,\"clefInferred\":false}", Main.json(HarmonicEventNotation.noteIdentity(note(.1f), 0)));
         assertEquals(
-                "{\"midi\":65,\"clefInferred\":false}", Main.json(Main.noteIdentity(note(.1f), 7)));
+                "{\"midi\":65,\"clefInferred\":false}", Main.json(HarmonicEventNotation.noteIdentity(note(.1f), 7)));
         assertEquals(
                 "{\"midi\":88,\"clefInferred\":false}",
-                Main.json(Main.noteIdentity(note(.1f).withOctaveShift(2), 0)));
-        assertFalse(Main.noteIdentity(note(.1f), 0).containsKey("kind"));
+                Main.json(HarmonicEventNotation.noteIdentity(note(.1f).withOctaveShift(2), 0)));
+        assertFalse(HarmonicEventNotation.noteIdentity(note(.1f), 0).containsKey("kind"));
     }
 
     @Test
@@ -76,7 +76,7 @@ public class MainUnpitchedJsonTest {
     @Test
     public void typedTupletPerformanceRetainsRatioAndNoGlissTarget() throws Exception {
         var unpitched = note(.1f).withKind(ScoreNoteEvent.Kind.UNPITCHED).withTupletRatio(5, 3);
-        var event = new LinkedHashMap<>(Main.noteIdentity(unpitched, 0));
+        var event = new LinkedHashMap<>(HarmonicEventNotation.noteIdentity(unpitched, 0));
         Main.attachNotePerformance(List.of(unpitched), List.of(event));
         assertEquals(5, event.get("tupletActualNotes"));
         assertEquals(3, event.get("tupletNormalNotes"));
@@ -87,11 +87,11 @@ public class MainUnpitchedJsonTest {
     @Test
     public void unsupportedSourceIdentityFailsExplicitly() {
         var unpitched = note(.1f).withKind(ScoreNoteEvent.Kind.UNPITCHED);
-        assertThrows(IOException.class, () -> Main.noteIdentity(unpitched.withBoundaryTies(1), 0));
-        assertThrows(IOException.class, () -> Main.noteIdentity(unpitched.withOctaveShift(2), 0));
+        assertThrows(IOException.class, () -> HarmonicEventNotation.noteIdentity(unpitched.withBoundaryTies(1), 0));
+        assertThrows(IOException.class, () -> HarmonicEventNotation.noteIdentity(unpitched.withOctaveShift(2), 0));
         assertThrows(
                 IOException.class,
-                () -> Main.noteIdentity(unpitched.withArticulations(NoteOrnament.GLISSANDO), 0));
+                () -> HarmonicEventNotation.noteIdentity(unpitched.withArticulations(NoteOrnament.GLISSANDO), 0));
     }
 
     @Test
@@ -118,7 +118,7 @@ public class MainUnpitchedJsonTest {
         for (int i = 0; i < 4; i++) {
             var event =
                     new LinkedHashMap<>(
-                            Main.noteIdentity(
+                            HarmonicEventNotation.noteIdentity(
                                     note(.1f + i * .2f).withKind(ScoreNoteEvent.Kind.UNPITCHED),
                                     0));
             event.put("startBeat", i);

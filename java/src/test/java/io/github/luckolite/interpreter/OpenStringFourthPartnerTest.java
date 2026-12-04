@@ -50,13 +50,13 @@ public class OpenStringFourthPartnerTest {
     public void incompleteOrEstimatedQuarterCannotExposeAnUnpairedWriterMarker() {
         var event = new java.util.HashMap<String, Object>(java.util.Map.of(
                 "durationBeats", 1.0, "startBeat", 3.0, "tiedFromPrevious", false, "durationFallback", false));
-        assertTrue(Main.completeCompoundQuarter(event, 2, 4));
-        assertTrue(!Main.completeCompoundQuarter(event, 2, 3.5));
+        assertTrue(HarmonicEventNotation.completeCompoundQuarter(event, 2, 4));
+        assertTrue(!HarmonicEventNotation.completeCompoundQuarter(event, 2, 3.5));
         for (var obstruction : java.util.Map.of("durationBeats", .75, "durationFallback", true,
                 "tiedFromPrevious", true, "writtenPlacement", "gesture").entrySet()) {
             var unrelated = new java.util.HashMap<>(event);
             unrelated.put(obstruction.getKey(), obstruction.getValue());
-            assertTrue(!Main.completeCompoundQuarter(unrelated, 2, 4));
+            assertTrue(!HarmonicEventNotation.completeCompoundQuarter(unrelated, 2, 4));
         }
     }
 

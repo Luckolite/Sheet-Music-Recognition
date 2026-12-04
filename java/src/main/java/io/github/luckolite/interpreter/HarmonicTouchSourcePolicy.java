@@ -10,6 +10,7 @@ final class HarmonicTouchSourcePolicy {
 
     static final boolean THIRD_BEAM_VETO = true;
     static final boolean EXCLUDE_PRINTED_CONTINUATIONS = false;
+    static final boolean STEMLESS_WHOLE_EVENT_FOURTH = true;
 
     static boolean hasPrintedContinuation(ScorePageInterpretation score, int index) {
         return false;
