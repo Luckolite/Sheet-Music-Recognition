@@ -637,7 +637,7 @@ final class NoteArticulationDetector {
                 || gray == null
                 || labels.length != (long) width * height
                 || gray.length != labels.length) return List.of();
-        long[] remaining = articulationInk(gray, true);
+        long[] remaining = ArticulationGlyphFlood.articulationInk(gray, true);
         var scratch = new GlyphFloodScratch(gray.length);
         int[] queue = scratch.queue;
         float maxDotWidth = width * .025f, maxDotHeight = height * .018f;
@@ -656,7 +656,7 @@ final class NoteArticulationDetector {
             int left = width, right = 0, top = height, bottom = 0;
             while (read < size) {
                 if ((read & 63) == 0 && (right - left > maxDotWidth || bottom - top > maxDotHeight)) {
-                    discardComponent(remaining, width, height, scratch, read, size);
+                    ArticulationGlyphFlood.discardComponent(remaining, width, height, scratch, read, size);
                     queue = scratch.queue;
                     break;
                 }
@@ -665,7 +665,7 @@ final class NoteArticulationDetector {
                 right = Math.max(right, x);
                 top = Math.min(top, y);
                 bottom = Math.max(bottom, y);
-                size = appendGlyphNeighbors(remaining, width, height, x, y, scratch, size);
+                size = ArticulationGlyphFlood.appendGlyphNeighbors(remaining, width, height, x, y, scratch, size);
                 queue = scratch.queue;
             }
             if (size < 3 || right - left > maxDotWidth || bottom - top > maxDotHeight) continue;
@@ -682,7 +682,7 @@ final class NoteArticulationDetector {
                 double distance = Math.abs(dot.y() - note.y) / note.gap;
                 if (distance < .55 || distance > 8) continue;
                 Glyph provedDot = dot;
-                if (!fermataDot(
+                if (!FermataRasterEvidence.fermataDot(
                         dot.right - dot.left + 1, dot.bottom - dot.top + 1, dot.count, note.gap)) {
                     provedDot = softFermataDot(dot, gray, width, height, note.gap);
                     if (provedDot == null || nearHead(provedDot, notes)) continue;
@@ -738,23 +738,8 @@ final class NoteArticulationDetector {
                     }
                 }
         }
-        if (!fermataDot(maxX - minX + 1, maxY - minY + 1, count, gap)) return null;
+        if (!FermataRasterEvidence.fermataDot(maxX - minX + 1, maxY - minY + 1, count, gap)) return null;
         return new Glyph(minX, minY, maxX, maxY, count, Arrays.copyOf(queue, count));
-    }
-
-    /** Integer outer pixels round the dot bound outward; its proved roof remains mandatory. */
-    static boolean fermataDot(int w, int h, int count, float gap) {
-        return Float.isFinite(gap)
-                && gap > 0
-                && w >= gap * .26f
-                && h >= gap * .26f
-                && w <= Math.ceil(gap * .62f)
-                && h <= Math.ceil(gap * .62f)
-                && count >= gap * gap * .065f
-                && w / (float) h > .65f
-                && w / (float) h < 1.55f
-                && count / (float) ((long) w * h) > .6f
-                && count <= (long) w * h;
     }
 
     /** Recover an angular mark whose mask was mistaken for a small notehead.
@@ -1536,8 +1521,8 @@ final class NoteArticulationDetector {
                 int seed = sy * w + sx;
                 if (seen[seed] || (gray[rawRow + sx] & 255) >= 155) continue;
                 int x0 = rawRow + Math.max(0, sx - 1), x1 = rawRow + Math.min(w - 1, sx + 1);
-                if (!(above && hasAccentInk(gray, x0 - width, x1 - width))
-                        && !(below && hasAccentInk(gray, x0 + width, x1 + width))) continue;
+                if (!(above && ArticulationStaffRules.hasAccentInk(gray, x0 - width, x1 - width))
+                        && !(below && ArticulationStaffRules.hasAccentInk(gray, x0 + width, x1 + width))) continue;
                 int take = 0, size = 1, minX = sx, maxX = sx, minY = sy, maxY = sy;
                 queue[0] = seed;
                 seen[seed] = true;
@@ -1594,29 +1579,18 @@ final class NoteArticulationDetector {
         return false;
     }
 
-    private static boolean hasAccentInk(byte[] gray, int first, int last) {
-        for (int p = first; p <= last; p++) if ((gray[p] & 255) < 155) return true;
-        return false;
-    }
-
     private static boolean recoveryStaffRule(
             byte[] gray, int width, int height, int x, int y, float gap) {
-        if (horizontalRuleInk(gray, width, height, x, y, gap, 155, .85f)) return true;
+        if (ArticulationStaffRules.horizontalRuleInk(gray, width, height, x, y, gap, 155, .85f)) return true;
         // A cue staff may start less than four spaces before its first mark.
         // Shorter horizontal support is sufficient only with two parallel rules.
-        if (!shortRuleInk(gray, width, height, x, y, gap)) return false;
+        if (!ArticulationStaffRules.shortRuleInk(gray, width, height, x, y, gap)) return false;
         int neighbors = 0;
         for (int offset = -2; offset <= 2; offset++) {
-            if (offset != 0 && shortRuleInk(gray, width, height, x, Math.round(y + offset * gap), gap)
+            if (offset != 0 && ArticulationStaffRules.shortRuleInk(gray, width, height, x, Math.round(y + offset * gap), gap)
                     && ++neighbors == 2) return true;
         }
         return false;
-    }
-
-    private static boolean shortRuleInk(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        int near = Math.max(3, Math.round(gap * .8f)), far = Math.round(gap * 2f);
-        return bilateralRuleInk(gray, width, height, x, y, near, far, 155, .85f);
     }
 
     static int[] detect(byte[] labels, byte[] gray, int width, int height, List<Anchor> notes) {
@@ -1705,35 +1679,9 @@ final class NoteArticulationDetector {
                 gray);
     }
 
-    /** Append unvisited eight-connected neighbors in raster order. */
-    private static int appendGlyphNeighbors(long[] remaining, int width, int height, int x, int y,
-            GlyphFloodScratch scratch, int end) {
-        int[] queue = scratch.queue;
-        int firstX = Math.max(0, x - 1), lastX = Math.min(width - 1, x + 1);
-        int lastY = Math.min(height - 1, y + 1);
-        for (int ny = Math.max(0, y - 1); ny <= lastY; ny++) {
-            int row = ny * width;
-            int first = row + firstX, last = row + lastX;
-            int group = first >>> 6, endWord = last >>> 6;
-            long range = -1L << first;
-            for (; group <= endWord; group++, range = -1L) {
-                if (group == endWord) range &= -1L >>> (63 - (last & 63));
-                long hits = remaining[group] & range;
-                remaining[group] &= ~hits;
-                while (hits != 0) {
-                    int next = (group << 6) + Long.numberOfTrailingZeros(hits);
-                    hits &= hits - 1;
-                    if (end == queue.length) queue = scratch.grow(end);
-                    queue[end++] = next;
-                }
-            }
-        }
-        return end;
-    }
-
-    private static final class GlyphFloodScratch {
+    static final class GlyphFloodScratch {
         private final int limit;
-        private int[] queue;
+        int[] queue;
 
         GlyphFloodScratch(int limit) {
             this.limit = limit;
@@ -1787,7 +1735,7 @@ final class NoteArticulationDetector {
         SlurEndpointAccents.Work accentWork = new SlurEndpointAccents.Work();
         List<Anchor> accentFrames = null;
         int sizeEligibleDarkPixels = 0;
-        long[] remaining = articulationInk(raw ? gray : labels, raw);
+        long[] remaining = ArticulationGlyphFlood.articulationInk(raw ? gray : labels, raw);
         for (int p = 0; p < labels.length; p++) {
             int word = p >>> 6;
             long candidates = remaining[word];
@@ -1803,7 +1751,7 @@ final class NoteArticulationDetector {
             while (start < end) {
                 if ((start & 63) == 0 && (!raw || end > SlurEndpointDots.MAX_PIXELS)
                         && (right - left > width * .025f || bottom - top > height * .018f)) {
-                    discardComponent(remaining, width, height, scratch, start, end);
+                    ArticulationGlyphFlood.discardComponent(remaining, width, height, scratch, start, end);
                     queue = scratch.queue;
                     break;
                 }
@@ -1812,7 +1760,7 @@ final class NoteArticulationDetector {
                 right = Math.max(right, x);
                 top = Math.min(top, y);
                 bottom = Math.max(bottom, y);
-                end = appendGlyphNeighbors(remaining, width, height, x, y, scratch, end);
+                end = ArticulationGlyphFlood.appendGlyphNeighbors(remaining, width, height, x, y, scratch, end);
                 queue = scratch.queue;
             }
             boolean oversized = right - left > width * .025f || bottom - top > height * .018f;
@@ -2341,7 +2289,7 @@ final class NoteArticulationDetector {
                                 && candidate == NoteArticulation.TENUTO
                                 && glyph.bottom - glyph.top + 1
                                         <= Math.max(2, Math.round(note.gap * .23f))
-                                && horizontalRuleInk(
+                                && ArticulationStaffRules.horizontalRuleInk(
                                         gray,
                                         width,
                                         height,
@@ -2350,7 +2298,7 @@ final class NoteArticulationDetector {
                                         note.gap,
                                         235,
                                         .50f)
-                                && contrastedHorizontalRule(
+                                && ArticulationStaffRules.contrastedHorizontalRule(
                                         gray,
                                         width,
                                         height,
@@ -2907,7 +2855,7 @@ final class NoteArticulationDetector {
             int firstRule = h, lastRule = -1;
             for (int y = top; y <= bottom; y++) {
                 rules[y - top] =
-                        thinIndependentRule(gray, width, height, Math.round(note.x), y, gap);
+                        ArticulationStaffRules.thinIndependentRule(gray, width, height, Math.round(note.x), y, gap);
                 if (rules[y - top]) {
                     firstRule = Math.min(firstRule, y - top);
                     lastRule = y - top;
@@ -3026,9 +2974,9 @@ final class NoteArticulationDetector {
         boolean any = false;
         int centerX = Math.round(note.x);
         for (int y = top; y <= bottom; y++) {
-            rules[y - top] = thinIndependentRule(gray, width, height, centerX, y, gap, thinSides, top);
+            rules[y - top] = ArticulationStaffRules.thinIndependentRule(gray, width, height, centerX, y, gap, thinSides, top);
             if (!rules[y - top])
-                rules[y - top] = occludedStaffRule(gray, width, height, centerX, y, gap);
+                rules[y - top] = ArticulationStaffRules.occludedStaffRule(gray, width, height, centerX, y, gap);
             any |= rules[y - top];
         }
         if (!any) return false;
@@ -3132,7 +3080,7 @@ final class NoteArticulationDetector {
                         if (ink == 0) {
                             // Keep a beam on the far side of a staff stripe out of the caret.
                             boolean eligible = (gray[raster] & 255) < 155
-                                    && !longHorizontalBody(gray, width, height, left + nx, top + ny, gap);
+                                    && !ArticulationStaffRules.longHorizontalBody(gray, width, height, left + nx, top + ny, gap);
                             ink = eligible ? (byte) 1 : (byte) -1;
                             inkRow[nx] = ink;
                         }
@@ -3521,45 +3469,6 @@ final class NoteArticulationDetector {
         return false;
     }
 
-    /** A beam-covered rule needs continuous ink to a proved uncovered staff section. */
-    private static boolean occludedStaffRule(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        int row = y * width;
-        if ((gray[row + x] & 255) >= 155) return false;
-        for (int side = -1; side <= 1; side += 2) {
-            int checked = 0, hits = 1;
-            for (int spaces = 4; spaces <= 14; spaces++) {
-                int distance = Math.round(gap * spaces);
-                int proof = x + side * distance;
-                if (proof < 0 || proof >= width) break;
-                if (!edgeStaffRule(gray, width, height, proof, y, gap, 2)) continue;
-                // Each farther proof includes all pixels checked for the previous proof.
-                for (int pixel = row + x + side * (checked + 1);
-                        checked < distance; checked++, pixel += side) {
-                    if ((gray[pixel] & 255) < 155) hits++;
-                }
-                if (hits >= (distance + 1) * .95f) return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean longHorizontalBody(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        int row = y * width, reach = Math.max(3, Math.round(gap * 2));
-        float minimum = gap * 1.5f;
-        int ink = 1;
-        int first = row + Math.max(0, x - reach);
-        for (int pixel = row + x - 1; pixel >= first && (gray[pixel] & 255) < 155; pixel--) {
-            if (++ink >= minimum) return true;
-        }
-        int last = row + x + Math.min(reach, width - 1 - x);
-        for (int pixel = row + x + 1; pixel <= last && (gray[pixel] & 255) < 155; pixel++) {
-            if (++ink >= minimum) return true;
-        }
-        return ink >= minimum;
-    }
-
     /** Italic capitals can overhang a detached baseline period horizontally. */
     private static boolean periodAfterInitial(Glyph period, Glyph letter, float gap) {
         return period.x() > letter.x()
@@ -3671,12 +3580,12 @@ final class NoteArticulationDetector {
         int start = Math.round(bottom - gap * .24f), limit = Math.round(bottom + gap * .23f);
         if (l < 0 || r >= width || t < 0 || start <= t || limit >= height) return null;
         int firstRule = start;
-        while (firstRule < limit && !occludedStaffRule(gray, width, height, x, firstRule, gap))
+        while (firstRule < limit && !ArticulationStaffRules.occludedStaffRule(gray, width, height, x, firstRule, gap))
             firstRule++;
         if (firstRule == limit || firstRule <= t) return null;
         boolean thinCore = false;
         for (int y = firstRule; y <= limit && y <= firstRule + 3; y++)
-            thinCore |= thinIndependentRule(gray, width, height, x, y, gap);
+            thinCore |= ArticulationStaffRules.thinIndependentRule(gray, width, height, x, y, gap);
         if (!thinCore) return null;
 
         var field =
@@ -4194,7 +4103,7 @@ final class NoteArticulationDetector {
                 owns |= middle >= coreLeft && middle <= coreRight;
                 count++;
                 previous = middle;
-                if (compactDottedStroke(gray, width, height, start, x, y, gap)) compact++;
+                if (ArticulationStaffRules.compactDottedStroke(gray, width, height, start, x, y, gap)) compact++;
                 // Allow a neighboring stroke to touch the extension, but require compact bodies
                 // across the run so coincident letter uprights cannot claim the actual dot.
                 if (owns && count >= 8 && compact >= 7 && middle - first >= gap * 2.7f)
@@ -4202,20 +4111,6 @@ final class NoteArticulationDetector {
             }
         }
         return false;
-    }
-
-    private static boolean compactDottedStroke(
-            byte[] gray, int width, int height, int left, int right, int y, float gap) {
-        int maximumHeight = Math.round(gap * .45f);
-        for (int x = left; x <= right; x++) {
-            int top = y, bottom = y;
-            while (top > 0 && y - top < maximumHeight
-                    && (gray[(top - 1) * width + x] & 255) < 145) top--;
-            while (bottom + 1 < height && bottom - top < maximumHeight
-                    && (gray[(bottom + 1) * width + x] & 255) < 145) bottom++;
-            if (bottom - top + 1 > maximumHeight) return false;
-        }
-        return true;
     }
 
     private static boolean pairedEquationStroke(
@@ -4353,9 +4248,9 @@ final class NoteArticulationDetector {
                     right = Math.max(right, x);
                     top = Math.min(top, y);
                     bottom = Math.max(bottom, y);
-                    size = appendGlyphNeighbors(ink, width, height, x, y, scratch, size);
+                    size = ArticulationGlyphFlood.appendGlyphNeighbors(ink, width, height, x, y, scratch, size);
                     if (right - left > width * .025f || bottom - top > height * .018f) {
-                        discardComponent(ink, width, height, scratch, read, size);
+                        ArticulationGlyphFlood.discardComponent(ink, width, height, scratch, read, size);
                         size = 0;
                         break;
                     }
@@ -4381,7 +4276,7 @@ final class NoteArticulationDetector {
                 if ((gray[queue[i]] & 255) < 155) dark++;
             if (dark < 3) continue;
             int padding = Math.max(3, Math.max(right - left + 1, bottom - top + 1) / 2);
-            if (!accentPaperTone(gray, width, height, left, top, right, bottom, padding, 185)) continue;
+            if (!ArticulationGlyphFlood.accentPaperTone(gray, width, height, left, top, right, bottom, padding, 185)) continue;
             Glyph glyph = new Glyph(left, top, right, bottom, size, Arrays.copyOf(queue, size));
             result.add(glyph);
         }
@@ -4794,7 +4689,7 @@ final class NoteArticulationDetector {
                 centre <= Math.min(height - 1 - maximumThickness, row + maximumThickness);
                 centre++) {
             if ((gray[centre * width + Math.round(note.x)] & 255) >= 155
-                    || !shortLedgerStroke(
+                    || !ArticulationStaffRules.shortLedgerStroke(
                             gray,
                             width,
                             height,
@@ -4851,7 +4746,7 @@ final class NoteArticulationDetector {
             boolean thin = true;
             while (y > mark.bottom && (gray[y * width + x] & 255) < 155) {
                 if (y < note.y - gap * .7f
-                        && !thinIndependentRule(gray, width, height, x, y, gap)
+                        && !ArticulationStaffRules.thinIndependentRule(gray, width, height, x, y, gap)
                         && !finiteShaftCrossing(
                                 gray, width, height, note, mark, x, y, start, maxWidth)) {
                     int left = x, right = x;
@@ -4987,7 +4882,7 @@ final class NoteArticulationDetector {
                             break;
                         }
                         if ((gray[row * width + x] & 255) < 155
-                                && !thinIndependentRule(gray, width, height, x, row, note.gap))
+                                && !ArticulationStaffRules.thinIndependentRule(gray, width, height, x, row, note.gap))
                             if (++beyondInk > look * .25f) break;
                     }
                     if (beyondInk > look * .25f) continue;
@@ -5039,7 +4934,7 @@ final class NoteArticulationDetector {
                     // Covers horizontalRuleInk, both sides and all parallel-rule probes.
                     long g = (long) Math.ceil(note.gap);
                     if (!evidence.take(1024L * g * g + 8192, 512)) return false;
-                    if (!thinIndependentRule(gray, width, height, x, y, note.gap)) beyond++;
+                    if (!ArticulationStaffRules.thinIndependentRule(gray, width, height, x, y, note.gap)) beyond++;
                 }
             }
             if (beyond <= look * .25f) return true;
@@ -5085,7 +4980,7 @@ final class NoteArticulationDetector {
                 for (int row = y - 1; row <= y + 1; row++) {
                     int pixel = row * width + xx;
                     if ((gray[pixel] & 255) < 155
-                            && thinRuleColumn(gray, width, height, pixel, row, maxThickness)) {
+                            && ArticulationStaffRules.thinRuleColumn(gray, width, height, pixel, row, maxThickness)) {
                         ink = true;
                         break;
                     }
@@ -5096,119 +4991,6 @@ final class NoteArticulationDetector {
                 } else if (++missing > maxBreak) return false;
                 if (thin + reach - distance < (reach + 1) * .95f) return false;
             }
-        }
-        return true;
-    }
-
-    /** An independently long, thin rule is not a shaft continuing past its beam. */
-    private static boolean thinIndependentRule(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        return thinIndependentRule(gray, width, height, x, y, gap, null, 0);
-    }
-
-    private static boolean thinIndependentRule(
-            byte[] gray, int width, int height, int x, int y, float gap,
-            byte[][] thinSides, int firstCachedRow) {
-        if (!horizontalRuleInk(gray, width, height, x, y, gap, 155, .95f))
-            return edgeStaffRule(gray, width, height, x, y, gap, 1, thinSides, firstCachedRow);
-        int limit = Math.max(2, (int) Math.ceil(gap * .25f));
-        int row = y * width;
-        for (int side = -1; side <= 1; side += 2) {
-            int thin = 0;
-            for (int sample = 0; sample < 5; sample++) {
-                int xx = x + side * Math.round(gap * (2f + sample * .5f));
-                if (xx < 0 || xx >= width || (gray[row + xx] & 255) >= 155) continue;
-                if (thinRuleColumn(gray, width, height, row + xx, y, limit)) thin++;
-                if (thin == 2) break;
-            }
-            // Two separated columns on each side establish thinness even when
-            // a sloped beam or text stroke intersects other samples of the rule.
-            if (thin < 2)
-                return edgeStaffRule(gray, width, height, x, y, gap, 1, thinSides, firstCachedRow);
-        }
-        return true;
-    }
-
-    private static boolean edgeStaffRule(
-            byte[] gray, int width, int height, int x, int y, float gap, int tolerance) {
-        return edgeStaffRule(gray, width, height, x, y, gap, tolerance, null, 0);
-    }
-
-    /** At a staff end, one long thin side plus two parallel rules proves the line. */
-    private static boolean edgeStaffRule(
-            byte[] gray, int width, int height, int x, int y, float gap, int tolerance,
-            byte[][] thinSides, int firstCachedRow) {
-        for (int side = -1; side <= 1; side += 2) {
-            byte[] cache = thinSides == null ? null : thinSides[(side + 1) / 2];
-            if (!cachedThinRuleSide(gray, width, height, x, y, gap, side, cache, firstCachedRow))
-                continue;
-            int parallel = 0;
-            for (int offset = -2; offset <= 2; offset++) {
-                if (offset == 0) continue;
-                boolean found = false;
-                int parallelY = Math.round(y + offset * gap);
-                for (int delta = -tolerance; delta <= tolerance && !found; delta++)
-                    found = cachedThinRuleSide(gray, width, height, x, parallelY + delta,
-                            gap, side, cache, firstCachedRow);
-                if (found && ++parallel >= 2) return true;
-                int offsetsLeft = offset < 0 ? 1 - offset : 2 - offset;
-                if (parallel + offsetsLeft < 2) break;
-            }
-        }
-        return false;
-    }
-
-    private static boolean cachedThinRuleSide(
-            byte[] gray, int width, int height, int x, int y, float gap, int side,
-            byte[] cache, int firstCachedRow) {
-        int index = y - firstCachedRow;
-        if (cache == null || index < 0 || index >= cache.length)
-            return thinRuleSide(gray, width, height, x, y, gap, side);
-        byte known = cache[index];
-        if (known != 0) return known > 0;
-        boolean thin = thinRuleSide(gray, width, height, x, y, gap, side);
-        cache[index] = thin ? (byte) 1 : (byte) -1;
-        return thin;
-    }
-
-    private static boolean thinRuleSide(
-            byte[] gray, int width, int height, int x, int y, float gap, int side) {
-        if (y < 0 || y >= height) return false;
-        int near = Math.round(gap * 2f), far = Math.round(gap * 4f), ink = 0;
-        int samples = far - near + 1;
-        int farX = x + side * far;
-        if (samples > 0 && (farX < 0 || farX >= width)) return false;
-        float requiredInk = samples * .95f, requiredThin = samples * .6f;
-        int row = y * width;
-        int thin = 0, limit = Math.max(2, (int) Math.ceil(gap * .25f));
-        for (int distance = near; distance <= far; distance++) {
-            int xx = x + side * distance;
-            if (xx < 0 || xx >= width) return false;
-            if ((gray[row + xx] & 255) >= 155) {
-                if (ink + (far - distance) < requiredInk) return false;
-                continue;
-            }
-            ink++;
-            if (thin < requiredThin && thinRuleColumn(gray, width, height, row + xx, y, limit))
-                thin++;
-            if (thin + (far - distance) < requiredThin) return false;
-        }
-        // Nearby heads may intersect a proved rule; most of the long side
-        // must still be thin, and two parallel rules remain mandatory.
-        return ink >= requiredInk && thin >= requiredThin;
-    }
-
-    /** The center pixel is ink. Stop once its contiguous column exceeds the limit. */
-    private static boolean thinRuleColumn(
-            byte[] gray, int width, int height, int pixel, int y, int limit) {
-        int remaining = limit - 1;
-        for (int row = y - 1, above = pixel - width;
-                row >= 0 && (gray[above] & 255) < 155; row--, above -= width) {
-            if (--remaining < 0) return false;
-        }
-        for (int row = y + 1, below = pixel + width;
-                row < height && (gray[below] & 255) < 155; row++, below += width) {
-            if (--remaining < 0) return false;
         }
         return true;
     }
@@ -5323,7 +5105,7 @@ final class NoteArticulationDetector {
                     if (labels[p] == OmrMeasurePostProcessor.NOTEHEAD
                             || labels[p] == OmrMeasurePostProcessor.STAFF
                             || labels[p] == OmrMeasurePostProcessor.STEM_OR_REST) continue;
-                    if ((gray[p] & 255) < 155 && !horizontalStaffInk(gray, width, height, x, y, gap)) {
+                    if ((gray[p] & 255) < 155 && !ArticulationStaffRules.horizontalStaffInk(gray, width, height, x, y, gap)) {
                         found = true;
                         break;
                     }
@@ -5381,7 +5163,7 @@ final class NoteArticulationDetector {
                                 && label != OmrMeasurePostProcessor.NOTEHEAD
                                 && label != OmrMeasurePostProcessor.STAFF
                                 && label != OmrMeasurePostProcessor.STEM_OR_REST
-                                && !horizontalStaffInk(gray, width, height, x, y, gap);
+                                && !ArticulationStaffRules.horizontalStaffInk(gray, width, height, x, y, gap);
             }
         for (int seed = 0; seed < valid.length; seed++) {
             if (!valid[seed]) continue;
@@ -5417,7 +5199,7 @@ final class NoteArticulationDetector {
                     && Math.abs(l + (minX + maxX) * .5f - dot.x()) <= gap * .35f
                     && l + minX <= dot.x() - gap * .45f
                     && l + maxX >= dot.x() + gap * .45f
-                    && curvedRoof(queue, count, w, minX, maxX, gap, direction)) {
+                    && FermataRasterEvidence.curvedRoof(queue, count, w, minX, maxX, gap, direction)) {
                 var roof = new Glyph(minX, minY, maxX, maxY, count, Arrays.copyOf(queue, count));
                 if (!angularFermataRoof(roof, w, gap, direction < 0)
                         && !(direction < 0 && completeDownBowShape(roof, w))) return true;
@@ -5450,29 +5232,6 @@ final class NoteArticulationDetector {
         return rows >= 2 && span / rows <= w * .62f;
     }
 
-    /** Both ends of an arch turn toward its dot; a ledger stripe or beam does not. */
-    private static boolean curvedRoof(
-            int[] pixels, int count, int width, int left, int right, float gap, int direction) {
-        double[] sums = new double[3];
-        int[] sizes = new int[3];
-        for (int i = 0; i < count; i++) {
-            int x = pixels[i] % width, y = pixels[i] / width;
-            float position = (x - left) / (float) Math.max(1, right - left);
-            int band =
-                    position <= .2f
-                            ? 0
-                            : position >= .8f ? 2 : position >= .4f && position <= .6f ? 1 : -1;
-            if (band >= 0) {
-                sums[band] += y;
-                sizes[band]++;
-            }
-        }
-        if (sizes[0] == 0 || sizes[1] == 0 || sizes[2] == 0) return false;
-        double center = sums[1] / sizes[1];
-        return -direction * (sums[0] / sizes[0] - center) >= gap * .12f
-                && -direction * (sums[2] / sizes[2] - center) >= gap * .12f;
-    }
-
     /** A long shallow beam/slur is not the compact arch belonging to a fermata dot. */
     private static boolean longStraightShelter(
             Glyph dot, byte[] gray, int width, int height, float gap, int direction) {
@@ -5494,12 +5253,6 @@ final class NoteArticulationDetector {
             }
         }
         return false;
-    }
-
-    /** A missed semantic staff stripe must not become a fermata roof over a dot. */
-    private static boolean horizontalStaffInk(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        return horizontalRuleInk(gray, width, height, x, y, gap, 155, .85f);
     }
 
     /** A tapered dark part of an attached shaft does not supply a detached wedge. */
@@ -5553,7 +5306,7 @@ final class NoteArticulationDetector {
         int stemBottom =
                 Math.round(Math.max(glyph.y(), glyph.y() + direction * 2 * gap) + gap * .5f);
         for (int line = 0; line < 3; line++)
-            if (!shortLedgerStroke(
+            if (!ArticulationStaffRules.shortLedgerStroke(
                     gray,
                     width,
                     height,
@@ -5588,7 +5341,7 @@ final class NoteArticulationDetector {
         for (int start = 1; start <= 3; start++) {
             boolean complete = true;
             for (int line = 0; line < start; line++)
-                if (!shortLedgerStroke(
+                if (!ArticulationStaffRules.shortLedgerStroke(
                         gray,
                         width,
                         height,
@@ -5606,7 +5359,7 @@ final class NoteArticulationDetector {
                 int x = Math.round(note.x),
                         y = Math.round(glyph.y() + direction * (start + line) * gap);
                 // Raw broad rails need both horizontal continuity and bright vertical flanks.
-                if (!completeStaffRail(gray, width, height, x, y, gap, stemTop, stemBottom)) {
+                if (!ArticulationStaffRules.completeStaffRail(gray, width, height, x, y, gap, stemTop, stemBottom)) {
                     complete = false;
                     break;
                 }
@@ -5637,113 +5390,7 @@ final class NoteArticulationDetector {
                 && proof.matches(gray, width, height, glyph.pixels, note.x, note.y, note.gap);
     }
 
-    private static boolean completeStaffRail(
-            byte[] gray,
-            int width,
-            int height,
-            int x,
-            int y,
-            float gap,
-            int stemTop,
-            int stemBottom) {
-        int radius = Math.max(1, Math.round(gap * .15f));
-        for (int dy = -radius; dy <= radius; dy++) {
-            int row = y + dy;
-            if (horizontalRuleInk(gray, width, height, x, row, gap, 225, .85f)
-                    && contrastedHorizontalRule(gray, width, height, x, row, gap)
-                    && shortLedgerStroke(
-                            gray, width, height, x, row, gap, stemTop, stemBottom, gap))
-                return true;
-        }
-        return false;
-    }
-
-    private static boolean shortLedgerStroke(
-            byte[] gray,
-            int width,
-            int height,
-            float cx,
-            float cy,
-            float gap,
-            int stemTop,
-            int stemBottom,
-            float halfSpan) {
-        int left = Math.round(cx - halfSpan),
-                right = Math.round(cx + halfSpan),
-                y = Math.round(cy),
-                off = Math.max(2, Math.round(gap * .25f));
-        if (left < 0 || right >= width || y - off - 1 < 0 || y + off + 1 >= height) return false;
-        int hits = 0, thin = 0, shaft = 0;
-        for (int x = left; x <= right; x++) {
-            boolean ink = false;
-            for (int yy = y - 1; yy <= y + 1; yy++)
-                if ((gray[yy * width + x] & 255) < 225) {
-                    ink = true;
-                    break;
-                }
-            if (!ink) continue;
-            hits++;
-            if ((gray[(y - off) * width + x] & 255) >= 225
-                    && (gray[(y + off) * width + x] & 255) >= 225) thin++;
-            else if (stemTop >= 0 && stemBottom < height) {
-                int support = 0;
-                for (int yy = stemTop; yy <= stemBottom; yy++)
-                    if ((gray[yy * width + x] & 255) < 225) support++;
-                if (support >= (stemBottom - stemTop + 1) * .85f) shaft++;
-            }
-        }
-        return hits >= (right - left + 1) * .9f
-                && shaft <= gap * .65f
-                && thin >= (hits - shaft) * .8f;
-    }
-
-    /** Broad shaded paper is not a printed rule across the flanks of a thin dash. */
-    private static boolean contrastedHorizontalRule(
-            byte[] gray, int width, int height, int x, int y, float gap) {
-        int near = Math.max(3, Math.round(gap * 1.5f)),
-                far = Math.round(gap * 4f),
-                flank = Math.max(2, Math.round(gap * .3f));
-        for (int direction : new int[] {-1, 1}) {
-            int hits = 0, samples = 0;
-            for (int d = near; d <= far; d++) {
-                int xx = x + direction * d;
-                if (xx < 0 || xx >= width) return false;
-                samples++;
-                boolean ink = false;
-                for (int yy = Math.max(flank, y - 1);
-                        yy <= Math.min(height - 1 - flank, y + 1);
-                        yy++) {
-                    int tone = gray[yy * width + xx] & 255;
-                    int paper =
-                            Math.max(
-                                    gray[(yy - flank) * width + xx] & 255,
-                                    gray[(yy + flank) * width + xx] & 255);
-                    if (tone < 235 && paper >= tone + 12) {
-                        ink = true;
-                        break;
-                    }
-                }
-                if (ink) hits++;
-            }
-            if (samples == 0 || hits < samples * .50f) return false;
-        }
-        return true;
-    }
-
-    private static boolean horizontalRuleInk(
-            byte[] gray,
-            int width,
-            int height,
-            int x,
-            int y,
-            float gap,
-            int threshold,
-            float coverage) {
-        int near = Math.max(3, Math.round(gap * 1.5f)), far = Math.round(gap * 4f);
-        return bilateralRuleInk(gray, width, height, x, y, near, far, threshold, coverage);
-    }
-
-    private static boolean bilateralRuleInk(byte[] gray, int width, int height, int x, int y,
+    static boolean bilateralRuleInk(byte[] gray, int width, int height, int x, int y,
             int near, int far, int threshold, float coverage) {
         int samples = far - near + 1;
         if (samples <= 0 || x - far < 0 || x + far >= width) return false;
@@ -5879,9 +5526,9 @@ final class NoteArticulationDetector {
                 int y = Math.round(cy + (line - first) * gap);
                 int x = Math.round(cx);
                 boolean parallel =
-                        completeStaffRail(gray, width, height, x, y, gap, -1, -1)
-                                || (horizontalRuleInk(gray, width, height, x, y, gap, 235, .50f)
-                                        && contrastedHorizontalRule(
+                        ArticulationStaffRules.completeStaffRail(gray, width, height, x, y, gap, -1, -1)
+                                || (ArticulationStaffRules.horizontalRuleInk(gray, width, height, x, y, gap, 235, .50f)
+                                        && ArticulationStaffRules.contrastedHorizontalRule(
                                                 gray, width, height, x, y, gap));
                 if (!parallel) {
                     complete = false;
@@ -5930,11 +5577,11 @@ final class NoteArticulationDetector {
         if (bodyBottom >= frame[0] - 4 * frame[1] && bodyTop <= frame[0]) return false;
         // A genuinely long independent candidate-row rail remains a conservative veto,
         // including an unregistered foreign staff which shares other physical rules.
-        if (horizontalRuleInk(gray, width, height, x, Math.round(cy), gap, 235, .85f)
-                && contrastedHorizontalRule(gray, width, height, x, Math.round(cy), gap))
+        if (ArticulationStaffRules.horizontalRuleInk(gray, width, height, x, Math.round(cy), gap, 235, .85f)
+                && ArticulationStaffRules.contrastedHorizontalRule(gray, width, height, x, Math.round(cy), gap))
             return false;
-        if (!registeredFiveRawRules(gray, width, height, track, x, gap)
-                || !registeredFiveRawRules(gray, width, height, track, ownerX, gap)) return false;
+        if (!ArticulationStaffRules.registeredFiveRawRules(gray, width, height, track, x, gap)
+                || !ArticulationStaffRules.registeredFiveRawRules(gray, width, height, track, ownerX, gap)) return false;
         int reach = Math.max(1, Math.round(gap * .15f)) + 1;
         boolean[] used = new boolean[5];
         for (int line = 0; line < 5; line++) {
@@ -5965,7 +5612,7 @@ final class NoteArticulationDetector {
                     boolean accounted = false, foreign = false;
                     for (int yy = row - reach; yy <= row + reach; yy++)
                         if ((gray[yy * width + xx] & 255) < 235
-                                && sameVerticalInk(gray, width, xx, yy, seed)) accounted = true;
+                                && ArticulationStaffRules.sameVerticalInk(gray, width, xx, yy, seed)) accounted = true;
                     // Account for independent foreground across the SAME complete search
                     // and ink domain as attributed support. An opposite-edge foreign rule
                     // retains the old veto; the existing .50 bilateral budget is unchanged.
@@ -5976,7 +5623,7 @@ final class NoteArticulationDetector {
                             int sy = Math.round(f[0] - (4 - k) * f[1]);
                             if (sy >= 0
                                     && sy < height
-                                    && sameVerticalInk(gray, width, xx, yy, sy)) {
+                                    && ArticulationStaffRules.sameVerticalInk(gray, width, xx, yy, sy)) {
                                 registered = true;
                                 break;
                             }
@@ -5990,19 +5637,6 @@ final class NoteArticulationDetector {
                     return false;
             }
         }
-        return true;
-    }
-
-    /** Complete raw rails, sampled in the already observed physical frame at each column. */
-    private static boolean registeredFiveRawRules(
-            byte[] gray, int width, int height, StaffPitchTrack track, int x, float gap) {
-        return FiniteTenutoStaffCounter.registeredFiveRawRules(gray, width, height, track, x, gap);
-    }
-
-    /** Positive continuous raw membership; no paper is removed or recolored. */
-    private static boolean sameVerticalInk(byte[] gray, int width, int x, int first, int last) {
-        for (int y = Math.min(first, last); y <= Math.max(first, last); y++)
-            if ((gray[y * width + x] & 255) >= 235) return false;
         return true;
     }
 
@@ -6196,7 +5830,7 @@ final class NoteArticulationDetector {
             boolean accent = OpenChevron.matches(queue, width, left, top, right, bottom, size);
             if (dark < required
                     && (!accent
-                            || !connectedStrongSeedStroke(
+                            || !ArticulationGlyphFlood.connectedStrongSeedStroke(
                                     queue, size, width, left, top, right, bottom, seedInk, gap)))
                 continue;
             Glyph glyph =
@@ -6218,85 +5852,7 @@ final class NoteArticulationDetector {
 
     private static boolean accentPaperTone(
             byte[] gray, int width, int height, Glyph glyph, int pad, int upperTone) {
-        return accentPaperTone(gray, width, height, glyph.left, glyph.top, glyph.right, glyph.bottom, pad, upperTone);
-    }
-
-    private static boolean accentPaperTone(byte[] gray, int width, int height,
-            int bodyLeft, int bodyTop, int bodyRight, int bodyBottom, int pad, int upperTone) {
-        int left = Math.max(0, bodyLeft - pad), right = Math.min(width - 1, bodyRight + pad);
-        int top = Math.max(0, bodyTop - pad), bottom = Math.min(height - 1, bodyBottom + pad);
-        int samples = (right - left + 1) * (bottom - top + 1);
-        if (samples == 0) return false;
-        int rank = samples - samples / 4;
-        // The 75th percentile is in [96, upperTone) exactly when these two counts straddle its rank.
-        int dark = 0, bright = 0;
-        for (int y = top, row = top * width; y <= bottom; y++, row += width) {
-            for (int at = row + left, end = row + right; at <= end; at++) {
-                int tone = gray[at] & 255;
-                if (tone < 96) {
-                    if (++dark >= rank) return false;
-                } else if (tone >= upperTone && ++bright > samples - rank) return false;
-            }
-        }
-        return true;
-    }
-
-    /** Pale blur may enlarge a complete chevron; only a connected strong stroke can replace its proportional seed budget. */
-    private static boolean connectedStrongSeedStroke(
-            int[] pixels,
-            int count,
-            int stride,
-            int left,
-            int top,
-            int right,
-            int bottom,
-            byte[] seedInk,
-            float gap) {
-        int w = right - left + 1, h = bottom - top + 1;
-        boolean[] ink = new boolean[w * h], seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        for (int i = 0; i < count; i++)
-            if ((seedInk[pixels[i]] & 255) < 200)
-                ink[(pixels[i] / stride - top) * w + pixels[i] % stride - left] = true;
-        for (int origin = 0; origin < ink.length; origin++) {
-            if (!ink[origin] || seen[origin]) continue;
-            int take = 0, size = 1, l = w, r = 0, t = h, b = 0;
-            double x = 0, y = 0, xx = 0, yy = 0, xy = 0;
-            queue[0] = origin;
-            seen[origin] = true;
-            while (take < size) {
-                int at = queue[take++], px = at % w, py = at / w;
-                l = Math.min(l, px);
-                r = Math.max(r, px);
-                t = Math.min(t, py);
-                b = Math.max(b, py);
-                x += px;
-                y += py;
-                xx += (double) px * px;
-                yy += (double) py * py;
-                xy += (double) px * py;
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = px + dx, ny = py + dy;
-                        if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
-                        int next = ny * w + nx;
-                        if (!seen[next] && ink[next]) {
-                            seen[next] = true;
-                            queue[size++] = next;
-                        }
-                    }
-            }
-            if (size < Math.max(3, Math.ceil(gap * .4f))
-                    || Math.max(r - l + 1, b - t + 1) < gap * .45f) continue;
-            double vx = xx / size - x * x / (size * (double) size),
-                    vy = yy / size - y * y / (size * (double) size),
-                    cov = xy / size - x * y / (size * (double) size);
-            double difference = Math.hypot(vx - vy, 2 * cov),
-                    major = (vx + vy + difference) * .5,
-                    minor = (vx + vy - difference) * .5;
-            if (major >= 3 * Math.max(.25, minor)) return true;
-        }
-        return false;
+        return ArticulationGlyphFlood.accentPaperTone(gray, width, height, glyph.left, glyph.top, glyph.right, glyph.bottom, pad, upperTone);
     }
 
     /** Recover only complete open chevrons; pale ink never becomes a dot or dash. */
@@ -6348,54 +5904,6 @@ final class NoteArticulationDetector {
             }
         }
         return accents;
-    }
-
-    /** The pending pixels are already claimed. Extend each along its row and clear
-     * all eight-connected ink above and below without retaining its pixel order. */
-    private static void discardComponent(long[] ink, int width, int height,
-            GlyphFloodScratch scratch, int pending, int end) {
-        int[] queue = scratch.queue;
-        // The FIFO prefix has already been expanded and can be reused for new seeds.
-        int size = end - pending;
-        System.arraycopy(queue, pending, queue, 0, size);
-        while (size != 0) {
-            int seed = queue[--size];
-            int y = seed / width, row = y * width;
-            int left = seed, right = seed;
-            while (left > row && (ink[(left - 1) >>> 6] & (1L << (left - 1))) != 0) {
-                left--;
-                ink[left >>> 6] &= ~(1L << left);
-            }
-            while (right < row + width - 1 && (ink[(right + 1) >>> 6] & (1L << (right + 1))) != 0) {
-                right++;
-                ink[right >>> 6] &= ~(1L << right);
-            }
-            if (left > row) left--;
-            if (right < row + width - 1) right++;
-            for (int dy = -1; dy <= 1; dy += 2) {
-                if (y + dy < 0 || y + dy >= height) continue;
-                int first = left + dy * width, last = right + dy * width;
-                int firstWord = first >>> 6, lastWord = last >>> 6;
-                for (int word = firstWord; word <= lastWord; word++) {
-                    long hits = ink[word];
-                    if (word == firstWord) hits &= -1L << first;
-                    if (word == lastWord) hits &= -1L >>> (63 - (last & 63));
-                    ink[word] &= ~hits;
-                    while (hits != 0) {
-                        if (size == queue.length) queue = scratch.grow(size);
-                        queue[size++] = (word << 6) + Long.numberOfTrailingZeros(hits);
-                        hits &= hits - 1;
-                    }
-                }
-            }
-        }
-    }
-
-    private static long[] articulationInk(byte[] plane, boolean raw) {
-        if (raw) return PackedGrayInk.classify(plane, 0, plane.length, 155);
-        long[] ink = new long[(int) ((plane.length + 63L) >>> 6)];
-        PackedGrayInk.fillSymbols(plane, 0, plane.length, ink, 0);
-        return ink;
     }
 
     private static boolean hasFaintOnlyInk(byte[] gray) {

@@ -2344,6 +2344,30 @@
       "standalone_sha256": "510a92a21b7334651b49a08890bbf51cf85ba8d2f0e78a607fc5abb8dc515a74",
       "standalone_normalized_sha256": "510a92a21b7334651b49a08890bbf51cf85ba8d2f0e78a607fc5abb8dc515a74"
     },
+    "HarmonicDiamondRaster.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/HarmonicDiamondRaster.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/HarmonicDiamondRaster.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "The paired and standalone builds retain their existing harmonic diamond fill, stem and raster scan implementations.",
+      "source_sha256": "a88bad0510de41bc5c8bd0da6e9e11b83fb96ad21869f339de7417b74553d170",
+      "source_normalized_sha256": "a88bad0510de41bc5c8bd0da6e9e11b83fb96ad21869f339de7417b74553d170",
+      "standalone_sha256": "9e3b5b9892e1cd910479ce388af066f953c0b119a0db3851f46d6451fa223c5d",
+      "standalone_normalized_sha256": "9e3b5b9892e1cd910479ce388af066f953c0b119a0db3851f46d6451fa223c5d"
+    },
+    "HarmonicTouchSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/HarmonicTouchSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/HarmonicTouchSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Build-specific isolated-quarter optical corridor and printed continuation policy.",
+      "source_sha256": "523e484e732352444cbe6d49ea959fc3507b68c7956e6acfae0f8fac78abd96b",
+      "source_normalized_sha256": "523e484e732352444cbe6d49ea959fc3507b68c7956e6acfae0f8fac78abd96b",
+      "standalone_sha256": "d9ad307fa2fbb7e8b8f7f9dc0ff79a773d6499ddfefb604907070598915e5a8b",
+      "standalone_normalized_sha256": "d9ad307fa2fbb7e8b8f7f9dc0ff79a773d6499ddfefb604907070598915e5a8b"
+    },
     "ArtificialHarmonics.java": {
       "unlabelled_harmonic_touch_review": {
         "reviewed_app_commit": "6dd91dd984d49f549d1916941090eae5643c3653",
@@ -2406,15 +2430,15 @@
         "scope": "Unbeamed artificial-harmonic repair. Production diffs match. Existing desktop adapter calls the shared recognizer."
       },
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ArtificialHarmonics.java",
-      "source_sha256": "8411f24cf81bfda56c31b2234ccc87dae0f54662af24310ca983f487e5ac90a6",
-      "reviewed_app_commit": "2aec089b",
-      "source_normalized_sha256": "8411f24cf81bfda56c31b2234ccc87dae0f54662af24310ca983f487e5ac90a6",
+      "source_sha256": "eda50464f773a83be7b6140df215e29e0b18d765afb001d0b07ed6d761536311",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "source_normalized_sha256": "eda50464f773a83be7b6140df215e29e0b18d765afb001d0b07ed6d761536311",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "reviewed_source_state": "Reviewed recognition17 delta on maintained personal d480494d; historical extraction commit retained.",
       "review_note": "Recover thick hollow touch diamonds through enclosed paper topology, fully supported sides/vertices and diamond exterior evidence. Staff/stem ownership remains thin and continuous; stopped-head ink cannot supply stem-width evidence. Existing model, beam, filled-lower-head, joined-stem and unpitched guards retained.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ArtificialHarmonics.java",
-      "standalone_sha256": "25422121820e6de1a159fb26512a2b5c7b99a8244e49b8a5ecae1aa17b53ba98",
-      "standalone_normalized_sha256": "25422121820e6de1a159fb26512a2b5c7b99a8244e49b8a5ecae1aa17b53ba98",
+      "standalone_sha256": "491f920e03ebe8672b7cafa83a8acc23a73695eba7eb8647c7da11102acbd651",
+      "standalone_normalized_sha256": "491f920e03ebe8672b7cafa83a8acc23a73695eba7eb8647c7da11102acbd651",
       "current_source_review": "Conservative third-touch recognition and retained harmonic pitch offsets match. Standalone also retains its existing key-aware audio event projection.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -2424,7 +2448,8 @@
         "app_commit": "68d2e9e1beb05bf160b685c1327490eef64c0356",
         "standalone_normalized_sha256": "5701c3510f94dda6c9de7a5a6e069b2d028c7814cba62ee6c744b91e7c1a8b3b",
         "scope": "The shared crossed-shaft proof checks the same owned, complete touching diamond in both rasters. Identity of the two input planes reuses the single proof."
-      }
+      },
+      "parallel_interpreter_review": "Namespace-identical harmonic recognition. The existing optimized diamond raster and isolated-quarter touch policies retain their source-specific behavior."
     },
     "AttachedApproachBranches.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/AttachedApproachBranches.java",
@@ -3507,18 +3532,44 @@
       "standalone_sha256": "b4b1eca95645b53469ef95d6af33e5882200816e023da8f88d4c78901b9a402a",
       "standalone_normalized_sha256": "b4b1eca95645b53469ef95d6af33e5882200816e023da8f88d4c78901b9a402a"
     },
+    "ContinuousCrossStaffBeamRail.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ContinuousCrossStaffBeamRail.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ContinuousCrossStaffBeamRail.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Portable continuous cross-staff rail evidence, used by the paired build\u2019s existing route.",
+      "source_sha256": "f95cd4dc89ea5df0a99e13fa05580d28bc10fa1e80099731646c71bfbfb7a47b",
+      "source_normalized_sha256": "f95cd4dc89ea5df0a99e13fa05580d28bc10fa1e80099731646c71bfbfb7a47b",
+      "standalone_sha256": "bc09b07b01c574a2441fac21ed56f3e9d405aa7265d9811c35d816e8af10c5e8",
+      "standalone_normalized_sha256": "bc09b07b01c574a2441fac21ed56f3e9d405aa7265d9811c35d816e8af10c5e8"
+    },
+    "CrossStaffBeamRaster.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffBeamRaster.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffBeamRaster.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time indexed shaft endpoint option retains the standalone search and original paired loops.",
+      "source_sha256": "e726ed4f0d939f548db6cd560702704806025e09818c391cd5a602859988381e",
+      "source_normalized_sha256": "e726ed4f0d939f548db6cd560702704806025e09818c391cd5a602859988381e",
+      "standalone_sha256": "0f865cf97bb393e5e991eba245af20b335f9c562f1ad9af3e485185c579efd15",
+      "standalone_normalized_sha256": "0f865cf97bb393e5e991eba245af20b335f9c562f1ad9af3e485185c579efd15"
+    },
     "CrossStaffBeamDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffBeamDetector.java",
-      "source_sha256": "adfe4e6f0d770ac08a73184ad602ead750b4d095ab44f0e9787d1c912ae3ba33",
-      "source_normalized_sha256": "adfe4e6f0d770ac08a73184ad602ead750b4d095ab44f0e9787d1c912ae3ba33",
-      "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
+      "source_sha256": "da230f921a862984330dcc6b67533f65c4d53c682f2a18860f933c60b1ee7ecd",
+      "source_normalized_sha256": "da230f921a862984330dcc6b67533f65c4d53c682f2a18860f933c60b1ee7ecd",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
       "reviewed_source_state": "Reviewed uncommitted 882 worktree based on the recorded app commit",
       "review_note": "Reviewed uncommitted 882 worktree based on 650d1b3a312dcd7eb58f83945a6a3be321c9b4dd; full executable-token parity after package/diagnostics adaptation. Original synthetic geometry and framing controls; no private score, log, library, model, dependency or signing material.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffBeamDetector.java",
       "license": "Apache-2.0",
-      "standalone_sha256": "e511f7b26ef6f2f59915b643c4ffa0267c749c11875d2ba2aa8f7e0fcefc0155",
+      "standalone_sha256": "766ef73b0e571fe49157c2017f24d3854e7c5738cda168b13bc59a3702d71677",
       "closed_phrase_clock_review": "Same-pass complete printed beam ownership resolves remote/shared-stem phrase caps and cross-staff written clock. Asymmetric arches have independent IDs preserving old arcs. Literal unique opposed-stem single-beam partners sustain independently of faster bass attacks. Optional bounded proofs preserve legacy on refusal. One existing clock capture follows final value projection. Original procedural regressions only; no score data, observers, weights or layouts.",
-      "opposed_pair_ingress_review": "Early legacy cross-staff ownership stays before tie/rest handling. The identical additive opposed-pair proof runs once after original printed stem directions, before extra voices. Full-caller originals reproduce the omitted late ownership; no ink or value thresholds change."
+      "opposed_pair_ingress_review": "Early legacy cross-staff ownership stays before tie/rest handling. The identical additive opposed-pair proof runs once after original printed stem directions, before extra voices. Full-caller originals reproduce the omitted late ownership; no ink or value thresholds change.",
+      "parallel_interpreter_review": "Namespace-identical beam search. A compile-time indexed endpoint option preserves each build\u2019s scan and the paired continuous rail stage stays selected at its original entry point.",
+      "standalone_normalized_sha256": "766ef73b0e571fe49157c2017f24d3854e7c5738cda168b13bc59a3702d71677"
     },
     "CueCaptionOwnershipOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CueCaptionOwnershipOriginalTest.java",
@@ -6315,6 +6366,42 @@
       "standalone_sha256": "1b67563c5fde0bbb89bdee16b3a816a6c1b82f63b5dae203b27480612af7114c",
       "standalone_normalized_sha256": "1b67563c5fde0bbb89bdee16b3a816a6c1b82f63b5dae203b27480612af7114c",
       "parallel_interpreter_review": "Shared rhythmic meter corroboration, preserving each build\u2019s independent reading-list contract."
+    },
+    "ArticulationGlyphFlood.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ArticulationGlyphFlood.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ArticulationGlyphFlood.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared connected articulation glyph floods with the original direct scratch queue.",
+      "source_sha256": "d6bb74428ee17368775f9d826d5b65b627990341e2d234a1d0f075eaa756821a",
+      "source_normalized_sha256": "d6bb74428ee17368775f9d826d5b65b627990341e2d234a1d0f075eaa756821a",
+      "standalone_sha256": "b77a53a377b5c2fbf18386fdabe70e1e00a5d561b865da06ab5c1f3b5d59af69",
+      "standalone_normalized_sha256": "b77a53a377b5c2fbf18386fdabe70e1e00a5d561b865da06ab5c1f3b5d59af69"
+    },
+    "ArticulationStaffRules.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ArticulationStaffRules.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ArticulationStaffRules.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared staff and ledger ink geometry. The existing packed row scanners remain selected by each build.",
+      "source_sha256": "bc18f7b2bb6cb978d4f9a6742894ba0e4ebe69e3c9a71b9d242410ca21444167",
+      "source_normalized_sha256": "bc18f7b2bb6cb978d4f9a6742894ba0e4ebe69e3c9a71b9d242410ca21444167",
+      "standalone_sha256": "f9aa48ba77ab3c58ddb83f9c9d1ba98d762e3b150c13184eda335764a1cc8652",
+      "standalone_normalized_sha256": "f9aa48ba77ab3c58ddb83f9c9d1ba98d762e3b150c13184eda335764a1cc8652"
+    },
+    "FermataRasterEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/FermataRasterEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FermataRasterEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed fermata dot and roof evidence.",
+      "source_sha256": "56a55665876d8a4d73cecae83f160b56c62e8df1a02e72fa61bab6d189ef395b",
+      "source_normalized_sha256": "56a55665876d8a4d73cecae83f160b56c62e8df1a02e72fa61bab6d189ef395b",
+      "standalone_sha256": "4b97f14bcfd3081def093af3dab3cf1100081721f5347f83e49545f01af3ef4b",
+      "standalone_normalized_sha256": "4b97f14bcfd3081def093af3dab3cf1100081721f5347f83e49545f01af3ef4b"
     },
     "NoteArticulationDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/NoteArticulationDetector.java",
@@ -11088,6 +11175,18 @@
       "standalone_sha256": "37b3e8b5272b1bb0690d083929b3a1abd3545a663c679506f08850abea9bf823",
       "standalone_normalized_sha256": "37b3e8b5272b1bb0690d083929b3a1abd3545a663c679506f08850abea9bf823"
     },
+    "PrintedFingeringTwoEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedFingeringTwoEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedFingeringTwoEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared geometry and corroboration for matching printed twos.",
+      "source_sha256": "a9c95b8e9f357a38e1b737ea095513e18dd42c60016535e8d2c916e8b5a7d389",
+      "source_normalized_sha256": "a9c95b8e9f357a38e1b737ea095513e18dd42c60016535e8d2c916e8b5a7d389",
+      "standalone_sha256": "1c911d1a035f22152dd5377b880145f23f022b54a76821f8efcc87efaf878b06",
+      "standalone_normalized_sha256": "1c911d1a035f22152dd5377b880145f23f022b54a76821f8efcc87efaf878b06"
+    },
     "ParentheticalFingerings.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ParentheticalFingerings.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ParentheticalFingerings.java",
@@ -11154,6 +11253,18 @@
         "native_manifest": "tools/native-worker/decoder-sources.txt",
         "manifest_sha256": "9249a86c7864bc9e92ceebaeeef1c2f991e52b7f35bfd94335bfae20ab7b6f6e"
       }
+    },
+    "PrintedFingeringWordEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedFingeringWordEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedFingeringWordEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "49e9814b894d0ba498d8d0111bcae0564ecdeecb",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed fingering digit and word ownership, quartet, staff rule, and observed-reference evidence.",
+      "source_sha256": "0cc4b1353929bef5741019e5523209ffd0e6d661f1343009c3910c850cfafc60",
+      "source_normalized_sha256": "0cc4b1353929bef5741019e5523209ffd0e6d661f1343009c3910c850cfafc60",
+      "standalone_sha256": "ace9deb6a8adfa61ec5b047bfb6852e58798ca99655d5f7f0a45262a115169b0",
+      "standalone_normalized_sha256": "ace9deb6a8adfa61ec5b047bfb6852e58798ca99655d5f7f0a45262a115169b0"
     },
     "PrintedFingeringDigits.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedFingeringDigits.java",

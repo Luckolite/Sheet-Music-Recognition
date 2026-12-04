@@ -199,7 +199,7 @@ public class DistantMarcatoOwnershipTest {
                 rectangle(x, x, 173, 179, 35);
             }
         var method =
-                NoteArticulationDetector.class.getDeclaredMethod(
+                ArticulationStaffRules.class.getDeclaredMethod(
                         "thinIndependentRule",
                         byte[].class,
                         int.class,

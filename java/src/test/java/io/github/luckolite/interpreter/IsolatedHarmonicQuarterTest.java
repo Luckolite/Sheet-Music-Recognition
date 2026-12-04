@@ -68,13 +68,13 @@ public class IsolatedHarmonicQuarterTest {
         var stopped = note(stoppedX, stoppedY, left, right, -4, 1).withStemDirection(1);
         var decoded = List.of(touch, stopped);
         assertTrue(
-                ArtificialHarmonics.isolatedQuarterTouch(
+                HarmonicTouchSourcePolicy.isolatedQuarterTouch(
                         labels, gray, WIDTH, HEIGHT, bars, decoded, stopped, touch, cadence, staff,
                         stoppedX, stoppedY, GAP));
         var estimated = new PlayingTechniqueDetector.Staff(
                 bottom - 4 * GAP - 8, bottom - 8, GAP, 0, 1);
         assertTrue(
-                ArtificialHarmonics.isolatedQuarterTouch(
+                HarmonicTouchSourcePolicy.isolatedQuarterTouch(
                         labels, gray, WIDTH, HEIGHT, bars, decoded, stopped, touch, cadence, estimated,
                         stoppedX, stoppedY, GAP));
         assertEquals(
@@ -86,7 +86,7 @@ public class IsolatedHarmonicQuarterTest {
             Arrays.fill(gray, y * WIDTH + touchX + 13, y * WIDTH + shaft - 1, (byte) 255);
         }
         assertFalse(
-                ArtificialHarmonics.isolatedQuarterTouch(
+                HarmonicTouchSourcePolicy.isolatedQuarterTouch(
                         labels, gray, WIDTH, HEIGHT, bars, decoded, stopped, touch, cadence, staff,
                         stoppedX, stoppedY, GAP));
     }
