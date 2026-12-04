@@ -4094,6 +4094,7 @@ final class OmrScoreInterpreter {
         markGraceHeads(labels, gray, width, height, joined, withRests);
         markIsolatedDownstemGraces(gray, annotationGray, width, height, joined, withRests);
         retainPrintedGraceSlashes(gray, annotationGray, width, height, joined, withRests);
+        retainPrintedGraceWrittenTypes(gray, annotationGray, width, height, joined, withRests);
         List<CrossStaffBeamDetector.Head> beamHeads = new ArrayList<>();
         for (DetectedNote note : joined)
             beamHeads.add(
@@ -24024,6 +24025,40 @@ final class OmrScoreInterpreter {
                 if (principalStem == null || principalStem[2] != 1) continue;
             }
             events.set(i, asEngravedGrace(events.get(i), 1));
+        }
+    }
+
+    private static void retainPrintedGraceWrittenTypes(byte[] gray, byte[] source, int width, int height,
+            List<DetectedNote> notes, List<ScoreNoteEvent> events) {
+        if (source == null || source == gray || source.length != gray.length) return;
+        for (int i = 0; i < notes.size(); i++) {
+            var event = events.get(i);
+            if ((event.articulations() & NoteOrnament.GRACE_SLASH) == 0 || event.beamCount() == 1
+                    || event.beamCount() > 2 || event.crossStaffBeam() || event.augmentationDots() != 0) continue;
+            int previous = adjacentGraceVoiceIndex(notes, i, -1);
+            int next = adjacentGraceVoiceIndex(notes, i, 1);
+            if (previous >= 0 && (events.get(previous).articulations() & NoteOrnament.GRACE) != 0) continue;
+            var first = notes.get(i);
+            float x = first.head.centerX, y = first.head.centerY, gap = first.staffGap;
+            if (next >= 0 && (events.get(next).articulations() & NoteOrnament.GRACE) != 0) {
+                var tail = events.get(next);
+                int later = adjacentGraceVoiceIndex(notes, next, 1);
+                if (event.beamCount() != 2 || tail.beamCount() != 2 || tail.augmentationDots() != 0
+                        || event.stemDirection() > 0 || tail.stemDirection() > 0 || tail.crossStaffBeam()
+                        || later >= 0 && (events.get(later).articulations() & NoteOrnament.GRACE) != 0) continue;
+                var last = notes.get(next);
+                if (SingleGracePairBeamInk.proves(source, gray, width, height,
+                        x, y, last.head.centerX, last.head.centerY, gap)) {
+                    events.set(i, event.withBeamAndStem(1, event.stemDirection(), 0));
+                    events.set(next, tail.withBeamAndStem(1, tail.stemDirection(), 0));
+                }
+            } else {
+                boolean down = event.stemDirection() <= 0
+                        && ShortDownstemGrace.singleFlag(source, gray, width, height, x, y, gap, 1);
+                boolean up = event.stemDirection() >= 0
+                        && ShortDownstemGrace.singleFlag(source, gray, width, height, x, y, gap, -1);
+                if (down != up) events.set(i, event.withBeamAndStem(1, event.stemDirection(), 0));
+            }
         }
     }
 

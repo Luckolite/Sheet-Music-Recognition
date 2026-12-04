@@ -192,4 +192,14 @@ public class SlashedGraceFlagInkTest {
         assertEquals(0, count());
         assertArrayEquals(before, gray);
     }
+
+    @Test
+    public void singleFlagRequiresMatchingShortShaftInkInBothPlanes() {
+        flag();
+        slash();
+        byte[] unbound = gray.clone();
+        line(100, 87, 100, 120, 1, 30);
+        assertTrue(ShortDownstemGrace.singleFlag(gray, gray.clone(), W, H, 95f, 120f, 16f, -1));
+        assertFalse(ShortDownstemGrace.singleFlag(unbound, gray, W, H, 95f, 120f, 16f, -1));
+    }
 }

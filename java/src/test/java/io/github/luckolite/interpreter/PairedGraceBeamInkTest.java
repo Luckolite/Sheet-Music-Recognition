@@ -235,4 +235,25 @@ public final class PairedGraceBeamInkTest {
             assertArrayEquals(bBefore, b);
         }
     }
+
+    @Test
+    public void staffRuleAtSingleGraceBeamCannotDisguiseARealSecondaryRail() {
+        byte[] page = new byte[W * H];
+        Arrays.fill(page, (byte) 255);
+        for (int x = 10; x < W - 10; x++) page[139 * W + x] = 30;
+        for (int x = 100; x <= 124; x++) {
+            int rail = Math.round(137 - (x - 100) / 6f);
+            for (int row = rail - 2; row <= rail + 2; row++) page[row * W + x] = 20;
+        }
+        for (int row = 104; row <= 137; row++) page[row * W + 100] = 20;
+        for (int row = 96; row <= 133; row++) page[row * W + 124] = 20;
+        var source = page.clone();
+        assertTrue(SingleGracePairBeamInk.proves(source, page, W, H, 108, 104, 132, 96, 17));
+        for (int x = 100; x <= 124; x++) {
+            int rail = Math.round(129 - (x - 100) / 6f);
+            for (int row = rail - 2; row <= rail + 2; row++) page[row * W + x] = 20;
+        }
+        assertFalse(SingleGracePairBeamInk.proves(source, page, W, H, 108, 104, 132, 96, 17));
+        assertFalse(SingleGracePairBeamInk.proves(page, page.clone(), W, H, 108, 104, 132, 96, 17));
+    }
 }

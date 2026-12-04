@@ -8,22 +8,62 @@ final class ShortDownstemGrace {
 
     static boolean proves(byte[] gray, int width, int height, float x, float y, float gap) {
         if (gap < 8 || gap > 30) return false;
+        var reflected = reflect(gray, width, height, x, y, gap);
+        if (reflected == null) return false;
+        int proved = 0;
+        for (int stem = Math.round(x - gap * .63f); stem <= Math.round(x - gap * .26f); stem++) {
+            if (!shortStroke(gray, width, height, stem, y, gap, 1)) continue;
+            if (reflected.count(x, y, stem, gap) >= 1)
+                proved++;
+        }
+        return proved >= 2;
+    }
+
+    /** Agree on the same neighboring shaft columns before changing the flag count. */
+    static boolean singleFlag(byte[] source, byte[] normalized, int width, int height,
+            float x, float y, float gap, int direction) {
+        if (gap < 8 || gap > 30 || direction != 1 && direction != -1) return false;
+        var original = direction > 0 ? reflect(source, width, height, x, y, gap) : null;
+        var prepared = direction > 0 ? reflect(normalized, width, height, x, y, gap) : null;
+        if (direction > 0 && (original == null || prepared == null)) return false;
+        int left = Math.round(x + gap * (direction > 0 ? -.63f : .24f));
+        int right = Math.round(x + gap * (direction > 0 ? -.26f : .75f));
+        int single = 0, multiple = 0;
+        boolean agrees = false;
+        for (int stem = left; stem <= right; stem++) {
+            int a = 0, b = 0;
+            if (shortStroke(source, width, height, stem, y, gap, direction)
+                    && shortStroke(normalized, width, height, stem, y, gap, direction)) {
+                a = original == null ? SlashedGraceFlagInk.count(source, width, height, x, y, stem, gap)
+                        : original.count(x, y, stem, gap);
+                b = prepared == null ? SlashedGraceFlagInk.count(normalized, width, height, x, y, stem, gap)
+                        : prepared.count(x, y, stem, gap);
+            }
+            single = a == 1 && b == 1 ? single + 1 : 0;
+            multiple = a > 1 || b > 1 ? multiple + 1 : 0;
+            if (multiple >= 2) return false;
+            agrees |= single >= 2;
+        }
+        return agrees;
+    }
+
+    private record ReflectedFlagWindow(byte[] gray, int width, int height, int left, int bottom) {
+        int count(float x, float y, int stem, float gap) {
+            return SlashedGraceFlagInk.count(gray, width, height, x - left, bottom - y, stem - left, gap);
+        }
+    }
+
+    private static ReflectedFlagWindow reflect(byte[] gray, int width, int height, float x, float y, float gap) {
         int left = Math.max(0, Math.round(x - 3.6f * gap));
         int right = Math.min(width - 1, Math.round(x + 3.3f * gap));
         int top = Math.max(0, Math.round(y - gap));
         int bottom = Math.min(height - 1, Math.round(y + 3.8f * gap));
         int w = right - left + 1, h = bottom - top + 1;
-        if (w < 4 * gap || h < 3.5f * gap) return false;
+        if (w < 4 * gap || h < 3.5f * gap) return null;
         byte[] reflected = new byte[w * h];
         for (int row = top; row <= bottom; row++)
             System.arraycopy(gray, row * width + left, reflected, (bottom - row) * w, w);
-        int proved = 0;
-        for (int stem = Math.round(x - gap * .63f); stem <= Math.round(x - gap * .26f); stem++) {
-            if (!shortStroke(gray, width, height, stem, y, gap, 1)) continue;
-            if (SlashedGraceFlagInk.count(reflected, w, h, x - left, bottom - y, stem - left, gap) >= 1)
-                proved++;
-        }
-        return proved >= 2;
+        return new ReflectedFlagWindow(reflected, w, h, left, bottom);
     }
 
     static boolean provesUpstem(byte[] gray, int width, int height, float x, float y, float gap) {
