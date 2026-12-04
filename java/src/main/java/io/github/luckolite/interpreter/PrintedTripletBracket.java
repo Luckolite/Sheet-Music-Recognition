@@ -85,6 +85,47 @@ final class PrintedTripletBracket {
         return false;
     }
 
+    /** A numbered bracket ending over the specified first and last attacks. */
+    static boolean witnesses(byte[] gray, int width, int height,
+            float firstX, float lastX, float closestY, float gap) {
+        float span = lastX - firstX;
+        if (gap < 8 || gap > 30 || span < 3.5f * gap || span > 12 * gap) return false;
+        int left = Math.max(0, Math.round(firstX - gap * 1.20f));
+        int right = Math.min(width - 1, Math.round(lastX + gap * 1.20f));
+        int top = Math.max(0, Math.round(closestY - gap * 5.1f));
+        int bottom = Math.min(height - 1, Math.round(closestY - gap * .18f));
+        if (left >= right || top >= bottom) return false;
+        var components = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 135)
+                .components();
+        for (var first : components) {
+            if (Math.abs(first.left - firstX) > gap * .95f || !armWidth(first, span)) continue;
+            Arm a = arm(first, width, 1, gap);
+            if (a == null) continue;
+            for (var last : components) {
+                if (Math.abs(last.right - lastX) > gap * .95f || !armWidth(last, span)
+                        || last.left - first.right < gap * 1.05f || last.left - first.right > gap * 2.7f)
+                    continue;
+                Arm b = arm(last, width, -1, gap);
+                if (b == null || Math.abs(b.slope() - a.slope()) > .12f
+                        || Math.abs(b.innerY() - a.innerY() - (last.left - first.right) * a.slope()) > gap * .34f)
+                    continue;
+                for (var number : components)
+                    if (number.left - first.right >= gap * .12f && number.left - first.right <= gap * .88f
+                            && last.left - number.right >= gap * .12f && last.left - number.right <= gap * .88f
+                            && number.bottom - number.top >= gap * .94f && number.bottom - number.top <= gap * 1.75f
+                            && Math.abs((number.top + number.bottom) * .5f - (a.innerY() + b.innerY()) * .5f)
+                                    <= gap * .60f && CurledTupletThree.matches(number, width))
+                        return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean armWidth(RawNumeralComponents.Component arm, float span) {
+        int width = arm.right - arm.left;
+        return width >= span * .23f && width <= span * .49f;
+    }
+
     private static boolean hook(byte[] gray, int width, int height, float x, float y, float gap) {
         int top = Math.max(0, Math.round(y - gap)), bottom = Math.min(height - 1, Math.round(y + gap));
         int left = Math.max(0, Math.round(x - gap * .22f));

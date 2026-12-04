@@ -1297,9 +1297,12 @@ public final class SheetInterpreter {
         var continued = RepeatedBeamedTriplets.apply(finalPage, labels, annotationGray, width, height, inheritedMeter);
         continued = PrintedTabCapo.capture(continued, tabs, tabWords, width, height, physicalPage);
         continued = CenteredWholeMeasureRest.recover(continued, gray, annotationGray, width, height);
+        var complete = PrintedCadenceDurations.restoreCompoundAfterCadenza(
+                TerminalCutTime.apply(continued, gray, width, height), words);
+        complete = OverlappingTripletChordClock.restore(
+                complete, inheritedMeter, gray, annotationGray, width, height);
         return new AnalyzedPage(
-                PrintedCadenceDurations.restoreCompoundAfterCadenza(
-                        TerminalCutTime.apply(continued, gray, width, height), words),
+                complete,
                 clockAnalysis.notes(),
                 clockAnalysis.clockProducerSource().localAccidentals(),
                 measures,
