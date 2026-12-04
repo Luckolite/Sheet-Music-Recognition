@@ -47111,7 +47111,7 @@ final class OmrScoreInterpreter {
                                         left,
                                         right,
                                         strokeCenters)
-                                && DenseTieArcContinuity.proved(
+                                && DenseTieArcProof.proved(
                                         labels,
                                         gray,
                                         width,

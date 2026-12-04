@@ -147,7 +147,7 @@ final class SixteenthRestDetector {
             FaintRecovery recovery) {
         var counter = ClosedCounterRestInvocation.open(gray, width, height, notes);
         List<Staff> originalFrames = staffs;
-        staffs = printedRestFrames(gray, width, height, staffs);
+        staffs = PrintedRestFrameEvidence.printedRestFrames(gray, width, height, staffs);
         Detection baseline =
                 detectWithDotsReleased(
                         gray, width, height, measures, staffs, notes, recovery, counter);
@@ -327,7 +327,7 @@ final class SixteenthRestDetector {
                     || staff.gap() > 64) continue;
             Detection found =
                     staff.pitchTrack() == null
-                            ? supportedCoreFlat(gray, width, height, measures, staff, notes)
+                            ? PrintedRestFrameEvidence.supportedCoreFlat(gray, width, height, measures, staff, notes)
                             : detectOnPrintedStaff(
                                     gray, width, height, measures, staff, notes, false, false,
                                     false, true);
@@ -364,163 +364,6 @@ final class SixteenthRestDetector {
             dots.addAll(extraDots.getOrDefault(rest, List.of()));
         }
         return rests == null ? strong : new Detection(List.copyOf(rests), List.copyOf(dots));
-    }
-
-    /** Ordinary standing plates only. These seeds do not bypass any original inspectOwned guard. */
-    private static Detection supportedCoreFlat(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            Staff staff,
-            List<ScoreNoteEvent> notes) {
-        float gap = staff.gap();
-        if (!Float.isFinite(staff.top())
-                || !Float.isFinite(staff.bottom())
-                || gap < 4
-                || gap > 64
-                || staff.index() < 0
-                || staff.count() <= staff.index()) return new Detection(List.of(), List.of());
-        int top = Math.max(0, Math.round(staff.top() + gap * .25f));
-        int bottom = Math.min(height - 1, Math.round(staff.bottom() + gap * .3f));
-        if (bottom < top || bottom - top + 1 > Math.ceil(4.5d * gap) + 4)
-            return new Detection(List.of(), List.of());
-        boolean[] narrow = new boolean[bottom - top + 1], wide = new boolean[narrow.length];
-        for (int y = top; y <= bottom; y++) {
-            int dark = 0, longest = 0, run = 0;
-            for (int x = 0; x < width; x++)
-                if ((gray[y * width + x] & 255) < 170) {
-                    dark++;
-                    longest = Math.max(longest, ++run);
-                } else run = 0;
-            float nearest = staff.top() + Math.round((y - staff.top()) / gap) * gap;
-            boolean supported = dark > width * .25f || longest >= gap * 5;
-            narrow[y - top] = Math.abs(y - nearest) <= gap * .2f && supported;
-            wide[y - top] = Math.abs(y - nearest) <= gap * .35f && supported;
-        }
-        List<boolean[]> masks = new ArrayList<>();
-        masks.add(narrow);
-        if (!java.util.Arrays.equals(narrow, wide)) masks.add(wide);
-        boolean[] edge =
-                RestStaffRuleEdge.extend(gray, width, height, top, staff.top(), gap, narrow);
-        if (!java.util.Arrays.equals(edge, narrow) && !java.util.Arrays.equals(edge, wide))
-            masks.add(edge);
-        boolean[] contrast =
-                RestStaffRuleEdge.extendContrasted(
-                        gray, width, height, top, staff.top(), gap, narrow);
-        if (masks.stream().noneMatch(mask -> java.util.Arrays.equals(mask, contrast)))
-            masks.add(contrast);
-        // Complete maximal raw row runs in the union of the existing rule and body-height search
-        // bounds.
-        int first = Math.max(top, (int) Math.ceil(staff.top() + 2 * gap - gap * .90f));
-        int last = Math.min(bottom, (int) Math.floor(staff.top() + 2 * gap + gap * .25f));
-        java.util.Set<Long> seen = new java.util.HashSet<>();
-        List<int[]> proposals = new ArrayList<>();
-        for (int y = first; y <= last; y++)
-            for (int x = 0; x < width; ) {
-                if ((gray[y * width + x] & 255) >= 170) {
-                    x++;
-                    continue;
-                }
-                int left = x;
-                while (x < width && (gray[y * width + x] & 255) < 170) x++;
-                int right = x - 1, count = right - left + 1;
-                if (left == 0 || right == width - 1 || count < gap * .7f || count > gap * 1.6f)
-                    continue;
-                long key = ((long) left << 32) | (right & 0xffffffffL);
-                if (seen.add(key)) {
-                    if (proposals.size() == 256) return new Detection(List.of(), List.of());
-                    proposals.add(new int[] {left, right});
-                }
-            }
-        List<ScoreRestEvent> rests = new ArrayList<>();
-        List<RestDot> dots = new ArrayList<>();
-        for (boolean[] mask : masks)
-            for (int[] proposal : proposals) {
-                int left = proposal[0], right = proposal[1];
-                int[] ink = new int[bottom - top + 1];
-                for (int y = top; y <= bottom; y++)
-                    if (!mask[y - top])
-                        for (int x = left; x <= right; x++)
-                            if ((gray[y * width + x] & 255) < 170) ink[y - top]++;
-                int[] core =
-                        HalfRestRuleBody.findSupportedCore(
-                                gray, width, height, staff.top(), gap, left, right, top, ink);
-                if (core == null) continue;
-                inspectOwnedMode(
-                        gray,
-                        gray,
-                        width,
-                        height,
-                        measures,
-                        notes,
-                        staff,
-                        top,
-                        bottom,
-                        mask,
-                        left,
-                        right,
-                        rests,
-                        dots,
-                        true,
-                        false,
-                        false,
-                        true,
-                        false,
-                        false,
-                        false,
-                        (staff.top() + staff.bottom()) * .5f / height,
-                        false,
-                        core);
-            }
-        return collected(rests, dots);
-    }
-
-    /** Keep rest masks aligned to five actual raster rules, independently of pitch fitting. */
-    private static List<Staff> printedRestFrames(
-            byte[] gray, int width, int height, List<Staff> staffs) {
-        if (gray == null || gray.length != (long) width * height || staffs == null) return staffs;
-        var printed = RawStaffLineDetector.detectPrepared(gray, width, height);
-        var result = new ArrayList<Staff>();
-        for (var staff : staffs) {
-            if (staff.pitchTrack() != null && !FlatRestRulePlane.trackFitsSeed(staff, width)) {
-                result.add(staff);
-                continue;
-            }
-            RawStaffLineDetector.StaffLines match = null;
-            boolean ambiguous = false;
-            for (var candidate : printed) {
-                if (Math.abs(candidate.gap() - staff.gap()) > staff.gap() * .05f
-                        || Math.abs(candidate.top() - staff.top()) > staff.gap() * .15f
-                        || Math.abs(candidate.bottom() - staff.bottom()) > staff.gap() * .15f)
-                    continue;
-                boolean complete = true;
-                for (int y : candidate.rows()) {
-                    int ink = 0;
-                    for (int x = 0; x < width; x++) if ((gray[y * width + x] & 255) < 170) ink++;
-                    if (ink < Math.max(24, width * .25f)) complete = false;
-                }
-                if (!complete) continue;
-                if (staff.pitchTrack() != null
-                        && !FlatRestRulePlane.proved(
-                                gray, width, height, candidate.rows(), candidate.gap())) continue;
-                if (match != null) {
-                    ambiguous = true;
-                    break;
-                }
-                match = candidate;
-            }
-            result.add(
-                    match == null || ambiguous
-                            ? staff
-                            : new Staff(
-                                    match.top(),
-                                    match.bottom(),
-                                    match.gap(),
-                                    staff.index(),
-                                    staff.count()));
-        }
-        return List.copyOf(result);
     }
 
     private static Detection detectWithDotsReleased(
@@ -643,9 +486,9 @@ final class SixteenthRestDetector {
                 detectWithDots(
                         gray, width, height, measures, staffs, notes, true, false, null, recovery,
                         null, counter);
-        var joined = joinedEighthRests(gray, width, height, measures, staffs, notes);
-        joined.addAll(independentUpQuarterRests(gray, width, height, measures, staffs, notes));
-        joined.addAll(independentDownQuarterContacts(gray, width, height, measures, staffs, notes));
+        var joined = CompoundShortRestEvidence.joinedEighthRests(gray, width, height, measures, staffs, notes);
+        joined.addAll(CompoundShortRestEvidence.independentUpQuarterRests(gray, width, height, measures, staffs, notes));
+        joined.addAll(CompoundShortRestEvidence.independentDownQuarterContacts(gray, width, height, measures, staffs, notes));
         if (!joined.isEmpty()) {
             var combined = new ArrayList<>(original.rests());
             combined.addAll(joined);
@@ -750,7 +593,7 @@ final class SixteenthRestDetector {
             for (ScoreRestEvent rest : isolated.rests()) {
                 if (!seededOrdinaryRest(gray, width, height, measures, staffs, rest)
                         && !localSeeds.contains(rest)) continue;
-                if (continuedRecoveredTail(paper, width, height, measures, staffs, rest)) continue;
+                if (FlaggedRestContourEvidence.continuedRecoveredTail(paper, width, height, measures, staffs, rest)) continue;
                 var measure = byMeasure.computeIfAbsent(
                         rest.measureIndex(), ignored -> new ArrayList<>());
                 if (firstRecoveryMatch(measure, rest, Float.NEGATIVE_INFINITY) != null) continue;
@@ -789,7 +632,7 @@ final class SixteenthRestDetector {
                     if (!ordinaryPrintedBody(width, height, measures, staffs, rest)
                             || !seededOrdinaryRest(
                                     ordinaryPaper, width, height, measures, staffs, rest)
-                            || continuedRecoveredTail(
+                            || FlaggedRestContourEvidence.continuedRecoveredTail(
                                     ordinaryPaper, width, height, measures, staffs, rest)) continue;
                     rests.add(rest);
                     dots.addAll(ordinaryDots.getOrDefault(rest, List.of()));
@@ -901,7 +744,7 @@ final class SixteenthRestDetector {
                 int left = start, right = x - 1;
                 start = -1;
                 float center = (left + right) * .5f;
-                float[] frame = restFrame(staff, center);
+                float[] frame = PrintedRestFrameEvidence.restFrame(staff, center);
                 float gap = frame[1];
                 int[] body = sittingRectangle(paper, width, height, staff, left, right, frame);
                 if (body == null) continue;
@@ -961,12 +804,6 @@ final class SixteenthRestDetector {
             }
         }
         return result;
-    }
-
-    private static float[] restFrame(Staff staff, float x) {
-        return staff.pitchTrack() == null
-                ? new float[] {staff.bottom(), staff.gap()}
-                : staff.pitchTrack().at(x);
     }
 
     private static boolean shadedHalfRestColumn(
@@ -1132,670 +969,6 @@ final class SixteenthRestDetector {
      * Recover an occluded eighth-rest bulb only from its separate diagonal tail, a continuing
      * quarter shaft, and an owned printed rest-plus-two-note triplet.
      */
-
-    /** A separately proved quarter shaft cannot own a complete eighth-rest body beside it. */
-    private static List<ScoreRestEvent> independentUpQuarterRests(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<Staff> staffs,
-            List<ScoreNoteEvent> notes) {
-        var found = new ArrayList<ScoreRestEvent>();
-        if (gray == null || (long) width * height != gray.length || notes == null) return found;
-        for (var owner : notes) {
-            if (owner == null
-                    || owner.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || owner.beamCount() != 0
-                    || owner.unbeamedDurationBeats() != 1
-                    || owner.augmentationDots() != 0
-                    || owner.tupletDivisor() != 1
-                    || owner.tupletNormalNotes() != 1
-                    || owner.crossStaffBeam()
-                    || owner.tiedFromPrevious()
-                    || (owner.articulations() & NoteOrnament.GRACE) != 0
-                    || owner.measureIndex() < 0
-                    || owner.measureIndex() >= measures.size()
-                    || !Float.isFinite(owner.positionInMeasure())
-                    || owner.positionInMeasure() < 0
-                    || owner.positionInMeasure() > 1
-                    || !Float.isFinite(owner.pageY())) continue;
-            var region = measures.get(owner.measureIndex());
-            float
-                    hx =
-                            (region.left()
-                                            + owner.positionInMeasure()
-                                                    * (region.right() - region.left()))
-                                    * width,
-                    hy = owner.pageY() * height;
-            if (!Float.isFinite(hx) || !Float.isFinite(hy)) continue;
-            for (var staff : staffs) {
-                if (staff.index() != owner.staffIndex() || staff.count() != owner.staffCount())
-                    continue;
-                float[] frame = restFrame(staff, hx);
-                float gap = frame[1];
-                if (!Float.isFinite(gap)
-                        || gap < 4
-                        || gap > height * .25f
-                        || !Float.isFinite(frame[0])
-                        || hy < frame[0] - 6 * gap
-                        || hy > frame[0] + 2 * gap
-                        || PrintedStemDirection.detect(gray, width, height, hx, hy, gap) != 1)
-                    continue;
-                int shaftTop = Math.round(hy - gap * 2.8f),
-                        shaftBottom = Math.round(hy - gap * .45f);
-                if (shaftTop < 0 || shaftBottom >= height) continue;
-                int stemLeft = -1, stemRight = -1;
-                for (int x = Math.max(0, Math.round(hx + gap * .4f));
-                        x <= Math.min(width - 1, Math.round(hx + gap * .85f));
-                        x++) {
-                    int dark = 0;
-                    for (int y = shaftTop; y <= shaftBottom; y++)
-                        if ((gray[y * width + x] & 255) < 170) dark++;
-                    if (dark >= (shaftBottom - shaftTop + 1) * .9f) {
-                        if (stemLeft < 0) stemLeft = x;
-                        stemRight = x;
-                    }
-                }
-                if (stemLeft < 0 || stemRight - stemLeft + 1 > gap * .25f) continue;
-                int left = Math.max(0, Math.round(hx - gap * 1.1f));
-                int right = stemLeft - Math.max(2, Math.round(gap * .12f));
-                int top = Math.max(0, Math.round(hy - gap * 2.65f));
-                int bottom = Math.min(height - 1, Math.round(hy - gap * .35f));
-                if (right <= left
-                        || top >= bottom
-                        || bottom > region.bottom() * height
-                        || top < region.top() * height
-                        || left < region.left() * width
-                        || right > region.right() * width) continue;
-                boolean[] line = new boolean[bottom - top + 1];
-                float printedTop = frame[0] - 4 * gap;
-                for (int y = top; y <= bottom; y++)
-                    for (int j = 0; j < 5; j++)
-                        if (Math.abs(y - (printedTop + j * gap)) <= Math.max(1, gap * .12f))
-                            line[y - top] = true;
-
-                // A bare quarter shaft needs no page-sized scratch plane.
-                // Any accepted rounded bulb must first have visible width away from its head.
-                boolean bulbSeed = false;
-                for (int y = top; y <= Math.min(bottom, Math.round(hy - gap * .9f)); y++) {
-                    if (line[y - top]) continue;
-                    int dark = 0;
-                    for (int x = left; x <= right; x++)
-                        if ((gray[y * width + x] & 255) < 170) dark++;
-                    if (dark >= Math.max(2, Math.round(gap * .4f))) {
-                        bulbSeed = true;
-                        break;
-                    }
-                }
-                if (!bulbSeed) continue;
-                // Remove only the physically continuous independent shaft from a local copy.
-                // The known lower head is excluded from this local component plane;
-                // the upper glyph must still pass every bulb/tail contour check;
-                // the caller plane and all other owners survive.
-                byte[] separate = gray.clone();
-                for (int y = shaftTop; y <= shaftBottom; y++)
-                    for (int x = stemLeft; x <= stemRight; x++)
-                        separate[y * width + x] = (byte) 255;
-                for (int y = Math.max(0, (int) Math.ceil(hy - gap * .7f));
-                        y <= Math.min(height - 1, Math.round(hy + gap * .6f));
-                        y++)
-                    for (int x = Math.max(0, Math.round(hx - gap * .9f));
-                            x <= Math.min(width - 1, Math.round(hx + gap * .9f));
-                            x++) separate[y * width + x] = (byte) 255;
-
-                var kept = new ArrayList<>(notes);
-                kept.remove(owner);
-
-                int inkLeft = right + 1,
-                        inkRight = left - 1,
-                        inkTop = bottom + 1,
-                        inkBottom = top - 1;
-                for (int y = top; y <= bottom; y++)
-                    if (!line[y - top])
-                        for (int x = left; x <= right; x++)
-                            if ((separate[y * width + x] & 255) < 170) {
-                                inkLeft = Math.min(inkLeft, x);
-                                inkRight = Math.max(inkRight, x);
-                                inkTop = Math.min(inkTop, y);
-                                inkBottom = Math.max(inkBottom, y);
-                            }
-                if (inkLeft > inkRight
-                        || inkTop > inkBottom
-                        || inkTop <= top
-                        || inkBottom >= bottom) continue;
-                // Existing complete-bulb/tail checks can bridge verified ruled-row gaps.
-                // Component flood fill need not join an occluding ruled row to a note owner.
-                for (var body :
-                        List.of(new SeparatedRestInk.Body(inkLeft, inkRight, inkTop, inkBottom))) {
-
-                    if (body.bottom() - body.top() < gap * 1.3f
-                            || body.bottom() - body.top() > gap * 2.2f
-                            || body.right() - body.left() < gap * .7f
-                            || body.right() - body.left() > gap * 1.6f) continue;
-                    var local =
-                            new Staff(
-                                    body.top() - gap,
-                                    body.top() + 3 * gap,
-                                    gap,
-                                    staff.index(),
-                                    staff.count());
-                    List<ScoreRestEvent> candidates = new ArrayList<>();
-                    inspect(
-                            separate,
-                            width,
-                            height,
-                            measures,
-                            kept,
-                            local,
-                            top,
-                            bottom,
-                            line,
-                            body.left(),
-                            body.right(),
-                            candidates,
-                            new ArrayList<>(),
-                            true,
-                            false,
-                            false,
-                            false,
-                            true,
-                            false,
-                            false,
-                            (frame[0] - 2 * gap) / height,
-                            false);
-                    for (var rest : candidates)
-                        if (rest.durationBeats() == .5
-                                && rest.measureIndex() == owner.measureIndex()
-                                && rest.staffIndex() == owner.staffIndex()
-                                && rest.staffCount() == owner.staffCount()) found.add(rest);
-                }
-            }
-        }
-        return found;
-    }
-
-    /** A separate downward quarter can occlude the lower foot of another voice's rest. */
-    private static List<ScoreRestEvent> independentDownQuarterContacts(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<Staff> staffs,
-            List<ScoreNoteEvent> notes) {
-        var found = new ArrayList<ScoreRestEvent>();
-        if (gray == null || gray.length != (long) width * height || notes == null) return found;
-        for (var owner : notes) {
-            if (owner == null
-                    || owner.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || owner.beamCount() != 0
-                    || owner.unbeamedDurationBeats() != 1
-                    || owner.augmentationDots() != 0
-                    || owner.tupletDivisor() != 1
-                    || owner.tupletNormalNotes() != 1
-                    || owner.crossStaffBeam()
-                    || owner.tiedFromPrevious()
-                    || (owner.articulations() & NoteOrnament.GRACE) != 0
-                    || owner.measureIndex() < 0
-                    || owner.measureIndex() >= measures.size()
-                    || !Float.isFinite(owner.positionInMeasure())
-                    || owner.positionInMeasure() < 0
-                    || owner.positionInMeasure() > 1
-                    || !Float.isFinite(owner.pageY())) continue;
-            var region = measures.get(owner.measureIndex());
-            float hx =
-                    (region.left() + owner.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            float hy = owner.pageY() * height;
-            for (var staff : staffs) {
-                if (staff.index() != owner.staffIndex() || staff.count() != owner.staffCount())
-                    continue;
-                float[] frame = restFrame(staff, hx);
-                float gap = frame[1], printedTop = frame[0] - 4 * gap;
-                if (!Float.isFinite(gap)
-                        || gap < 4
-                        || gap > height * .25f
-                        || !Float.isFinite(frame[0])
-                        || !Float.isFinite(hx)
-                        || !Float.isFinite(hy)
-                        || PrintedStemDirection.detect(gray, width, height, hx, hy, gap) != -1)
-                    continue;
-                int left = Math.max(0, Math.round(hx - gap * 1.1f));
-                int right = Math.min(width - 1, Math.round(hx + gap * .9f));
-                int top = Math.max(0, Math.round(hy - gap * 2.8f)),
-                        bottom = Math.min(height - 1, Math.round(hy + gap * .6f));
-                if (left < region.left() * width
-                        || right > region.right() * width
-                        || top < region.top() * height
-                        || bottom > region.bottom() * height) continue;
-                boolean[] line = new boolean[bottom - top + 1];
-                for (int y = top; y <= bottom; y++)
-                    for (int j = 0; j < 5; j++)
-                        if (Math.abs(y - (printedTop + j * gap)) <= Math.max(1, gap * .12f))
-                            line[y - top] = true;
-                int[] counts = new int[line.length],
-                        ls = new int[line.length],
-                        rs = new int[line.length];
-                java.util.Arrays.fill(ls, right + 1);
-                java.util.Arrays.fill(rs, left - 1);
-                for (int y = top; y <= bottom; y++)
-                    if (!line[y - top])
-                        for (int x = left; x <= right; x++)
-                            if ((gray[y * width + x] & 255) < 170) {
-                                counts[y - top]++;
-                                ls[y - top] = Math.min(ls[y - top], x);
-                                rs[y - top] = Math.max(rs[y - top], x);
-                            }
-                int headTop = -1, headRows = 0;
-                for (int y = Math.max(top, Math.round(hy - gap * .65f)); y <= bottom; y++)
-                    if (!line[y - top]) {
-                        if (headTop < 0 && counts[y - top] >= gap * .35f) headTop = y;
-                        if (Math.abs(y - hy) < gap * .45f
-                                && counts[y - top] >= gap
-                                && counts[y - top] <= gap * 1.85f) headRows++;
-                    }
-                if (headTop < 0
-                        || headRows < 3
-                        || headTop > hy - gap * .2f
-                        || headTop < hy - gap * .65f) continue;
-                int inkTop = headTop,
-                        inkBottom = top - 1,
-                        inkLeft = right + 1,
-                        inkRight = left - 1,
-                        peak = -1,
-                        peakCount = 0;
-                for (int y = top; y < headTop; y++)
-                    if (!line[y - top] && counts[y - top] > 0) {
-                        inkTop = Math.min(inkTop, y);
-                        inkBottom = y;
-                        inkLeft = Math.min(inkLeft, ls[y - top]);
-                        inkRight = Math.max(inkRight, rs[y - top]);
-                        if (counts[y - top] > peakCount) {
-                            peakCount = counts[y - top];
-                            peak = y;
-                        }
-                    }
-                if (peak >= 0) {
-                    int plateauLast = peak;
-                    for (int y = peak + 1; y < headTop; y++) {
-                        if (line[y - top]) continue;
-                        if (counts[y - top] != peakCount) break;
-                        plateauLast = y;
-                    }
-                    peak = (peak + plateauLast) / 2;
-                }
-                if (inkTop <= top
-                        || inkBottom < headTop - 3
-                        || peak < 0
-                        || peakCount < gap * .6f
-                        || peakCount > gap * 1.3f
-                        || inkRight - inkLeft < gap * .7f
-                        || inkRight - inkLeft > gap * 1.6f
-                        || inkBottom - inkTop < gap
-                        || inkBottom - inkTop > gap * 1.8f
-                        || peak - inkTop < gap * .2f
-                        || peak - inkTop > gap * .65f
-                        || inkBottom - peak < gap * .55f
-                        || inkBottom - peak > gap * 1.35f) continue;
-                int tailFirst = -1, tailLast = -1, tailRows = 0;
-                boolean bad = false;
-                for (int y = peak + Math.max(2, Math.round(gap * .3f)); y < headTop; y++)
-                    if (!line[y - top]) {
-                        if (counts[y - top] < 1 || counts[y - top] > gap * .35f) {
-                            bad = true;
-                            break;
-                        }
-                        if (tailFirst < 0) tailFirst = y;
-                        tailLast = y;
-                        tailRows++;
-                        if (tailFirst != y) {
-                            float before = (ls[tailFirst - top] + rs[tailFirst - top]) * .5f;
-                            float now = (ls[y - top] + rs[y - top]) * .5f;
-                            if (now > before + gap * .1f) {
-                                bad = true;
-                                break;
-                            }
-                        }
-                    }
-                if (bad || tailRows < Math.max(3, Math.round(gap * .3f)) || tailLast < 0) continue;
-                float lastX = (ls[tailLast - top] + rs[tailLast - top]) * .5f;
-                float firstX = (ls[tailFirst - top] + rs[tailFirst - top]) * .5f;
-                // A rest tail descends leftward. A straight shaft is not that evidence.
-                if (firstX - lastX < Math.max(1, gap * .1f)) continue;
-                // Prove leftward motion before the occluding head's rounded rim.
-                // Its first few pixels must not provide the diagonal evidence.
-                int interiorLast = -1;
-                for (int y = tailFirst; y <= headTop - Math.max(2, Math.round(gap * .25f)); y++)
-                    if (!line[y - top]) interiorLast = y;
-                if (interiorLast <= tailFirst) continue;
-                float interiorX = (ls[interiorLast - top] + rs[interiorLast - top]) * .5f;
-                if (firstX - interiorX < Math.max(1, gap * .06f)) continue;
-                if (inkRight - lastX < gap * .2f || Math.abs(lastX - hx) > gap * .65f) continue;
-                // The last independently visible tail pixel must enter the measured head body.
-                boolean contact = false;
-                for (int x = Math.max(left, Math.round(lastX) - 1);
-                        x <= Math.min(right, Math.round(lastX) + 1);
-                        x++) if ((gray[headTop * width + x] & 255) < 170) contact = true;
-                if (!contact) continue;
-                boolean otherOwner = false;
-                for (var n : notes)
-                    if (n != owner && n.measureIndex() == owner.measureIndex()) {
-                        float
-                                x =
-                                        (region.left()
-                                                        + n.positionInMeasure()
-                                                                * (region.right() - region.left()))
-                                                * width,
-                                y = n.pageY() * height;
-                        if (Math.abs(x - (inkLeft + inkRight) * .5f) < gap * .8f
-                                && y >= inkTop - gap * .5f
-                                && y <= inkBottom + gap * .5f) {
-                            otherOwner = true;
-                            break;
-                        }
-                    }
-                if (otherOwner) continue;
-                float centerX = (inkLeft + inkRight) * .5f / width;
-                found.add(
-                        new ScoreRestEvent(
-                                owner.measureIndex(),
-                                (centerX - region.left()) / (region.right() - region.left()),
-                                (inkTop + inkBottom) * .5f / height,
-                                (inkBottom - inkTop + 1f) / height,
-                                owner.staffIndex(),
-                                owner.staffCount(),
-                                .5));
-            }
-        }
-        return found;
-    }
-
-    private static List<ScoreRestEvent> joinedEighthRests(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<Staff> staffs,
-            List<ScoreNoteEvent> notes) {
-        var result = new ArrayList<ScoreRestEvent>();
-        if (gray == null || (long) width * height != gray.length || notes == null) return result;
-        for (var owner : notes) {
-            if (owner.beamCount() != 0
-                    || owner.unbeamedDurationBeats() != 1
-                    || owner.augmentationDots() != 0
-                    || owner.crossStaffBeam()
-                    || (owner.articulations() & NoteOrnament.GRACE) != 0
-                    || owner.measureIndex() < 0
-                    || owner.measureIndex() >= measures.size()) continue;
-            var region = measures.get(owner.measureIndex());
-            float hx =
-                    (region.left() + owner.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            float hy = owner.pageY() * height;
-            for (var staff : staffs) {
-                if (staff.index() != owner.staffIndex() || staff.count() != owner.staffCount())
-                    continue;
-                float[] frame =
-                        staff.pitchTrack() == null
-                                ? new float[] {staff.bottom(), staff.gap()}
-                                : staff.pitchTrack().at(hx);
-                float gap = frame[1], top = frame[0] - gap * 4;
-                if (gap < 4 || !Float.isFinite(gap)) continue;
-                boolean independentUp =
-                        independentUpQuarterHead(gray, width, height, owner, hx, hy, gap, top);
-                for (int level = 0; level <= (independentUp ? 5 : 4); level++) {
-                    int foot = Math.round(top + level * gap);
-                    if (foot - hy < gap * .8f || foot - hy > gap * 2.3f) continue;
-                    int
-                            start =
-                                    Math.max(
-                                            Math.round(hy + gap * (independentUp ? .6f : .5f)),
-                                            foot - Math.round(gap * .9f)),
-                            end = foot - 2;
-                    if (start < 0 || end >= height || end - start < gap * .7f) continue;
-                    float tail = joinedRestTail(gray, width, height, hx, start, end, gap);
-                    if (!Float.isFinite(tail)
-                            || !(independentUp
-                                    || continuingQuarterShaft(
-                                            gray, width, height, hx, hy, tail, foot, gap)))
-                        continue;
-                    float x = tail / width,
-                            pos = (x - region.left()) / (region.right() - region.left());
-                    if (pos < 0 || pos > 1) continue;
-                    var candidate =
-                            new ScoreRestEvent(
-                                    owner.measureIndex(),
-                                    pos,
-                                    (foot - gap * .925f) / height,
-                                    gap * 1.85f / height,
-                                    owner.staffIndex(),
-                                    owner.staffCount(),
-                                    .5);
-                    boolean duplicate =
-                            result.stream()
-                                    .anyMatch(
-                                            r ->
-                                                    r.measureIndex() == candidate.measureIndex()
-                                                            && r.staffIndex()
-                                                                    == candidate.staffIndex()
-                                                            && r.staffCount()
-                                                                    == candidate.staffCount()
-                                                            && Math.abs(r.positionInMeasure() - pos)
-                                                                    < .018f);
-                    if (duplicate) continue;
-                    var rhythm =
-                            TripletRhythmDetector.withRests(
-                                    notes, List.of(candidate), measures, gray, width, height);
-                    if (Math.abs(rhythm.rests().get(0).durationBeats() - 1. / 3) > .00001) continue;
-                    var following = new ArrayList<ScoreNoteEvent>();
-                    for (int i = 0; i < notes.size(); i++) {
-                        var n = notes.get(i);
-                        var marked = rhythm.notes().get(i);
-                        if (n.measureIndex() == owner.measureIndex()
-                                && n.staffIndex() == owner.staffIndex()
-                                && n.staffCount() == owner.staffCount()
-                                && n.beamCount() == 1
-                                && n.positionInMeasure() > pos + .018f
-                                && marked.tupletDivisor() == 3
-                                && marked.tupletNormalNotes() == 2) following.add(n);
-                        if (n.measureIndex() == owner.measureIndex()
-                                && n.staffIndex() == owner.staffIndex()
-                                && n.staffCount() == owner.staffCount()
-                                && n.beamCount() == 0
-                                && Math.abs(n.positionInMeasure() - pos) < .018f
-                                && marked.tupletDivisor() != n.tupletDivisor()) {
-                            following.clear();
-                            break;
-                        }
-                    }
-                    following.sort(
-                            java.util.Comparator.comparingDouble(
-                                    ScoreNoteEvent::positionInMeasure));
-                    ScoreNoteEvent a = null, b = null;
-                    for (var n : following)
-                        if (a == null) a = n;
-                        else if (n.positionInMeasure() > a.positionInMeasure() + .012f) {
-                            b = n;
-                            break;
-                        }
-                    if (a == null || b == null) continue;
-                    float ax =
-                            (region.left()
-                                            + a.positionInMeasure()
-                                                    * (region.right() - region.left()))
-                                    * width;
-                    float bx =
-                            (region.left()
-                                            + b.positionInMeasure()
-                                                    * (region.right() - region.left()))
-                                    * width;
-                    int direction =
-                            PrintedStemDirection.detect(
-                                    gray, width, height, ax, a.pageY() * height, gap);
-                    if (direction == 0
-                            || PrintedStemDirection.detect(
-                                            gray, width, height, bx, b.pageY() * height, gap)
-                                    != direction
-                            || !PrintedTupletBeamOwner.connectedHeads(
-                                    gray,
-                                    width,
-                                    height,
-                                    ax,
-                                    a.pageY() * height,
-                                    bx,
-                                    b.pageY() * height,
-                                    gap,
-                                    direction)) continue;
-                    result.add(candidate);
-                }
-            }
-        }
-        return result;
-    }
-
-    /** The quarter's actual upward shaft and broad head are independent of the tail below it. */
-    private static boolean independentUpQuarterHead(
-            byte[] gray,
-            int width,
-            int height,
-            ScoreNoteEvent note,
-            float hx,
-            float hy,
-            float gap,
-            float staffTop) {
-        if (note.kind() != ScoreNoteEvent.Kind.PITCHED
-                || note.beamCount() != 0
-                || note.unbeamedDurationBeats() != 1
-                || note.augmentationDots() != 0
-                || note.tupletDivisor() != 1
-                || note.tupletNormalNotes() != 1
-                || note.crossStaffBeam()
-                || note.tiedFromPrevious()
-                || (note.articulations() & NoteOrnament.GRACE) != 0
-                || !Float.isFinite(hx)
-                || !Float.isFinite(hy)
-                || PrintedStemDirection.detect(gray, width, height, hx, hy, gap) != 1) return false;
-        int rows = 0, upperRows = 0;
-        for (int y = Math.max(0, Math.round(hy - gap * .35f));
-                y <= Math.min(height - 1, Math.round(hy + gap * .15f));
-                y++) {
-            boolean line = false;
-            for (int j = 0; j < 5; j++)
-                if (Math.abs(y - (staffTop + j * gap)) <= Math.max(1, gap * .12f)) line = true;
-            if (line) continue;
-            int ink = 0;
-            for (int x = Math.max(0, Math.round(hx - gap * .9f));
-                    x <= Math.min(width - 1, Math.round(hx + gap * .9f));
-                    x++) if ((gray[y * width + x] & 255) < 170) ink++;
-            if (ink >= gap * .75f && ink <= gap * 1.85f) {
-                rows++;
-                if (y <= hy - gap * .1f) upperRows++;
-            }
-        }
-        return rows >= 3 && upperRows >= 2;
-    }
-
-    private static float joinedRestTail(
-            byte[] gray, int width, int height, float hx, int start, int end, float gap) {
-        int left = Math.max(1, Math.round(hx - gap * 1.25f)),
-                right = Math.min(width - 2, Math.round(hx + gap * .4f));
-        for (int x = left; x <= right; x++) {
-            if ((gray[start * width + x] & 255) >= 170 || (gray[start * width + x - 1] & 255) < 170)
-                continue;
-            int last = x;
-            while (last + 1 <= right && (gray[start * width + last + 1] & 255) < 170) last++;
-            if (last - x + 1 < 2 || last - x + 1 > gap * .34f) continue;
-            float initial = (x + last) * .5f, previous = initial;
-            boolean complete = true;
-            for (int y = start + 1; y <= end; y++) {
-                int seed = Math.round(previous);
-                int lo = seed - 2, hi = seed + 2, found = -1;
-                for (int px = Math.max(left, lo); px <= Math.min(right, hi); px++)
-                    if ((gray[y * width + px] & 255) < 170) {
-                        found = px;
-                        break;
-                    }
-                if (found < 0) {
-                    complete = false;
-                    break;
-                }
-                int a = found, b = found;
-                while (a > left && (gray[y * width + a - 1] & 255) < 170) a--;
-                while (b < right && (gray[y * width + b + 1] & 255) < 170) b++;
-                float middle = (a + b) * .5f;
-                if (b - a + 1 < 2 || b - a + 1 > gap * .34f || Math.abs(middle - previous) > 1.1f) {
-                    complete = false;
-                    break;
-                }
-                previous = middle;
-            }
-            if (complete && initial - previous >= gap * .2f && initial - previous <= gap * .65f) {
-                int continued = 0;
-                for (int y = end + 5; y <= Math.min(height - 1, end + Math.round(gap * .6f)); y++) {
-                    boolean ink = false;
-                    for (int px = Math.max(left, Math.round(previous - gap * .18f));
-                            px <= Math.min(right, Math.round(previous + gap * .18f));
-                            px++) ink |= (gray[y * width + px] & 255) < 170;
-                    if (ink) continued++;
-                }
-                if (continued <= 1) return (initial + previous) * .5f;
-            }
-        }
-        return Float.NaN;
-    }
-
-    private static boolean continuingQuarterShaft(
-            byte[] gray,
-            int width,
-            int height,
-            float hx,
-            float hy,
-            float tail,
-            int foot,
-            float gap) {
-        int start = Math.max(0, Math.round(hy + gap * .55f)),
-                end = Math.min(height - 1, Math.round(foot + gap));
-        if (end - start < gap * 1.4f) return false;
-        for (int x = Math.max(1, Math.round(hx - gap * 1.35f));
-                x <= Math.min(width - 2, Math.round(hx + gap * .1f));
-                x++) {
-            if (tail - x < gap * .25f || tail - x > gap * 1.2f) continue;
-            int ink = 0;
-            for (int y = start; y <= end; y++)
-                if ((gray[y * width + x] & 255) < 170
-                        && ((gray[y * width + x - 1] & 255) < 170
-                                || (gray[y * width + x + 1] & 255) < 170)) ink++;
-            if (ink >= (end - start + 1) * .85f) return true;
-        }
-        return false;
-    }
-
-    /** A cropped crossed head must retain the connected stem below its putative foot. */
-    private static boolean continuedRecoveredTail(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<Staff> staffs,
-            ScoreRestEvent rest) {
-        if (rest.durationBeats() != .5) return false;
-        MeasureRegion region = measures.get(rest.measureIndex());
-        float centerX =
-                (region.left() + rest.positionInMeasure() * (region.right() - region.left()))
-                        * width;
-        int end = Math.round((rest.pageY() + rest.pageHeight() * .5f) * height) - 1;
-        for (Staff staff : staffs)
-            if (staff.index() == rest.staffIndex() && staff.count() == rest.staffCount()) {
-                float gap =
-                        staff.pitchTrack() == null
-                                ? staff.gap()
-                                : staff.pitchTrack().at(centerX)[1];
-                int left = Math.max(0, Math.round(centerX - gap * .9f));
-                int right = Math.min(width - 1, Math.round(centerX + gap * .9f));
-                if (continuedRestTail(gray, width, height, left, right, end, gap)) return true;
-            }
-        return false;
-    }
 
     private static boolean seededOrdinaryRest(
             byte[] gray,
@@ -2376,7 +1549,7 @@ final class SixteenthRestDetector {
         return collected(result, restDots);
     }
 
-    private static Detection collected(List<ScoreRestEvent> result, List<RestDot> restDots) {
+    static Detection collected(List<ScoreRestEvent> result, List<RestDot> restDots) {
         if (result.isEmpty()) return new Detection(List.of(), List.of());
         var byMeasure = new java.util.HashMap<Integer, List<ScoreRestEvent>>();
         for (ScoreRestEvent rest : result) {
@@ -2648,7 +1821,7 @@ final class SixteenthRestDetector {
         var contourBounds = new java.util.HashMap<ScoreRestEvent, int[]>();
         Detection detected =
                 supportedCoreOnly
-                        ? supportedCoreFlat(
+                        ? PrintedRestFrameEvidence.supportedCoreFlat(
                                 flat, width, bandHeight, mappedMeasures, rectified, mappedNotes)
                         : halfOnly
                                 ? PolyphonicHalfRests.detectWithDots(
@@ -2816,7 +1989,7 @@ final class SixteenthRestDetector {
                 : null);
     }
 
-    private static void inspect(
+    static void inspect(
             byte[] gray,
             int width,
             int height,
@@ -3032,7 +2205,7 @@ final class SixteenthRestDetector {
                 counter);
     }
 
-    private static void inspectOwnedMode(
+    static void inspectOwnedMode(
             byte[] gray,
             byte[] ownershipGray,
             int width,
@@ -3085,7 +2258,7 @@ final class SixteenthRestDetector {
                 null);
     }
 
-    private static void inspectOwnedMode(
+    static void inspectOwnedMode(
             byte[] gray,
             byte[] ownershipGray,
             int width,
@@ -3468,7 +2641,7 @@ final class SixteenthRestDetector {
                                 gap,
                                 true,
                                 quarterBudget)
-                        && completeFlaggedRestContour(
+                        && FlaggedRestContourEvidence.completeFlaggedRestContour(
                                 gray,
                                 width,
                                 height,
@@ -3507,13 +2680,13 @@ final class SixteenthRestDetector {
                 && straightShafts(
                         gray, width, left, right, minY, maxY, line, top, gap, true, quarterBudget)
                 && (!ordinary || lowered || deepLowered || gray != ownershipGray || quarterBudget != null
-                        || sharedShaftWindow(gray, width, left, right, minY, maxY, line, top, gap)))
+                        || FlaggedRestContourEvidence.sharedShaftWindow(gray, width, left, right, minY, maxY, line, top, gap)))
             return;
         if (!quarter
                 && !half
                 && !whole
                 && !completeSixteenth
-                && !completeFlaggedRestContour(
+                && !FlaggedRestContourEvidence.completeFlaggedRestContour(
                         gray,
                         width,
                         height,
@@ -3547,7 +2720,7 @@ final class SixteenthRestDetector {
                 && ForteRestGuard.owns(gray, width, height, left, right, minY, maxY, gap)) return;
         if (eighth
                 && deepLowered
-                && eighthRestLetterRow(gray, width, height, left, right, minY, maxY, gap, false)) return;
+                && FlaggedRestContourEvidence.eighthRestLetterRow(gray, width, height, left, right, minY, maxY, gap, false)) return;
         float centerX = (left + right) * .5f / width;
         float centerY = (minY + maxY) * .5f / height;
         {
@@ -3611,7 +2784,7 @@ final class SixteenthRestDetector {
 
                     if (!heldBelow && quarter)
                         heldBelow =
-                                raisedQuarterAfterHeldVoice(
+                                ShortRestVoiceEvidence.raisedQuarterAfterHeldVoice(
                                         gray, width, height, region, notes, m, staff, left, right,
                                         minY, maxY, gap);
                     if (!heldBelow) continue;
@@ -3628,7 +2801,7 @@ final class SixteenthRestDetector {
                                     && note.staffCount() == staff.count()
                                     && note.pageY() * height < minY - gap * .7f
                                     && (ScoreNoteTiming.hasIndependentSustain(note)
-                                            || movingVoiceAbove(
+                                            || ShortRestVoiceEvidence.movingVoiceAbove(
                                                     gray, width, height, region, note, gap)
                                             || quarter
                                                     && Math.abs(
@@ -3663,12 +2836,12 @@ final class SixteenthRestDetector {
                                             minY,
                                             gap))
                             && !((eighth || sixteenth)
-                                    && beamedVoiceAroundRest(
+                                    && ShortRestVoiceEvidence.beamedVoiceAroundRest(
                                             gray, width, height, region, notes, m, staff, left,
                                             right, minY, maxY))
                             && !(isolatedContour
                                     && eighth
-                                    && adjacentBeamedVoice(
+                                    && ShortRestVoiceEvidence.adjacentBeamedVoice(
                                             gray, width, height, region, notes, m, staff, left,
                                             right, minY))) continue;
                 }
@@ -3765,7 +2938,7 @@ final class SixteenthRestDetector {
                                                     gray, width, height, left, minY, right, maxY, gap)
                                             || restColumnOffset > gap * .25f
                                                     && restColumnOffset <= gap * 1.1f
-                                                    && raisedEighthRestInitial(
+                                                    && FlaggedRestContourEvidence.raisedEighthRestInitial(
                                                             gray, width, height, left, right, minY, maxY, gap))) return;
                                 boolean independentMovingVoice =
                                         !ordinary
@@ -4002,217 +3175,6 @@ final class SixteenthRestDetector {
         return false;
     }
 
-    /** Both accidental shafts must coexist on the same independently visible rows. */
-    private static boolean sharedShaftWindow(
-            byte[] gray, int width, int left, int right, int minY, int maxY,
-            boolean[] line, int top, float gap) {
-        int span = Math.round(gap * 1.65f);
-        int minimum = (int) Math.ceil(gap * .35f);
-        int maximum = (int) Math.floor(gap * .9f);
-        for (int start = minY; start + span <= maxY + 1; start++) {
-            for (int x = left; x + minimum <= right; x++) {
-                for (int second = x + minimum; second <= Math.min(right, x + maximum); second++) {
-                    int visible = 0, paired = 0;
-                    for (int row = start; row < start + span; row++) {
-                        if (line[row - top]) continue;
-                        visible++;
-                        if ((gray[row * width + x] & 255) < 125
-                                && (gray[row * width + second] & 255) < 125) paired++;
-                    }
-                    if (visible >= gap * .65f && paired >= visible * .9f) return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /** Complete flagged-rest contour proof shared by ordinary reads and quarter conflicts. */
-    private static boolean completeFlaggedRestContour(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<ScoreNoteEvent> notes,
-            Staff staff,
-            int top,
-            int bottom,
-            boolean[] line,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            float gap,
-            boolean eighth,
-            boolean sixteenth,
-            boolean thirtySecond,
-            boolean lowered,
-            boolean deepLowered,
-            boolean noteDotRemoved,
-            int[] ink,
-            boolean faintShapes,
-            FaintQuarterRestInk.Budget quarterBudget) {
-
-        if (eighth
-                && PrintedFlatGlyph.matches(
-                        gray, width, height, left, minY, right, maxY, gap, quarterBudget))
-            return false;
-        if (eighth
-                && straightShafts(
-                        gray,
-                        width,
-                        left,
-                        right,
-                        Math.max(0, minY - Math.round(gap)),
-                        maxY,
-                        line,
-                        top,
-                        gap,
-                        false,
-                        quarterBudget)
-                && !(lowered
-                        && separatedUpQuarterAboveRest(
-                                gray, width, height, measures, notes, staff, left, right, minY,
-                                maxY, line, top, gap))) return false;
-        // Three rest bulbs also reverse their row centres five times. The
-        // complete bulb count, spacing and diagonal foot below adjudicate
-        // those glyphs; a wave silhouette alone must not erase them.
-        if (!thirtySecond
-                && RestVerticalWave.crosses(
-                        gray, width, height, left, right, minY, maxY, gap, quarterBudget))
-            return false;
-        if ((!eighth && !sixteenth && !thirtySecond)
-                || minY
-                        < Math.round(
-                                staff.top()
-                                        + gap * (thirtySecond ? .15f : deepLowered ? .8f : .85f))
-                || minY > staff.top() + gap * 1.55f) return false;
-        List<Integer> lobes =
-                restBulbs(ink, line, top, minY, maxY, gap, faintShapes, quarterBudget);
-        if (thirtySecond
-                ? lobes.size() != 3
-                        || lobes.get(1) - lobes.get(0) < gap * .7f
-                        || lobes.get(1) - lobes.get(0) > gap * 1.3f
-                        || lobes.get(2) - lobes.get(1) < gap * .7f
-                        || lobes.get(2) - lobes.get(1) > gap * 1.3f
-                        || maxY - lobes.get(2) < gap * .8f
-                : eighth
-                        ? lobes.size() != 1 || maxY - lobes.get(0) < gap * .8f
-                        : lobes.size() != 2
-                                || lobes.get(1) - lobes.get(0) < gap * .7f
-                                || lobes.get(1) - lobes.get(0) > gap * 1.3f
-                                || maxY - lobes.get(1) < gap * .8f) return false;
-        // Below the second bulb only a narrow tail remains. Its foot slopes left of the tip;
-        // accidentals, paired dots and isolated note flags do not have this geometry.
-        int footRight = -1;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            for (int y = maxY - Math.round(gap * .45f); y <= maxY; y++) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                if (!line[y - top]) {
-                    if (ink[y - top] > gap * .50f) {
-                        // A thin antialiased edge of the next verified staff rule can join
-                        // the tail for one row without widening the printed rest itself.
-                        boolean ruleEdge = false;
-                        int reach = noteDotRemoved ? Math.max(1, Math.round(gap * .2f)) : 1;
-                        {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            for (int dy = 1; dy <= reach && y + dy <= bottom; dy++) {
-                                if (quarterBudget != null)
-                                    FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                                if (line[y + dy - top]) {
-                                    ruleEdge = true;
-                                    break;
-                                }
-                            }
-                        }
-
-                        if (ruleEdge) continue;
-                        return false;
-                    }
-                    {
-                        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                        for (int x = left; x <= right; x++) {
-                            if (quarterBudget != null)
-                                FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                            if ((gray[y * width + x] & 255) < 170)
-                                footRight = Math.max(footRight, x);
-                        }
-                    }
-                }
-            }
-        }
-
-        if (footRight < 0 || right - footRight < gap * .15f) return false;
-        if (RestDiagonalContinuation.crosses(
-                gray, width, left, right, minY, maxY, gap, quarterBudget)) return false;
-        if (eighth && deepLowered && continuedRestTail(gray, width, height, left, right, maxY, gap))
-            return false;
-
-        return true;
-    }
-    /** A separate upward quarter shaft cannot be the tail of the complete rest below it. */
-    private static boolean separatedUpQuarterAboveRest(
-            byte[] gray,
-            int width,
-            int height,
-            List<MeasureRegion> measures,
-            List<ScoreNoteEvent> notes,
-            Staff staff,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            boolean[] line,
-            int top,
-            float gap) {
-        if (straightShafts(gray, width, left, right, minY, maxY, line, top, gap, false))
-            return false;
-        for (var note : notes) {
-            if (note.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || note.staffIndex() != staff.index()
-                    || note.staffCount() != staff.count()
-                    || note.measureIndex() < 0
-                    || note.measureIndex() >= measures.size()
-                    || note.beamCount() != 0
-                    || note.unbeamedDurationBeats() != 1
-                    || note.augmentationDots() != 0
-                    || note.tupletDivisor() != 1
-                    || note.tupletNormalNotes() != 1
-                    || note.crossStaffBeam()
-                    || note.tiedFromPrevious()
-                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
-            var measure = measures.get(note.measureIndex());
-            float x =
-                    (measure.left() + note.positionInMeasure() * (measure.right() - measure.left()))
-                            * width;
-            float y = note.pageY() * height;
-            if (!Float.isFinite(x)
-                    || !Float.isFinite(y)
-                    || note.positionInMeasure() < 0
-                    || note.positionInMeasure() > 1
-                    || x < left - gap * .65f
-                    || x > right + gap * .65f
-                    || minY - y < gap * .65f
-                    || minY - y > gap * 2.3f
-                    || minY < measure.top() * height
-                    || minY > measure.bottom() * height
-                    || PrintedStemDirection.detect(gray, width, height, x, y, gap) != 1) continue;
-            int blank = 0;
-            for (int row = Math.max(0, Math.round(y + gap * .35f)); row < minY; row++) {
-                boolean empty = true;
-                for (int col = left; col <= right; col++)
-                    if ((gray[row * width + col] & 255) < 170) {
-                        empty = false;
-                        break;
-                    }
-                blank = empty ? blank + 1 : 0;
-                if (blank >= Math.max(2, Math.round(gap * .12f))) return true;
-            }
-        }
-        return false;
-    }
-
     /** Count rounded flag bulbs without letting suppressed staff rows split them. */
     private static List<Integer> restBulbs(
             int[] source,
@@ -4225,7 +3187,7 @@ final class SixteenthRestDetector {
         return restBulbs(source, line, top, minY, maxY, gap, faintShapes, null);
     }
 
-    private static List<Integer> restBulbs(
+    static List<Integer> restBulbs(
             int[] source,
             boolean[] line,
             int top,
@@ -4426,134 +3388,8 @@ final class SixteenthRestDetector {
      * An italic descender can resemble a lowered eighth rest. Three separately bounded outline
      * letters with a shared baseline establish the text row.
      */
-    /** A looped text initial leads at least three closely spaced lowercase letter bodies. */
-    static boolean raisedEighthRestInitial(byte[] gray, int width, int height,
-            int left, int right, int minY, int maxY, float gap) {
-        int glyphWidth = right - left + 1, glyphHeight = maxY - minY + 1;
-        if (glyphWidth < .8f * gap || glyphWidth > 1.4f * gap
-                || glyphHeight < 1.1f * gap || glyphHeight > 1.65f * gap) return false;
-        // The same upper-bowl pocket must be bounded both ways across several rows.
-        int threshold = 155, middleX = left + glyphWidth * 5 / 8;
-        int lastY = minY + glyphHeight / 2;
-        int pocketRows = 0, upperInk = 0, lowerInk = 0;
-        for (int y = minY; y <= lastY; y++) {
-            boolean ink = (gray[y * width + middleX] & 255) < threshold;
-            if (ink && pocketRows == 0) upperInk++;
-            else if (ink) lowerInk++;
-            else if (upperInk >= 2 && lowerInk == 0) {
-                int l = middleX, r = middleX;
-                while (l > left && (gray[y * width + l - 1] & 255) >= threshold) l--;
-                while (r < right && (gray[y * width + r + 1] & 255) >= threshold) r++;
-                if (l <= left || r >= right || r - l + 1 < gap * .16f) continue;
-                pocketRows++;
-            }
-        }
-        if (pocketRows < gap * .18f || lowerInk < 2) return false;
-        // An ordinary rest's diagonal occupies this lower-right corridor; a P-like
-        // initial leaves it clear and visibly continues to the left-hand baseline.
-        int footRows = 0, interiorRight = right - Math.max(1, Math.round(gap * .14f));
-        for (int y = minY + glyphHeight * 2 / 3; y <= maxY; y++) {
-            boolean stem = false;
-            for (int x = left; x <= interiorRight; x++) {
-                if ((gray[y * width + x] & 255) >= threshold) continue;
-                if (x >= middleX) return false;
-                stem = true;
-            }
-            if (stem) footRows++;
-        }
-        return footRows >= gap * .3f
-                && eighthRestLetterRow(gray, width, height, left, right, minY, maxY, gap, true);
-    }
-
-    private static boolean eighthRestLetterRow(
-            byte[] gray,
-            int width,
-            int height,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            float gap,
-            boolean raisedWord) {
-        int x0 = Math.max(0, Math.round(left - gap * 5)),
-                x1 = Math.min(width - 1, Math.round(right + gap * 5));
-        int y0 = Math.max(0, Math.round(minY - gap * .55f)),
-                y1 = Math.min(height - 1, Math.round(maxY + gap * (raisedWord ? .62f : .15f)));
-        int w = x1 - x0 + 1, h = y1 - y0 + 1;
-        int threshold = raisedWord ? 155 : 170;
-        boolean[] seen = new boolean[w * h];
-        int[] queue = new int[w * h];
-        List<int[]> letters = new ArrayList<>();
-        for (int origin = 0; origin < seen.length; origin++) {
-            if (seen[origin] || (gray[(y0 + origin / w) * width + x0 + origin % w] & 255) >= threshold)
-                continue;
-            int take = 0, size = 1, area = 0, a = x1, b = x0, c = y1, d = y0;
-            queue[0] = origin;
-            seen[origin] = true;
-            while (take < size) {
-                int at = queue[take++], x = x0 + at % w, y = y0 + at / w;
-                area++;
-                a = Math.min(a, x);
-                b = Math.max(b, x);
-                c = Math.min(c, y);
-                d = Math.max(d, y);
-                for (int dy = -1; dy <= 1; dy++)
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int xx = x + dx, yy = y + dy;
-                        if (xx < x0 || xx > x1 || yy < y0 || yy > y1) continue;
-                        int next = (yy - y0) * w + xx - x0;
-                        if (!seen[next] && (gray[yy * width + xx] & 255) < threshold) {
-                            seen[next] = true;
-                            queue[size++] = next;
-                        }
-                    }
-            }
-            int glyphWidth = b - a + 1, glyphHeight = d - c + 1;
-            if (a == x0
-                    || b == x1
-                    || c == y0
-                    || d == y1
-                    || (raisedWord ? a < right : a <= right && b >= left)
-                    || glyphWidth < gap * .35f
-                    || glyphWidth > gap * 1.4f
-                    || glyphHeight < gap * .65f
-                    || glyphHeight > gap * 1.65f
-                    || (raisedWord
-                            ? Math.abs(c - minY) > gap * .6f
-                                    || d < maxY - gap * .12f || d > maxY + gap * .52f
-                            : Math.abs(c - minY) > gap * .4f || d > maxY - gap * .25f)
-                    || area < gap * gap * .10f
-                    || area > glyphWidth * glyphHeight * .72f) continue;
-            letters.add(new int[] {a, b, d});
-        }
-        if (raisedWord) {
-            letters.sort(java.util.Comparator.comparingInt(glyph -> glyph[0]));
-            int count = 0, cursor = right;
-            for (int[] glyph : letters) {
-                if (glyph[0] > cursor + gap * .42f) break;
-                if (glyph[0] < cursor - gap * .18f) continue;
-                if (count < 2 && Math.abs(glyph[2] - maxY) > gap * .12f) continue;
-                cursor = glyph[1];
-                count++;
-                if (count >= 3 && cursor - left >= 3 * gap) return true;
-            }
-            return false;
-        }
-        for (int[] seed : letters) {
-            int count = 0, first = right, last = left;
-            for (int[] glyph : letters)
-                if (Math.abs(glyph[2] - seed[2]) <= gap * .22f) {
-                    count++;
-                    first = Math.min(first, glyph[0]);
-                    last = Math.max(last, glyph[1]);
-                }
-            if (count >= 3 && last - first >= gap * 3) return true;
-        }
-        return false;
-    }
-
     /** A staff mask must not turn a longer connected glyph into an eighth rest. */
-    private static boolean continuedRestTail(
+    static boolean continuedRestTail(
             byte[] gray, int width, int height, int left, int right, int end, float gap) {
         int above = Math.max(3, Math.round(gap * .5f)), below = Math.max(4, Math.round(gap * .65f));
         if (end - above < 0 || end + below >= height) return false;
@@ -4644,7 +3480,7 @@ final class SixteenthRestDetector {
         return false;
     }
 
-    private static boolean straightShafts(
+    static boolean straightShafts(
             byte[] gray,
             int width,
             int left,
@@ -4658,7 +3494,7 @@ final class SixteenthRestDetector {
         return straightShafts(gray, width, left, right, minY, maxY, line, top, gap, pair, null);
     }
 
-    private static boolean straightShafts(
+    static boolean straightShafts(
             byte[] gray,
             int width,
             int left,
@@ -4943,180 +3779,6 @@ final class SixteenthRestDetector {
         return maxY;
     }
 
-    /** A complete rest can interrupt a beam only when both printed shafts support that beam. */
-    private static boolean beamedVoiceAroundRest(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            int measure,
-            Staff staff,
-            int left,
-            int right,
-            int restTop,
-            int restBottom) {
-        float gap = staff.gap();
-        for (boolean above : new boolean[] {true, false}) {
-            ScoreNoteEvent before = null, after = null;
-            float beforeX = -1, afterX = width;
-            for (ScoreNoteEvent note : notes) {
-                if (note.measureIndex() != measure
-                        || note.staffIndex() != staff.index()
-                        || note.staffCount() != staff.count()
-                        || note.beamCount() < 1
-                        || (above
-                                ? note.pageY() * height < restTop + gap * .65f
-                                : note.pageY() * height > restBottom - gap * .65f)) continue;
-                float x =
-                        (region.left()
-                                        + note.positionInMeasure()
-                                                * (region.right() - region.left()))
-                                * width;
-                if (x < left - gap && x > beforeX) {
-                    before = note;
-                    beforeX = x;
-                }
-                if (x > right + gap && x < afterX) {
-                    after = note;
-                    afterX = x;
-                }
-            }
-            if (before == null || after == null || afterX - beforeX > gap * 18) continue;
-            int a = Math.round(beforeX + (above ? 1 : -1) * gap * .55f),
-                    b = Math.round(afterX + (above ? 1 : -1) * gap * .55f);
-            if (a < 0 || b >= width) continue;
-            int thickness = Math.max(3, Math.round(gap * .18f));
-            int top = Math.max(0, Math.round(above ? restTop - gap * 3 : restBottom + gap * .4f));
-            int bottom =
-                    Math.min(
-                            height - thickness - 1,
-                            Math.round(above ? restTop - gap * .4f : restBottom + gap * 3));
-            for (int y = top; y <= bottom; y++)
-                for (int end = Math.max(top, y - Math.round(gap));
-                        end <= Math.min(bottom, y + gap);
-                        end++) {
-                    if (!beamStemReaches(
-                                    gray,
-                                    width,
-                                    height,
-                                    a,
-                                    Math.min(y, Math.round(before.pageY() * height)),
-                                    Math.max(y, Math.round(before.pageY() * height)),
-                                    gap)
-                            || !beamStemReaches(
-                                    gray,
-                                    width,
-                                    height,
-                                    b,
-                                    Math.min(end, Math.round(after.pageY() * height)),
-                                    Math.max(end, Math.round(after.pageY() * height)),
-                                    gap)) continue;
-                    int ink = 0;
-                    for (int x = a; x <= b; x++) {
-                        int row = Math.round(y + (end - y) * (x - a) / (float) (b - a));
-                        int rows = 0;
-                        for (int dy = 0; dy < thickness; dy++)
-                            if ((gray[(row + dy) * width + x] & 255) < 170) rows++;
-                        if (rows == thickness) ink++;
-                    }
-                    if (ink < (b - a + 1) * .95f) continue;
-                    return true;
-                }
-        }
-        return false;
-    }
-
-    private static boolean beamStemReaches(
-            byte[] gray, int width, int height, int x, int top, int bottom, float gap) {
-        if (bottom >= height || bottom - top < gap * 2) return false;
-        for (int column = Math.max(0, x - 2); column <= Math.min(width - 1, x + 2); column++) {
-            int ink = 0;
-            for (int y = top; y <= bottom; y++) if ((gray[y * width + column] & 255) < 170) ink++;
-            if (ink >= (bottom - top + 1) * .9f) return true;
-        }
-        return false;
-    }
-
-    /** A displaced lower rest may accompany a moving, independently up-stemmed voice. */
-    private static boolean movingVoiceAbove(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            ScoreNoteEvent note,
-            float gap) {
-        return movingVoiceStem(gray, width, height, region, note, gap, true);
-    }
-
-    /** Printed upper stems connect a moving voice from a held whole note to its raised rest. */
-    private static boolean raisedQuarterAfterHeldVoice(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            int measure,
-            Staff staff,
-            int left,
-            int right,
-            int minY,
-            int maxY,
-            float gap) {
-        for (ScoreNoteEvent held : notes) {
-            if (held.measureIndex() != measure
-                    || held.staffIndex() != staff.index()
-                    || held.staffCount() != staff.count()
-                    || held.crossStaffBeam()
-                    || held.beamCount() != 0
-                    || held.unbeamedDurationBeats() < 4
-                    || (held.articulations() & NoteOrnament.GRACE) != 0) continue;
-            float
-                    hx =
-                            (region.left()
-                                            + held.positionInMeasure()
-                                                    * (region.right() - region.left()))
-                                    * width,
-                    hy = held.pageY() * height;
-            if (hx > left - gap * 2
-                    || left - hx > gap * 36
-                    || hy < maxY + gap * .4f
-                    || hy > maxY + gap * 4) continue;
-            boolean onset = false, tail = false;
-            int moving = 0;
-            float lastX = -100000;
-            for (ScoreNoteEvent n : notes) {
-                if (n.measureIndex() != measure
-                        || n.staffIndex() != staff.index()
-                        || n.staffCount() != staff.count()
-                        || n.crossStaffBeam()
-                        || n.beamCount() < 1
-                        || n.beamCount() > 3
-                        || (n.articulations() & NoteOrnament.GRACE) != 0) continue;
-                float
-                        x =
-                                (region.left()
-                                                + n.positionInMeasure()
-                                                        * (region.right() - region.left()))
-                                        * width,
-                        y = n.pageY() * height;
-                if (x < hx - gap
-                        || x >= left - gap * .4f
-                        || y > hy - gap * .4f
-                        || y < minY - gap
-                        || PrintedStemDirection.detect(gray, width, height, x, y, gap) != 1)
-                    continue;
-                if (Math.abs(x - lastX) < gap * .5f) continue;
-                moving++;
-                lastX = x;
-                onset |= Math.abs(x - hx) <= gap;
-                tail |= left - x <= gap * 3;
-            }
-            if (moving >= 2 && onset && tail) return true;
-        }
-        return false;
-    }
-
     /** A full attached beam independently identifies a moving voice below a separate rest. */
     private static boolean connectedUpStemVoice(
             byte[] gray,
@@ -5226,7 +3888,7 @@ final class SixteenthRestDetector {
         return movingVoiceStem(gray, width, height, region, note, gap, false, quarterBudget);
     }
 
-    private static boolean movingVoiceStem(
+    static boolean movingVoiceStem(
             byte[] gray,
             int width,
             int height,
@@ -5237,7 +3899,7 @@ final class SixteenthRestDetector {
         return movingVoiceStem(gray, width, height, region, note, gap, upward, null);
     }
 
-    private static boolean movingVoiceStem(
+    static boolean movingVoiceStem(
             byte[] gray,
             int width,
             int height,
@@ -6468,75 +5130,6 @@ final class SixteenthRestDetector {
         }
 
         return sum / Math.max(1, n);
-    }
-
-    /** Two real attached down-stemmed heads can follow or precede a complete displaced rest. */
-    private static boolean adjacentBeamedVoice(
-            byte[] gray,
-            int width,
-            int height,
-            MeasureRegion region,
-            List<ScoreNoteEvent> notes,
-            int measure,
-            Staff staff,
-            int left,
-            int right,
-            int restTop) {
-        float gap = staff.gap();
-        for (ScoreNoteEvent first : notes) {
-            if (first.measureIndex() != measure
-                    || first.staffIndex() != staff.index()
-                    || first.staffCount() != staff.count()
-                    || first.crossStaffBeam()
-                    || first.beamCount() < 1
-                    || first.beamCount() > 2
-                    || (first.articulations() & NoteOrnament.GRACE) != 0
-                    || first.pageY() * height >= restTop - gap * .65f) continue;
-            float x =
-                    (region.left() + first.positionInMeasure() * (region.right() - region.left()))
-                            * width;
-            int side = x > right + gap * .65f ? 1 : x < left - gap * .65f ? -1 : 0;
-            if (side == 0 || Math.min(Math.abs(x - left), Math.abs(x - right)) > gap * 26) continue;
-            int direction =
-                    first.stemDirection() != 0
-                            ? first.stemDirection()
-                            : PrintedStemDirection.detect(
-                                    gray, width, height, x, first.pageY() * height, gap);
-            if (direction != -1) continue;
-            for (ScoreNoteEvent second : notes) {
-                if (second == first
-                        || second.measureIndex() != measure
-                        || second.staffIndex() != staff.index()
-                        || second.staffCount() != staff.count()
-                        || second.crossStaffBeam()
-                        || second.beamCount() != first.beamCount()
-                        || (second.articulations() & NoteOrnament.GRACE) != 0
-                        || second.pageY() * height >= restTop - gap * .65f) continue;
-                float ox =
-                        (region.left()
-                                        + second.positionInMeasure()
-                                                * (region.right() - region.left()))
-                                * width;
-                if (side == 1 ? ox <= right + gap * .65f : ox >= left - gap * .65f) continue;
-                int otherDirection =
-                        second.stemDirection() != 0
-                                ? second.stemDirection()
-                                : PrintedStemDirection.detect(
-                                        gray, width, height, ox, second.pageY() * height, gap);
-                if (otherDirection != -1) continue;
-                if (PrintedTupletBeamOwner.connectedHeads(
-                        gray,
-                        width,
-                        height,
-                        Math.min(x, ox),
-                        (x < ox ? first.pageY() : second.pageY()) * height,
-                        Math.max(x, ox),
-                        (x < ox ? second.pageY() : first.pageY()) * height,
-                        gap,
-                        -1)) return true;
-            }
-        }
-        return false;
     }
 
     /** One optional invocation, with no authority beyond its actual caller descriptors. */

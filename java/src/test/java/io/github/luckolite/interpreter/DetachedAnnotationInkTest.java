@@ -197,7 +197,7 @@ public final class DetachedAnnotationInkTest {
     }
 
     private boolean raisedWord() {
-        return SixteenthRestDetector.raisedEighthRestInitial(gray, W, H, 150, 171, 60, 85, 18);
+        return FlaggedRestContourEvidence.raisedEighthRestInitial(gray, W, H, 150, 171, 60, 85, 18);
     }
 
     private void raisedWordNeighbors() {

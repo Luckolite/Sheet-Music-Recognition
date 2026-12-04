@@ -219,18 +219,36 @@ public final class TabFretRaster {
                     minY = Math.min(minY, py);
                     maxY = Math.max(maxY, py);
                     edge |= px == 0 || py == 0 || px == cw - 1 || py == ch - 1;
-                    int source = (c.top() + py) * w + c.left() + px;
-                    if (px > 0) end = enqueueLight(clean, source - 1, p - 1, seen, queue, end);
-                    if (px + 1 < cw) end = enqueueLight(clean, source + 1, p + 1, seen, queue, end);
-                    if (py > 0) end = enqueueLight(clean, source - w, p - cw, seen, queue, end);
-                    if (py + 1 < ch) end = enqueueLight(clean, source + w, p + cw, seen, queue, end);
+                    if (TabRasterSourcePolicy.STRIDED_FRET_COUNTER) {
+                        int source = (c.top() + py) * w + c.left() + px;
+                        if (px > 0) end = enqueueLight(clean, source - 1, p - 1, seen, queue, end);
+                        if (px + 1 < cw) end = enqueueLight(clean, source + 1, p + 1, seen, queue, end);
+                        if (py > 0) end = enqueueLight(clean, source - w, p - cw, seen, queue, end);
+                        if (py + 1 < ch) end = enqueueLight(clean, source + w, p + cw, seen, queue, end);
+                    } else {
+                        for (int d : new int[] {-1, 1, -cw, cw}) {
+                            int next = p + d;
+                            if (next < 0 || next >= seen.length
+                                    || Math.abs(next % cw - px) + Math.abs(next / cw - py) != 1
+                                    || seen[next]) continue;
+                            if ((clean[(c.top() + next / cw) * w + c.left() + next % cw] & 255) >= 160) {
+                                seen[next] = true;
+                                queue[end++] = next;
+                            }
+                        }
+                    }
                 }
                 if (!edge
                         && area > cw * ch * .15f
                         && maxY - minY > ch * .5f
                         && sumY / (float) area > ch * .38f
-                        && sumY / (float) area < ch * .62f
-                        && ++holes > 1) return false;
+                        && sumY / (float) area < ch * .62f) {
+                    if (TabRasterSourcePolicy.STRIDED_FRET_COUNTER) {
+                        if (++holes > 1) return false;
+                    } else {
+                        holes++;
+                    }
+                }
             }
         return holes == 1;
     }
@@ -266,7 +284,8 @@ public final class TabFretRaster {
             byte[] gray, int width, int height, List<TablatureDecoder.Staff> tabs,
             List<TablatureDecoder.Word> words, PortableOcr.Inference inference) throws Exception {
         byte[] cleaned = null;
-        List<FretShape> known = null;
+        List<FretShape> known;
+        if (TabRasterSourcePolicy.USE_SHAPE_FALLBACK) known = null;
         var result = new ArrayList<>(tabs);
         for (int index = 0; index < tabs.size(); index++) {
             var staff = tabs.get(index);
@@ -285,7 +304,8 @@ public final class TabFretRaster {
                     readings.merge(split.crops().get(i), split.digits().get(i),
                             (old, next) -> old.equals(next) ? old : "");
             }
-            List<FretShape> splitShapes = null;
+            List<FretShape> splitShapes;
+            if (TabRasterSourcePolicy.USE_SHAPE_FALLBACK) splitShapes = null;
             for (var crop : crops) {
                 float margin = staff.gap() * .2f;
                 if (frets.stream().anyMatch(fret -> fret.string() == crop.string()
@@ -297,7 +317,7 @@ public final class TabFretRaster {
                     value = openFret(cleaned, width, crop) ? "0"
                             : isolatedFret(cleaned, gray, width, height, crop, inference);
                 }
-                if (value.isEmpty() && inference == null) {
+                if (TabRasterSourcePolicy.USE_SHAPE_FALLBACK && value.isEmpty() && inference == null) {
                     if (unbarred && splits.size() >= 2) {
                         if (splitShapes == null) splitShapes = splitFretShapes(readings, cleaned, width);
                         value = matchFretShape(splitShapes, cleaned, width, crop, true);

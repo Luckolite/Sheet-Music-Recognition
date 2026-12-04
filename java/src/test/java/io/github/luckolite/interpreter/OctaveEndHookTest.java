@@ -103,7 +103,7 @@ public class OctaveEndHookTest {
             for (int y = top; y < top + 5; y++)
                 for (int x = 366; x <= 368; x++) gray[y * W + x] = 0;
         var hook =
-                OctaveMarkDetector.class.getDeclaredMethod(
+                OctaveDashInk.class.getDeclaredMethod(
                         "displacedDownwardDottedHook",
                         byte[].class,
                         int.class,

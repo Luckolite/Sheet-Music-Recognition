@@ -3718,6 +3718,30 @@
       "reviewed_source_state": "Android-only adapter and original instrumentation test; outside standalone Java core source set.",
       "review_note": "Package-only Apache-2.0 port. Resource ownership changes only; no model, text inference, cache identity, clock or native record layout changes."
     },
+    "DenseTieArcProfile.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/DenseTieArcProfile.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DenseTieArcProfile.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared tie path shape and profile evidence.",
+      "source_sha256": "a76fc85dcab3eeb502278aa44683b7cc5634aec540b138e2445c98520d5a414e",
+      "source_normalized_sha256": "a76fc85dcab3eeb502278aa44683b7cc5634aec540b138e2445c98520d5a414e",
+      "standalone_sha256": "ba72567b5051e0bbd5dc7d6055251ca478680d4edfede1b60a2a03de6d99f04b",
+      "standalone_normalized_sha256": "ba72567b5051e0bbd5dc7d6055251ca478680d4edfede1b60a2a03de6d99f04b"
+    },
+    "DenseTieArcProof.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/DenseTieArcProof.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DenseTieArcProof.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared dense tie frontier proof, preserving each existing raster scan and frontier implementation.",
+      "source_sha256": "176fb42d14de87068a64ad2df13bdf1de9c5c150f5c43c640f569346f38bba93",
+      "source_normalized_sha256": "176fb42d14de87068a64ad2df13bdf1de9c5c150f5c43c640f569346f38bba93",
+      "standalone_sha256": "c836e94315605858d436701b70159c63aedb37384456c0058ee3a73d36402c47",
+      "standalone_normalized_sha256": "c836e94315605858d436701b70159c63aedb37384456c0058ee3a73d36402c47"
+    },
     "DenseTieArcContinuity.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DenseTieArcContinuity.java",
       "source_sha256": "119ef7d25bf3bae8c2d942857516770df6c39b4992798dc016bf9905c6adf724",
@@ -6690,6 +6714,54 @@
       "standalone_normalized_sha256": "51514887e720f1fa961b8746d4014cdeac2189343cefcb20fb6f078bb449bedc",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
     },
+    "OctaveDashInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDashInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveDashInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared physical octave ribbon hook and tail raster evidence.",
+      "source_sha256": "bfb4977b4d08cd44d8ec3892eaca0d35fb9dbce3e4ef61071172844f4219bb6f",
+      "source_normalized_sha256": "bfb4977b4d08cd44d8ec3892eaca0d35fb9dbce3e4ef61071172844f4219bb6f",
+      "standalone_sha256": "e83f63019a8c0513d8e94aaf6e9eb7fc7cddef43f7dd27a440fa1d1d55ed8a67",
+      "standalone_normalized_sha256": "e83f63019a8c0513d8e94aaf6e9eb7fc7cddef43f7dd27a440fa1d1d55ed8a67"
+    },
+    "OctaveDottedRibbonInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDottedRibbonInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveDottedRibbonInk.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared octave ribbon dots and component geometry.",
+      "source_sha256": "b72671dd8117e20adcc96ced12c7dfafc2a500c3d05158461fec8b9b8e9696cb",
+      "source_normalized_sha256": "b72671dd8117e20adcc96ced12c7dfafc2a500c3d05158461fec8b9b8e9696cb",
+      "standalone_sha256": "74538e1253a62e8ac01f76d1fca258b5aa5cb107767c0a261e1a0c82163d469d",
+      "standalone_normalized_sha256": "74538e1253a62e8ac01f76d1fca258b5aa5cb107767c0a261e1a0c82163d469d"
+    },
+    "OctaveMarkInkEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkInkEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveMarkInkEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared paper, prose and source-ink evidence for printed octave marks.",
+      "source_sha256": "5e68d75a3a2ddf85d214f51b51bf527718949f166db227604e6e6b28656e3e33",
+      "source_normalized_sha256": "5e68d75a3a2ddf85d214f51b51bf527718949f166db227604e6e6b28656e3e33",
+      "standalone_sha256": "d86a3e16c7d0efe66a8c21613a3283b4dccb988cea76c2eef2034b468e25482c",
+      "standalone_normalized_sha256": "d86a3e16c7d0efe66a8c21613a3283b4dccb988cea76c2eef2034b468e25482c"
+    },
+    "OctaveMarkInkPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkInkPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveMarkInkPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time choices preserve the existing paired direct dot scan and standalone displaced-hook reads.",
+      "source_sha256": "1e7c6e4a0b4fc6fef46d250efc1312a5d79481a878fe7b8bb0932c1898e59d3f",
+      "source_normalized_sha256": "1e7c6e4a0b4fc6fef46d250efc1312a5d79481a878fe7b8bb0932c1898e59d3f",
+      "standalone_sha256": "65cb73be37cc01d4316a537c12fe5eef039d0b8f745ceacf4ddf52c72fd371a1",
+      "standalone_normalized_sha256": "65cb73be37cc01d4316a537c12fe5eef039d0b8f745ceacf4ddf52c72fd371a1"
+    },
     "OctaveMarkDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkDetector.java",
       "source_sha256": "5aebf9ea8f430f77dc8834b33335277fd41f4ee0f1e1f0d25d0c97bda8e85605",
@@ -8646,13 +8718,15 @@
     "PrintedRestFrameTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedRestFrameTest.java",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/PrintedRestFrameTest.java",
-      "source_sha256": "e21076278b5b560a787582c5da6e17a15a7434128de2e4b74d81f6825874d438",
-      "source_normalized_sha256": "4e7d0ce6a3e4fa925b6e16b26a6b18e38090e959b47bcb951881066142bff527",
-      "standalone_sha256": "926fa48ccb075428e732b3e9713c9e709a17bee385bb373b668df2ec362f22cf",
+      "source_sha256": "59f9c1fd411333c8256a8acb74b94fac12d34536427cc7e470d39928b8998b49",
+      "source_normalized_sha256": "59f9c1fd411333c8256a8acb74b94fac12d34536427cc7e470d39928b8998b49",
+      "standalone_sha256": "83211914afc4073ab00cfaa951ea814e442e1fa974a7611671ccf66663e59931",
       "license": "Apache-2.0",
       "recognition92_r2_review_note": "Recognition92 R2: a tracked rest frame is eligible for the unchanged independent raw-flat proof only when every source column stays within its OWN seed top/bottom .15gap and gap .05gap. Material center/far-edge deformation retains its track. Original public curved-track oracle and eleven flat-rule originals remain unchanged; four independent original guard cases appended. No model, dependency, Guide291/audio97, native manifest or record-layout change.",
-      "reviewed_app_commit": "13554e99115728c0bfa9b405aa78f044b617aefa",
-      "reviewed_app_state": "Compatible recognition92 batch committed; cumulative matched rollout deferred during active goal."
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_app_state": "Compatible recognition92 batch committed; cumulative matched rollout deferred during active goal.",
+      "parallel_interpreter_review": "Direct fixture call retargeted to shared rest frame evidence.",
+      "standalone_normalized_sha256": "83211914afc4073ab00cfaa951ea814e442e1fa974a7611671ccf66663e59931"
     },
     "PrintedRuleCrossingBeamPath.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRuleCrossingBeamPath.java",
@@ -11694,6 +11768,54 @@
       "reviewed_app_commit": "28889c6160420f03f1ce778e652db95fef25b034",
       "reviewed_app_state": "Reviewed recognition111 source committed; cumulative matched rollout deferred during active goal."
     },
+    "CompoundShortRestEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CompoundShortRestEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CompoundShortRestEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared joined short rest glyph and quarter-contact ownership.",
+      "source_sha256": "dc07770b9d2aa7f72f67ea109485812844139b09621c96891c6032640c7d8e1a",
+      "source_normalized_sha256": "dc07770b9d2aa7f72f67ea109485812844139b09621c96891c6032640c7d8e1a",
+      "standalone_sha256": "a5728bc64dfd6d0dc5cef199e13eb7de852cc53571c501a979d03541c9f59f23",
+      "standalone_normalized_sha256": "a5728bc64dfd6d0dc5cef199e13eb7de852cc53571c501a979d03541c9f59f23"
+    },
+    "FlaggedRestContourEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/FlaggedRestContourEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FlaggedRestContourEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared flagged rest contour evidence.",
+      "source_sha256": "6d88f35a92313af181e85e3bab756478eb48046644b655ae00bcaf9eea13d8fc",
+      "source_normalized_sha256": "6d88f35a92313af181e85e3bab756478eb48046644b655ae00bcaf9eea13d8fc",
+      "standalone_sha256": "8c0822d2fac874218b24cb13be3eeb081abe6c61be2d594aa596c903f9a4ce21",
+      "standalone_normalized_sha256": "8c0822d2fac874218b24cb13be3eeb081abe6c61be2d594aa596c903f9a4ce21"
+    },
+    "PrintedRestFrameEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestFrameEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRestFrameEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared printed staff-frame recovery around short rests.",
+      "source_sha256": "56e2d22c0314e76c644ee9f686329d1d128e8321f9f4dd9fd55d312d125db61c",
+      "source_normalized_sha256": "56e2d22c0314e76c644ee9f686329d1d128e8321f9f4dd9fd55d312d125db61c",
+      "standalone_sha256": "a8d3f8971e944745814e2f79c2a7e00810ab223787d63a31fbfa81afd6114978",
+      "standalone_normalized_sha256": "a8d3f8971e944745814e2f79c2a7e00810ab223787d63a31fbfa81afd6114978"
+    },
+    "ShortRestVoiceEvidence.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShortRestVoiceEvidence.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShortRestVoiceEvidence.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared adjacent voice ownership at short rest glyphs.",
+      "source_sha256": "5a418eee93b7b32f827872da4f86642d42708e54d7c1d0d01a01efcc05f04a55",
+      "source_normalized_sha256": "5a418eee93b7b32f827872da4f86642d42708e54d7c1d0d01a01efcc05f04a55",
+      "standalone_sha256": "45f40d1e3d55117da46fa9f562948b1be8c1dd2c4e601f577d277687e3760638",
+      "standalone_normalized_sha256": "45f40d1e3d55117da46fa9f562948b1be8c1dd2c4e601f577d277687e3760638"
+    },
     "SixteenthRestDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/SixteenthRestDetector.java",
       "source_sha256": "f9bd53e9c1d40e91f3abbde21d657ca95e23af534639fcdef9aaa5f1fc80ae9c",
@@ -12106,20 +12228,34 @@
       "review_note": "Reviewed labelled bend/bar arrow ownership, fractional pitch encoding, explicit strum ranks and recognition86; original synthetic regressions. Java helpers differ only by package where applicable. Existing guide291 physical layout and legacy integer effect semantics preserved. No private score, weights or third-party dependency changes.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabEffect.java"
     },
+    "TabRasterSourcePolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabRasterSourcePolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabRasterSourcePolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time choices preserve each build\u2019s cleaning, fret counter scan and inference-free shape supplementation.",
+      "source_sha256": "05a51e6fab4b65ad59d2c981db6a254c151173c9198ecd433b5cc851ced56da8",
+      "source_normalized_sha256": "05a51e6fab4b65ad59d2c981db6a254c151173c9198ecd433b5cc851ced56da8",
+      "standalone_sha256": "685a5ad8446467614e2fc22020ba92d713b1305fa2e48401b1798b94897df608",
+      "standalone_normalized_sha256": "685a5ad8446467614e2fc22020ba92d713b1305fa2e48401b1798b94897df608"
+    },
     "TabFretRaster.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabFretRaster.java",
-      "source_sha256": "5a9a27de94981c2e750c9582b75b67c0a7ac016fa58704f698278d0d1d44a51a",
-      "reviewed_app_commit": "f976eec8bc8c5f07ae7a775fb9b62af5aeafaf24",
-      "source_normalized_sha256": "48b5f85075795e87dae19a5c913efef9c63faf10dc2763b6aaa7db41856d943d",
+      "source_sha256": "9b6a37191a12c8db8f3fb1c43dfd38307fd4c85720500ee82913e713f707c774",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "source_normalized_sha256": "9b6a37191a12c8db8f3fb1c43dfd38307fd4c85720500ee82913e713f707c774",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabFretRaster.java",
       "license": "Apache-2.0",
-      "standalone_sha256": "dd3495864696f3390a1c56d2ce97fe7c395f41131a71de2f4fc344581d56b567",
+      "standalone_sha256": "1f9f9053d1e92051b06dda128cd8792ea2cd03e3c913f390135ba55c2777757f",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Reviewed global text/source-owner repair and original regressions; see docs/audited-ownership-repairs.md. Package-only Java port, except public timeline visibility and the pure written-tie helper API name/visibility. Existing models and record layouts are unchanged.",
       "standalone_tab_fret_recovery_review": {
         "reviewed_app_commit": "dcf4b12de8c68354dadbe919a2cc6e3615a83bb1",
         "scope": "Exact shared recovery code binds isolated standalone fret crops and preserves compact and paired notation."
-      }
+      },
+      "parallel_interpreter_review": "Namespace-identical fret raster with the existing indexed standalone counter and source-specific shape fallback preserved.",
+      "standalone_normalized_sha256": "1f9f9053d1e92051b06dda128cd8792ea2cd03e3c913f390135ba55c2777757f"
     },
     "TabGestureMarks.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabGestureMarks.java",
@@ -12198,12 +12334,14 @@
     },
     "TabRhythmContinuations.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabRhythmContinuations.java",
-      "source_sha256": "b57ee1524f0cfa233db3ebf0572c223609d3a92fbc37cf80953390f213497027",
-      "reviewed_app_commit": "45e2ac2fae5c5cdbda4f83f78bf1c71731bccac9",
-      "source_normalized_sha256": "388c103234b34ce7bd95f45e1d17aa9223347d0951e8f7664ad2c4e9d29f4a75",
+      "source_sha256": "4e6bf0dc7119763e349c44f243c3e86a724b499ff48820ebb797dd6d578c9618",
+      "reviewed_app_commit": "7ca573b11fb9202ab7e060ba6f1614f9babe93a3",
+      "source_normalized_sha256": "4e6bf0dc7119763e349c44f243c3e86a724b499ff48820ebb797dd6d578c9618",
       "reviewed_source_state": "App941 /1.18.468; complete package-adapted AOSP source parity for the tab tie repair.",
-      "standalone_sha256": "4384d83cb1f37a981e79084e2bdd65722b69aff4460fcd350f0d7496bc76fbdc",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabRhythmContinuations.java"
+      "standalone_sha256": "56d80c86f99fc952073acdbcbfaf4f4f110be8f57359a649d170008492c05b9f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TabRhythmContinuations.java",
+      "parallel_interpreter_review": "Namespace-identical continuation and tie recognition. The eager and deferred cleaning routes retain their prior deployment behavior.",
+      "standalone_normalized_sha256": "56d80c86f99fc952073acdbcbfaf4f4f110be8f57359a649d170008492c05b9f"
     },
     "TabTempo.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TabTempo.java",
