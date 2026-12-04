@@ -19,33 +19,37 @@ def fault_instrumented_copies(raw, raw_calls):
     """Replace only verification IO and dictionary IO in an isolated test copy."""
     text = raw.decode('utf-8')
     calls = raw_calls.decode('utf-8')
-    verifier = re.search(r'    static String verify\(.*?\n    }\n', calls, re.S)
-    if verifier is None:
+    verifiers = list(re.finditer(
+        r'^    static String verify\(String path, Set<String> allowed\) throws Exception \{\r?\n'
+        r'(?P<body>.*?)^    }\r?$', calls, re.M | re.S))
+    if len(verifiers) != 1:
         raise AssertionError('Checksum verifier boundary must be unique')
-    original_verify = verifier.group(0)
+    original_verify = verifiers[0].group('body')
     if 'Unrecognized OCR artifact checksum' not in original_verify:
         raise AssertionError('Only the known verifier body may be replaced')
-    verify_hook = ('    static String verify(String path, java.util.Set<String> allowed) throws Exception {\n'
-                   '        return ai.onnxruntime.FakeOrt.verify(path, allowed);\n'
-                   '    }\n')
+    newline = '\r\n' if original_verify.endswith('\r\n') else '\n'
+    verify_hook = '        return ai.onnxruntime.FakeOrt.verify(path, allowed);' + newline
     dictionary = re.compile(
-        r'java\.nio\.file\.Files\.readAllLines\(\s*'
-        r'new java\.io\.File\(recognizerPath\s*\+\s*"\.dictionary"\)\.toPath\(\),\s*'
-        r'java\.nio\.charset\.StandardCharsets\.UTF_8\)')
-    matches = list(dictionary.finditer(text))
+        r'^    static List<String> readDictionary\(String path\) throws java\.io\.IOException \{\s*'
+        r'return List\.copyOf\((?P<io>java\.nio\.file\.Files\.readAllLines\(\s*'
+        r'new java\.io\.File\(path\)\.toPath\(\),\s*'
+        r'java\.nio\.charset\.StandardCharsets\.UTF_8\))\);', re.M)
+    matches = list(dictionary.finditer(calls))
     if len(matches) != 1:
         raise AssertionError('Only one dictionary IO expression may be replaced')
-    original_dictionary = matches[0].group(0)
-    dictionary_hook = ('ai.onnxruntime.FakeOrt.readDictionary(recognizerPath + ".dictionary", '
+    original_dictionary = matches[0].group('io')
+    dictionary_hook = ('ai.onnxruntime.FakeOrt.readDictionary(path, '
                        'java.nio.charset.StandardCharsets.UTF_8)')
     load = 'System.load(library);'
     load_hook = 'ai.onnxruntime.FakeOrt.events.add("load:" + library);'
     if text.count(load) != 1:
         raise AssertionError('Native library loading must have one entry point')
-    instrumented = text.replace(original_dictionary, dictionary_hook, 1).replace(load, load_hook, 1)
-    instrumented_calls = calls.replace(original_verify, verify_hook, 1)
-    restored = instrumented.replace(dictionary_hook, original_dictionary, 1).replace(load_hook, load, 1)
-    restored_calls = instrumented_calls.replace(verify_hook, original_verify, 1)
+    instrumented = text.replace(load, load_hook, 1)
+    instrumented_calls = (calls.replace(original_verify, verify_hook, 1)
+                          .replace(original_dictionary, dictionary_hook, 1))
+    restored = instrumented.replace(load_hook, load, 1)
+    restored_calls = (instrumented_calls.replace(verify_hook, original_verify, 1)
+                      .replace(dictionary_hook, original_dictionary, 1))
     if restored.encode('utf-8') != raw or restored_calls.encode('utf-8') != raw_calls:
         raise AssertionError('Reversing the test hooks must restore both exact source files')
     return instrumented.encode('utf-8'), instrumented_calls.encode('utf-8')
