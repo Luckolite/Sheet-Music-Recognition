@@ -108,22 +108,23 @@ final class OcrDetectedRegions {
                 for (int yy = Math.max(0, y - 1); yy <= Math.min(mh - 1, y + 1); yy++)
                     for (int xx = Math.max(0, x - 1); xx <= Math.min(mw - 1, x + 1); xx++) {
                         int next = yy * mw + xx;
+                        int bucket;
+                        long bit;
                         if (PACKS_DETECTOR_MASK) {
-                            int bucket = next >>> 6;
-                            long bit = 1L << next;
-                            if ((packed[bucket] & bit) == 0) continue;
-                            packed[bucket] ^= bit;
-                        } else {
-                            if (!sparse.get(next)) continue;
-                            sparse.clear(next);
+                            bucket = next >>> 6;
+                            bit = 1L << next;
                         }
-                        if (tail == queue.length) {
-                            int capacity = tail >= DENSE_COMPONENT_QUEUE
-                                    ? (PACKS_DETECTOR_MASK ? foreground : cells)
-                                    : Math.min(PACKS_DETECTOR_MASK ? foreground : cells, tail * 2);
-                            queue = Arrays.copyOf(queue, capacity);
+                        if (PACKS_DETECTOR_MASK ? (packed[bucket] & bit) != 0 : sparse.get(next)) {
+                            if (PACKS_DETECTOR_MASK) packed[bucket] ^= bit;
+                            else sparse.clear(next);
+                            if (tail == queue.length) {
+                                int capacity = tail >= DENSE_COMPONENT_QUEUE
+                                        ? (PACKS_DETECTOR_MASK ? foreground : cells)
+                                        : Math.min(PACKS_DETECTOR_MASK ? foreground : cells, tail * 2);
+                                queue = Arrays.copyOf(queue, capacity);
+                            }
+                            queue[tail++] = next;
                         }
-                        queue[tail++] = next;
                     }
             }
             if (tail >= 3 && r - l >= 2 && b - t >= 2) {

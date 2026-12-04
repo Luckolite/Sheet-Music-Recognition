@@ -15688,13 +15688,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OcrDetectedRegions.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OcrDetectedRegions.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
+      "reviewed_app_commit": "2a467aff37f6d5b4e6ed22d961ff2bd2bd1fd07f",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared detector component traversal source with existing BitSet and packed mask choices.",
-      "source_sha256": "7dfd84687307a673489d23bc8ad0472ae2e9241069f5ed9203fe00af7cb3cc92",
-      "source_normalized_sha256": "7dfd84687307a673489d23bc8ad0472ae2e9241069f5ed9203fe00af7cb3cc92",
-      "standalone_sha256": "ce8165ae2c19cd7a98a9d0cd49a3f38cea88e017bfa4b04859fb56e2e9d0b4fe",
-      "standalone_normalized_sha256": "ce8165ae2c19cd7a98a9d0cd49a3f38cea88e017bfa4b04859fb56e2e9d0b4fe"
+      "parallel_interpreter_review": "Shared detector-region scans with original FIFO branch form, BitSet and packed mask paths.",
+      "source_sha256": "803090662f67781774ecd529c729af04b08046668562b542d20098e786677d14",
+      "source_normalized_sha256": "803090662f67781774ecd529c729af04b08046668562b542d20098e786677d14",
+      "standalone_sha256": "4b7f5260ab95298beb039d7d8479944de7285a5b085666c8708085ab0565f373",
+      "standalone_normalized_sha256": "4b7f5260ab95298beb039d7d8479944de7285a5b085666c8708085ab0565f373"
     },
     "PrintedDirectionOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionOwnership.java",
