@@ -32,6 +32,80 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
      * A printed rest occupies one rhythmic slot just as a chord attack does. Virtual events are
      * used only for grouping and never returned as sounding notes.
      */
+    /** Use the literal rest and both bracket arms to bind three equal eighth-note slots. */
+    private static List<ScoreNoteEvent> markHookedRestTriplets(
+            List<ScoreNoteEvent> marked, int noteCount, List<ScoreRestEvent> rests,
+            List<Integer> restIndices, List<MeasureRegion> measures, byte[] gray, byte[] source,
+            int width, int height) {
+        List<ScoreNoteEvent> result = marked;
+        for (int slot = 0; slot < restIndices.size(); slot++) {
+            var rest = rests.get(restIndices.get(slot));
+            int m = rest.measureIndex();
+            if (rest.durationBeats() != .5 || rest.staffCount() != 1 || m < 0 || m >= measures.size()
+                    || result.get(noteCount + slot).tupletDivisor() != 1) continue;
+            int left = -1, right = -1;
+            float position = rest.positionInMeasure(), low = -1, high = 2;
+            for (int i = 0; i < noteCount; i++) {
+                var note = result.get(i);
+                if (note.measureIndex() != m || note.staffIndex() != rest.staffIndex()
+                        || note.staffCount() != rest.staffCount()) continue;
+                float x = note.positionInMeasure();
+                if (x > low && x <= position) { left = i; low = x; }
+                if (x < high && x >= position) { right = i; high = x; }
+            }
+            if (left < 0 || right < 0 || left == right || Math.min(position - low, high - position) <= .018f)
+                continue;
+            var a = result.get(left);
+            var b = result.get(right);
+            if (!canShareEighthRestBracket(a) || !canShareEighthRestBracket(b)) continue;
+            boolean conflict = false;
+            for (int i = 0; i < noteCount && !conflict; i++) {
+                var note = result.get(i);
+                conflict = i != left && i != right && sameVoice(a, note)
+                        && note.positionInMeasure() >= low - .012f
+                        && note.positionInMeasure() <= high + .012f;
+            }
+            for (var other : rests)
+                if (other != rest && other.measureIndex() == m && other.staffIndex() == rest.staffIndex()
+                        && other.positionInMeasure() > low && other.positionInMeasure() < high)
+                    conflict = true;
+            if (conflict) continue;
+            var bar = measures.get(m);
+            float gap = (bar.bottom() - bar.top()) * height / 8;
+            float x1 = width * (bar.left() + low * (bar.right() - bar.left()));
+            float x2 = width * (bar.left() + high * (bar.right() - bar.left()));
+            float top = height * Math.min(a.pageY(), b.pageY()), bottom = height * Math.max(a.pageY(), b.pageY());
+            boolean above = sharedRestBracket(gray, source, width, height, x1, x2, top, bottom, gap, 1);
+            boolean below = sharedRestBracket(gray, source, width, height, x1, x2, top, bottom, gap, -1);
+            if (above == below) continue;
+            if (result == marked) result = new ArrayList<>(marked);
+            result.set(left, a.withTupletRatio(3, 2));
+            result.set(right, b.withTupletRatio(3, 2));
+            result.set(noteCount + slot, result.get(noteCount + slot).withTupletRatio(3, 2));
+        }
+        return result;
+    }
+
+    private static boolean canShareEighthRestBracket(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.beamCount() == 1
+                && note.augmentationDots() == 0 && !note.crossStaffBeam()
+                && (note.articulations() & NoteOrnament.GRACE) == 0
+                && (note.tupletDivisor() == 1 || note.tupletDivisor() == 3 && note.tupletNormalNotes() == 2);
+    }
+
+    private static boolean sharedRestBracket(byte[] gray, byte[] source, int width, int height,
+            float x1, float x2, float top, float bottom, float gap, int side) {
+        var raw = HookedQuarterEighth.findRestBracket(source, width, height, x1, x2,
+                top, bottom, gap, side);
+        if (raw == null) return false;
+        var comparison = HookedQuarterEighth.findRestBracket(gray, width, height, x1, x2,
+                top, bottom, gap, side);
+        return comparison != null && Math.abs(raw.left() - comparison.left()) <= gap * .2f
+                && Math.abs(raw.right() - comparison.right()) <= gap * .2f
+                && Math.abs(raw.top() - comparison.top()) <= gap * .2f
+                && Math.abs(raw.bottom() - comparison.bottom()) <= gap * .2f;
+    }
+
     private static List<ScoreNoteEvent> markNestedSextuplets(
             List<ScoreNoteEvent> marked, int noteCount, List<ScoreRestEvent> rests,
             List<Integer> restIndices, List<MeasureRegion> measures,
@@ -147,6 +221,9 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                         printedStaffs);
         marked = markNestedSextuplets(marked, notes.size(), rests, restIndices, measures,
                 gray, sourceGray, width, height);
+        if (sourceGray != gray)
+            marked = markHookedRestTriplets(marked, notes.size(), rests, restIndices, measures,
+                    gray, sourceGray, width, height);
         List<ScoreRestEvent> scaled = new ArrayList<>(rests);
         for (int i = 0; i < restIndices.size(); i++) {
             int index = restIndices.get(i);
@@ -1633,7 +1710,13 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             var a = groups.get(i);
             var b = groups.get(i + 1);
             int first = a.indices().get(0), second = b.indices().get(0);
-            if (notes.get(first).tupletDivisor() == 3 && notes.get(second).tupletDivisor() == 3) continue;
+            if (notes.get(first).tupletDivisor() == 3 && notes.get(second).tupletDivisor() == 3) {
+                if (repairBracketFlag(score, notes, a, b, prepared, source, width, height)) {
+                    i++;
+                    changed = true;
+                }
+                continue;
+            }
             if (hookedPair(score, notes, a, b, prepared, source, width, height) == null) continue;
             notes.set(first, notes.get(first).withTupletRatio(3, 2));
             notes.set(second, notes.get(second).withTupletRatio(3, 2));
@@ -1641,6 +1724,43 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             changed = true;
         }
         return changed;
+    }
+
+    private static boolean repairBracketFlag(ScorePageInterpretation score, List<ScoreNoteEvent> notes,
+            Onset a, Onset b, byte[] gray, byte[] source, int width, int height) {
+        if (a.indices().size() != 1 || b.indices().size() != 1) return false;
+        var first = notes.get(a.indices().get(0));
+        var second = notes.get(b.indices().get(0));
+        int m = first.measureIndex(), stem = first.stemDirection();
+        if (!canShareEighthRestBracket(first) || !canShareEighthRestBracket(second)
+                || first.tupletNormalNotes() != 2 || second.tupletNormalNotes() != 2
+                || !sameVoice(first, second) || first.staffCount() != 1 || m < 0 || m >= score.measures().size()
+                || stem == 0 || stem != second.stemDirection()
+                || first.followingRestBeats() > 0 || second.leadingRestBeats() > 0)
+            return false;
+        var bar = score.measures().get(m);
+        float gap = (bar.bottom() - bar.top()) * height / 8;
+        float x1 = sourceX(bar, width, a), x2 = sourceX(bar, width, b);
+        float y1 = first.pageY() * height, y2 = second.pageY() * height;
+        var sourceA = BracketShafts.read(source, width, height, x1, y1, gap, stem);
+        var sourceB = BracketShafts.read(source, width, height, x2, y2, gap, stem);
+        if (!(sourceA == BracketShafts.Shape.BARE && sourceB == BracketShafts.Shape.FLAGGED
+                || sourceB == BracketShafts.Shape.BARE && sourceA == BracketShafts.Shape.FLAGGED)) return false;
+        boolean aBare = sourceA == BracketShafts.Shape.BARE;
+        var preparedBare = BracketShafts.read(gray, width, height, aBare ? x1 : x2, aBare ? y1 : y2, gap, stem);
+        var preparedFlag = BracketShafts.read(gray, width, height, aBare ? x2 : x1, aBare ? y2 : y1, gap, stem);
+        if (preparedBare != BracketShafts.Shape.BARE || preparedFlag == BracketShafts.Shape.BARE) return false;
+        var raw = HookedQuarterEighth.find(source, width, height, x1, x2,
+                Math.min(y1, y2), Math.max(y1, y2), gap, stem);
+        var match = HookedQuarterEighth.find(gray, width, height, x1, x2,
+                Math.min(y1, y2), Math.max(y1, y2), gap, stem);
+        if (raw == null || match == null || Math.abs(raw.left() - match.left()) > gap * .2f
+                || Math.abs(raw.right() - match.right()) > gap * .2f
+                || Math.abs(raw.top() - match.top()) > gap * .2f
+                || Math.abs(raw.bottom() - match.bottom()) > gap * .2f) return false;
+        int owner = (aBare ? a : b).indices().get(0);
+        notes.set(owner, notes.get(owner).withBeamAndStem(0, stem, ScoreNoteEvent.DURATION_QUARTER));
+        return true;
     }
 
     private record NumberedRail(SeparatedTripletRails.Rail source, SeparatedTripletRails.Rail prepared) {}

@@ -406,6 +406,8 @@ final class PrintedSlurPageCapture {
                         PrintedSlurOwners.Status.GEOMETRY_OWNED, joined.size(), Integer::sum);
         }
         if (sourceNotes != null) {
+            appendRepeatedSharpPhrases(
+                    physicalPage, frames, sourceNotes, gray, width, height, spans, candidates, statuses);
             var graceRoles = new CalibratedGraceSlurs(sourceNotes, gray, width, height);
             for (var observed : graceRoles.discover(frames)) {
                 var frame = observed.frame();
@@ -501,6 +503,66 @@ final class PrintedSlurPageCapture {
                 statuses,
                 false,
                 declined, pageEdges);
+    }
+
+    /** Recover complete bows whose middle head carries a repeated printed sharp. */
+    private static void appendRepeatedSharpPhrases(
+            int page, List<? extends Frame<?>> frames, List<ScoreNoteEvent> notes,
+            byte[] gray, int width, int height, List<ScoreSlurPages.Span> spans,
+            List<ScoreSlurPages.Span> candidates, Map<PrintedSlurOwners.Status, Integer> statuses) {
+        for (var frame : frames) {
+            var ordered = frame.heads().stream()
+                    .sorted(Comparator.comparingDouble(PrintedSlurOwners.Location::x)).toList();
+            for (int i = 1; i + 1 < ordered.size(); i++) {
+                var first = ordered.get(i - 1);
+                var middle = ordered.get(i);
+                var last = ordered.get(i + 1);
+                if (first.grace() || middle.grace() || last.grace()
+                        || first.owner() + 1 != middle.owner() || middle.owner() + 1 != last.owner()
+                        || first.staffIndex() != middle.staffIndex() || middle.staffIndex() != last.staffIndex()
+                        || first.staffCount() != middle.staffCount() || middle.staffCount() != last.staffCount())
+                    continue;
+                var a = notes.get(first.owner());
+                var b = notes.get(middle.owner());
+                var c = notes.get(last.owner());
+                if (a.measureIndex() != b.measureIndex() || b.measureIndex() != c.measureIndex()
+                        || a.beamCount() == 0 || b.beamCount() == 0 || c.beamCount() == 0
+                        || a.stemDirection() != -1 || b.stemDirection() != -1 || c.stemDirection() != -1)
+                    continue;
+                if (!repeatedSharp(a, b, c) && !repeatedSharp(b, c, a)) continue;
+                if (spans.stream().anyMatch(s -> ownsPhrase(s, first, last))
+                        || candidates.stream().anyMatch(s -> ownsPhrase(s, first, last))) continue;
+                float gap = frame.track().at(middle.x())[1];
+                if (!PrintedSlurOwners.headBody(gray, width, height, middle, gap)) continue;
+                var bow = DetachedPrintedBow.above(gray, width, height, frame.track(),
+                        first.x(), first.y(), last.x(), last.y(), gap);
+                if (bow == null) continue;
+                var binding = PrintedSlurOwners.bindPixelCells(
+                        "printed-page-" + page + "-repeated-sharp-phrase-" + first.owner(),
+                        page, bow, frame.heads(), gray, width, height, frame.track());
+                if (binding.span().isEmpty()) continue;
+                var span = binding.span().orElseThrow();
+                if (!ownsPhrase(span, first, last)) continue;
+                candidates.add(span);
+                statuses.merge(binding.status(), 1, Integer::sum);
+            }
+        }
+    }
+
+    private static boolean repeatedSharp(ScoreNoteEvent first, ScoreNoteEvent second, ScoreNoteEvent neighbor) {
+        return first.kind() == ScoreNoteEvent.Kind.PITCHED && second.kind() == ScoreNoteEvent.Kind.PITCHED
+                && neighbor.kind() == ScoreNoteEvent.Kind.PITCHED
+                && first.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_SHARP
+                && second.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_SHARP
+                && !second.tiedFromPrevious()
+                && first.diatonicPitchIdentity() == second.diatonicPitchIdentity()
+                && neighbor.diatonicPitchIdentity() != second.diatonicPitchIdentity();
+    }
+
+    private static boolean ownsPhrase(ScoreSlurPages.Span span, PrintedSlurOwners.Location start,
+            PrintedSlurOwners.Location end) {
+        return span.placement() == ScoreSlurSpan.Placement.ABOVE
+                && span.start().noteIndex() == start.owner() && span.end().noteIndex() == end.owner();
     }
 
     /** Recover isolated octave slurs hidden by connected ink in the whole-frame scan. */

@@ -392,6 +392,10 @@ public record ScoreNoteEvent(
     }
 
     ScoreNoteEvent withBeamAndStem(int beams, int direction) {
+        return withBeamAndStem(beams, direction, unbeamedDurationBeats);
+    }
+
+    ScoreNoteEvent withBeamAndStem(int beams, int direction, float unbeamedDuration) {
         return new ScoreNoteEvent(
                 measureIndex,
                 positionInMeasure,
@@ -403,7 +407,7 @@ public record ScoreNoteEvent(
                 augmentationDots,
                 beams,
                 writtenAccidental,
-                unbeamedDurationBeats,
+                unbeamedDuration,
                 tupletDivisor,
                 followingRestBeats,
                 articulations,

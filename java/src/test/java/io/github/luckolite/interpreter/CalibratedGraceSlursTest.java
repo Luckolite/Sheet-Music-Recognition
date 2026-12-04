@@ -163,6 +163,35 @@ public class CalibratedGraceSlursTest {
     }
 
     @Test
+    public void shortGraceProbeRejectsAClippedShaftAtTheRasterEdge() {
+        int width = 128, height = 100;
+        byte[] gray = new byte[width * height];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 69; y < height; y++)
+            Arrays.fill(gray, y * width + 52, y * width + 57, (byte) 0);
+        assertFalse(ShortDownstemGrace.proves(gray, width, height, 60, 67.6f, 10));
+    }
+
+    @Test
+    public void detachedPhraseRequiresTheWholeReturningBow() {
+        int width = 180, height = 130;
+        byte[] gray = new byte[width * height];
+        Arrays.fill(gray, (byte) 255);
+        for (int x = 43; x <= 124; x++) {
+            double t = (x - 43) / 81.0;
+            int y = (int) Math.round(60 + 6 * t - 72 * t * (1 - t));
+            for (int row = y - 1; row <= y + 1; row++) gray[row * width + x] = 20;
+        }
+        var track = StaffPitchTrack.fromVerifiedSamples(
+                List.of(new float[] {0, 120, 16}, new float[] {width - 1, 120, 16}));
+        assertNotNull(DetachedPrintedBow.above(gray, width, height, track, 40, 76, 126, 84, 16));
+        assertNull(DetachedPrintedBow.above(gray, width, height, track, 40, 76, 85, 76, 16));
+        for (int row = 32; row < 74; row++)
+            Arrays.fill(gray, row * width + 81, row * width + 90, (byte) 255);
+        assertNull(DetachedPrintedBow.above(gray, width, height, track, 40, 76, 126, 84, 16));
+    }
+
+    @Test
     public void upperShortBowUsesCompletePixelSupport() {
         recovers(true, 0, 3.5f);
     }

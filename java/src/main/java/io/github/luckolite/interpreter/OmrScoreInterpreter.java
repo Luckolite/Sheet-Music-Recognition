@@ -3056,6 +3056,16 @@ final class OmrScoreInterpreter {
                                 heads,
                                 accidentalGap))
                     writtenAccidental = ScoreNoteEvent.ACCIDENTAL_NATURAL;
+                if (!typedStackedAccidental && writtenAccidental == ScoreNoteEvent.ACCIDENTAL_NATURAL
+                        && writtenChoice.glyph() instanceof Component seed && !writtenChoice.ambiguous()
+                        && gray != annotationGray
+                        && !rawNaturalAtSeed(annotationGray, width, height, seed, head, accidentalGap)
+                        && completeRawSharpFromSeed(gray, width, height, localAccidentals, head, accidentalGap)
+                        && completeRawSharpFromSeed(annotationGray, width, height, localAccidentals,
+                                head, accidentalGap)) {
+                    writtenAccidental = ScoreNoteEvent.ACCIDENTAL_SHARP;
+                    writtenAccidentalChoices.put(head, writtenChoice.withAccidental(writtenAccidental));
+                }
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY && !writtenChoice.ambiguous()) {
                     var cross = staffBoundDoubleSharp(
                             labels, gray, annotationGray, width, height, measure, head, localPitch, heads);
@@ -4082,6 +4092,7 @@ final class OmrScoreInterpreter {
             withRests.set(i, note.withArticulations(marksAtHead));
         }
         markGraceHeads(labels, gray, width, height, joined, withRests);
+        markIsolatedDownstemGraces(gray, annotationGray, width, height, joined, withRests);
         List<CrossStaffBeamDetector.Head> beamHeads = new ArrayList<>();
         for (DetectedNote note : joined)
             beamHeads.add(
@@ -24012,6 +24023,35 @@ final class OmrScoreInterpreter {
                 if (principalStem == null || principalStem[2] != 1) continue;
             }
             events.set(i, asEngravedGrace(events.get(i), 1));
+        }
+    }
+
+    private static void markIsolatedDownstemGraces(byte[] gray, byte[] source, int width, int height,
+            List<DetectedNote> notes, List<ScoreNoteEvent> events) {
+        if (gray == null || source == null || gray == source) return;
+        for (int i = 0; i + 1 < notes.size(); i++) {
+            var grace = notes.get(i);
+            var event = events.get(i);
+            if ((event.articulations() & NoteOrnament.GRACE) != 0 || event.stemDirection() > 0) continue;
+            int next = adjacentGraceVoiceIndex(notes, i, 1);
+            if (next < 0) continue;
+            var principal = notes.get(next);
+            float gap = grace.staffGap;
+            float dx = principal.head.centerX - grace.head.centerX;
+            int graceWidth = grace.head.maxX - grace.head.minX + 1;
+            if (!sameGraceVoice(grace, principal) || event.beamCount() < 1 || event.beamCount() > 2
+                    || event.augmentationDots() != 0 || principal.event.beamCount() != 0
+                    || principal.event.unbeamedDurationBeats() != ScoreNoteEvent.DURATION_QUARTER
+                    || graceWidth > Math.ceil(gap) || grace.head.maxY - grace.head.minY + 1 > Math.ceil(gap * .87f)
+                    || grace.head.area > gap * gap * .65f || principal.head.area < grace.head.area * 1.65f
+                    || principal.head.maxX - principal.head.minX + 1 < graceWidth * 1.30f
+                    || dx < gap * 1.25f || dx > gap * 3
+                    || Math.abs(grace.head.centerY - principal.head.centerY) > gap * 1.15f
+                    || i > 0 && sameGraceVoice(grace, notes.get(i - 1))
+                            && smallGraceHead(notes.get(i - 1))) continue;
+            if (ShortDownstemGrace.proves(gray, width, height, grace.head.centerX, grace.head.centerY, gap)
+                    && ShortDownstemGrace.proves(source, width, height, grace.head.centerX, grace.head.centerY, gap))
+                events.set(i, asEngravedGrace(event, 1).withStemDirection(-1));
         }
     }
 
@@ -47659,6 +47699,50 @@ final class OmrScoreInterpreter {
         return result;
     }
 
+    private static boolean largerBowOwnsRepeatedSharp(byte[] gray, byte[] original,
+            int width, int height, byte[] labels, List<Staff> staffs, List<DetectedNote> notes,
+            int rightOfRepeat) {
+        if (gray == original || staffs.isEmpty()) return false;
+        var a = notes.get(rightOfRepeat - 1);
+        var b = notes.get(rightOfRepeat);
+        if (a.event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_SHARP
+                || b.event.writtenAccidental() != a.event.writtenAccidental()
+                || a.event.measureIndex() != b.event.measureIndex()
+                || a.event.diatonicPitchIdentity() != b.event.diatonicPitchIdentity()
+                || !sameGraceVoice(a, b)) return false;
+        var staff = staffForHead(labels, gray, width, height, staffs, a.head);
+        if (staff == null || staff != staffForHead(labels, gray, width, height, staffs, b.head)) return false;
+        float gap = a.staffGap;
+        var left = rightOfRepeat > 1 ? notes.get(rightOfRepeat - 2) : null;
+        var right = rightOfRepeat + 1 < notes.size() ? notes.get(rightOfRepeat + 1) : null;
+        boolean extendsLeft = phraseNeighbor(left, a, gap);
+        boolean extendsRight = phraseNeighbor(right, b, gap);
+        if (!extendsLeft && !extendsRight) return false;
+        var track = staff.pitchTrack;
+        if (track == null || !track.verifiedAt(a.head.centerX) || !track.verifiedAt(b.head.centerX))
+            track = StaffPitchTrack.forPrintedSlurs(original, width, height, staff.top, staff.bottom, gap);
+        if (track == null || bowAbove(original, width, height, track, a, b, gap)) return false;
+        return extendsLeft && bowAbove(gray, width, height, track, left, b, gap)
+                    && bowAbove(original, width, height, track, left, b, gap)
+                || extendsRight && bowAbove(gray, width, height, track, a, right, gap)
+                    && bowAbove(original, width, height, track, a, right, gap);
+    }
+
+    private static boolean phraseNeighbor(DetectedNote neighbor, DetectedNote repeat, float gap) {
+        return neighbor != null && sameGraceVoice(neighbor, repeat)
+                && neighbor.event.measureIndex() == repeat.event.measureIndex()
+                && neighbor.event.kind() == ScoreNoteEvent.Kind.PITCHED
+                && Math.abs(neighbor.head.centerX - repeat.head.centerX) >= 1.3f * gap
+                && Math.abs(neighbor.head.centerX - repeat.head.centerX) <= 3.3f * gap
+                && neighbor.event.diatonicPitchIdentity() != repeat.event.diatonicPitchIdentity();
+    }
+
+    private static boolean bowAbove(byte[] gray, int width, int height, StaffPitchTrack track,
+            DetectedNote left, DetectedNote right, float gap) {
+        return DetachedPrintedBow.above(gray, width, height, track, left.head.centerX,
+                left.head.centerY, right.head.centerX, right.head.centerY, gap) != null;
+    }
+
     private static List<DetectedNote> markTieContinuations(
             byte[] labels, byte[] gray, int width, int height, List<DetectedNote> source) {
         return markTieContinuations(labels, gray, width, height, source, List.of());
@@ -47805,6 +47889,9 @@ final class OmrScoreInterpreter {
                                 || (detachedMarks[currentIndex] & detached) == 0;
             }
             if (!tied) continue;
+            if (previousIndex == currentIndex - 1
+                    && largerBowOwnsRepeatedSharp(guideGray, annotationGray,
+                            width, height, labels, staffs, result, currentIndex)) continue;
             if (previousIndex >= 0
                     && systemBreakTieCandidate(result.get(previousIndex), current, width))
                 systemPredecessors[currentIndex] = previousIndex;

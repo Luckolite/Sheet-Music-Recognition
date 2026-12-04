@@ -36,6 +36,17 @@ public class HookedQuarterEighthTest {
             for (int x = 0; x < width; x++)
                 gray[y * width + x] = (byte) image.getRaster().getSample(x, y, 0);
         assertNotNull(HookedQuarterEighth.find(gray, width, height, 61, 108, 60, 64, 16, -1));
+        byte[] shared = gray.clone();
+        for (int y = 103; y <= 115; y++)
+            Arrays.fill(shared, y * width + 48, y * width + 51, (byte) 0);
+        for (int y = 114; y <= 116; y++)
+            Arrays.fill(shared, y * width + 33, y * width + 51, (byte) 0);
+        assertNull(HookedQuarterEighth.find(shared, width, height, 61, 108, 60, 64, 16, -1));
+        assertNotNull(HookedQuarterEighth.findRestBracket(shared, width, height, 61, 108, 60, 64, 16, -1));
+        for (int y = 89; y < 102; y++)
+            Arrays.fill(shared, y * width + 118, y * width + 121, (byte) 255);
+        assertNull(HookedQuarterEighth.findRestBracket(shared, width, height, 61, 108, 60, 64, 16, -1));
+
         for (int x : new int[] {48, 118}) {
             byte[] changed = gray.clone();
             for (int y = 89; y < 102; y++)

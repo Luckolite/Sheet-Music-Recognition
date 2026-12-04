@@ -48,14 +48,18 @@ final class CalibratedGraceSlurs {
                 float gap = frame.track().at(grace.x())[1];
                 var gn = notes.get(grace.owner());
                 int graceStem = gn.stemDirection();
-                if ((gn.articulations() & NoteOrnament.GRACE) == 0 || Math.abs(graceStem) != 1)
+                if ((gn.articulations() & NoteOrnament.GRACE) == 0)
                     continue;
                 boolean clustered = false;
                 for (var other : frame.heads())
                     if (other.owner() != grace.owner()
                             && other.grace()
                             && Math.abs(other.x() - grace.x()) < 3 * gap) clustered = true;
-                if (clustered) continue;
+                if (clustered) {
+                    var pair = discoverPair(frame, grace, gap);
+                    if (pair != null) out.add(pair);
+                    continue;
+                }
                 var possible = new ArrayList<PrintedSlurOwners.Location>();
                 for (var other : frame.heads())
                     if (validNote(other)
@@ -72,7 +76,17 @@ final class CalibratedGraceSlurs {
                                 && possible.get(1).x() - possible.get(0).x() <= gap * .3f) continue;
                 var principal = possible.get(0);
                 var pn = notes.get(principal.owner());
-                if (pn.stemDirection() != -graceStem) continue;
+                if (graceStem <= 0 && pn.stemDirection() == -1 && pn.beamCount() == 0
+                        && budget.take((long) Math.ceil(gap * gap * 256 + 1024))
+                        && PrintedSlurOwners.headBody(gray, width, height, grace, gap)
+                        && PrintedSlurOwners.headBody(gray, width, height, principal, gap)
+                        && ShortDownstemGrace.proves(gray, width, height, grace.x(), grace.y(), gap)) {
+                    var bow = DetachedPrintedBow.aboveShortGrace(gray, width, height, frame.track(),
+                            grace.x(), grace.y(), principal.x(), principal.y(), gap);
+                    if (bow != null) out.add(new Observed(frame, bow, grace.owner(), principal.owner()));
+                    continue;
+                }
+                if (Math.abs(graceStem) != 1 || pn.stemDirection() != -graceStem) continue;
                 if (!budget.take((long) Math.ceil(gap * gap * 64 + 1024))) return List.of();
                 if (!PrintedSlurOwners.headBody(gray, width, height, grace, gap)
                         || !PrintedSlurOwners.headBody(gray, width, height, principal, gap))
@@ -102,6 +116,88 @@ final class CalibratedGraceSlurs {
             }
         }
         return budget.exhausted() ? List.of() : List.copyOf(out);
+    }
+
+    private Observed discoverPair(PrintedSlurPageCapture.Frame<?> frame,
+            PrintedSlurOwners.Location first, float gap) {
+        if (first.owner() + 2 >= notes.size()) return null;
+        var opening = notes.get(first.owner());
+        var middle = notes.get(first.owner() + 1);
+        var principal = notes.get(first.owner() + 2);
+        int stem = middle.stemDirection();
+        if (opening.beamCount() < 1 || middle.beamCount() < 1 || Math.abs(stem) != 1
+                || opening.stemDirection() == -stem || principal.stemDirection() != stem
+                || (middle.articulations() & NoteOrnament.GRACE) == 0
+                || (principal.articulations() & NoteOrnament.GRACE) != 0
+                || opening.measureIndex() != middle.measureIndex()
+                || opening.measureIndex() != principal.measureIndex()) return null;
+        PrintedSlurOwners.Location second = null, end = null;
+        for (var head : frame.heads()) {
+            if (head.staffIndex() != first.staffIndex() || head.staffCount() != first.staffCount()
+                    || !validNote(head)) continue;
+            if (head.owner() == first.owner() + 1) second = head;
+            if (head.owner() == first.owner() + 2) end = head;
+            if (head.grace() && head.owner() != first.owner() && head.owner() != first.owner() + 1
+                    && Math.abs(head.x() - first.x()) < 3 * gap) return null;
+        }
+        if (second == null || end == null || !second.grace() || end.grace()
+                || second.x() - first.x() < .65f * gap || second.x() - first.x() > 2 * gap
+                || end.x() - second.x() < .65f * gap || end.x() - first.x() > 4.5f * gap
+                || !budget.take((long) Math.ceil(gap * gap * 96 + 1024))
+                || !PrintedSlurOwners.headBody(gray, width, height, first, gap)
+                || !PrintedSlurOwners.headBody(gray, width, height, second, gap)
+                || !PrintedSlurOwners.headBody(gray, width, height, end, gap)
+                || PrintedStemDirection.detect(gray, width, height, end.x(), end.y(), gap) != stem) return null;
+        var bow = readPair(frame, first, second, end, stem, gap);
+        return bow == null ? null : new Observed(frame, bow, first.owner(), end.owner());
+    }
+
+    /** Trace one isolated bow on the open side of a two-head grace group. */
+    private PrintedSlurContours.Bow readPair(
+            PrintedSlurPageCapture.Frame<?> frame,
+            PrintedSlurOwners.Location start, PrintedSlurOwners.Location middle,
+            PrintedSlurOwners.Location end, int stem, float gap) {
+        int side = stem;
+        int left = Math.round(start.x() - gap * .55f);
+        int right = Math.round(end.x() + gap * .55f);
+        float extreme = side < 0 ? Math.min(middle.y(), Math.min(start.y(), end.y()))
+                : Math.max(middle.y(), Math.max(start.y(), end.y()));
+        float opposite = side < 0 ? Math.max(start.y(), end.y()) : Math.min(start.y(), end.y());
+        int top = Math.round(side < 0 ? extreme - gap * 1.65f : opposite + gap * .25f);
+        int bottom = Math.round(side < 0 ? opposite - gap * .25f : extreme + gap * 1.65f);
+        if (left < frame.left() || right > frame.right() || top < 0 || bottom >= height
+                || left < 0 || right >= width || top > bottom || left > right
+                || !budget.take((long) (right - left + 1) * (bottom - top + 1) * 16)) return null;
+        var window = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 130);
+        PrintedSlurContours.Bow selected = null;
+        for (var ink : window.components()) {
+            if (Math.abs(ink.left - start.x()) > .45f * gap || Math.abs(ink.right - end.x()) > .45f * gap
+                    || ink.top <= top || ink.bottom >= bottom || ink.left <= left || ink.right >= right) continue;
+            int span = ink.right - ink.left + 1;
+            int[] first = new int[span], last = new int[span], count = new int[span];
+            Arrays.fill(first, Integer.MAX_VALUE);
+            for (int i = 0; i < ink.size(); i++) {
+                int pixel = ink.pixel(i), y = pixel / width, x = pixel % width - ink.left;
+                first[x] = Math.min(first[x], y);
+                last[x] = Math.max(last[x], y);
+                count[x]++;
+            }
+            var runs = new ArrayList<PrintedSlurContours.ForeignRun>();
+            for (int x = 0; x < span; x++) {
+                if (count[x] == 0 || count[x] != last[x] - first[x] + 1
+                        || count[x] > gap * .47f) break;
+                runs.add(new PrintedSlurContours.ForeignRun(ink.left + x,
+                        List.of(new PrintedSlurContours.RawBand(first[x], last[x]))));
+            }
+            if (runs.size() != span) continue;
+            var bow = PrintedSlurContours.fitPixelCells(runs, frame.track());
+            if (bow == null || bow.above() != (side < 0)) continue;
+            if (side * (bow.start().y() - start.y()) < gap * .4f
+                    || side * (bow.end().y() - end.y()) < gap * .4f) continue;
+            if (selected != null) return null;
+            selected = bow;
+        }
+        return selected;
     }
 
     long workRemaining() {
