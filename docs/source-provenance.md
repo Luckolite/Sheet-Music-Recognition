@@ -34,6 +34,15 @@ numerals to the original hooked bracket, eighth rest and two beam rails.
 Standalone playback and MusicXML preserve the compound ratio and printed
 groups. The MusicXML regression is procedural and uses no source score data.
 
+## Separate beamed and bracketed triplets
+
+The Android, Windows and standalone decoders share the optical checks for a
+thick primary beam, a partial secondary beam, and paired hooked bracket arms.
+This restores ownership of the printed numeral when beam windows overlap.
+MusicXML preserves the written note values and the boundaries of a mixed
+triplet. The focused tests use procedural beams and the existing SIL-OFL
+Bravura fixture.
+
 ## Source map
 
 Recognition 136 repairs complete clef and signature roles, physical staff expression ownership, phrase contours and complete beam/voice clocks. New source helpers are explicitly included in the Android/desktop selection. Original procedural and existing OFL font regressions contain no private score material. Guide 299, audio 101 and model weights/layouts are unchanged. See [asymmetric phrase arches](asymmetric-phrase-arches.md) for the added analytic geometry family.

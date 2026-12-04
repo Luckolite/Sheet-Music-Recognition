@@ -1573,6 +1573,11 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             result.set(ic, third.withTupletRatio(3, 2));
             changed = true;
         }
+        if (decoderGray != gray) {
+            changed |= recoverHookedPairs(score, result, groups, decoderGray, gray, width, height);
+            changed |= recoverSeparatedRails(score, result, groups, decoderGray, gray, width, height);
+            changed |= repairShiftedTriplet(score, result, groups, decoderGray, gray, width, height);
+        }
         var recovered = changed
                 ? score.withNotes(result, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
                         .withClockContextSource(score.clockContextSource())
@@ -1583,6 +1588,189 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
     /**
      * A neighboring read numeral can resolve a staff-rule overlap for an independently closed beam.
      */
+    private static HookedQuarterEighth.Mark hookedPair(ScorePageInterpretation score,
+            List<ScoreNoteEvent> notes, Onset firstColumn, Onset secondColumn,
+            byte[] prepared, byte[] source, int width, int height) {
+        if (firstColumn.indices().size() != 1 || secondColumn.indices().size() != 1) return null;
+        var first = notes.get(firstColumn.indices().get(0));
+        var second = notes.get(secondColumn.indices().get(0));
+        int m = first.measureIndex();
+        if (m < 0 || m >= score.measures().size() || !sameVoice(first, second)
+                || first.staffCount() != 1 || first.stemDirection() != second.stemDirection()) return null;
+        double a = ScoreNoteTiming.writtenDurationBeats(first) / first.durationScale();
+        double b = ScoreNoteTiming.writtenDurationBeats(second) / second.durationScale();
+        if (!(a == 1 && b == .5 || a == .5 && b == 1)
+                || !isQuarterEighthMember(first) || !isQuarterEighthMember(second)
+                || score.rests().stream().anyMatch(rest -> rest.measureIndex() == m
+                        && rest.staffIndex() == first.staffIndex()
+                        && rest.positionInMeasure() > first.positionInMeasure()
+                        && rest.positionInMeasure() < second.positionInMeasure())) return null;
+        var bar = score.measures().get(m);
+        float gap = (bar.bottom() - bar.top()) * height / 8;
+        float x1 = sourceX(bar, width, firstColumn), x2 = sourceX(bar, width, secondColumn);
+        float y1 = Math.min(first.pageY(), second.pageY()) * height;
+        float y2 = Math.max(first.pageY(), second.pageY()) * height;
+        var raw = HookedQuarterEighth.find(source, width, height, x1, x2, y1, y2, gap, first.stemDirection());
+        if (raw == null) return null;
+        var other = HookedQuarterEighth.find(prepared, width, height, x1, x2, y1, y2, gap, first.stemDirection());
+        return other != null && Math.abs(raw.left() - other.left()) <= gap * .20f
+                && Math.abs(raw.right() - other.right()) <= gap * .20f
+                && Math.abs(raw.top() - other.top()) <= gap * .20f
+                && Math.abs(raw.bottom() - other.bottom()) <= gap * .20f
+                ? raw : null;
+    }
+
+    private static boolean isQuarterEighthMember(ScoreNoteEvent n) {
+        return n.kind() == ScoreNoteEvent.Kind.PITCHED && !n.crossStaffBeam()
+                && n.stemDirection() != 0 && n.beamCount() <= 1 && n.augmentationDots() == 0
+                && (n.tupletDivisor() == 1 || n.tupletDivisor() == 3 && n.tupletNormalNotes() == 2);
+    }
+
+    private static boolean recoverHookedPairs(ScorePageInterpretation score, List<ScoreNoteEvent> notes,
+            List<Onset> groups, byte[] prepared, byte[] source, int width, int height) {
+        boolean changed = false;
+        for (int i = 0; i + 1 < groups.size(); i++) {
+            var a = groups.get(i);
+            var b = groups.get(i + 1);
+            int first = a.indices().get(0), second = b.indices().get(0);
+            if (notes.get(first).tupletDivisor() == 3 && notes.get(second).tupletDivisor() == 3) continue;
+            if (hookedPair(score, notes, a, b, prepared, source, width, height) == null) continue;
+            notes.set(first, notes.get(first).withTupletRatio(3, 2));
+            notes.set(second, notes.get(second).withTupletRatio(3, 2));
+            i++;
+            changed = true;
+        }
+        return changed;
+    }
+
+    private record NumberedRail(SeparatedTripletRails.Rail source, SeparatedTripletRails.Rail prepared) {}
+
+    /** Adjacent complete rails resolve competing windows before either group writes its ratio. */
+    private static boolean recoverSeparatedRails(ScorePageInterpretation score, List<ScoreNoteEvent> notes,
+            List<Onset> groups, byte[] prepared, byte[] source, int width, int height) {
+        boolean changed = false;
+        for (int i = 0; i + 4 < groups.size(); i++) {
+            var first = notes.get(groups.get(i).indices().get(0));
+            var second = notes.get(groups.get(i + 1).indices().get(0));
+            boolean bracket = first.beamCount() == 0 || second.beamCount() == 0;
+            int length = bracket ? 2 : first.beamCount() == 2 ? 4 : 3;
+            if (i + length + 2 >= groups.size()) continue;
+            int m = first.measureIndex();
+            if (m < 0 || m >= score.measures().size() || first.staffCount() != 1) continue;
+            var last = notes.get(groups.get(i + length + 2).indices().get(0));
+            if (!sameVoice(first, last) || first.positionInMeasure() >= last.positionInMeasure()) continue;
+            var bar = score.measures().get(m);
+            float gap = (bar.bottom() - bar.top()) * height / 8;
+            if (gap < 8 || gap > 30
+                    || score.rests().stream().anyMatch(r -> r.measureIndex() == m
+                    && r.staffIndex() == first.staffIndex()
+                    && r.positionInMeasure() > first.positionInMeasure()
+                    && r.positionInMeasure() < last.positionInMeasure())) continue;
+            var nextGroup = groups.subList(i + length, i + length + 3);
+            var firstGroup = groups.subList(i, i + length);
+            boolean incomplete = false;
+            for (int k = i; k < i + length + 3; k++)
+                incomplete |= notes.get(groups.get(k).indices().get(0)).tupletDivisor() == 1;
+            if (!incomplete) continue;
+            var b = numberedRail(nextGroup, notes, bar, prepared, source, width, height, gap);
+            if (b == null) continue;
+            if (bracket) {
+                var hook = hookedPair(score, notes, groups.get(i), groups.get(i + 1),
+                        prepared, source, width, height);
+                if (hook == null || hook.right() >= Math.min(b.source.left(), b.prepared.left()))
+                    continue;
+            } else {
+                var a = numberedRail(firstGroup, notes, bar, prepared, source, width, height, gap);
+                if (a == null || !SeparatedTripletRails.separated(source, width, height, a.source, b.source, gap)
+                        || !SeparatedTripletRails.separated(prepared, width, height, a.prepared, b.prepared, gap))
+                    continue;
+            }
+            for (int k = i; k < i + length + 3; k++) {
+                int owner = groups.get(k).indices().get(0);
+                notes.set(owner, notes.get(owner).withTupletRatio(3, 2));
+            }
+            i += length + 2;
+            changed = true;
+        }
+        return changed;
+    }
+
+    /** A separate flagged eighth cannot own the first slot of a later printed beam. */
+    private static boolean repairShiftedTriplet(ScorePageInterpretation score, List<ScoreNoteEvent> notes,
+            List<Onset> groups, byte[] prepared, byte[] source, int width, int height) {
+        boolean changed = false;
+        for (int i = 2; i + 2 < groups.size(); i++) {
+            var leading = groups.get(i - 2);
+            var prior = groups.get(i - 1);
+            if (leading.indices().size() != 1 || prior.indices().size() != 1) continue;
+            var anchor = notes.get(leading.indices().get(0));
+            int displaced = prior.indices().get(0);
+            var previous = notes.get(displaced);
+            var first = notes.get(groups.get(i).indices().get(0));
+            var second = notes.get(groups.get(i + 1).indices().get(0));
+            var last = notes.get(groups.get(i + 2).indices().get(0));
+            int m = previous.measureIndex();
+            if (!sameVoice(anchor, previous) || !sameVoice(previous, first) || !sameVoice(first, last)
+                    || anchor.tupletDivisor() != 1 || ScoreNoteTiming.writtenDurationBeats(anchor) < 1
+                    || previous.staffCount() != 1 || previous.beamCount() != 1
+                    || previous.augmentationDots() != 0 || previous.tupletDivisor() != 3
+                    || previous.tupletNormalNotes() != 2 || first.tupletDivisor() != 3
+                    || second.tupletDivisor() != 3 || last.tupletDivisor() != 1
+                    || m < 0 || m >= score.measures().size()) continue;
+            if (score.rests().stream().anyMatch(rest -> rest.measureIndex() == m
+                    && rest.staffIndex() == first.staffIndex()
+                    && rest.positionInMeasure() > anchor.positionInMeasure()
+                    && rest.positionInMeasure() < last.positionInMeasure())) continue;
+            var bar = score.measures().get(m);
+            float gap = (bar.bottom() - bar.top()) * height / 8;
+            var rail = numberedRail(groups.subList(i, i + 3), notes, bar, prepared, source, width, height, gap);
+            float priorX = sourceX(bar, width, prior);
+            if (rail == null || !SeparatedTripletRails.clearBefore(source, width, height, rail.source, priorX, gap)
+                    || !SeparatedTripletRails.clearBefore(prepared, width, height, rail.prepared, priorX, gap))
+                continue;
+            notes.set(displaced, previous.withTupletRatio(1, 1));
+            int end = groups.get(i + 2).indices().get(0);
+            notes.set(end, notes.get(end).withTupletRatio(3, 2));
+            i += 2;
+            changed = true;
+        }
+        return changed;
+    }
+
+    private static NumberedRail numberedRail(List<Onset> group, List<ScoreNoteEvent> notes,
+            MeasureRegion bar, byte[] prepared, byte[] source, int width, int height, float gap) {
+        var first = notes.get(group.get(0).indices().get(0));
+        int length = group.size(), side = first.stemDirection();
+        float[] xs = new float[length], ys = new float[length];
+        for (int i = 0; i < length; i++) {
+            var onset = group.get(i);
+            if (onset.indices().size() != 1) return null;
+            var n = notes.get(onset.indices().get(0));
+            if (!sameVoice(first, n) || n.stemDirection() != side || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.crossStaffBeam() || n.augmentationDots() != 0
+                    || (n.articulations() & NoteOrnament.GRACE) != 0
+                    || n.beamCount() != (length == 4 && i < 2 ? 2 : 1)
+                    || n.tupletDivisor() != 1 && (n.tupletDivisor() != 3 || n.tupletNormalNotes() != 2))
+                return null;
+            xs[i] = sourceX(bar, width, onset);
+            ys[i] = n.pageY() * height;
+        }
+        var a = SeparatedTripletRails.read(source, width, height, xs, ys, gap, side);
+        if (a == null || !SeparatedTripletRails.leadingSecondary(source, width, height, a, xs, gap, side))
+            return null;
+        var ink = SeparatedTripletRails.numeral(source, width, height, a, gap, side);
+        if (ink == null) return null;
+        var b = SeparatedTripletRails.read(prepared, width, height, xs, ys, gap, side);
+        if (b == null || !SeparatedTripletRails.leadingSecondary(prepared, width, height, b, xs, gap, side))
+            return null;
+        var comparison = SeparatedTripletRails.numeral(prepared, width, height, b, gap, side);
+        return comparison != null && Math.abs(comparison.left - ink.left) <= gap * .2f
+                && Math.abs(comparison.top - ink.top) <= gap * .2f
+                && Math.abs(comparison.right - ink.right) <= gap * .2f
+                && Math.abs(comparison.bottom - ink.bottom) <= gap * .2f
+                ? new NumberedRail(a, b) : null;
+    }
+
     private static Glyph recoverCurledThree(byte[] prepared, byte[] source, int width, int height,
             float gap, ScoreNoteEvent first, List<ScoreNoteEvent> notes, MeasureRegion bar,
             float x1, float x3, float y1, float y3) {

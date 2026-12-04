@@ -1635,7 +1635,8 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             for group, (identities, bridges, hooks) in zip(beam['groups'], groups, strict=True):
                 columns = [tuple(first_event + index for index in col) for col in identities]
                 printed_beams.append((columns, bridges, hooks))
-                if len(columns) != 3 or bridges != [1, 1] or not all(columns):
+                leading_sixteenths = len(columns) == 4 and bridges == [3, 1, 1]
+                if not all(columns) or not (leading_sixteenths or len(columns) == 3 and bridges == [1, 1]):
                     continue
                 pattern = []
                 for col in identities:
@@ -1648,7 +1649,9 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                     pattern.append(figures.pop())
                 tuplet_mark = group.get('tupletMark')
                 dotted = pattern == [(1, 1), (2, 0), (1, 0)]
-                if pattern in ([(1, 0), (2, 0), (1, 0)], [(1, 0)] * 3) or dotted and tuplet_mark is not None:
+                if (leading_sixteenths and pattern == [(2, 0), (2, 0), (1, 0), (1, 0)]
+                        or not leading_sixteenths and (pattern in ([(1, 0), (2, 0), (1, 0)], [(1, 0)] * 3)
+                                                      or dotted and tuplet_mark is not None)):
                     printed_triplets.append((columns, pattern, first_bar, len(page['measureBeats']),
                                              tuplet_mark))
         first_event = len(events)
@@ -2272,7 +2275,8 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             if not bar['start'] <= cursor < bar['start'] + bar['length']:
                 continue
             edges = {}
-            for col, (level, dots), edge in zip(members, pattern, ('start', None, 'stop')):
+            for i, (col, (level, dots)) in enumerate(zip(members, pattern, strict=True)):
+                edge = 'start' if i == 0 else 'stop' if i == len(members) - 1 else None
                 duration = DIVISIONS // (3 if level == 1 else 6)
                 if dots:
                     duration += duration // 2
