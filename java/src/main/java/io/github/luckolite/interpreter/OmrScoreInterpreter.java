@@ -2105,6 +2105,10 @@ final class OmrScoreInterpreter {
             boolean upperSpaceAtBeamBoundary = physicalStaff != null
                     && upperSpaceAtDoubleBeamEdge(labels, gray, annotationGray, width, height,
                             head, physicalStaff, staff, staffs, heads);
+            if (!unpitched && physicalStaff != null && !roundedLedgerGraces.contains(head)
+                    && !accidentalGraces.contains(head)
+                    && unsupportedCompactLowerHead(gray, annotationGray, width, height, head, physicalStaff))
+                continue;
             float ledgerClearance = 1.8f;
             // An undersized detached head-like mark near the staff has no shaft to
             // establish notation ownership. Its printed ledger must do so.
@@ -3019,7 +3023,15 @@ final class OmrScoreInterpreter {
                                         ? naturalRecoveryEdge(
                                                 labels, gray, annotationGray, width, height,
                                                 localAccidentals, head, accidentalGap)
-                                        : -1))
+                                        : -1)
+                        && !(writtenAccidental == ScoreNoteEvent.ACCIDENTAL_SHARP
+                                && writtenChoice.glyph() instanceof Component glyph
+                                && !rawNaturalAtSeed(
+                                        annotationGray, width, height, glyph, head, accidentalGap)
+                                && completeRawSharpFromSeed(
+                                        gray, width, height, localAccidentals, head, accidentalGap)
+                                && completeRawSharpFromSeed(
+                                        annotationGray, width, height, localAccidentals, head, accidentalGap)))
                     writtenAccidental = ScoreNoteEvent.ACCIDENTAL_NATURAL;
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
                         && naturalBesidePriorNote(labels, gray, annotationGray, width, height,
@@ -20569,6 +20581,23 @@ final class OmrScoreInterpreter {
                         head.minX, head.minY, head.maxX, head.maxY, gap, stem)
                 || HollowLedgerModelEnvelope.proved(gray, width, height,
                         head.minX, head.minY, head.maxX, head.maxY, gap, stem);
+    }
+
+    /** A small patch just outside the staff needs a head core, shaft, or printed ledger. */
+    private static boolean unsupportedCompactLowerHead(
+            byte[] gray, byte[] source, int width, int height, Component head, Staff staff) {
+        if (gray == null || source == null) return false;
+        float gap = staff.pitchGap, distance = (head.centerY - staff.pitchBottom) / gap;
+        if (distance < 1.3f || distance > 2.1f
+                || head.maxX - head.minX + 1 > gap * .85f
+                || head.maxY - head.minY + 1 > gap * .65f) return false;
+        float rule = staff.pitchBottom + gap;
+        return !FilledSparseBeamHead.completeInterior(gray, width, height, head.centerX, head.centerY, gap)
+                && !FilledSparseBeamHead.completeInterior(source, width, height, head.centerX, head.centerY, gap)
+                && attachedRawStem(gray, width, height, head, gap) == null
+                && attachedRawStem(source, width, height, head, gap) == null
+                && !shortGraceLedgerRule(gray, width, height, head, gap, rule)
+                && !shortGraceLedgerRule(source, width, height, head, gap, rule);
     }
 
     /** Loose strokes around an upper ledger head must agree with the printed staff phase. */
