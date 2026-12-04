@@ -2758,6 +2758,12 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             byte[] gray,
             int width,
             int height) {
+        return withoutNumeralHeads(notes, measures, gray, gray, width, height);
+    }
+
+    static List<ScoreNoteEvent> withoutNumeralHeads(
+            List<ScoreNoteEvent> notes, List<MeasureRegion> measures, byte[] gray,
+            byte[] source, int width, int height) {
         if (notes == null
                 || notes.size() < 3
                 || measures == null
@@ -2796,6 +2802,15 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                                             * (region.right() - region.left()))
                             * width;
             float candidateY = candidate.pageY() * height;
+            if (candidate.staffCount() == 1 && candidate.stemDirection() == 0
+                    && candidate.unbeamedDurationBeats() < ScoreNoteEvent.DURATION_HALF
+                    && (candidate.staffStep() <= -3 || candidate.staffStep() >= 11)
+                    && bracketDigitAlias(gray, width, height, candidateX, candidateY, gap)
+                    && (source == gray || bracketDigitAlias(source, width, height, candidateX, candidateY, gap))) {
+                result.remove(candidate);
+                active.remove(candidate);
+                continue;
+            }
             if (candidate.stemDirection() == 0) {
                 boolean printedNumeral = false;
                 for (int i = 0; i + 1 < groups.size(); i++) {
@@ -3935,6 +3950,48 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
 
 
     /** Shared optical identity only. No tuplet or fingering ownership follows from shape. */
+    /** A detached numeral between bracket arms can be mislabeled as a ledger head. */
+    private static boolean bracketDigitAlias(
+            byte[] gray, int width, int height, float x, float y, float gap) {
+        if (gray == null || gap < 6 || gap > 34) return false;
+        int left = Math.max(0, Math.round(x - 2 * gap));
+        int right = Math.min(width - 1, Math.round(x + 2 * gap));
+        int top = Math.max(0, Math.round(y - 1.8f * gap));
+        int bottom = Math.min(height - 1, Math.round(y + 1.1f * gap));
+        for (int threshold : new int[] {135, 155, 165}) {
+            var crop = RawNumeralComponents.capture(
+                    gray, width, height, left, top, right, bottom, threshold, () -> {}, () -> {});
+            for (var glyph : crop.components()) {
+                int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
+                if (x < glyph.left || x > glyph.right || y < glyph.top || y > glyph.bottom
+                        || glyph.left == left || glyph.right == right
+                        || glyph.top == top || glyph.bottom == bottom
+                        || w < gap * .55f || w > gap * 1.4f
+                        || h < gap * .9f || h > gap * 1.8f || h <= w
+                        || !isIsolatedThree(glyph, width)) continue;
+                int reach = Math.round(gap * 1.5f);
+                int needed = Math.max(4, Math.round(gap * .55f));
+                int l0 = Math.max(0, glyph.left - reach), r1 = Math.min(width - 1, glyph.right + reach);
+                for (int row = glyph.top; row <= glyph.bottom; row++)
+                    if (thinArmRun(gray, width, height, l0, glyph.left - 2, row, gap) >= needed
+                            && thinArmRun(gray, width, height, glyph.right + 2, r1, row, gap) >= needed)
+                        return true;
+            }
+        }
+        return false;
+    }
+
+    private static int thinArmRun(
+            byte[] gray, int width, int height, int left, int right, int y, float gap) {
+        int run = 0, longest = 0;
+        for (int x = left; x <= right; x++) {
+            run = (gray[y * width + x] & 255) < 165
+                    && ShadedLedgerRule.thin(gray, width, height, x, y, gap) ? run + 1 : 0;
+            longest = Math.max(longest, run);
+        }
+        return longest;
+    }
+
     static boolean isIsolatedThree(RawNumeralComponents.Component glyph, int sourceWidth) {
         int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
         byte[] pixels = new byte[w * h];

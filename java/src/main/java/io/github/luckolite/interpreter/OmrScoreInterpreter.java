@@ -2142,7 +2142,7 @@ final class OmrScoreInterpreter {
                     && !(sharedLedgerBodies != null && sharedLedgerBodies.containsKey(head))
                     && !(sharedUpperLedgerRails != null && sharedUpperLedgerRails.containsKey(head))
                     && !wideLedgerThirdHeads.contains(head)
-                    && !hasHeadLedgerSupport(
+                    && !(hasHeadLedgerSupport(
                             labels,
                             gray,
                             width,
@@ -2150,8 +2150,8 @@ final class OmrScoreInterpreter {
                             head,
                             physicalStaff,
                             roundedLedgerGraces.contains(head),
-                            staffs,
-                            heads)
+                            staffs, heads)
+                            && upperLedgerSourcePhase(annotationGray, width, height, head, physicalStaff))
                     && !bassSpaceHead
                     && !fixedPhaseUpperLedgerShaft(labels, gray, annotationGray, width, height, head,
                             physicalStaff, staff)
@@ -3447,7 +3447,7 @@ final class OmrScoreInterpreter {
         List<ScoreNoteEvent> result = new ArrayList<>(joined.size());
         for (DetectedNote note : joined) result.add(note.event);
         List<ScoreNoteEvent> notation =
-                TripletRhythmDetector.withoutNumeralHeads(result, measures, gray, width, height);
+                TripletRhythmDetector.withoutNumeralHeads(result, measures, gray, annotationGray, width, height);
         if (notation.size() != result.size()) {
             for (DetectedNote note : joined)
                 if (!notation.contains(note.event)) heads.remove(note.head);
@@ -20569,6 +20569,24 @@ final class OmrScoreInterpreter {
                         head.minX, head.minY, head.maxX, head.maxY, gap, stem)
                 || HollowLedgerModelEnvelope.proved(gray, width, height,
                         head.minX, head.minY, head.maxX, head.maxY, gap, stem);
+    }
+
+    /** Loose strokes around an upper ledger head must agree with the printed staff phase. */
+    private static boolean upperLedgerSourcePhase(
+            byte[] raw, int width, int height, Component head, Staff staff) {
+        if (raw == null) return true;
+        float gap = staff.pitchGap, distance = (staff.top - head.centerY) / gap;
+        if (distance < 1.8f) return true;
+        int inner = Math.max(1, (int) Math.floor(distance - .65f));
+        for (int line = 1; line <= inner; line++) {
+            float row = staff.top - line * gap;
+            if (Float.isFinite(upperLedgerWing(raw, width, height, head, row, gap))
+                    || shortGraceLedgerRule(raw, width, height, head, gap, row)
+                    || BilateralLedgerContrast.proved(
+                            raw, width, height, head.minX, head.maxX, row, gap))
+                return true;
+        }
+        return false;
     }
 
     private static boolean hasInnerLedgerInk(
