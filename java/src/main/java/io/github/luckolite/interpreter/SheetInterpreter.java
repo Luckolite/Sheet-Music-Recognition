@@ -899,7 +899,7 @@ public final class SheetInterpreter {
                                 labels,
                                 width,
                                 height,
-                                staffs);
+                                staffs, annotationGray);
                 if (captured.isPresent()) {
                     finalInterpretation = captured.get().score();
                     phrasePending = captured.get().pending();

@@ -43,6 +43,47 @@ public class PrintedSlurPageCaptureTest {
     }
 
     @Test
+    public void detachedRecoveryRequiresAnOwnedCompleteBowOnBothPlanes() {
+        var track = StaffPitchTrack.fromVerifiedSamples(
+                List.of(new float[] {0, 120, 16}, new float[] {W - 1, 120, 16}));
+        var heads = List.of(new PrintedSlurOwners.GeometryHead(0, 40, 76, 0, 1, false),
+                new PrintedSlurOwners.GeometryHead(1, 126, 84, 0, 1, false));
+        var frame = new PrintedSlurPageCapture.Frame<>(0, 20, W - 1, H - 1, track, heads);
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (var head : heads) {
+            int x = Math.round(head.x()), y = Math.round(head.y());
+            for (int row = y - 4; row <= y + 4; row++)
+                Arrays.fill(gray, row * W + x - 6, row * W + x + 7, (byte) 0);
+        }
+        for (int x = 43; x <= 124; x++) {
+            double t = (x - 43) / 81.0;
+            int y = (int) Math.round(60 + 6 * t - 72 * t * (1 - t));
+            for (int row = y - 1; row <= y + 1; row++) gray[row * W + x] = 20;
+        }
+        var notes = List.of(detachedNote(0.20f, 0, false), detachedNote(0.60f, 2, false));
+        var empty = new PrintedSlurPageCapture.Result(ScoreSlurSource.empty(2), Map.of(), false);
+        var filled = DetachedPhraseBows.add(empty, 9, List.of(frame), notes, gray.clone(), gray, W, H);
+        assertEquals(1, filled.source().candidates().size());
+        var arc = filled.source().candidates().get(0);
+        assertEquals(new ScoreSlurPages.Anchor(9, 0), arc.start());
+        assertEquals(new ScoreSlurPages.Anchor(9, 1), arc.end());
+        assertSame(filled, DetachedPhraseBows.add(filled, 9, List.of(frame), notes, gray.clone(), gray, W, H));
+        var originalWithoutBow = gray.clone();
+        for (int row = 32; row < 72; row++)
+            Arrays.fill(originalWithoutBow, row * W + 81, row * W + 90, (byte) 255);
+        assertSame(empty, DetachedPhraseBows.add(empty, 9, List.of(frame), notes, originalWithoutBow, gray, W, H));
+        var tie = List.of(notes.get(0), detachedNote(0.60f, 0, true));
+        assertSame(empty, DetachedPhraseBows.add(empty, 9, List.of(frame), tie, gray.clone(), gray, W, H));
+    }
+
+    private static ScoreNoteEvent detachedNote(float position, int step, boolean tied) {
+        return new ScoreNoteEvent(0, position, step, 0, 1, .38f, tied, 0, 0,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 1, 1, 0, 0, 30, false, 0, false,
+                0, 0, 1, -1);
+    }
+
+    @Test
     public void rawDetectionRetainsPhysicalPageAndNoteIdentities() {
         var result = capture(9, 1, 62, Set.of());
         assertFalse(result.limitReached());

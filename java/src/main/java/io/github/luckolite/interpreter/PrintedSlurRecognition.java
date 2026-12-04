@@ -62,6 +62,12 @@ final class PrintedSlurRecognition {
             int width,
             int height,
             List<PlayingTechniqueDetector.Staff> staffs) {
+        return captureObserved(score, physicalPage, gray, labels, width, height, staffs, null);
+    }
+
+    static Optional<Result> captureObserved(ScorePageInterpretation score, int physicalPage,
+            byte[] gray, byte[] labels, int width, int height,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] raw) {
         Objects.requireNonNull(score);
         if (physicalPage < 0) throw new IllegalArgumentException("Missing physical source page");
         ScoreMeterChange opening = null;
@@ -104,6 +110,7 @@ final class PrintedSlurRecognition {
             captured = CompactClosingSlur.append(physicalPage, score, gray, width, height,
                     staffs, heads, supplemented.unboundOwners(), supplemented.captured(),
                     Set.of(), true);
+            captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, raw, gray, width, height);
             var result =
                     captured.limitReached() || captured.source().candidates().isEmpty() && captured.pageEdges().isEmpty()
                             ? score
@@ -130,7 +137,8 @@ final class PrintedSlurRecognition {
                         height,
                         staffs,
                         new ScoreMeterMap(opening.quarterBeats(), score.meterChanges()),
-                        score.keyChanges()));
+                        score.keyChanges(),
+                        raw));
     }
 
     static Result capture(
@@ -143,6 +151,12 @@ final class PrintedSlurRecognition {
             List<PlayingTechniqueDetector.Staff> staffs,
             ScoreMeterMap meter,
             List<ScoreKeyChange> keys) {
+        return capture(score, physicalPage, gray, labels, width, height, staffs, meter, keys, null);
+    }
+
+    private static Result capture(ScorePageInterpretation score, int physicalPage, byte[] gray,
+            byte[] labels, int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
+            ScoreMeterMap meter, List<ScoreKeyChange> keys, byte[] raw) {
         Objects.requireNonNull(score);
         Objects.requireNonNull(meter);
         Objects.requireNonNull(keys);
@@ -216,6 +230,7 @@ final class PrintedSlurRecognition {
                         false);
         captured = CompactClosingSlur.append(physicalPage, score, gray, width, height,
                 staffs, heads, supplemented.unboundOwners(), supplemented.captured(), ties, false);
+        captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, raw, gray, width, height);
         var result = recoverDynamicContact(score, captured.source(), physicalPage, gray,
                 width, height, prepared.frames());
         return new Result(
@@ -228,6 +243,20 @@ final class PrintedSlurRecognition {
                 .withPending(
                         PrintedPhraseEndpoints.retain(
                                 score, captured, gray, width, height, physicalPage));
+    }
+
+    private static <T extends PrintedSlurOwners.Location> PrintedSlurPageCapture.Result appendDetached(
+            PrintedSlurPageCapture.Result captured, int page, ScorePageInterpretation score,
+            List<T> heads, PrintedSlurFrames.Result<T> prepared, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] raw, byte[] gray, int width, int height) {
+        if (captured.limitReached() || raw == null || raw == gray || raw.length != gray.length) return captured;
+        var frames = new ArrayList<>(prepared.frames());
+        if (!prepared.unboundOwners().isEmpty()) {
+            var extra = PrintedSlurFrames.prepareSupplemental(gray, width, height, staffs,
+                    score.notes(), heads, prepared, score.measures());
+            frames.addAll(extra.frames());
+        }
+        return DetachedPhraseBows.add(captured, page, frames, score.notes(), raw, gray, width, height);
     }
 
     private static ScorePageInterpretation withPageEdges(

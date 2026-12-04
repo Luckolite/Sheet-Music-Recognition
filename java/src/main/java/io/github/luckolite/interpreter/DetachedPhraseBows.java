@@ -1,0 +1,199 @@
+// Copyright 2026 Luckolite
+// SPDX-License-Identifier: Apache-2.0
+package io.github.luckolite.interpreter;
+
+import java.util.*;
+
+/** Recovers a detached phrase only when both scan planes retain the same two-ended stroke. */
+final class DetachedPhraseBows {
+    private record Stroke(PrintedSlurContours.Bow bow, float error) {}
+
+    private static final int[] LEVELS = {110, 135, 85, 156};
+    private static final int LIMIT = 4;
+    private DetachedPhraseBows() {}
+
+    private static final int COLUMN_LOOKAHEAD = 4;
+    private static final long PIXEL_BUDGET = 192_000_000L;
+    private record Owners(int first, int last, boolean above) {}
+
+    static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
+            List<? extends PrintedSlurPageCapture.Frame<?>> frames, List<ScoreNoteEvent> notes,
+            byte[] raw, byte[] gray, int width, int height) {
+        if (previous.limitReached() || raw == null || raw == gray || raw.length != gray.length)
+            return previous;
+        var current = previous.source();
+        var occupied = new HashSet<Owners>();
+        for (var spans : List.of(current.spans(), current.candidates()))
+            for (var span : spans)
+                if (span.start().pageIndex() == page && span.end().pageIndex() == page)
+                    occupied.add(new Owners(span.start().noteIndex(), span.end().noteIndex(),
+                            span.placement() == ScoreSlurSpan.Placement.ABOVE));
+        var candidates = new ArrayList<>(current.candidates());
+        var statuses = new EnumMap<PrintedSlurOwners.Status, Integer>(PrintedSlurOwners.Status.class);
+        statuses.putAll(previous.statuses());
+        long budget = PIXEL_BUDGET;
+        for (var frame : frames) {
+            var heads = frame.heads().stream()
+                    .sorted(Comparator.comparingDouble(PrintedSlurOwners.Location::x)).toList();
+            for (int i = 0; i + 1 < heads.size(); i++) {
+                var first = heads.get(i);
+                var a = notes.get(first.owner());
+                if (a.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
+                for (int j = i + 1; j < heads.size() && j <= i + COLUMN_LOOKAHEAD; j++) {
+                    var last = heads.get(j);
+                    var b = notes.get(last.owner());
+                    if (b.kind() != ScoreNoteEvent.Kind.PITCHED || first.staffIndex() != last.staffIndex()
+                            || first.staffCount() != last.staffCount() || first.owner() >= last.owner()
+                            || a.measureIndex() != b.measureIndex()
+                            || j == i + 1 && b.tiedFromPrevious()
+                                    && a.diatonicPitchIdentity() == b.diatonicPitchIdentity()) continue;
+                    float gap = frame.track().at((first.x() + last.x()) * .5f)[1];
+                    float separation = last.x() - first.x();
+                    if (gap < 7 || gap > 36 || separation <= gap * 1.25f || separation >= gap * 9) continue;
+                    for (int side = -1; side <= 1; side += 2) {
+                        var owners = new Owners(first.owner(), last.owner(), side < 0);
+                        if (occupied.contains(owners)) continue;
+                        long pixels = (long) Math.ceil(separation + 1.7f * gap + 2)
+                                * (long) Math.ceil(Math.abs(first.y() - last.y()) + 4 * gap + 2);
+                        budget -= pixels * LEVELS.length * 2;
+                        if (budget < 0) return previous;
+                        var bow = agree(raw, gray, width, height, frame.track(), first, last, gap, side);
+                        if (bow == null) continue;
+                        var binding = PrintedSlurOwners.bindPixelCells(
+                                "printed-page-" + page + "-detached-" + first.owner() + "-"
+                                        + last.owner() + (side < 0 ? "-above" : "-below"),
+                                page, bow, frame.heads(), gray, width, height, frame.track());
+                        if (binding.span().isEmpty()) continue;
+                        var span = binding.span().orElseThrow();
+                        if (span.start().noteIndex() != first.owner() || span.end().noteIndex() != last.owner())
+                            continue;
+                        candidates.add(span);
+                        occupied.add(owners);
+                        statuses.merge(binding.status(), 1, Integer::sum);
+                    }
+                }
+            }
+        }
+        if (candidates.size() == current.candidates().size()) return previous;
+        var origins = current.noteOrigins();
+        if (origins.stream().allMatch(Optional::isEmpty)) {
+            var retained = new ArrayList<Optional<ScoreSlurPages.Anchor>>(notes.size());
+            for (int owner = 0; owner < notes.size(); owner++)
+                retained.add(Optional.of(new ScoreSlurPages.Anchor(page, owner)));
+            origins = retained;
+        }
+        var source = new ScoreSlurSource(current.spans(), origins, candidates);
+        return new PrintedSlurPageCapture.Result(source, statuses, false, previous.declined(), previous.pageEdges());
+    }
+
+    private static PrintedSlurContours.Bow agree(byte[] raw, byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
+            float gap, int side) {
+        var original = read(raw, width, height, track, first, last, gap, side);
+        if (original.isEmpty()) return null;
+        Stroke chosen = null;
+        for (var hit : read(gray, width, height, track, first, last, gap, side)) {
+            if (original.stream().noneMatch(other -> matches(other, hit, gap))) continue;
+            if (chosen != null && !sameStroke(chosen.bow(), hit.bow(), gap)) return null;
+            if (chosen == null || hit.error() < chosen.error()) chosen = hit;
+        }
+        return chosen == null ? null : chosen.bow();
+    }
+
+    private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,
+            PrintedSlurOwners.Location first, PrintedSlurOwners.Location last, float gap, int side) {
+        float x0 = first.x(), y0 = first.y(), x1 = last.x(), y1 = last.y();
+        float hi = Math.min(y0, y1), lo = Math.max(y0, y1);
+        int l = Math.max(0, Math.round(x0 - .85f * gap)), r = Math.min(width - 1, Math.round(x1 + .85f * gap));
+        int t = Math.max(0, Math.round(side < 0 ? hi - 4 * gap : hi + .12f * gap));
+        int b = Math.min(height - 1, Math.round(side < 0 ? lo - .12f * gap : lo + 4 * gap));
+        if (r - l < 12 || b <= t || r - l > 340 || b - t > 195) return List.of();
+        var found = new ArrayList<Stroke>();
+        for (int threshold : LEVELS) {
+            var ink = RawNumeralComponents.captureLongWindow(gray, width, height, l, t, r, b, threshold);
+            for (var c : ink.components()) {
+                int span = c.right - c.left + 1;
+                if (span < Math.max(12, 1.23f * gap) || c.left == l || c.right == r
+                        || c.top == t || c.bottom == b || Math.abs(c.left - x0) > .72f * gap
+                        || Math.abs(c.right - x1) > .72f * gap) continue;
+                int[] min = new int[span], max = new int[span], count = new int[span];
+                Arrays.fill(min, height);
+                for (int i = 0; i < c.size(); i++) {
+                    int pixel = c.pixel(i), x = pixel % width - c.left, y = pixel / width;
+                    min[x] = Math.min(min[x], y);
+                    max[x] = Math.max(max[x], y);
+                    count[x]++;
+                }
+                var cols = new ArrayList<PrintedSlurContours.ForeignRun>(span);
+                int interruptions = 0;
+                for (int x = 0; x < span; x++) {
+                    if (count[x] == 0 || count[x] > .62f * gap) break;
+                    if (max[x] - min[x] + 1 != count[x] && ++interruptions > 2) break;
+                    cols.add(new PrintedSlurContours.ForeignRun(c.left + x,
+                            List.of(new PrintedSlurContours.RawBand(min[x], max[x]))));
+                }
+                if (cols.size() != span) continue;
+                var bow = PrintedSlurContours.fitPixelCells(cols, track);
+                if (bow == null || bow.above() != (side < 0)) continue;
+                float startClear = side * (bow.start().y() - y0) / gap;
+                float endClear = side * (bow.end().y() - y1) / gap;
+                if (Math.min(startClear, endClear) < .15f || Math.max(startClear, endClear) > 2.65f)
+                    continue;
+                var stroke = new Stroke(bow, bow.rmsInGaps());
+                boolean duplicate = false;
+                for (int i = 0; i < found.size(); i++) {
+                    var prior = found.get(i);
+                    if (sameStroke(prior.bow(), stroke.bow(), gap)) {
+                        if (stroke.error() < prior.error()) found.set(i, stroke);
+                        duplicate = true;
+                        break;
+                    }
+                }
+                if (!duplicate) {
+                    found.add(stroke);
+                    if (found.size() >= LIMIT) return List.of();
+                }
+            }
+        }
+        return found;
+    }
+
+    /** Different intensity cuts can trim tips of the same trace. Compare their common ink. */
+    private static boolean sameStroke(PrintedSlurContours.Bow a, PrintedSlurContours.Bow b, float gap) {
+        if (a.above() != b.above()
+                || Math.abs(a.start().x() - b.start().x()) > gap * .52f
+                || Math.abs(a.end().x() - b.end().x()) > gap * .52f
+                || Math.abs(a.start().y() - b.start().y()) > gap * .52f
+                || Math.abs(a.end().y() - b.end().y()) > gap * .52f) return false;
+        int left = Math.max(a.start().x(), b.start().x());
+        int right = Math.min(a.end().x(), b.end().x());
+        if (right - left < gap) return false;
+        for (int fraction = 1; fraction <= 3; fraction++) {
+            int x = left + (right - left) * fraction / 4;
+            if (Math.abs(yAt(a, x) - yAt(b, x)) > gap * .30f) return false;
+        }
+        return true;
+    }
+
+    private static float yAt(PrintedSlurContours.Bow bow, int x) {
+        var points = bow.points();
+        for (int i = 1; i < points.size(); i++) {
+            var right = points.get(i);
+            if (right.x() < x) continue;
+            var left = points.get(i - 1);
+            return right.x() == left.x() ? right.y()
+                    : left.y() + (right.y() - left.y()) * (x - left.x()) / (right.x() - left.x());
+        }
+        return bow.end().y();
+    }
+
+    private static boolean matches(Stroke a, Stroke b, float gap) {
+        var first = a.bow();
+        var second = b.bow();
+        return Math.abs(first.start().x() - second.start().x()) <= gap * .34f
+                && Math.abs(first.end().x() - second.end().x()) <= gap * .34f
+                && Math.abs(first.start().y() - second.start().y()) <= gap * .32f
+                && Math.abs(first.end().y() - second.end().y()) <= gap * .32f
+                && Math.abs(first.bendInGaps() - second.bendInGaps()) <= .20f;
+    }
+}
