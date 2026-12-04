@@ -9,7 +9,10 @@ final class DetachedPhraseBows {
     private record Stroke(PrintedSlurContours.Bow bow, float error) {}
 
     private static final int[] LEVELS = {110, 135, 85, 156};
+    private static final int[] SHOULDER_LEVELS = {76, 95, 103};
     private static final int[] CHORD_LEVELS = {103};
+    private static final int KEEP_SPLIT_COLUMNS = 0;
+    private static final int CHORD_SPLIT_COLUMN = 1;
     private static final int LIMIT = 4;
     private DetachedPhraseBows() {}
 
@@ -61,6 +64,7 @@ final class DetachedPhraseBows {
                 if (a.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
                 for (int j = i + 1; j < heads.size() && j <= i + COLUMN_LOOKAHEAD + 1; j++) {
                     boolean wideChordBow = j > i + COLUMN_LOOKAHEAD;
+                    boolean clippedShoulder = j == i + 1 || j == i + 2;
                     if (wideChordBow && !chordAtFirst(heads, i, frame.track())) break;
                     var last = heads.get(j);
                     var b = notes.get(last.owner());
@@ -82,6 +86,13 @@ final class DetachedPhraseBows {
                         var bow = wideChordBow
                                 ? agreeChordCore(raw, gray, width, height, frame.track(), first, last, gap, side)
                                 : agree(raw, gray, width, height, frame.track(), first, last, gap, side);
+                        if (bow == null && clippedShoulder) {
+                            boolean gracePair = first.grace() && !last.grace() && j == i + 2
+                                    && heads.get(i + 1).grace();
+                            if (!first.grace() || gracePair)
+                                bow = agreeShoulders(raw, gray, width, height, frame.track(),
+                                        first, last, gap, side, gracePair);
+                        }
                         if (bow == null) continue;
                         var binding = PrintedSlurOwners.bindPixelCells(
                                 "printed-page-" + page + "-detached-" + first.owner() + "-"
@@ -115,9 +126,18 @@ final class DetachedPhraseBows {
             float gap, int side) {
         var original = read(raw, width, height, track, first, last, gap, side);
         if (original.isEmpty()) return null;
+        var prepared = read(gray, width, height, track, first, last, gap, side);
+        var ordinary = agreedStroke(original, prepared, gap, false);
+        return ordinary != null ? ordinary : agreedStroke(original, prepared, gap, true);
+    }
+
+    private static PrintedSlurContours.Bow agreedStroke(List<Stroke> original, List<Stroke> prepared,
+            float gap, boolean compareCenterline) {
         Stroke chosen = null;
-        for (var hit : read(gray, width, height, track, first, last, gap, side)) {
-            if (original.stream().noneMatch(other -> matches(other, hit, gap))) continue;
+        for (var hit : prepared) {
+            if (original.stream().noneMatch(other ->
+                    compareCenterline ? matches(other, hit, gap) : ordinaryMatch(other, hit, gap)))
+                continue;
             if (chosen != null && !sameStroke(chosen.bow(), hit.bow(), gap)) return null;
             if (chosen == null || hit.error() < chosen.error()) chosen = hit;
         }
@@ -126,7 +146,7 @@ final class DetachedPhraseBows {
 
     private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,
             PrintedSlurOwners.Location first, PrintedSlurOwners.Location last, float gap, int side) {
-        return read(gray, width, height, track, first, last, gap, side, LEVELS, false);
+        return read(gray, width, height, track, first, last, gap, side, LEVELS, KEEP_SPLIT_COLUMNS);
     }
 
     private static boolean chordAtFirst(List<? extends PrintedSlurOwners.Location> heads,
@@ -147,16 +167,36 @@ final class DetachedPhraseBows {
     private static PrintedSlurContours.Bow agreeChordCore(byte[] raw, byte[] gray, int width, int height,
             StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
             float gap, int side) {
-        var a = read(raw, width, height, track, first, last, gap, side, CHORD_LEVELS, true);
+        var a = read(raw, width, height, track, first, last, gap, side, CHORD_LEVELS, CHORD_SPLIT_COLUMN);
         if (a.size() != 1 || a.get(0).error() > .065f) return null;
-        var b = read(gray, width, height, track, first, last, gap, side, CHORD_LEVELS, true);
+        var b = read(gray, width, height, track, first, last, gap, side, CHORD_LEVELS, CHORD_SPLIT_COLUMN);
         if (b.size() != 1 || b.get(0).error() > .065f || !matches(a.get(0), b.get(0), gap)) return null;
         return b.get(0).bow();
     }
 
+    /** A sloped tip can span tall columns or touch an independently drawn staff rule. */
+    private static PrintedSlurContours.Bow agreeShoulders(byte[] raw, byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
+            float gap, int side, boolean gracePair) {
+        if (last.x() - first.x() > gap * 4.2f
+                || !gracePair && Math.abs(first.y() - last.y()) < gap * .80f) return null;
+        int trim = gracePair ? 6 : 3;
+        var a = read(raw, width, height, track, first, last, gap, side, SHOULDER_LEVELS, trim);
+        if (a.isEmpty()) return null;
+        var b = read(gray, width, height, track, first, last, gap, side, SHOULDER_LEVELS, trim);
+        Stroke found = null;
+        for (var stroke : b) {
+            if (stroke.error() > .057f || a.stream().noneMatch(other ->
+                    other.error() <= .057f && matches(other, stroke, gap))) continue;
+            if (found != null && !sameStroke(found.bow(), stroke.bow(), gap)) return null;
+            if (found == null || stroke.error() < found.error()) found = stroke;
+        }
+        return found == null ? null : found.bow();
+    }
+
     private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,
             PrintedSlurOwners.Location first, PrintedSlurOwners.Location last, float gap, int side,
-            int[] levels, boolean skipSplitColumn) {
+            int[] levels, int omittedLimit) {
         float x0 = first.x(), y0 = first.y(), x1 = last.x(), y1 = last.y();
         float hi = Math.min(y0, y1), lo = Math.max(y0, y1);
         int l = Math.max(0, Math.round(x0 - .85f * gap)), r = Math.min(width - 1, Math.round(x1 + .85f * gap));
@@ -169,7 +209,7 @@ final class DetachedPhraseBows {
             for (var c : ink.components()) {
                 int span = c.right - c.left + 1;
                 if (span < Math.max(12, 1.23f * gap) || c.left == l || c.right == r
-                        || c.top == t || c.bottom == b || Math.abs(c.left - x0) > .72f * gap
+                        || c.top == t || c.bottom == b || Math.abs(c.left - x0) > (omittedLimit > 1 ? .92f : .72f) * gap
                         || Math.abs(c.right - x1) > .72f * gap) continue;
                 int[] min = new int[span], max = new int[span], count = new int[span];
                 Arrays.fill(min, height);
@@ -182,16 +222,23 @@ final class DetachedPhraseBows {
                 var cols = new ArrayList<PrintedSlurContours.ForeignRun>(span);
                 int interruptions = 0;
                 for (int x = 0; x < span; x++) {
-                    if (count[x] == 0 || count[x] > .62f * gap) break;
-                    if (max[x] - min[x] + 1 != count[x]) {
-                        if (++interruptions > (skipSplitColumn ? 1 : 2)) break;
-                        if (skipSplitColumn && x > 0 && x + 1 < span) continue;
+                    boolean thick = count[x] == 0 || count[x] > .62f * gap;
+                    boolean split = max[x] - min[x] + 1 != count[x];
+                    if (omittedLimit > 1 && (thick || split)) {
+                        if (++interruptions > omittedLimit) break;
+                        continue;
+                    }
+                    if (thick) break;
+                    if (split) {
+                        if (++interruptions > (omittedLimit == 1 ? 1 : 2)) break;
+                        if (omittedLimit == 1 && x > 0 && x + 1 < span) continue;
                     }
                     cols.add(new PrintedSlurContours.ForeignRun(c.left + x,
                             List.of(new PrintedSlurContours.RawBand(min[x], max[x]))));
                 }
-                int omitted = skipSplitColumn ? interruptions : 0;
-                if (omitted > 1 || cols.size() + omitted != span) continue;
+                int omitted = omittedLimit > 0 ? interruptions : 0;
+                if (omitted > omittedLimit || cols.size() + omitted != span
+                        || omittedLimit > 1 && cols.size() < span * .88f) continue;
                 var bow = PrintedSlurContours.fitPixelCells(cols, track);
                 if (bow == null || bow.above() != (side < 0)) continue;
                 float startClear = side * (bow.start().y() - y0) / gap;
@@ -247,12 +294,32 @@ final class DetachedPhraseBows {
     }
 
     private static boolean matches(Stroke a, Stroke b, float gap) {
-        var first = a.bow();
-        var second = b.bow();
-        return Math.abs(first.start().x() - second.start().x()) <= gap * .34f
-                && Math.abs(first.end().x() - second.end().x()) <= gap * .34f
-                && Math.abs(first.start().y() - second.start().y()) <= gap * .32f
-                && Math.abs(first.end().y() - second.end().y()) <= gap * .32f
-                && Math.abs(first.bendInGaps() - second.bendInGaps()) <= .20f;
+        // A quadratic and an ellipse can fit the same printed stroke with different bend values.
+        return tipsAgree(a.bow(), b.bow(), gap) && centerlinesAgree(a.bow(), b.bow(), gap);
     }
+
+    private static boolean ordinaryMatch(Stroke a, Stroke b, float gap) {
+        return tipsAgree(a.bow(), b.bow(), gap)
+                && Math.abs(a.bow().bendInGaps() - b.bow().bendInGaps()) <= .20f;
+    }
+
+    private static boolean tipsAgree(PrintedSlurContours.Bow a, PrintedSlurContours.Bow b, float gap) {
+        return a.above() == b.above()
+                && Math.abs(a.start().x() - b.start().x()) <= gap * .34f
+                && Math.abs(a.end().x() - b.end().x()) <= gap * .34f
+                && Math.abs(a.start().y() - b.start().y()) <= gap * .32f
+                && Math.abs(a.end().y() - b.end().y()) <= gap * .32f;
+    }
+
+    private static boolean centerlinesAgree(PrintedSlurContours.Bow a, PrintedSlurContours.Bow b, float gap) {
+        int left = Math.max(a.start().x(), b.start().x());
+        int right = Math.min(a.end().x(), b.end().x());
+        if (right - left < gap) return false;
+        for (int n = 1; n < 8; n++) {
+            int x = left + (right - left) * n / 8;
+            if (Math.abs(yAt(a, x) - yAt(b, x)) > gap * .20f) return false;
+        }
+        return true;
+    }
+
 }
