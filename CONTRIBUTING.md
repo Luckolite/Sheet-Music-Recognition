@@ -79,3 +79,5 @@ PyPI workflow. Use the new three-part version when publishing the next full
 release.
 
 When porting changes from the app, run `python scripts/check_app_drift.py --app <active-app-worktree>` and review helpers, adapters, and assets outside the mapped files. See [source provenance](docs/source-provenance.md). Keep weight hashes, lineage, and evaluation in sync; publish new weights with a new release. To check the Android and native pickup callers, add `--app <app-worktree>` to the pickup check and use the matching core classpath. This checks source calls, without running Android or the packaged worker.
+
+Use `--compare-sources` to locate the templates and phase fragments for retired native guide paths. Review the matching Android and Windows template entry points and put portable changes in shared Java or phase fragments. The historical paths and recorded digests remain the basis of the drift check.

@@ -93,3 +93,32 @@ class AppDriftTest(unittest.TestCase):
             files['escape'] = {'source_path': 'A.java', 'standalone_path': '../outside.java'}
             with self.assertRaises(ValueError):
                 drift.compare_sources(app, standalone, {'files': files})
+
+    def test_generated_template_is_diagnostic_only(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            app, standalone = root / 'app', root / 'standalone'
+            historical = 'tools/native-worker/NativePageGuide.java'
+            template = 'tools/guide-sources/templates/NativePageGuide.java.in'
+            peer = 'Main.java'
+            (app / template).parent.mkdir(parents=True)
+            (app / template).write_bytes(
+                b'  // <guide:geometry-raster>\r\n'
+                b'  // <guide:assemble-score>\r\n'
+                b'  // <guide:geometry-raster>\r\n')
+            standalone.mkdir()
+            (standalone / peer).write_bytes(b'class Main {}\n')
+            provenance = {'files': {'Main.java': {
+                'source_path': historical,
+                'source_sha256': hashlib.sha256(b'class NativePageGuide {}\n').hexdigest(),
+                'standalone_path': peer,
+            }}}
+            self.assertEqual((1, [historical]), drift.check(app, provenance))
+            self.assertEqual(1, drift.compare_sources(app, standalone, provenance)['missing source'])
+            self.assertEqual([(historical, template, [
+                'tools/guide-sources/fragments/geometry-raster.java.inc',
+                'tools/guide-sources/fragments/assemble-score.java.inc',
+            ])], list(drift.generated_source_locations(app, [historical])))
+            (app / historical).parent.mkdir(parents=True)
+            (app / historical).write_bytes(b'class NativePageGuide {}\n')
+            self.assertEqual([], list(drift.generated_source_locations(app, [historical])))

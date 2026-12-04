@@ -13,6 +13,12 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+GUIDE_SOURCE_ROOT = 'tools/guide-sources'
+GENERATED_APP_TEMPLATES = {
+    'tools/native-worker/NativeMusicalOcr.java': 'NativeMusicalOcr.java.in',
+    'tools/native-worker/NativePageGuide.java': 'NativePageGuide.java.in',
+}
+GUIDE_MARKER = re.compile(rb'(?m)^[ \t]*// <guide:([a-z-]+)>\r?$')
 
 
 def matches_source(data, expected, normalized_expected=None):
@@ -77,6 +83,28 @@ def compare_sources(app, standalone, provenance):
     return counts
 
 
+def generated_source_locations(app, changed):
+    """Locate inputs for retired native paths without applying them to provenance."""
+    app = app.resolve()
+    for historical in changed:
+        name = GENERATED_APP_TEMPLATES.get(historical)
+        if name is None or (app / historical).is_file():
+            continue
+        template_path = f'{GUIDE_SOURCE_ROOT}/templates/{name}'
+        template = (app / template_path).resolve()
+        if not template.is_relative_to(app) or not template.is_file():
+            continue
+        try:
+            phases = GUIDE_MARKER.findall(template.read_bytes())
+        except OSError:
+            continue  # Optional locations must not change the provenance verdict.
+        fragments = [
+            f'{GUIDE_SOURCE_ROOT}/fragments/{phase.decode("ascii")}.java.inc'
+            for phase in dict.fromkeys(phases)
+        ]
+        yield historical, template_path, fragments
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--app', required=True, type=Path, help='Active Music Sheets app worktree')
@@ -91,6 +119,12 @@ def main():
         for status, count in counts.items():
             print(f'  {count} {status}')
         print(f'  {len(changed)} of {checked} app files need provenance review.')
+        for historical, template, fragments in generated_source_locations(args.app, changed):
+            print(f'Generated inputs for {historical} (provenance review still required):')
+            print(f'  Template: {template}')
+            print(f'  Generator: {GUIDE_SOURCE_ROOT}/GenerateGuideSources.java')
+            for fragment in fragments:
+                print(f'  Fragment: {fragment}')
     if changed:
         print('Review and port these app changes before completing the interpreter fix:')
         for path in changed:
