@@ -14,6 +14,7 @@ public final class PortableOcr extends OcrRasterPacking {
     static final boolean CACHES_PACKING_GEOMETRY = true;
     static final boolean SKIPS_OPAQUE_ALPHA_BLEND = true;
     static final boolean TIGHTENS_WORDS_DURING_ASSEMBLY = true;
+    static final boolean PACKS_DETECTOR_MASK = true;
     static final boolean PRESIZES_DETECTED_BLOCKS = true;
 
     public static final String REVISION = "portable-ocr-1";
@@ -107,7 +108,7 @@ public final class PortableOcr extends OcrRasterPacking {
         IntPredicate isInk = gray == null
                 ? index -> isColorInk(argb[index])
                 : gray.ink(width);
-        var regions = regions(prediction, width, height);
+        var regions = OcrDetectedRegions.regions(prediction, width, height, false);
         var boxes = new ArrayList<OcrText.Box>(regions.size());
         for (var region : regions) boxes.addAll(splitStackedRows(width, region, isInk));
         var lines = new ArrayList<OcrText.Line>();
@@ -244,89 +245,8 @@ public final class PortableOcr extends OcrRasterPacking {
         return OcrDetectedRegions.splitStackedBox(box, middle);
     }
 
-    private static final int INITIAL_COMPONENT_QUEUE = 4_096;
-    private static final int DENSE_COMPONENT_QUEUE = 65_536;
-
     /** Bounded connected text components from the detector probability map. */
     public static List<OcrText.Box> regions(float[][] map, int width, int height) {
-        if (width < 1
-                || height < 1
-                || map == null
-                || map.length == 0
-                || map[0] == null
-                || map[0].length == 0)
-            throw new IllegalArgumentException("Invalid OCR detection map");
-        int mh = map.length, mw = map[0].length;
-        if ((long) mw * mh > 5_000_000)
-            throw new IllegalArgumentException("Oversize detection map");
-        long[] mask = new long[(mw * mh + 63) >>> 6];
-        int foreground = 0;
-        for (int y = 0; y < mh; y++) {
-            if (Thread.currentThread().isInterrupted())
-                throw new java.util.concurrent.CancellationException();
-            float[] row = map[y];
-            if (row == null || row.length != mw)
-                throw new IllegalArgumentException("Ragged detection map");
-            int offset = y * mw;
-            for (int x = 0; x < mw; x++) {
-                // CPU sigmoid kernels can overshoot an endpoint by one ULP.
-                float probability = row[x];
-                if (!(probability >= -0.000001f && probability <= 1.000001f))
-                    throw new IllegalArgumentException("Invalid detector probability");
-                if (probability > .3f) {
-                    int at = offset + x;
-                    mask[at >>> 6] |= 1L << at;
-                    foreground++;
-                }
-            }
-        }
-        var result = new ArrayList<OcrText.Box>();
-        if (foreground < 3) return result;
-        // Each queued pixel is marked when added, so no component can exceed this count.
-        int[] queue = new int[Math.min(INITIAL_COMPONENT_QUEUE, foreground)];
-        for (int word = 0; word < mask.length;) {
-            long bits = mask[word];
-            if (bits == 0) {
-                word++;
-                continue;
-            }
-            int start = (word << 6) + Long.numberOfTrailingZeros(bits);
-            int head = 0, tail = 1;
-            queue[0] = start;
-            mask[word] = bits & (bits - 1);
-            int l = mw, r = 0, t = mh, b = 0;
-            double score = 0;
-            while (head < tail) {
-                int at = queue[head++], x = at % mw, y = at / mw;
-                l = Math.min(l, x);
-                r = Math.max(r, x);
-                t = Math.min(t, y);
-                b = Math.max(b, y);
-                score += map[y][x];
-                for (int yy = Math.max(0, y - 1); yy <= Math.min(mh - 1, y + 1); yy++)
-                    for (int xx = Math.max(0, x - 1); xx <= Math.min(mw - 1, x + 1); xx++) {
-                        int next = yy * mw + xx;
-                        int bucket = next >>> 6;
-                            long bit = 1L << next;
-                            if ((mask[bucket] & bit) != 0) {
-                            mask[bucket] ^= bit;
-                            if (tail == queue.length) {
-                                int capacity =
-                                        tail >= DENSE_COMPONENT_QUEUE
-                                                ? foreground
-                                                : Math.min(foreground, tail * 2);
-                                queue = Arrays.copyOf(queue, capacity);
-                            }
-                            queue[tail++] = next;
-                        }
-                    }
-            }
-            if (tail < 3 || r - l < 2 || b - t < 2 || score / tail < .5) continue;
-            var box = OcrDetectedRegions.detectorBox(l, t, r, b, width, height, mw, mh);
-            if (box != null) result.add(box);
-            if (result.size() > 1000)
-                throw new IllegalArgumentException("Too many OCR regions");
-        }
-        return result;
+        return OcrDetectedRegions.regions(map, width, height, false);
     }
 }

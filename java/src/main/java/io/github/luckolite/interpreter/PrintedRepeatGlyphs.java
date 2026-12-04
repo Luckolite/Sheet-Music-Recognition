@@ -197,22 +197,40 @@ final class PrintedRepeatGlyphs {
         }
         var dots = dots(band, width, 0, bottom - top, gap, new DotScratch(), 140).stream()
                 .map(dot -> new Dot(dot.x(), dot.y() + top)).toList();
-        var neighbors = new DotNeighbors(dots, gap);
+        DotNeighbors neighbors;
+        if (PrintedRepeatGlyphPolicy.INDEX_WIDE_PAIRS) neighbors = new DotNeighbors(dots, gap);
         var result = new ArrayList<WideRepeat>();
         for (var a : dots) {
-            for (int index = neighbors.first(a); index >= 0; index = neighbors.next()) {
-                var b = dots.get(index);
-                if (Math.abs(a.x - b.x) > gap * .2f || b.y - a.y < gap * .7f || b.y - a.y > gap * 1.3f)
-                    continue;
-                float x = (a.x + b.x) * .5f, y = (a.y + b.y) * .5f, spacing = b.y - a.y;
-                if (Math.abs(y - (staffTop + staffBottom) * .5f) > gap * .48f) continue;
-                for (int side : new int[]{-1, 1}) {
-                    var pair = bars(gray, width, height, x, y, spacing, gap, side);
-                    var inner = repeatInner(pair, x, gap, 1.02f);
-                    if (inner == null || repeatInner(pair, x, gap) != null
-                            || !staffRails(gray, width, height, x, y, spacing, side)) continue;
-                    var outer = pair.get(0).equals(inner) ? pair.get(1) : pair.get(0);
-                    result.add(new WideRepeat(inner, outer, side > 0));
+            if (PrintedRepeatGlyphPolicy.INDEX_WIDE_PAIRS) {
+                for (int index = neighbors.first(a); index >= 0; index = neighbors.next()) {
+                    var b = dots.get(index);
+                    if (Math.abs(a.x - b.x) > gap * .2f || b.y - a.y < gap * .7f || b.y - a.y > gap * 1.3f)
+                        continue;
+                    float x = (a.x + b.x) * .5f, y = (a.y + b.y) * .5f, spacing = b.y - a.y;
+                    if (Math.abs(y - (staffTop + staffBottom) * .5f) > gap * .48f) continue;
+                    for (int side : new int[]{-1, 1}) {
+                        var pair = bars(gray, width, height, x, y, spacing, gap, side);
+                        var inner = repeatInner(pair, x, gap, 1.02f);
+                        if (inner == null || repeatInner(pair, x, gap) != null
+                                || !staffRails(gray, width, height, x, y, spacing, side)) continue;
+                        var outer = pair.get(0).equals(inner) ? pair.get(1) : pair.get(0);
+                        result.add(new WideRepeat(inner, outer, side > 0));
+                    }
+                }
+            } else {
+                for (var b : dots) {
+                    if (Math.abs(a.x - b.x) > gap * .2f || b.y - a.y < gap * .7f || b.y - a.y > gap * 1.3f)
+                        continue;
+                    float x = (a.x + b.x) * .5f, y = (a.y + b.y) * .5f, spacing = b.y - a.y;
+                    if (Math.abs(y - (staffTop + staffBottom) * .5f) > gap * .48f) continue;
+                    for (int side : new int[]{-1, 1}) {
+                        var pair = bars(gray, width, height, x, y, spacing, gap, side);
+                        var inner = repeatInner(pair, x, gap, 1.02f);
+                        if (inner == null || repeatInner(pair, x, gap) != null
+                                || !staffRails(gray, width, height, x, y, spacing, side)) continue;
+                        var outer = pair.get(0).equals(inner) ? pair.get(1) : pair.get(0);
+                        result.add(new WideRepeat(inner, outer, side > 0));
+                    }
                 }
             }
         }
@@ -506,7 +524,17 @@ final class PrintedRepeatGlyphs {
     }
 
     private static Bar repeatInner(List<Bar> pair, float center, float gap) {
-        return repeatInner(pair, center, gap, .85f);
+        if (PrintedRepeatGlyphPolicy.DELEGATE_DEFAULT_RAIL_LIMIT)
+            return repeatInner(pair, center, gap, .85f);
+        if (pair.size() != 2) return null;
+        Bar first = pair.get(0), second = pair.get(1);
+        boolean firstIsInner = Math.abs(first.center() - center) <= Math.abs(second.center() - center);
+        Bar inner = firstIsInner ? first : second;
+        Bar outer = firstIsInner ? second : first;
+        if (inner.width() > gap * .35f
+                || outer.width() < Math.max(2, inner.width() * 1.5f)
+                || outer.width() > gap * .85f) return null;
+        return inner;
     }
 
     private static Bar repeatInner(List<Bar> pair, float center, float gap, float maxOuterWidth) {

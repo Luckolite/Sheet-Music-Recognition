@@ -2123,11 +2123,13 @@
       "license": "Apache-2.0",
       "source_sha256": "7cd98757c4212a6ce98d5a4b44acbbb68b543f6123e22f90dffcc49f2ca41ea7",
       "source_normalized_sha256": "7cd98757c4212a6ce98d5a4b44acbbb68b543f6123e22f90dffcc49f2ca41ea7",
-      "standalone_sha256": "8bcd9489e49833e18014a2134a08e97ccd66d862bc9dc397b7a210efac70a53d",
-      "standalone_normalized_sha256": "8bcd9489e49833e18014a2134a08e97ccd66d862bc9dc397b7a210efac70a53d",
-      "reviewed_app_commit": "2ef00ff20cb5274a3fb2df122ffed457801909fa",
+      "standalone_sha256": "dd45b48c5d9616c82604ec0f10af438059f565ab7b8faaa30640a5ad951fa596",
+      "standalone_normalized_sha256": "dd45b48c5d9616c82604ec0f10af438059f565ab7b8faaa30640a5ad951fa596",
+      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
       "app_optimization_port_review": "Shared ink, label, and contrast masks use portable little-endian reads on Android.",
-      "optimization_port_review": "Shares packed label membership through portable little-endian byte access."
+      "optimization_port_review": "Shares packed label membership through portable little-endian byte access.",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "The established packed contrast-mask operations now reside in the raster helper on both runtimes."
     },
     "PackedInkFlood.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PackedInkFlood.java",
@@ -8217,15 +8219,18 @@
     },
     "PrintedRepeatGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatGlyphs.java",
-      "source_sha256": "c77824b112a558509742d68466b5e900cba131c375560c4b5e52453aca11d586",
-      "source_normalized_sha256": "c77824b112a558509742d68466b5e900cba131c375560c4b5e52453aca11d586",
-      "standalone_sha256": "ae7c8afac94ee72350284fac4383609bb0065d8c6fb0fec5bcdf87f1a467004d",
+      "source_sha256": "a7b6ef750c5edc28c70f5848851cb6011df2e929e69964d3351993a616d66da1",
+      "source_normalized_sha256": "a7b6ef750c5edc28c70f5848851cb6011df2e929e69964d3351993a616d66da1",
+      "standalone_sha256": "23ffacd7056a47aa437cadb1f74b2370220a6ebcfa27eb7a29c326850d6507d5",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_source_state": "Committed combined source snapshot; paired package deployment and whole-library accuracy acceptance pending.",
-      "reviewed_app_commit": "d00d0841c8a9dc15eed69a33a396b928f7d716f8",
+      "reviewed_source_state": "committed-app-source",
+      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatGlyphs.java",
       "faded_outer_bar_review": "Both repeat and geometry readers join the two dark cores of a thick outside rule only when a bounded faded stripe contains sufficient vertical ink.",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "license": "Apache-2.0",
+      "parallel_interpreter_review": "Shared printed repeat scan source with original ordered dot and bar-pair paths.",
+      "standalone_normalized_sha256": "23ffacd7056a47aa437cadb1f74b2370220a6ebcfa27eb7a29c326850d6507d5"
     },
     "PrintedRepeatNavigation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatNavigation.java",
@@ -15683,13 +15688,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OcrDetectedRegions.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OcrDetectedRegions.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "f74f26519d308eaf34ca6cc9dc804150991a0d84",
+      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shares OCR crop expansion, stacked-region partition and block ordering. Both raster scans stay in their original paths.",
-      "source_sha256": "d1785a756dd0e75e3b8f1ee126961a5c5ed79633ed813de44b13759f996b68f0",
-      "source_normalized_sha256": "d1785a756dd0e75e3b8f1ee126961a5c5ed79633ed813de44b13759f996b68f0",
-      "standalone_sha256": "c809ad34a5de2f2803ce3ef45df91e0a53b5c10686e3cc21a517846966086f67",
-      "standalone_normalized_sha256": "c809ad34a5de2f2803ce3ef45df91e0a53b5c10686e3cc21a517846966086f67"
+      "parallel_interpreter_review": "Shared detector component traversal source with existing BitSet and packed mask choices.",
+      "source_sha256": "7dfd84687307a673489d23bc8ad0472ae2e9241069f5ed9203fe00af7cb3cc92",
+      "source_normalized_sha256": "7dfd84687307a673489d23bc8ad0472ae2e9241069f5ed9203fe00af7cb3cc92",
+      "standalone_sha256": "ce8165ae2c19cd7a98a9d0cd49a3f38cea88e017bfa4b04859fb56e2e9d0b4fe",
+      "standalone_normalized_sha256": "ce8165ae2c19cd7a98a9d0cd49a3f38cea88e017bfa4b04859fb56e2e9d0b4fe"
     },
     "PrintedDirectionOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedDirectionOwnership.java",
@@ -15982,13 +15987,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffRasterSupport.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawStaffRasterSupport.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "676b79bb44c8520370ae8f55b9d9ceee0d3ecaf8",
+      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared staff texture and contrast classification with platform scan paths.",
-      "source_sha256": "174c87fd24207b9b5d068bac05d7987a3e3f3d8d2739a6f346c250ae2e7a76b2",
-      "source_normalized_sha256": "174c87fd24207b9b5d068bac05d7987a3e3f3d8d2739a6f346c250ae2e7a76b2",
-      "standalone_sha256": "8176c892038f25528b8996e2395cbc97b51f3fb00b66a6486e28261939ede5bb",
-      "standalone_normalized_sha256": "8176c892038f25528b8996e2395cbc97b51f3fb00b66a6486e28261939ede5bb"
+      "parallel_interpreter_review": "Shared snapped-deskew staff probe with original detector operations.",
+      "source_sha256": "174f7ff880494a61d3aaf16cd71c49eb8d59e8bc5b6ee217a8c674914b1caf40",
+      "source_normalized_sha256": "174f7ff880494a61d3aaf16cd71c49eb8d59e8bc5b6ee217a8c674914b1caf40",
+      "standalone_sha256": "9d9fd53c118eb3bd77f159f2b6daca7604c5cb32618a931f88713ca88ad5b473",
+      "standalone_normalized_sha256": "9d9fd53c118eb3bd77f159f2b6daca7604c5cb32618a931f88713ca88ad5b473"
     },
     "RawStaffLinePolicies.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawStaffLinePolicies.java",
@@ -16775,6 +16780,30 @@
       "source_normalized_sha256": "d341f3d3491ecd0076f694ad39e4b03e48bda9cc04171e66475502e1a089f7e5",
       "standalone_sha256": "771d2f2bdd454fd3f2ad852c7c39c6593cb3170b36c45f67b64cfae884ef4b3e",
       "standalone_normalized_sha256": "771d2f2bdd454fd3f2ad852c7c39c6593cb3170b36c45f67b64cfae884ef4b3e"
+    },
+    "PrintedExpressionRecognition.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedExpressionRecognition.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedExpressionRecognition.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared optical expression and glyph-recognition pass.",
+      "source_sha256": "fb98cc8ec31e9ec097261b9edac2614654fe465a8743d3cff8b5961aacbc9688",
+      "source_normalized_sha256": "fb98cc8ec31e9ec097261b9edac2614654fe465a8743d3cff8b5961aacbc9688",
+      "standalone_sha256": "31f1cfe956d2428e2b8d9816a38ebcd39b00b46026682f5ae94635ed1db88368",
+      "standalone_normalized_sha256": "31f1cfe956d2428e2b8d9816a38ebcd39b00b46026682f5ae94635ed1db88368"
+    },
+    "PrintedRepeatGlyphPolicy.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRepeatGlyphPolicy.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRepeatGlyphPolicy.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "801dbfd8891c2f38fa258b40ce6fc0df2363ec49",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Compile-time choices preserve original wide-dot iteration and bar threshold paths.",
+      "source_sha256": "b0612dd61515c411af09e4a6b3271e298dfd62b92be07a9e0eb02382153e1b26",
+      "source_normalized_sha256": "b0612dd61515c411af09e4a6b3271e298dfd62b92be07a9e0eb02382153e1b26",
+      "standalone_sha256": "2ea3f19ba8358204dd71436314f29f0a2bf6197f79f822cee599663af9e6dcb9",
+      "standalone_normalized_sha256": "2ea3f19ba8358204dd71436314f29f0a2bf6197f79f822cee599663af9e6dcb9"
     }
   },
   "finite_curved_approach_review": {

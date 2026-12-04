@@ -487,39 +487,12 @@ final class RawStaffLineDetector extends RawStaffLinePolicies {
             Boolean supported = evidence.get(probe);
             if (supported == null) {
                 supported = printedRuleAt(gray, width, height, row, flank, minimum, minimumRun, DARK)
-                        || deskewed && steppedPrintedRule(gray, width, height, row, flank, minimum, minimumRun);
+                        || deskewed && RawStaffRasterSupport.steppedPrintedRule(gray, width, height, row, flank, minimum, minimumRun);
                 if (evidence.size() < 4096) evidence.put(probe, supported);
             }
             if (!supported) return false;
         }
         return true;
-    }
-
-    /** The snapped deskew can move a continuous thin rule between adjacent rows. */
-    private static boolean steppedPrintedRule(byte[] gray, int width, int height, int center,
-            int flank, int minimum, int minimumRun) {
-        if (center <= flank || center >= height - flank - 1) return false;
-        int above = flank * width;
-        int run = 0;
-        boolean continuous = false;
-        int first = (center - 1) * width, last = first + 2 * width;
-        for (int x = 0; x < width; x++) {
-            boolean supported = false;
-            for (int at = first + x; at <= last + x; at += width) {
-                int ink = gray[at] & 255;
-                if (ink <= DARK && (gray[at - above] & 255) >= ink + 12
-                        && (gray[at + above] & 255) >= ink + 12) {
-                    supported = true;
-                    break;
-                }
-            }
-            if (supported) {
-                minimum--;
-                if (++run >= minimumRun) continuous = true;
-                if (minimum <= 0 && continuous) return true;
-            } else run = 0;
-        }
-        return false;
     }
 
     private static int printedRuleCount(Candidate candidate, byte[] gray, int width, int height) {

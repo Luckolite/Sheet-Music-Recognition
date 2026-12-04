@@ -24,7 +24,6 @@ final class StaffPitchTrack {
         private static final java.lang.invoke.VarHandle GRAY_WORDS =
                 java.lang.invoke.MethodHandles.byteArrayViewVarHandle(
                         long[].class, java.nio.ByteOrder.LITTLE_ENDIAN);
-        private static final long HIGH_BITS = 0x8080808080808080L;
         char[] prefix, storage;
         long[] masks, maskStorage;
         int readyFrom = Integer.MAX_VALUE, readyTo = -1;
@@ -137,8 +136,8 @@ final class StaffPitchTrack {
                 int rightStart = excludedFrom <= excludedTo ? excludedTo : 0;
                 for (int row = first, word = first * 2; row <= last;
                         row++, word += 2, at += width) {
-                    masks[word] = contrastMask(gray, at, leftColumns, flankOffset, threshold);
-                    masks[word + 1] = contrastMask(
+                    masks[word] = PackedGrayInk.contrastMask(gray, at, leftColumns, flankOffset, threshold);
+                    masks[word + 1] = PackedGrayInk.contrastMask(
                             gray, at + rightStart, stride - 1 - rightStart, flankOffset, threshold);
                 }
                 return;
@@ -170,54 +169,6 @@ final class StaffPitchTrack {
             }
         }
 
-        // Four unsigned pixels occupy separate 16-bit lanes. A guard bit prevents
-        // subtraction in one lane from borrowing from its neighbor.
-        private static long contrastPairs(long ink, long upper, long lower) {
-            long pixels = 0x00ff00ff00ff00ffL;
-            long guard = 0x8000800080008000L;
-            long required = (ink & pixels) + 0x000c000c000c000cL;
-            return (((upper & pixels) | guard) - required)
-                    & (((lower & pixels) | guard) - required) & guard;
-        }
-
-        private static long contrastMask(
-                byte[] gray, int at, int columns, int flankOffset, int threshold) {
-            long mask = 0;
-            int column = 0;
-            if (threshold >= 127 && threshold < 255) {
-                long bias = 0x0101010101010101L * (threshold + 1 - 128);
-                for (; column <= columns - Long.BYTES; column += Long.BYTES, at += Long.BYTES) {
-                    long word = (long) GRAY_WORDS.get(gray, at);
-                    long candidates = HIGH_BITS & ~(((word | HIGH_BITS) - bias) & word);
-                    if ((candidates & (candidates - 1)) != 0) {
-                        long upper = (long) GRAY_WORDS.get(gray, at - flankOffset);
-                        long lower = (long) GRAY_WORDS.get(gray, at + flankOffset);
-                        long even = contrastPairs(word, upper, lower);
-                        long odd = contrastPairs(word >>> 8, upper >>> 8, lower >>> 8);
-                        long kept = candidates & ((even >>> 8) | odd);
-                        // Pack the high bit of each byte into its original column position.
-                        mask |= (((kept >>> 7) * 0x0102040810204080L) >>> 56) << column;
-                        continue;
-                    }
-                    while (candidates != 0) {
-                        int offset = Long.numberOfTrailingZeros(candidates) / Byte.SIZE;
-                        int pixel = at + offset;
-                        int ink = (int) (word >>> (offset * Byte.SIZE)) & 255;
-                        if ((gray[pixel - flankOffset] & 255) >= ink + 12
-                                && (gray[pixel + flankOffset] & 255) >= ink + 12)
-                            mask |= 1L << (column + offset);
-                        candidates &= candidates - 1;
-                    }
-                }
-            }
-            for (; column < columns; column++, at++) {
-                int ink = gray[at] & 255;
-                if (ink <= threshold
-                        && (gray[at - flankOffset] & 255) >= ink + 12
-                        && (gray[at + flankOffset] & 255) >= ink + 12) mask |= 1L << column;
-            }
-            return mask;
-        }
     }
 
     private final float[][] points;
@@ -402,11 +353,11 @@ final class StaffPitchTrack {
                     int columns = 2 * n - 1;
                     long sampled = 0x5555555555555555L >>> (64 - 2 * n);
                     // Sample the predicted rule first so a clear straight line needs one row.
-                    long supported = sampled & RuleProjection.contrastMask(
+                    long supported = sampled & PackedGrayInk.contrastMask(
                             gray, center * width + x, columns, flank * width, 205);
                     for (int y = top; y <= end && supported != sampled; y++)
                         if (y != center)
-                            supported |= sampled & RuleProjection.contrastMask(
+                            supported |= sampled & PackedGrayInk.contrastMask(
                                     gray, y * width + x, columns, flank * width, 205);
                     count += Long.bitCount(supported);
                     index += n;
@@ -473,7 +424,7 @@ final class StaffPitchTrack {
             int size = Math.min(Long.SIZE, width - x);
             long supported = 0;
             for (int y = first; y <= last; y++)
-                supported |= RuleProjection.contrastMask(gray, origin + y * stride + x, size, flank * stride, threshold);
+                supported |= PackedGrayInk.contrastMask(gray, origin + y * stride + x, size, flank * stride, threshold);
             count += Long.bitCount(supported);
             x += size;
             if (count >= required) return true;

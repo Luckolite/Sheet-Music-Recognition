@@ -201,4 +201,53 @@ final class PackedGrayInk {
         long dark = ~(((tone | HIGH_BITS) - bias) & tone) & HIGH_BITS;
         return ((dark >>> 7) * 0x0102040810204080L) >>> 56;
     }
+
+    // Four unsigned pixels occupy separate 16-bit lanes. A guard bit prevents
+    // subtraction in one lane from borrowing from its neighbor.
+    private static long contrastPairs(long ink, long upper, long lower) {
+        long pixels = 0x00ff00ff00ff00ffL;
+        long guard = 0x8000800080008000L;
+        long required = (ink & pixels) + 0x000c000c000c000cL;
+        return (((upper & pixels) | guard) - required)
+                & (((lower & pixels) | guard) - required) & guard;
+    }
+
+    static long contrastMask(
+            byte[] gray, int at, int columns, int flankOffset, int threshold) {
+        long mask = 0;
+        int column = 0;
+        if (threshold >= 127 && threshold < 255) {
+            long bias = 0x0101010101010101L * (threshold + 1 - 128);
+            for (; column <= columns - Long.BYTES; column += Long.BYTES, at += Long.BYTES) {
+                long word = (long) PIXEL_WORDS.get(gray, at);
+                long candidates = HIGH_BITS & ~(((word | HIGH_BITS) - bias) & word);
+                if ((candidates & (candidates - 1)) != 0) {
+                    long upper = (long) PIXEL_WORDS.get(gray, at - flankOffset);
+                    long lower = (long) PIXEL_WORDS.get(gray, at + flankOffset);
+                    long even = contrastPairs(word, upper, lower);
+                    long odd = contrastPairs(word >>> 8, upper >>> 8, lower >>> 8);
+                    long kept = candidates & ((even >>> 8) | odd);
+                    // Pack the high bit of each byte into its original column position.
+                    mask |= (((kept >>> 7) * 0x0102040810204080L) >>> 56) << column;
+                    continue;
+                }
+                while (candidates != 0) {
+                    int offset = Long.numberOfTrailingZeros(candidates) / Byte.SIZE;
+                    int pixel = at + offset;
+                    int ink = (int) (word >>> (offset * Byte.SIZE)) & 255;
+                    if ((gray[pixel - flankOffset] & 255) >= ink + 12
+                            && (gray[pixel + flankOffset] & 255) >= ink + 12)
+                        mask |= 1L << (column + offset);
+                    candidates &= candidates - 1;
+                }
+            }
+        }
+        for (; column < columns; column++, at++) {
+            int ink = gray[at] & 255;
+            if (ink <= threshold
+                    && (gray[at - flankOffset] & 255) >= ink + 12
+                    && (gray[at + flankOffset] & 255) >= ink + 12) mask |= 1L << column;
+        }
+        return mask;
+    }
 }
