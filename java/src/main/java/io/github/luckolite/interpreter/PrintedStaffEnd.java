@@ -70,20 +70,28 @@ final class PrintedStaffEnd {
                             Math.round(cut - gap * .1f),
                             gap,
                             rules);
-            if (!(left.columns() >= gap * 3
-                    && left.alignedColumns() >= left.columns() * .7f
-                    && left.longestRun() >= gap * 2.4f)) continue;
+            if (left.columns() < gap * 3
+                    || left.alignedColumns() < left.columns() * .7f) continue;
+            boolean continuousRails = left.longestRun() >= gap * 2.4f;
+            // Flag and stem ink can interrupt a short aligned run in a dense ending.
+            // Only the fully proved closing-bar path may use aggregate rail coverage.
+            boolean interruptedRails = left.alignedColumns() >= left.columns() * .9f;
+            if (!continuousRails && !interruptedRails) continue;
             var beyond =
                     PrintedStaffAdmission.railEvidence(
                             gray, width, height, Math.round(cut + gap), end - 1, gap, rules);
+            int shortRailFleck = interruptedRails
+                    ? Math.min(Math.round(gap * .2f), (int) (beyond.columns() * .07f))
+                    : 1;
             if (beyond.columns() >= gap * 2
-                    && beyond.alignedColumns() <= Math.max(1, beyond.columns() * .02f)
-                    && beyond.longestRun() <= 1
+                    && beyond.alignedColumns() <= Math.max(shortRailFleck, beyond.columns() * .02f)
+                    && beyond.longestRun() <= Math.max(1, shortRailFleck)
                     && printedClosingBar(gray, width, height, cut, gap, rules)
                     && variedBackground(gray, width, height, Math.round(cut + gap), end - 1, rules)
                     && !faintContinuation(
                             gray, width, height, Math.round(cut + gap), end - 1, gap, rules))
                 return cut;
+            if (!continuousRails) continue;
             var right =
                     PrintedStaffAdmission.evidence(
                             gray, width, height, Math.round(cut + gap * .1f), end - 1, gap, rules);
