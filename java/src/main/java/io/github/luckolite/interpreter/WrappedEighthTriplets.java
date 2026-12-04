@@ -14,10 +14,10 @@ final class WrappedEighthTriplets {
 
     private static final class ShaftQuotaExceeded extends RuntimeException {}
 
-    private record Ribbon(float coverage, int leftY, int rightY) {}
+    record Ribbon(float coverage, int leftY, int rightY) {}
 
     @FunctionalInterface
-    private interface ExcludedInk {
+    interface ExcludedInk {
         boolean contains(int x, int y);
     }
 
@@ -240,7 +240,7 @@ final class WrappedEighthTriplets {
                     || last.get(0).direction() != -1
                     || !matchesRailBridge(
                             gray, width, height, first.get(0), last.get(0), gap, true)) continue;
-            var ribbon = bestRibbon(gray, width, height, first.get(0), last.get(0), gap);
+            var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, first.get(0), last.get(0), gap);
             float start = (first.get(0).left() + first.get(0).right()) * .5f;
             float end = (last.get(0).left() + last.get(0).right()) * .5f;
             if (start >= mx || mx >= end) continue;
@@ -2325,7 +2325,7 @@ final class WrappedEighthTriplets {
                         return false;
                     var rule = isolatedBottomRule(ink, width, height, previous, shaft, gap, staff);
                     boolean bottomRule = rule != null && (cut
-                            ? bestRibbon(ink, width, height, previous, shaft, gap, rule).coverage() <= .46f
+                            ? WrappedTripletRailInk.bestRibbon(ink, width, height, previous, shaft, gap, rule).coverage() <= .46f
                             : matchesRailCount(ink, width, height, previous, shaft, gap, false, rule));
                     if (!bottomRule && !(threeUpwardGroups && !cut
                             && mixedSingleRailOverStaff(ink, width, height, previous, shaft, gap, staff))) return false;
@@ -2346,7 +2346,7 @@ final class WrappedEighthTriplets {
         int clean = 0, radius = Math.round(.29f * gap);
         for (int x = start; x <= end; x++) {
             int y = Math.round(staff.at(x)[0]);
-            int thickness = ruleThickness(ink, width, height, x, y, radius);
+            int thickness = WrappedTripletRailInk.ruleThickness(ink, width, height, x, y, radius);
             if (thickness >= 1 && thickness <= Math.round(.28f * gap)) {
                 rows[x - start] = y;
                 clean++;
@@ -2463,7 +2463,7 @@ final class WrappedEighthTriplets {
             if (source.size() != 1 || budget.refused()) return false;
             shafts.add(source.get(0));
         }
-        return clearUnnumberedFingeringTriplets(gray, width, height, regions, m, notes, order,
+        return WrappedTripletRailInk.clearUnnumberedFingeringTriplets(gray, width, height, regions, m, notes, order,
                 gap, staff, xs, ys, shafts);
     }
 
@@ -4440,7 +4440,7 @@ final class WrappedEighthTriplets {
             boolean same = a.direction() == b.direction();
             if (i % 3 == 2) {
                 if (same) {
-                    var ribbon = bestRibbon(gray, width, height, a, b, gap);
+                    var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap);
                     if (ribbon.coverage() > .46f) {
                         boolean staffRule = closedBar
                                 && ((x.length == 12 || continuingSixFourLabels != null)
@@ -4898,7 +4898,7 @@ final class WrappedEighthTriplets {
             }
         }
         if (dark < (cx - leftLedger) * .83f) return false;
-        if (!taperingLedgerTip(gray, width, headX, core, gap, maxTip)) return false;
+        if (!WrappedTripletRailInk.taperingLedgerTip(gray, width, headX, core, gap, maxTip)) return false;
         for (var glyph : graph.components()) {
             if (core.x() < glyph.left
                     || core.x() > glyph.right
@@ -4916,31 +4916,6 @@ final class WrappedEighthTriplets {
             if (containsCore && center >= radius * radius * 4) return true;
         }
         return false;
-    }
-
-    private static boolean taperingLedgerTip(
-            byte[] gray,
-            int width,
-            float headX,
-            WrappedTripletDotInk.Center core,
-            float gap,
-            float maxTip) {
-        int prior = Integer.MAX_VALUE;
-        int thinFrom = Math.round(headX + gap * .74f);
-        int right = core.x() + Math.round(gap * .28f);
-        int radius = Math.round(gap * .37f);
-        int thicknessAtCore = 0, occupied = 0;
-        for (int x = thinFrom; x <= right; x++) {
-            int thickness = 0;
-            for (int y = core.y() - radius; y <= core.y() + radius; y++)
-                if ((gray[y * width + x] & 255) < 155) thickness++;
-            if (prior != Integer.MAX_VALUE && thickness > prior + 1) return false;
-            if (x <= core.x() && thickness == 0) return false;
-            if (x == core.x()) thicknessAtCore = thickness;
-            if (x > core.x() && thickness > 0) occupied++;
-            prior = thickness;
-        }
-        return thicknessAtCore <= gap * maxTip && occupied >= 2;
     }
 
     /** Keep a head-connected middle shaft only if its ink reappears at both flanks' real rail. */
@@ -5043,7 +5018,7 @@ final class WrappedEighthTriplets {
             boolean connected) {
         return connected
                 ? singleRail(gray, width, height, first, last, gap)
-                : bestRibbon(gray, width, height, first, last, gap).coverage() <= .46f;
+                : WrappedTripletRailInk.bestRibbon(gray, width, height, first, last, gap).coverage() <= .46f;
     }
 
     static boolean matchesBeamRails(byte[] gray, int width, int height,
@@ -5055,7 +5030,7 @@ final class WrappedEighthTriplets {
     /** Discard an apparent link only when every intervening column proves five thin staff rules. */
     static boolean separatedOctaveQuartets(byte[] ink, int width, int height,
             PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right, float gap, float staffBottom) {
-        if (bestRibbon(ink, width, height, left, right, gap).coverage() < .90f) return true;
+        if (WrappedTripletRailInk.bestRibbon(ink, width, height, left, right, gap).coverage() < .90f) return true;
         int padding = Math.round(gap * .45f);
         int from = (left.left() + left.right()) / 2 + padding;
         int to = (right.left() + right.right()) / 2 - padding;
@@ -5073,7 +5048,7 @@ final class WrappedEighthTriplets {
             if (max - min > 1) return false;
             rules[x - from] = witness;
         }
-        return bestRibbon(ink, width, height, left, right, gap,
+        return WrappedTripletRailInk.bestRibbon(ink, width, height, left, right, gap,
                 (x, y) -> rules[x - from].contains(y)).coverage() <= .46f;
     }
 
@@ -5081,13 +5056,13 @@ final class WrappedEighthTriplets {
     static boolean matchesExactlyTwoBeamRails(
             byte[] gray, int width, int height, PrintedBeamShafts.Shaft a,
             PrintedBeamShafts.Shaft b, float gap, StaffPitchTrack staff) {
-        var outer = bestRibbon(gray, width, height, a, b, gap);
+        var outer = WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap);
         if (outer.coverage() < .9f) return false;
         int side = -a.direction(), inner = 0;
         float best = .87f;
         for (float separation : new float[]{.69f, .84f, .99f, 1.14f}) {
             int offset = side * Math.round(gap * separation);
-            float confidence = coverage(gray, width, height, a, b, gap,
+            float confidence = WrappedTripletRailInk.coverage(gray, width, height, a, b, gap,
                     outer.leftY() + offset, outer.rightY() + offset, .19f);
             if (confidence > best) {
                 best = confidence;
@@ -5107,7 +5082,7 @@ final class WrappedEighthTriplets {
                 rules[x - first] = closest >= 0 && closest <= 4
                         ? Math.round(frame[0] - closest * frame[1]) : -width;
             }
-            if (coverage(gray, width, height, a, b, gap, outer.leftY() + shift, outer.rightY() + shift,
+            if (WrappedTripletRailInk.coverage(gray, width, height, a, b, gap, outer.leftY() + shift, outer.rightY() + shift,
                     .19f, new RuleBand(first, rules, Math.round(gap * .15f))) >= .65f) return false;
         }
         return true;
@@ -5132,12 +5107,12 @@ final class WrappedEighthTriplets {
     private static boolean matchesRailCount(byte[] gray, int width, int height,
             PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b, float gap,
             boolean doubleRail, RuleBand ignored) {
-        var ribbon = bestRibbon(gray, width, height, a, b, gap, ignored);
+        var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap, ignored);
         if (ribbon.coverage() < .9f) return false;
         int side = -a.direction();
         for (float separation : new float[] {.69f, .84f, .99f, 1.14f}) {
             int dy = side * Math.round(gap * separation);
-            if (coverage(
+            if (WrappedTripletRailInk.coverage(
                             gray,
                             width,
                             height,
@@ -5162,7 +5137,7 @@ final class WrappedEighthTriplets {
             PrintedBeamShafts.Shaft b,
             float gap,
             StaffPitchTrack staff) {
-        var ribbon = bestRibbon(gray, width, height, a, b, gap);
+        var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap);
         if (ribbon.coverage() < .90f) return false;
         int left = (a.left() + a.right()) / 2, right = (b.left() + b.right()) / 2;
         int margin = Math.round(gap * .40f), start = left + margin, end = right - margin;
@@ -5171,7 +5146,7 @@ final class WrappedEighthTriplets {
         for (float separation : new float[] {.69f, .84f, .99f, 1.14f}) {
             int offset = Math.round(gap * separation);
             int y0 = ribbon.leftY() - offset, y1 = ribbon.rightY() - offset;
-            if (coverage(gray, width, height, a, b, gap, y0, y1, .19f) < .88f) continue;
+            if (WrappedTripletRailInk.coverage(gray, width, height, a, b, gap, y0, y1, .19f) < .88f) continue;
             observed = true;
             var middle = staff.at((left + right) * .5f);
             int rule = Math.round((middle[0] - (y0 + y1) * .5f) / middle[1]);
@@ -5183,8 +5158,8 @@ final class WrappedEighthTriplets {
                 int y = Math.round(frame[0] - rule * frame[1]);
                 int adjacent = Math.round(frame[0] - neighbor * frame[1]);
                 float apparent = y0 + (y1 - y0) * (x - left) / (float) (right - left);
-                int ink = ruleThickness(gray, width, height, x, y, band);
-                int other = ruleThickness(gray, width, height, x, adjacent, band);
+                int ink = WrappedTripletRailInk.ruleThickness(gray, width, height, x, y, band);
+                int other = WrappedTripletRailInk.ruleThickness(gray, width, height, x, adjacent, band);
                 if (Math.abs(apparent - y) <= .32f * gap
                         && ink > 0
                         && ink <= thin
@@ -5241,7 +5216,7 @@ final class WrappedEighthTriplets {
                 || a.get(0).direction() != -left.stemDirection()
                 || b.get(0).direction() != -right.stemDirection()) return false;
         if (a.get(0).direction() != b.get(0).direction()) return true;
-        var ribbon = bestRibbon(gray, width, height, a.get(0), b.get(0), gap);
+        var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, a.get(0), b.get(0), gap);
         return ribbon.coverage() <= .46f
                 || alignedRuleGap && ribbon.coverage() < .75f
                         && thinStaffRuleBetweenRails(gray, width, height, bar, a.get(0), b.get(0), gap, ribbon);
@@ -5289,7 +5264,7 @@ final class WrappedEighthTriplets {
             return false;
         var start = a.get(0);
         var end = c.get(0);
-        var rail = bestRibbon(gray, width, height, start, end, gap);
+        var rail = WrappedTripletRailInk.bestRibbon(gray, width, height, start, end, gap);
         int startX = (start.left() + start.right()) / 2, endX = (end.left() + end.right()) / 2;
         float slope = (rail.rightY() - rail.leftY()) / (float) (endX - startX);
         if (rail.coverage() < .96f || slope > -.11f || slope < -.33f
@@ -5442,38 +5417,8 @@ final class WrappedEighthTriplets {
                     && !(staffRuleFingerings && rails == 0
                             && thinStaffRuleBetweenTripletShafts(gray, width, height, track, a, b, gap))) return false;
         }
-        return !staffRuleFingerings || clearUnnumberedFingeringTriplets(
+        return !staffRuleFingerings || WrappedTripletRailInk.clearUnnumberedFingeringTriplets(
                 gray, width, height, bars, measure, notes, owners, gap, track, xs, ys, shafts);
-    }
-
-    private static boolean clearUnnumberedFingeringTriplets(
-            byte[] gray, int width, int height, List<MeasureRegion> bars, int measure,
-            List<ScoreNoteEvent> notes, List<Integer> owners, float gap, StaffPitchTrack track,
-            float[] xs, float[] ys, List<PrintedBeamShafts.Shaft> shafts) {
-        var rows = UnnumberedTripletInk.sourceRows(bars.get(measure), bars, height);
-        for (int i = 0; i < xs.length; i += 3) {
-            var accidentals = new ArrayList<UnnumberedTripletInk.AccidentalHead>(3);
-            float top = Float.POSITIVE_INFINITY, bottom = 0;
-            int tipTop = height, tipBottom = 0;
-            for (int j = i; j < i + 3; j++) {
-                int accidental = notes.get(owners.get(j)).writtenAccidental();
-                if (accidental != ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
-                    accidentals.add(new UnnumberedTripletInk.AccidentalHead(xs[j], ys[j], accidental));
-                top = Math.min(top, ys[j]);
-                bottom = Math.max(bottom, ys[j]);
-                tipTop = Math.min(tipTop, shafts.get(j).endY());
-                tipBottom = Math.max(tipBottom, shafts.get(j).endY());
-            }
-            float upper = Math.min(top, tipTop), lower = Math.max(bottom, tipBottom);
-            if (UnnumberedTripletInk.centeredThree(gray, width, height, xs[i + 1], upper - gap * 3.4f,
-                            upper - gap * .40f, gap, rows, track)
-                    || UnnumberedTripletInk.centeredThree(gray, width, height, xs[i + 1], lower + gap * .35f,
-                            lower + gap * 3.65f, gap, rows, track)
-                    || !UnnumberedTripletInk.clearFingeringBands(gray, width, height, gap,
-                            xs[i], xs[i + 2], top, bottom, tipTop, tipBottom, rows, track, null, accidentals))
-                return false;
-        }
-        return true;
     }
 
     /** A staff rule and its attached fingering may continue across a real break in the beam. */
@@ -5514,34 +5459,14 @@ final class WrappedEighthTriplets {
             // The shaft ends must run along the same staff rule throughout each bridge or cut.
             if (Math.abs(outer - (staff[0] - 2 * staff[1])) > gap * .36f
                     || inner - radius < 0 || outer + radius >= height) continue;
-            int outside = thickStaffBeamEnd(gray, width, x, outer, radius, minimum);
-            int inside = thickStaffBeamEnd(gray, width, x, inner, radius, minimum);
+            int outside = WrappedTripletRailInk.thickStaffBeamEnd(gray, width, x, outer, radius, minimum);
+            int inside = WrappedTripletRailInk.thickStaffBeamEnd(gray, width, x, inner, radius, minimum);
             if (expected == 0 ? outside == -1 && inside == -1
                     : outside != -1 && (expected == 1 ? inside == -1 : inside != -1
                             && inside + 2 < outside
-                            && paperBetween(gray, width, x, inside, outside, minimum))) matching++;
+                            && WrappedTripletRailInk.paperBetween(gray, width, x, inside, outside, minimum))) matching++;
         }
         return matching >= count * .86f;
-    }
-
-    private static int thickStaffBeamEnd(byte[] gray, int width, int x, int center,
-            int radius, int minimum) {
-        int run = 0, last = -1;
-        for (int y = center - radius; y <= center + radius; y++) {
-            if ((gray[y * width + x] & 255) >= 155) run = 0;
-            else if (++run >= minimum) last = y;
-        }
-        return last;
-    }
-
-    private static boolean paperBetween(byte[] gray, int width, int x, int inside, int outside,
-            int minimum) {
-        int run = 0;
-        for (int y = inside + 1; y <= outside - minimum; y++) {
-            if ((gray[y * width + x] & 255) < 155) run = 0;
-            else if (++run == 2) return true;
-        }
-        return false;
     }
 
     static boolean provesClosedStraightSixteenths(byte[] gray, int width, int height,
@@ -6144,7 +6069,7 @@ final class WrappedEighthTriplets {
             int y = Math.round(frame[0] - rule * frame[1]);
             rows[x - left] = y;
             if (x < left + margin || x > right - margin) continue;
-            int count = ruleThickness(ink, width, height, x, y, band);
+            int count = WrappedTripletRailInk.ruleThickness(ink, width, height, x, y, band);
             if (count >= 1 && count <= gap * .27f) good++;
         }
         return good >= (right - left + 1 - 2 * margin) * .90f
@@ -6154,7 +6079,7 @@ final class WrappedEighthTriplets {
     static boolean cutBetweenRecoveredGroups(
             byte[] gray, int width, int height, MeasureRegion bar,
             PrintedBeamShafts.Shaft left, PrintedBeamShafts.Shaft right, float gap) {
-        var ribbon = bestRibbon(gray, width, height, left, right, gap);
+        var ribbon = WrappedTripletRailInk.bestRibbon(gray, width, height, left, right, gap);
         return ribbon.coverage() <= .46f
                 || staffRuleOnlyCut(gray, width, height, bar, left, right, gap, ribbon, true)
                 || ribbon.coverage() < .75f
@@ -6193,8 +6118,8 @@ final class WrappedEighthTriplets {
         int darkColumns = 0;
         for (int x = first; x <= last; x++) {
             var at = track.at(x);
-            int same = ruleThickness(gray, width, height, x, Math.round(at[0] - rule * at[1]), band);
-            int near = ruleThickness(gray, width, height, x, Math.round(at[0] - reference * at[1]), band);
+            int same = WrappedTripletRailInk.ruleThickness(gray, width, height, x, Math.round(at[0] - rule * at[1]), band);
+            int near = WrappedTripletRailInk.ruleThickness(gray, width, height, x, Math.round(at[0] - reference * at[1]), band);
             if (same > 0 && same <= thin && near > 0 && Math.abs(same - near) <= 1) darkColumns++;
         }
         if (darkColumns < (last - first + 1) * .88f) return false;
@@ -6204,7 +6129,7 @@ final class WrappedEighthTriplets {
                     var ruleTrack = track.at(col);
                     return Math.round(ruleTrack[0] - rule * ruleTrack[1]);
                 }).toArray(), band);
-        return bestRibbon(gray, width, height, left, right, gap, bandInk).coverage() <= .46f;
+        return WrappedTripletRailInk.bestRibbon(gray, width, height, left, right, gap, bandInk).coverage() <= .46f;
     }
 
     /** Nearby up-stem beam tips end above a rule which alone crosses their open handoff. */
@@ -6228,14 +6153,6 @@ final class WrappedEighthTriplets {
                 && Math.min(firstTip, lastTip) <= -gap * .30f
                 && Math.min(firstTip, lastTip) >= -gap * .55f
                 && Math.max(firstTip, lastTip) >= -gap * .24f;
-    }
-
-    private static int ruleThickness(byte[] gray, int width, int height, int x, int y, int band) {
-        if (x < 0 || x >= width || y - band < 0 || y + band >= height) return 0;
-        int count = 0;
-        for (int row = y - band; row <= y + band; row++)
-            if ((gray[row * width + x] & 255) < 155) count++;
-        return count;
     }
 
     private static boolean compactFlatOwnsCore(byte[] gray, int width, int height,
@@ -6307,7 +6224,7 @@ final class WrappedEighthTriplets {
                 if (Math.abs(y - row) > band && (gray[y * width + x] & 255) < 155) ink++;
             if (ink < 2) return false;
         }
-        return bestRibbon(gray, width, height, a, b, gap,
+        return WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap,
                 new RuleBand(first, rows, Math.round(gap * .21f))).coverage() <= .46f;
     }
 
@@ -6371,7 +6288,7 @@ final class WrappedEighthTriplets {
         for (int x = first; x <= last; x++) {
             var at = staff.at(x);
             int row = Math.round(at[0] - rule * at[1]);
-            int ink = ruleThickness(gray, width, height, x, row, radius);
+            int ink = WrappedTripletRailInk.ruleThickness(gray, width, height, x, row, radius);
             if (ink > 0 && ink <= maximumInk) {
                 rows[x - first] = row;
                 clean++;
@@ -6380,7 +6297,7 @@ final class WrappedEighthTriplets {
             }
         }
         return clean >= rows.length * .90f
-                && bestRibbon(gray, width, height, a, b, gap,
+                && WrappedTripletRailInk.bestRibbon(gray, width, height, a, b, gap,
                         new RuleBand(first, rows, radius)).coverage() <= .46f;
     }
 
@@ -6428,79 +6345,7 @@ final class WrappedEighthTriplets {
         }
         if (isolated < rows.length * .84f) return false;
         var ruleInk = new RuleBand(first, rows, Math.round(gap * .16f));
-        return bestRibbon(gray, width, height, left, right, gap, ruleInk).coverage() <= .46f;
+        return WrappedTripletRailInk.bestRibbon(gray, width, height, left, right, gap, ruleInk).coverage() <= .46f;
     }
 
-    private static Ribbon bestRibbon(byte[] gray, int width, int height,
-            PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b, float gap) {
-        return bestRibbon(gray, width, height, a, b, gap, null);
-    }
-
-    private static Ribbon bestRibbon(
-            byte[] gray,
-            int width,
-            int height,
-            PrintedBeamShafts.Shaft a,
-            PrintedBeamShafts.Shaft b,
-            float gap,
-            ExcludedInk excluded) {
-        var best = new Ribbon(0, a.endY(), b.endY());
-        int direction = a.direction();
-        for (int dy = -Math.round(gap * .28f); dy <= Math.round(gap * .28f); dy++) {
-            for (int slope = -1; slope <= 1; slope++) {
-                int centre = -direction * Math.round(gap * .14f);
-                int leftY = a.endY() + centre + dy;
-                int rightY = b.endY() + centre + dy + Math.round(slope * gap * .24f);
-                float cover =
-                        coverage(gray, width, height, a, b, gap, leftY, rightY, .31f, excluded);
-                int distance = Math.abs(leftY-a.endY()-centre) + Math.abs(rightY-b.endY()-centre);
-                int prior = Math.abs(best.leftY()-a.endY()-centre)
-                        + Math.abs(best.rightY()-b.endY()-centre);
-                if (cover > best.coverage() || cover == best.coverage() && distance < prior)
-                    best = new Ribbon(cover, leftY, rightY);
-            }
-        }
-        return best;
-    }
-
-    private static float coverage(byte[] gray, int width, int height,
-            PrintedBeamShafts.Shaft a, PrintedBeamShafts.Shaft b, float gap,
-            int leftY, int rightY, float band) {
-        return coverage(gray, width, height, a, b, gap, leftY, rightY, band, null);
-    }
-
-    private static float coverage(
-            byte[] gray,
-            int width,
-            int height,
-            PrintedBeamShafts.Shaft a,
-            PrintedBeamShafts.Shaft b,
-            float gap,
-            int leftY,
-            int rightY,
-            float band,
-            ExcludedInk excluded) {
-        int x0 = (a.left() + a.right()) / 2, x1 = (b.left() + b.right()) / 2;
-        int padding = Math.round(gap * .45f);
-        if (x0 < 0 || x1 >= width || x1 - x0 <= padding * 2) return 0;
-        int hits = 0, columns = 0, radius = Math.round(gap * band);
-        int thickness = Math.round(gap * .27f);
-        for (int x = x0 + padding; x <= x1 - padding; x++) {
-            float progress = (x - x0) / (float) (x1 - x0);
-            int middle = Math.round(leftY * (1 - progress) + rightY * progress);
-            if (middle - radius < 0 || middle + radius >= height) return 0;
-            int run = 0;
-            for (int y = middle - radius; y <= middle + radius; y++) {
-                if ((gray[y * width + x] & 255) < 155
-                        && (excluded == null || !excluded.contains(x, y))) {
-                    if (++run >= thickness) {
-                        hits++;
-                        break;
-                    }
-                } else run = 0;
-            }
-            columns++;
-        }
-        return hits / (float) columns;
-    }
 }

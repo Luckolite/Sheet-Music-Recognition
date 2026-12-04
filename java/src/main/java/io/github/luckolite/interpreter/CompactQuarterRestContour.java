@@ -46,7 +46,7 @@ final class CompactQuarterRestContour {
         double start = average(smooth, 0, Math.max(1, n / 10), quarterBudget);
         double foot = average(smooth, n - Math.max(2, n / 12), n, quarterBudget);
         double lateFoot = average(smooth, n - 2, n, quarterBudget);
-        if (quarterBudget == null)
+        if (RestGlyphRasterPolicy.USE_UNBUDGETED_QUARTER_FAST_PATHS && quarterBudget == null)
             return matchesHook(smooth, gap, gap, start, foot, lateFoot, .22);
         {
             if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
@@ -159,7 +159,7 @@ final class CompactQuarterRestContour {
         double start = average(smooth, 0, Math.max(1, n / 10), quarterBudget);
         double foot = average(smooth, n - Math.max(2, n / 12), n, quarterBudget);
         double lateFoot = average(smooth, n - 2, n, quarterBudget);
-        if (quarterBudget == null)
+        if (RestGlyphRasterPolicy.USE_UNBUDGETED_QUARTER_FAST_PATHS && quarterBudget == null)
             return matchesHook(smooth, gap, horizontal, start, foot, lateFoot, .15);
         {
             if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
@@ -511,7 +511,7 @@ final class CompactQuarterRestContour {
                 || top < 0
                 || bottom >= gray.length / width
                 || bottom < top) return false;
-        if (quarterBudget == null) return connectedInkMask(gray, width, left, right, top, bottom);
+        if (RestGlyphRasterPolicy.USE_UNBUDGETED_QUARTER_FAST_PATHS && quarterBudget == null) return connectedInkMask(gray, width, left, right, top, bottom);
         int w = right - left + 1, h = bottom - top + 1, first = -1, ink = 0;
         boolean[] seen =
                 (quarterBudget == null

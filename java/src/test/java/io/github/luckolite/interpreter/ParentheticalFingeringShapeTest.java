@@ -80,7 +80,7 @@ public class ParentheticalFingeringShapeTest {
     }
 
     private static boolean tracesRuledCurve(byte[] ink, boolean opening) throws ReflectiveOperationException {
-        Method method = FingeringAnnotationFilter.class.getDeclaredMethod("opposingFingerCurve",
+        Method method = FingeringStaffRuleEvidence.class.getDeclaredMethod("opposingFingerCurve",
                 byte[].class, int.class, int.class, float.class, float.class, float.class, boolean.class);
         method.setAccessible(true);
         return (boolean) method.invoke(null, ink, WIDTH, HEIGHT, 39f, 34f, 16f, opening);

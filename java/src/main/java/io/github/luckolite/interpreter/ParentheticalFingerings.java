@@ -32,7 +32,7 @@ final class ParentheticalFingerings {
             existing = ruled.marks();
             unchanged = ruled;
         }
-        var proposals = words.stream().filter(w -> orientation(w.text()) != 0).toList();
+        var proposals = words.stream().filter(w -> ParentheticalFingeringOwnership.orientation(w.text()) != 0).toList();
         if (proposals.isEmpty() || proposals.size() > 128) return unchanged;
         var notes = score.notes();
         var staffs = ScoreDynamicsDetector.alignStaffs(
@@ -62,18 +62,18 @@ final class ParentheticalFingerings {
                         || (word.right() - word.left()) * width > gap * 3.2f) continue;
                 var a = read(raw, width, height, word, floor, gap, references, false);
                 var b = read(normalized, width, height, word, floor, gap, references, true);
-                if (a == null || (above ? !agreeAbove(a,b) : !a.equals(b))) continue;
+                if (a == null || (above ? !ParentheticalFingeringOwnership.agreeAbove(a,b) : !a.equals(b))) continue;
                 float x = (a.digit().left() + a.digit().right()) * .5f;
                 var offers = frame.heads().stream().filter(head -> {
                     var note = notes.get(head.owner());
-                    if (!eligible(note)) return false;
+                    if (!ParentheticalFingeringOwnership.eligible(note)) return false;
                     if (above) return Math.abs(head.x() - x) < .60f * gap
                             && head.y() - a.digit().bottom() > 1.6f * gap
                             && head.y() - a.digit().bottom() < 6.9f * gap
-                            && aboveShaftOwns(raw, normalized, width, height, head, note, gap);
+                            && ParentheticalFingeringOwnership.aboveShaftOwns(raw, normalized, width, height, head, note, gap);
                     return Math.abs(head.x() - x) < (note.stemDirection() < 0 ? 1.05f : .55f) * gap
                             && a.digit().top() - head.y() > .8f * gap
-                            && shaftOwns(raw, normalized, width, height, head, note, a.digit(), gap);
+                            && ParentheticalFingeringOwnership.shaftOwns(raw, normalized, width, height, head, note, a.digit(), gap);
                 }).toList();
                 if (offers.size() != 1) continue;
                 var head = offers.get(0);
@@ -152,7 +152,7 @@ final class ParentheticalFingerings {
             if (owners.size() != 16) continue;
             owners.sort(Comparator.comparingDouble(j -> notes.get(j).positionInMeasure()));
             int first = owners.get(5), last = owners.get(11);
-            if (conflict(marks, first) || conflict(marks, last)
+            if (ParentheticalFingeringOwnership.conflict(marks, first) || ParentheticalFingeringOwnership.conflict(marks, last)
                     || groups.stream().anyMatch(g -> g.placement() == PrintedFingeringDigits.Placement.BELOW
                             && g.startNoteIndex() <= last && g.endNoteIndex() >= first)) continue;
             var row = owners.stream().map(notes::get).toList();
@@ -178,8 +178,8 @@ final class ParentheticalFingerings {
                 || n.staffStep() < 9)) return null;
         var a = detachedQuartetPair(row, bar, raw, width, height);
         var b = detachedQuartetPair(row, bar, gray, width, height);
-        return a != null && b != null && agreeAbove(a.opening(), b.opening())
-                && agreeAbove(a.closing(), b.closing()) ? a : null;
+        return a != null && b != null && ParentheticalFingeringOwnership.agreeAbove(a.opening(), b.opening())
+                && ParentheticalFingeringOwnership.agreeAbove(a.closing(), b.closing()) ? a : null;
     }
 
     private static DetachedPair detachedQuartetPair(List<ScoreNoteEvent> row, MeasureRegion bar,
@@ -207,8 +207,8 @@ final class ParentheticalFingerings {
                 || row.stream().filter(n -> n.augmentationDots() == 1).count() < 6) return false;
         var a = detachedDottedPair(row, bar, raw, width, height);
         var b = raw == gray ? a : detachedDottedPair(row, bar, gray, width, height);
-        return a != null && b != null && agreeAbove(a.opening(), b.opening())
-                && agreeAbove(a.closing(), b.closing());
+        return a != null && b != null && ParentheticalFingeringOwnership.agreeAbove(a.opening(), b.opening())
+                && ParentheticalFingeringOwnership.agreeAbove(a.closing(), b.closing());
     }
 
     private static DetachedPair detachedDottedPair(List<ScoreNoteEvent> row, MeasureRegion bar,
@@ -339,8 +339,8 @@ final class ParentheticalFingerings {
                 var original = ruledQuartetPair(row, bar, raw, width, height, above);
                 var normalized = ruledQuartetPair(row, bar, gray, width, height, above);
                 if (original == null || normalized == null
-                        || !(above ? agreeAbove(original.opening(), normalized.opening())
-                                && agreeAbove(original.closing(), normalized.closing()) : original.equals(normalized))
+                        || !(above ? ParentheticalFingeringOwnership.agreeAbove(original.opening(), normalized.opening())
+                                && ParentheticalFingeringOwnership.agreeAbove(original.closing(), normalized.closing()) : original.equals(normalized))
                         || !ClosedMonophonicSixteenths.confirmsCommonTimeRailClock(
                                 raw, width, height, bars, i, row, sixteenthQuartets, true)
                         || !ClosedMonophonicSixteenths.confirmsCommonTimeRailClock(
@@ -398,7 +398,7 @@ final class ParentheticalFingerings {
             byte[] raw, byte[] gray, int width, int height) {
         var cues = words.stream().filter(word -> {
             String text = word.text().replace(" ", "");
-            return text.equals("(s") || orientation(text) == 1;
+            return text.equals("(s") || ParentheticalFingeringOwnership.orientation(text) == 1;
         }).toList();
         if (cues.isEmpty() || cues.size() > 128) return new Result(existing, List.of());
 
@@ -421,7 +421,7 @@ final class ParentheticalFingerings {
                 if (y < bar.top() * height || y > bar.bottom() * height
                         || cue.right() < bar.left() || cue.left() > bar.right()) continue;
                 int start = owners.get(5), end = owners.get(11);
-                if (conflict(existing, start) || conflict(existing, end)
+                if (ParentheticalFingeringOwnership.conflict(existing, start) || ParentheticalFingeringOwnership.conflict(existing, end)
                         || !FingeringAnnotationFilter.provesRuledParentheticalPair(
                                 owners.stream().map(notes::get).toList(), bar, raw, gray, width, height,
                                 cue.left() * width, cue.right() * width, y)) continue;
@@ -464,7 +464,7 @@ final class ParentheticalFingerings {
             var rawProof = PrintedFingeringTwoEvidence.staffCrossedTwo(raw, width, height, box, head);
             var normalizedProof = PrintedFingeringTwoEvidence.staffCrossedTwo(normalized, width, height, box, head);
             if (rawProof == null || normalizedProof == null
-                    || !sameBox(rawProof.box(), normalizedProof.box())) continue;
+                    || !ParentheticalFingeringOwnership.sameBox(rawProof.box(), normalizedProof.box())) continue;
             int matches = 0;
             var supportingMeasures = new HashSet<Integer>();
             for (var ref : retained) {
@@ -485,53 +485,6 @@ final class ParentheticalFingerings {
         return List.copyOf(result);
     }
 
-    private static boolean conflict(List<PrintedFingeringDigits.Mark> existing, int owner) {
-        return existing.stream().anyMatch(m -> m.noteIndex() == owner
-                && m.placement() == PrintedFingeringDigits.Placement.BELOW && m.digit() != 3);
-    }
-
-    private static boolean agreeAbove(Glyph a, Glyph b) {
-        return b != null && a.opening() == b.opening() && !a.ruleClipped() && !b.ruleClipped()
-                && sameBox(a.digit(), b.digit()) && sameBox(a.curve(), b.curve());
-    }
-
-    private static boolean sameBox(Box a, Box b) {
-        return Math.abs(a.left() - b.left()) <= 2 && Math.abs(a.top() - b.top()) <= 2
-                && Math.abs(a.right() - b.right()) <= 2 && Math.abs(a.bottom() - b.bottom()) <= 2;
-    }
-
-    private static boolean aboveShaftOwns(byte[] raw, byte[] normalized, int width, int height,
-            PrintedSlurOwners.Location head, ScoreNoteEvent note, float gap) {
-        if (note.beamCount() == 0 || note.stemDirection() == 0) return false;
-        var a = PairedTremoloInk.stem(raw, width, height, head.x(), head.y(), gap, note.stemDirection());
-        var b = PairedTremoloInk.stem(normalized, width, height, head.x(), head.y(), gap, note.stemDirection());
-        return a != null && b != null && Math.abs(a.x() - b.x()) <= 1 && Math.abs(a.endY() - b.endY()) <= 2;
-    }
-
-    private static boolean shaftOwns(byte[] raw, byte[] normalized, int width, int height,
-            PrintedSlurOwners.Location head, ScoreNoteEvent note, Box digit, float gap) {
-        var a = PairedTremoloInk.stem(raw, width, height, head.x(), head.y(), gap, note.stemDirection());
-        var b = PairedTremoloInk.stem(normalized, width, height, head.x(), head.y(), gap, note.stemDirection());
-        if (a == null || b == null || Math.abs(a.x() - b.x()) > 1 || Math.abs(a.endY() - b.endY()) > 2)
-            return false;
-        float center = (digit.left() + digit.right()) * .5f;
-        return note.stemDirection() > 0 || digit.top() - a.endY() >= .1f * gap
-                && Math.abs(a.x() - center) <= .55f * gap;
-    }
-
-    private static int orientation(String text) {
-        var compact = text.replace(" ", "");
-        return compact.equals("(3") || compact.equals("(8") ? 1
-                : compact.equals("3)") || compact.equals("8)") ? -1 : 0;
-    }
-
-    private static boolean eligible(ScoreNoteEvent note) {
-        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.staffIndex() == 0 && note.staffCount() == 1
-                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && Math.abs(note.stemDirection()) == 1
-                && note.beamCount() == 2 && note.tupletDivisor() == 1 && !note.crossStaffBeam()
-                && note.openStringTouch() == null && note.harmonicSemitones() == 0;
-    }
-
     private static Glyph read(byte[] image, int width, int height, SheetInterpreter.Word word,
             float floor, float gap, List<MatchedDetachedThreeShape.Reference> references, boolean normalized) {
         int left = Math.round(word.left() * width - .18f * gap);
@@ -539,6 +492,6 @@ final class ParentheticalFingerings {
         int top = Math.round(word.top() * height - .18f * gap);
         int bottom = Math.round(word.bottom() * height + .18f * gap);
         return ParentheticalFingeringGlyphs.read(image, width, height, left, top, right, bottom,
-                orientation(word.text()) > 0, floor, gap, references, normalized, false);
+                ParentheticalFingeringOwnership.orientation(word.text()) > 0, floor, gap, references, normalized, false);
     }
 }

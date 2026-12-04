@@ -56,34 +56,54 @@ final class PrintedRestBarHeads {
 
     static boolean fragment(byte[] gray, int w, int h, int left, int top, int right, int bottom) {
         int x = (left + right) / 2, y = (top + bottom) / 2;
-        int center = gray[y * w + x] & 255;
-        if (center >= 150) return false;
+        int center;
+        if (RestGlyphRasterPolicy.USE_STRIDE_BAR_PROOF) {
+            center = gray[y * w + x] & 255;
+            if (center >= 150) return false;
+        }
         int limit =
                 Math.min(
                         150,
                         BeamInkThreshold.at(
                                 gray, w, h, x, top, bottom, Math.max(8, bottom - top + 1)));
-        if (center >= limit) return false;
-        int t = y, b = y;
-        for (int at = y * w + x - w; t > 0 && y - t < 48; at -= w) {
-            if ((gray[at] & 255) >= limit) break;
-            t--;
+        if (RestGlyphRasterPolicy.USE_STRIDE_BAR_PROOF) {
+            if (center >= limit) return false;
+        } else {
+            if ((gray[y * w + x] & 255) >= limit) return false;
         }
-        for (int at = y * w + x + w; b < h - 1 && b - y < 48; at += w) {
-            if ((gray[at] & 255) >= limit) break;
-            b++;
+        int t = y, b = y;
+        if (RestGlyphRasterPolicy.USE_STRIDE_BAR_PROOF) {
+            for (int at = y * w + x - w; t > 0 && y - t < 48; at -= w) {
+                if ((gray[at] & 255) >= limit) break;
+                t--;
+            }
+            for (int at = y * w + x + w; b < h - 1 && b - y < 48; at += w) {
+                if ((gray[at] & 255) >= limit) break;
+                b++;
+            }
+        } else {
+            while (t > 0 && y - t < 48 && (gray[(t - 1) * w + x] & 255) < limit) t--;
+            while (b < h - 1 && b - y < 48 && (gray[(b + 1) * w + x] & 255) < limit) b++;
         }
         int bh = b - t + 1;
         if (bh < 4 || bh > 48 || top < t - 1 || bottom > b + 1) return false;
         int l = x, r = x;
         while (l > 0 && x - l < bh * 12 && solidColumn(gray, w, l - 1, t, b, limit)) l--;
         while (r < w - 1 && r - x < bh * 12 && solidColumn(gray, w, r + 1, t, b, limit)) r++;
-        if (left < l - 1 || right > r + 1 || r - l + 1 < bh * 3) return false;
+        if (RestGlyphRasterPolicy.USE_STRIDE_BAR_PROOF) {
+            if (left < l - 1 || right > r + 1 || r - l + 1 < bh * 3) return false;
+        } else if (left < l - 1 || right > r + 1) {
+            return false;
+        }
         return proved(gray, w, h, l, t, r, b);
     }
 
     private static boolean solidColumn(byte[] gray, int w, int x, int top, int bottom, int limit) {
-        return columnHasInk(gray, w, x, top, bottom, limit, (bottom - top + 1) * .85f);
+        if (RestGlyphRasterPolicy.USE_STRIDE_BAR_PROOF)
+            return columnHasInk(gray, w, x, top, bottom, limit, (bottom - top + 1) * .85f);
+        int n = 0;
+        for (int y = top; y <= bottom; y++) if ((gray[y * w + x] & 255) < limit) n++;
+        return n >= (bottom - top + 1) * .85f;
     }
 
     static boolean proved(byte[] gray, int w, int h, int left, int top, int right, int bottom) {
@@ -96,19 +116,48 @@ final class PrintedRestBarHeads {
                         BeamInkThreshold.at(
                                 gray, w, h, (left + right) / 2, top, bottom, Math.max(8, bh)));
         int columns = 0;
-        float requiredColumns = bw * .8f;
-        for (int x = left; x <= right; x++) {
-            if (columnHasInk(gray, w, x, top, bottom, limit, bh * .5f)) {
-                if (++columns >= requiredColumns) break;
+        if (RestGlyphRasterPolicy.USE_STRIDE_BAR_PROOF) {
+            float requiredColumns = bw * .8f;
+            for (int x = left; x <= right; x++) {
+                if (columnHasInk(gray, w, x, top, bottom, limit, bh * .5f)) {
+                    if (++columns >= requiredColumns) break;
+                }
+                if (columns + right - x < requiredColumns) return false;
             }
-            if (columns + right - x < requiredColumns) return false;
+            int radius = Math.max(2, Math.round(bh * .15f));
+            int near = Math.max(2, Math.round(bh * .18f));
+            int far = Math.max(3, Math.round(bh * .48f));
+            return cap(gray, w, left, top, bottom, limit, radius, near, far)
+                    && cap(gray, w, right, top, bottom, limit, radius, near, far)
+                    && !hollowHeadRim(gray, w, h, left, top, right, bottom, limit);
+        } else {
+            for (int x = left; x <= right; x++) {
+                int ink = 0;
+                for (int y = top; y <= bottom; y++) if ((gray[y * w + x] & 255) < limit) ink++;
+                if (ink >= bh * .5f) columns++;
+            }
+            if (columns < bw * .8f) return false;
+            for (int edge : new int[] {left, right}) {
+                boolean cap = false;
+                int radius = Math.max(2, Math.round(bh * .15f));
+                for (int x = Math.max(0, edge - radius); x <= Math.min(w - 1, edge + radius); x++) {
+                    int above = 0, below = 0, n = 0;
+                    for (int dy = Math.max(2, Math.round(bh * .18f));
+                            dy <= Math.max(3, Math.round(bh * .48f));
+                            dy++) {
+                        n++;
+                        if ((gray[(top - dy) * w + x] & 255) < limit) above++;
+                        if ((gray[(bottom + dy) * w + x] & 255) < limit) below++;
+                    }
+                    if (above >= n * .7f && below >= n * .7f) {
+                        cap = true;
+                        break;
+                    }
+                }
+                if (!cap) return false;
+            }
+            return true;
         }
-        int radius = Math.max(2, Math.round(bh * .15f));
-        int near = Math.max(2, Math.round(bh * .18f));
-        int far = Math.max(3, Math.round(bh * .48f));
-        return cap(gray, w, left, top, bottom, limit, radius, near, far)
-                && cap(gray, w, right, top, bottom, limit, radius, near, far)
-                && !hollowHeadRim(gray, w, h, left, top, right, bottom, limit);
     }
 
     /** A tightly curved white counter with a dark lid gives the short dark band to a notehead. */

@@ -79,7 +79,7 @@ final class FingeringAnnotationFilter {
         notes = isolatedParentheticalSixteenths(words, staffs, measures, notes, gray, width, height);
         notes = belowStaffNumerals(words, staffs, measures, notes, gray, width, height);
         notes = removeHarmonicFingeringAliases(words, measures, notes, gray, raw, width, height);
-        notes = removeStaffRuleFingeringLobes(words, staffs, measures, notes, gray, width, height);
+        notes = FingeringStaffRuleEvidence.removeStaffRuleFingeringLobes(words, staffs, measures, notes, gray, width, height);
         notes = removeChordFingeringAliases(words, measures, notes, gray, raw, width, height);
         List<Candidate> candidates = null;
         var result = new ArrayList<ScoreNoteEvent>(notes.size());
@@ -134,7 +134,7 @@ final class FingeringAnnotationFilter {
                         || r - l > gap * (sequence ? word.sequenceLength() * 3.5f : 7)) continue;
                 if (sequence && (r - l) / word.sequenceLength() > gap * 3.5f) continue;
                 if ((below || word.digit())
-                        && printedStemBeyondWord(gray, width, height, x, y, t, b, gap)) continue;
+                        && FingeringStaffRuleEvidence.printedStemBeyondWord(gray, width, height, x, y, t, b, gap)) continue;
                 if ((note.staffStep() >= 10 || below)
                         && printedLedgerAcrossWord(
                                 gray,
@@ -207,9 +207,9 @@ final class FingeringAnnotationFilter {
                             || r - l > gap * 2.2f
                             || !bracketedByFingerings(
                                     rowTokens, measure, x, (t + b) / 2, gap, width)
-                            || printedStemBeyondWord(gray, width, height, x, y, t, b, gap)
+                            || FingeringStaffRuleEvidence.printedStemBeyondWord(gray, width, height, x, y, t, b, gap)
                             || printedLedgerAcrossWord(gray, width, height, l, r, y, gap)
-                            || !completeTwoCounterNumeral(
+                            || !FingeringNumeralEvidence.completeTwoCounterNumeral(
                                     gray, width, height, x, y, l, t, r, b, gap)) continue;
                     remove.add(note);
                     break;
@@ -258,13 +258,13 @@ final class FingeringAnnotationFilter {
     private static boolean ownedHarmonicFingering(ScoreNoteEvent alias, List<ScoreNoteEvent> notes,
             MeasureRegion bar, List<PlayingTechniqueDetector.Word> digits,
             List<PlayingTechniqueDetector.Word> rings, byte[] gray, byte[] raw, int width, int height) {
-        float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
         float gap = (bar.bottom() - bar.top()) * height / 8.2f;
         if (gap < 12 || gap > 23) return false;
         var owners = notes.stream().filter(n -> n.measureIndex() == alias.measureIndex()
                 && n.kind() == ScoreNoteEvent.Kind.PITCHED && n.staffCount() == 1 && n.staffIndex() == 0
                 && n.stemDirection() == -1 && n.beamCount() == 0 && n.unbeamedDurationBeats() == 1
-                && Math.abs(fingeringHeadX(bar, n, width) - x) < gap * .26f
+                && Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, n, width) - x) < gap * .26f
                 && y - n.pageY() * height >= gap * 4.5f && y - n.pageY() * height <= gap * 7.2f).toList();
         if (owners.size() != 2 || Math.abs(owners.get(0).pageY() - owners.get(1).pageY()) * height < gap * .65f
                 || Math.abs(owners.get(0).pageY() - owners.get(1).pageY()) * height > gap * 1.20f) return false;
@@ -298,18 +298,18 @@ final class FingeringAnnotationFilter {
         if (y - floor < gap * 1.05f || y - floor > gap * 1.65f
                 || top < floor - gap * .18f || top > floor + gap * .45f) return false;
         float detachedTop = Math.max(top, floor + gap * .20f);
-        if (!completeTwoCounterNumeral(plane, width, height, x, y, left, detachedTop, right, split, gap)
+        if (!FingeringNumeralEvidence.completeTwoCounterNumeral(plane, width, height, x, y, left, detachedTop, right, split, gap)
                 || printedLedgerAcrossWord(plane, width, height, left, right, y, gap)) return false;
-        var ring = completeNumeralInk(plane, width, height, ringLeft, split, ringRight, bottom, gap);
+        var ring = FingeringNumeralEvidence.completeNumeralInk(plane, width, height, ringLeft, split, ringRight, bottom, gap);
         if (ring == null) return false;
         int w = ring.right - ring.left + 1, h = ring.bottom - ring.top + 1;
         if (h < gap * .95f || h > gap * 1.48f || w < h * .60f || w > h * .90f
                 || Math.abs((ring.left + ring.right) * .5f - x) > gap * .23f
                 || OctaveClefDigit.holes(plane, width, ring.left, ring.top, w, h) != 1) return false;
         var budget = new PrintedBeamShafts.Budget(125_000);
-        var first = PrintedBeamShafts.at(plane, width, height, fingeringHeadX(bar, owners.get(0), width),
+        var first = PrintedBeamShafts.at(plane, width, height, FingeringStaffRuleEvidence.fingeringHeadX(bar, owners.get(0), width),
                 owners.get(0).pageY() * height, gap, budget);
-        var second = PrintedBeamShafts.at(plane, width, height, fingeringHeadX(bar, owners.get(1), width),
+        var second = PrintedBeamShafts.at(plane, width, height, FingeringStaffRuleEvidence.fingeringHeadX(bar, owners.get(1), width),
                 owners.get(1).pageY() * height, gap, budget);
         if (first.size() != 1 || second.size() != 1) return false;
         var a = first.get(0);
@@ -352,7 +352,7 @@ final class FingeringAnnotationFilter {
                     || note.beamCount() != 0
                     || note.unbeamedDurationBeats() != 4) continue;
             var measure = measures.get(index);
-            float x = fingeringHeadX(measure, note, width), y = note.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(measure, note, width), y = note.pageY() * height;
             for (var staff : staffs) {
                 float gap = staff.gap(), bottom = staff.bottom();
                 if (staff.index() != 0
@@ -386,8 +386,8 @@ final class FingeringAnnotationFilter {
                             || bottom - t > gap * .85f
                             || b - bottom < gap * .95f
                             || b - bottom > gap * 1.65f) continue;
-                    if (printedStemBeyondWord(raw, width, height, x, y, t, b, gap)
-                            || printedStemBeyondWord(normalized, width, height, x, y, t, b, gap)
+                    if (FingeringStaffRuleEvidence.printedStemBeyondWord(raw, width, height, x, y, t, b, gap)
+                            || FingeringStaffRuleEvidence.printedStemBeyondWord(normalized, width, height, x, y, t, b, gap)
                             || printedLedgerAcrossWord(raw, width, height, l, r, y, gap)
                             || printedLedgerAcrossWord(normalized, width, height, l, r, y, gap)
                             || !hasFingerThreeBowl(raw, width, height, x, bottom, gap)
@@ -423,7 +423,7 @@ final class FingeringAnnotationFilter {
                     || alias.beamCount() != 0 || alias.unbeamedDurationBeats() != 4) continue;
             var bar = measures.get(measure);
             float nominal = (bar.bottom() - bar.top()) * height / 8.2f;
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
             float hint = bar.bottom() * height - 2.1f * nominal;
             if (nominal < 10 || nominal > 24 || Math.abs(y - hint - nominal * .5f) > nominal * .2f)
                 continue;
@@ -485,13 +485,13 @@ final class FingeringAnnotationFilter {
                             || alias.beamCount() == 1 && alias.unbeamedDurationBeats() == 0)) continue;
             var bar = measures.get(i);
             float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
             if (gap < 10 || gap > 24 || (bar.top() - measures.get(i - 1).bottom()) * height < 3 * gap
                     || alias.positionInMeasure() < .3f || alias.positionInMeasure() > .5f
                     || Math.abs(y - bar.bottom() * height + 1.6f * gap) > .3f * gap) continue;
             var music = notes.stream().filter(n -> n.measureIndex() == i && n != alias)
                     .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
-            if (music.size() != 16 || Math.abs(fingeringHeadX(bar, music.get(5), width) - x) > .6f * gap)
+            if (music.size() != 16 || Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, music.get(5), width) - x) > .6f * gap)
                 continue;
             if (alias.beamCount() == 1) {
                 if (ruledSmallFingerPair(raw, width, height, bar, music, x, y, gap)
@@ -510,7 +510,7 @@ final class FingeringAnnotationFilter {
         if (notes.size() != 16) return false;
         float gap = (bar.bottom() - bar.top()) * height / 8.2f;
         if (gap < 10 || gap > 24) return false;
-        float x = fingeringHeadX(bar, notes.get(5), width) - .26f * gap;
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, notes.get(5), width) - .26f * gap;
         return x >= cueLeft && x <= cueRight
                 && ruledSmallFingerPair(raw, width, height, bar, notes, x, cueY, gap)
                 && ruledSmallFingerPair(gray, width, height, bar, notes, x, cueY, gap);
@@ -518,7 +518,7 @@ final class FingeringAnnotationFilter {
 
     private static boolean ruledSmallFingerPair(byte[] ink, int width, int height, MeasureRegion bar,
             List<ScoreNoteEvent> notes, float x, float y, float gap) {
-        float close = fingeringHeadX(bar, notes.get(11), width);
+        float close = FingeringStaffRuleEvidence.fingeringHeadX(bar, notes.get(11), width);
         var track = WrappedMeasureBoundaries.verifiedTripletStaff(ink, width, height, bar, true);
         if (track == null || !track.verifiedAt(x) || !track.verifiedAt(close)) return false;
         float floor = track.at(x)[0], closeFloor = track.at(close)[0];
@@ -530,10 +530,10 @@ final class FingeringAnnotationFilter {
         int[] b = ruledFingerDigit(ink, width, height, close, closeFloor, gap, false);
         if (a == null || b == null || y < a[0] || y > a[1]
                 || Math.abs((a[1] - a[0]) - (b[1] - b[0])) > .25f * gap
-                || !opposingFingerCurve(ink, width, height, x, floor, gap, true)
-                || !opposingFingerCurve(ink, width, height, close, closeFloor, gap, false)) return false;
+                || !FingeringStaffRuleEvidence.opposingFingerCurve(ink, width, height, x, floor, gap, true)
+                || !FingeringStaffRuleEvidence.opposingFingerCurve(ink, width, height, close, closeFloor, gap, false)) return false;
         return WrappedMeasureBoundaries.confirmsSampledClosingEdge(
-                        ink, width, height, bar, fingeringHeadX(bar, notes.get(15), width))
+                        ink, width, height, bar, FingeringStaffRuleEvidence.fingeringHeadX(bar, notes.get(15), width))
                 && (MixedUpperLedgerBeamSource.provesUpperSixteenthLine(ink, width, height, track, bar, notes)
                     || ruledCaptionQuartets(ink, width, height, track, bar, notes, gap));
     }
@@ -548,7 +548,7 @@ final class FingeringAnnotationFilter {
             if (!ClosedMonophonicSixteenths.regularQuartetHead(note)
                     || note.stemDirection() != -1 || note.tupletDivisor() != 1
                     || note.augmentationDots() != 0) return false;
-            float x = fingeringHeadX(bar, note, width), y = note.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, note, width), y = note.pageY() * height;
             if (previous != null && (x - previousX < 1.55f * gap || x - previousX > 3.95f * gap))
                 return false;
             var shafts = PrintedBeamShafts.at(ink, width, height, x, y, gap, budget);
@@ -573,49 +573,20 @@ final class FingeringAnnotationFilter {
         int left = Math.round(x - (opening ? .49f : .68f) * gap);
         int right = Math.round(x + (opening ? .56f : .20f) * gap);
         int top = Math.round(floor - .55f * gap), bottom = Math.round(floor + gap);
-        return staffRuleThree(ink, width, height, left, top, right, bottom, x, floor + .45f * gap, gap);
-    }
-
-    private static boolean opposingFingerCurve(byte[] ink, int width, int height,
-            float x, float floor, float gap, boolean opening) {
-        int left = Math.round(x + (opening ? -1.35f : .30f) * gap);
-        int right = Math.round(x + (opening ? -.37f : 1.2f) * gap);
-        int first = Math.round(floor - gap), last = Math.round(floor + 1.2f * gap);
-        int center = Math.round(floor);
-        int clear = Math.round(gap * .22f);
-        if (left < 0 || right >= width || first < 0 || last >= height) return false;
-        for (int side : new int[] {-1, 1}) {
-            var columns = new ArrayList<Float>();
-            for (int row = center + side * clear; row >= first && row <= last; row += side) {
-                int body = 0, sum = 0;
-                for (int col = left; col <= right; col++) {
-                    if ((ink[row * width + col] & 255) >= 165) continue;
-                    body++;
-                    sum += col;
-                }
-                if (body > 0 && body <= gap * .48f) columns.add(sum / (float)body);
-                else if (!columns.isEmpty()) break;
-            }
-            if (columns.size() < 5) return false;
-            int n = columns.size();
-            float near = (columns.get(0) + columns.get(1)) * .5f;
-            float far = (columns.get(n - 1) + columns.get(n - 2)) * .5f;
-            if ((opening ? 1 : -1) * (far - near) < gap * .08f) return false;
-        }
-        return true;
+        return FingeringStaffRuleEvidence.staffRuleThree(ink, width, height, left, top, right, bottom, x, floor + .45f * gap, gap);
     }
 
     private static boolean smallFingerPair(
             byte[] plane, int width, int height, MeasureRegion bar, List<ScoreNoteEvent> notes,
             float x, float y, float gap) {
         var track = WrappedMeasureBoundaries.verifiedTripletStaff(plane, width, height, bar);
-        float close = fingeringHeadX(bar, notes.get(11), width);
+        float close = FingeringStaffRuleEvidence.fingeringHeadX(bar, notes.get(11), width);
         if (track == null || !track.verifiedAt(x) || !track.verifiedAt(close)) return false;
         float floor = track.at(x)[0], lastFloor = track.at(close)[0];
         if (y - floor < .25f * gap || y - floor > .72f * gap) return false;
         var a = smallFingerGlyph(plane, width, height, x, floor, gap, true);
         var b = smallFingerGlyph(plane, width, height, close, lastFloor, gap, false);
-        if (a == null || b == null || !ownsTextCenter(a, x, y, width)
+        if (a == null || b == null || !FingeringNumeralEvidence.ownsTextCenter(a, x, y, width)
                 || !sameDetachedDigit(plane, width, a, b)
                 || printedLedgerAcrossWord(plane, width, height, x - 1.3f * gap, x + 1.3f * gap, y, gap,
                         Math.round(floor + .15f * gap))) return false;
@@ -624,7 +595,7 @@ final class FingeringAnnotationFilter {
             return false;
         float left = bar.left() * width, span = (bar.right() - bar.left()) * width;
         if (!WrappedMeasureBoundaries.confirmsInitialStaffBarClosingEdge(
-                plane, width, height, bar, fingeringHeadX(bar, notes.get(15), width))) return false;
+                plane, width, height, bar, FingeringStaffRuleEvidence.fingeringHeadX(bar, notes.get(15), width))) return false;
         var staff = new PlayingTechniqueDetector.Staff(floor - 4 * gap, floor, gap, 0, 1);
         // The measured closing digit supplies only the beam's horizontal ownership check.
         var closing = new PlayingTechniqueDetector.Word("3)", (float)b.left / width, (float)b.top / height,
@@ -685,7 +656,7 @@ final class FingeringAnnotationFilter {
                     || alias.unbeamedDurationBeats() != 0 || alias.articulations() != 0) continue;
             var region = measures.get(bar);
             float gap = (region.bottom() - region.top()) * height / 8.2f;
-            float x = fingeringHeadX(region, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(region, alias, width), y = alias.pageY() * height;
             if (gap < 10 || gap > 24 || (region.right() * width - x) > 2.4f * gap) continue;
             var candidates = threes.stream().filter(word -> x >= word.left() * width && x <= word.right() * width
                     && y >= word.top() * height && y <= word.bottom() * height).toList();
@@ -697,7 +668,7 @@ final class FingeringAnnotationFilter {
                     || n.beamCount() != 2 || n.tupletDivisor() != 1 || n.augmentationDots() != 0
                     || n.visualSize() != ScoreNoteEvent.VisualSize.FULL || n.crossStaffBeam())) continue;
             var winner = owners.get(owners.size() - 1);
-            float headX = fingeringHeadX(region, winner, width), headY = winner.pageY() * height;
+            float headX = FingeringStaffRuleEvidence.fingeringHeadX(region, winner, width), headY = winner.pageY() * height;
             if (headX - x < .4f * gap || headX - x > .94f * gap
                     || y - headY < 6f * gap || y - headY > 10.2f * gap) continue;
             var upper = threes.stream().filter(word ->
@@ -720,12 +691,12 @@ final class FingeringAnnotationFilter {
             float x, float y, float gap, PlayingTechniqueDetector.Word lower,
             PlayingTechniqueDetector.Word upper) {
         if (!WrappedMeasureBoundaries.confirmsClosedTripletBar(ink, width, height, bar,
-                fingeringHeadX(bar, members.get(0), width), fingeringHeadX(bar, members.get(members.size() - 1), width))) return false;
+                FingeringStaffRuleEvidence.fingeringHeadX(bar, members.get(0), width), FingeringStaffRuleEvidence.fingeringHeadX(bar, members.get(members.size() - 1), width))) return false;
         var budget = new PrintedBeamShafts.Budget(180_000);
         PrintedBeamShafts.Shaft previous = null;
         for (var member : members.subList(8, 12)) {
             var read = PrintedBeamShafts.at(ink, width, height,
-                    fingeringHeadX(bar, member, width), member.pageY() * height, gap, budget);
+                    FingeringStaffRuleEvidence.fingeringHeadX(bar, member, width), member.pageY() * height, gap, budget);
             if (read.size() != 1 || read.get(0).direction() != 1 || budget.refused()
                     || previous != null && !WrappedEighthTriplets.matchesBeamRails(
                             ink, width, height, previous, read.get(0), gap, 2)) return false;
@@ -735,7 +706,7 @@ final class FingeringAnnotationFilter {
         if (Math.abs(shaft - x) > .23f * gap || y - previous.endY() < 1.65f * gap
                 || !PrintedBeamShafts.at(ink, width, height, x, y, gap, budget).isEmpty()
                 || budget.refused()) return false;
-        var above = completeNumeralInk(ink, width, height, upper.left() * width, upper.top() * height,
+        var above = FingeringNumeralEvidence.completeNumeralInk(ink, width, height, upper.left() * width, upper.top() * height,
                 upper.right() * width, upper.bottom() * height, gap);
         var staff = WrappedMeasureBoundaries.verifiedTripletStaff(ink, width, height, bar);
         if (above == null || staff == null) return false;
@@ -798,7 +769,7 @@ final class FingeringAnnotationFilter {
             byte[] gray, byte[] raw, int width, int height) {
         float gap = (bar.bottom() - bar.top()) * height / 8.2f;
         if (gap < 10 || gap > 25) return false;
-        float x = fingeringHeadX(bar, note, width), y = note.pageY() * height;
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, note, width), y = note.pageY() * height;
         float bottom = bar.bottom() * height - gap * 2.1f;
         boolean companion = hints.stream().anyMatch(word -> {
             float center = (word.left() + word.right()) * width * .5f;
@@ -826,7 +797,7 @@ final class FingeringAnnotationFilter {
                     || !captionGlyphHead(alias, false, 3, 3) || alias.beamCount() != 0
                     || alias.unbeamedDurationBeats() != 4 || alias.articulations() != 0) continue;
             var bar = measures.get(index);
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
             float gap = (bar.bottom() - bar.top()) * height / 8.2f;
             for (var word : twos) {
                 float l = word.left() * width, t = word.top() * height;
@@ -874,8 +845,8 @@ final class FingeringAnnotationFilter {
         if (x < left + gap * .23f || x > right - gap * .23f
                 || y <= top || y >= end || bottom - top < gap * .40f || bottom - top > gap * 1.55f
                 || end - bottom < gap * .65f || end - bottom > gap * 1.6f
-                || printedStemBeyondWord(raw, width, height, x, y, top, end, gap)
-                || printedStemBeyondWord(normalized, width, height, x, y, top, end, gap)
+                || FingeringStaffRuleEvidence.printedStemBeyondWord(raw, width, height, x, y, top, end, gap)
+                || FingeringStaffRuleEvidence.printedStemBeyondWord(normalized, width, height, x, y, top, end, gap)
                 || printedLedgerAcrossWord(raw, width, height, x - gap * .70f, x + gap * .70f, y, gap, belowRule)
                 || printedLedgerAcrossWord(normalized, width, height, x - gap * .70f, x + gap * .70f, y, gap, belowRule)
                 || !hasFingeredBeamOwner(normalized, raw, width, height, bar, alias, notes, x, y, gap, .67f))
@@ -955,14 +926,14 @@ final class FingeringAnnotationFilter {
                     || note.beamCount() < 1
                     || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
                     || (note.articulations() & NoteOrnament.GRACE) != 0
-                    || Math.abs(fingeringHeadX(measure, note, width) - x) > gap * offsetLimit) continue;
+                    || Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(measure, note, width) - x) > gap * offsetLimit) continue;
             float rise = y - note.pageY() * height;
             if (rise < gap * 4.2f || rise > gap * 8f) continue;
             if (owner != null) return false;
             owner = note;
         }
         if (owner == null) return false;
-        float headX = fingeringHeadX(measure, owner, width), headY = owner.pageY() * height;
+        float headX = FingeringStaffRuleEvidence.fingeringHeadX(measure, owner, width), headY = owner.pageY() * height;
         var a = PairedTremoloInk.stem(normalized, width, height, headX, headY, gap, -1);
         var b = PairedTremoloInk.stem(raw, width, height, headX, headY, gap, -1);
         return a != null
@@ -988,7 +959,7 @@ final class FingeringAnnotationFilter {
         boolean crossingTwo = note.staffStep() == 1 && note.beamCount() == 2;
         if (!crossingTwo && !(note.staffStep() == -2 && note.beamCount() == 1)) return false;
         String digit = crossingTwo ? "2" : "3";
-        float x = fingeringHeadX(bar, note, width), y = note.pageY() * height;
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, note, width), y = note.pageY() * height;
         float gap = (bar.bottom() - bar.top()) * height / 8.2f;
         if (gap < 10 || gap > 25) return false;
         var rowDigits = candidates(words, width, height);
@@ -1016,7 +987,7 @@ final class FingeringAnnotationFilter {
                 || !(note.beamCount() == 2 && note.unbeamedDurationBeats() == 0
                     || note.beamCount() == 0 && note.unbeamedDurationBeats() == 1)) return false;
         float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-        float x = fingeringHeadX(bar, note, width), y = note.pageY() * height;
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, note, width), y = note.pageY() * height;
         if (gap < 12 || gap > 24 || !hasFingeredBeamOwner(
                 normalized, raw, width, height, bar, note, notes, x, y, gap, .35f)) return false;
         var candidates = words.stream().filter(word -> {
@@ -1039,7 +1010,7 @@ final class FingeringAnnotationFilter {
             if (staff == null || y - staff[0] < staff[1] * .16f || y - staff[0] > staff[1] * .65f
                     || !PrintedBeamShafts.at(plane, width, height, x, y, staff[1], budget).isEmpty()
                     || budget.refused()) return false;
-            var ink = fingerInkWithoutRule(plane, width, height, x, staff);
+            var ink = FingeringNumeralEvidence.fingerInkWithoutRule(plane, width, height, x, staff);
             if (ink.isEmpty()) return false;
             int agreeing = 0;
             float best = 0, bestOther = 0;
@@ -1054,8 +1025,8 @@ final class FingeringAnnotationFilter {
                 // must be near the measured staff and the mask still proves the crossing rule.
                 float cueFloor = centerY - staff[1] * .29f;
                 if (Math.abs(cueFloor - staff[0]) > gap * .35f) continue;
-                float similarity = sameFingerGlyph(ink,
-                        fingerInkWithoutRule(plane, width, height, centerX, new float[]{cueFloor,staff[1]}));
+                float similarity = FingeringNumeralEvidence.sameFingerGlyph(ink,
+                        FingeringNumeralEvidence.fingerInkWithoutRule(plane, width, height, centerX, new float[]{cueFloor,staff[1]}));
                 if ("3".equals(digit)) {
                     if (similarity >= .635f) agreeing++;
                     best = Math.max(best, similarity);
@@ -1068,46 +1039,6 @@ final class FingeringAnnotationFilter {
         return true;
     }
 
-    private static Set<Integer> fingerInkWithoutRule(
-            byte[] ink, int width, int height, float x, float[] staff) {
-        int cx = Math.round(x), cy = Math.round(staff[0]);
-        int radius = Math.round(staff[1] * .87f), outside = Math.round(staff[1] * 1.06f);
-        int top = Math.round(staff[1] * .69f), bottom = Math.round(staff[1] * 1.15f);
-        if (cx - outside - 3 < 0 || cx + outside + 3 >= width || cy - top < 0 || cy + bottom >= height)
-            return Set.of();
-        var points = new HashSet<Integer>();
-        int ruleRows = 0, completeRules = 0;
-        for (int dy = -top; dy <= bottom; dy++) {
-            int at = (cy + dy) * width + cx;
-            boolean leftRule = (ink[at - outside - 2] & 255) < 155 || (ink[at - radius] & 255) < 155;
-            boolean rightRule = (ink[at + outside + 2] & 255) < 155 || (ink[at + radius] & 255) < 155;
-            if (Math.abs(dy) <= staff[1] * .3f && (leftRule || rightRule)) {
-                ruleRows++;
-                if (leftRule && rightRule) completeRules++;
-                continue;
-            }
-            if ((ink[at - radius] & 255) < 155 || (ink[at + radius] & 255) < 155) return Set.of();
-            for (int dx = -radius + 1; dx < radius; dx++) {
-                if ((ink[at + dx] & 255) < 155) points.add(dy * 64 + dx);
-            }
-        }
-        if (completeRules == 0 || ruleRows > staff[1] * .29f
-                || points.size() < staff[1] * staff[1] * .39f) return Set.of();
-        return points;
-    }
-
-    private static float sameFingerGlyph(Set<Integer> first, Set<Integer> second) {
-        float best = 0;
-        for (int dy = -2; dy <= 2; dy++) {
-            for (int dx = -2; dx <= 2; dx++) {
-                int shared = 0, shift = dy * 64 + dx;
-                for (int pixel : second) if (first.contains(pixel + shift)) shared++;
-                best = Math.max(best, shared / (float) (first.size() + second.size() - shared));
-            }
-        }
-        return best;
-    }
-
     /** A repeated below-staff 3 can seed both a whole head and a stemless beamed head. */
     static boolean pairedTripletFingeringAliases(List<PlayingTechniqueDetector.Word> words,
             MeasureRegion bar, ScoreNoteEvent whole, ScoreNoteEvent beamed, List<ScoreNoteEvent> notes,
@@ -1117,7 +1048,7 @@ final class FingeringAnnotationFilter {
                 || whole.beamCount() != 0 || whole.unbeamedDurationBeats() != 4
                 || beamed.beamCount() != 1 || beamed.unbeamedDurationBeats() != 0) return false;
         float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-        float first = fingeringHeadX(bar, whole, width), last = fingeringHeadX(bar, beamed, width);
+        float first = FingeringStaffRuleEvidence.fingeringHeadX(bar, whole, width), last = FingeringStaffRuleEvidence.fingeringHeadX(bar, beamed, width);
         if (gap < 10 || gap > 25 || last - first < gap * 8 || last - first > gap * 19
                 || Math.abs(whole.pageY() - beamed.pageY()) * height > gap * .20f
                 || !hasFingeredBeamOwner(gray, raw, width, height, bar, whole, notes,
@@ -1160,7 +1091,7 @@ final class FingeringAnnotationFilter {
                 || Math.abs(x - (left + right) * .5f) > gap * .22f
                 || floor - top < gap * .35f || floor - top > gap * .68f
                 || end - floor < gap || end - floor > gap * 1.40f
-                || printedStemBeyondWord(plane, width, height, x, y, top, end, gap)
+                || FingeringStaffRuleEvidence.printedStemBeyondWord(plane, width, height, x, y, top, end, gap)
                 || printedLedgerAcrossWord(plane, width, height, left, right, y, gap)
                 || closeBowl && !hasFingerThreeBowl(plane, width, height, x, floor, gap, 165)) return null;
         var glyphs = RawNumeralComponents.capture(plane, width, height, Math.round(left),
@@ -1187,7 +1118,7 @@ final class FingeringAnnotationFilter {
         if (!crossingTwo) {
             if (Math.abs(y-floor-gap) > gap*.34f || t < floor-gap*.15f || b > floor+gap*2.1f)
                 return false;
-            return completeTwoCounterNumeral(gray, width, height, x, y, l,
+            return FingeringNumeralEvidence.completeTwoCounterNumeral(gray, width, height, x, y, l,
                     Math.max(t, floor+gap*.2f), r, b, gap);
         }
         if (y > floor || y < floor-gap*.52f || t >= floor || b <= floor+gap*.45f)
@@ -1206,9 +1137,9 @@ final class FingeringAnnotationFilter {
         }
         if (lineTop <= top+2 || lineBottom >= bottom-2 || lineBottom-lineTop + 1 > gap*.26f)
             return false;
-        var upper = joinedLobe(RawNumeralComponents.capture(gray, width, height, left, top,
+        var upper = FingeringStaffRuleEvidence.joinedLobe(RawNumeralComponents.capture(gray, width, height, left, top,
                         right, lineTop-1, () -> {}, () -> {}), left, right, x, gap, .36f, .72f);
-        var lower = joinedLobe(RawNumeralComponents.capture(gray, width, height, left, lineBottom+1,
+        var lower = FingeringStaffRuleEvidence.joinedLobe(RawNumeralComponents.capture(gray, width, height, left, lineBottom+1,
                         right, bottom, () -> {}, () -> {}), left, right, x, gap, .28f, .66f);
         if (upper == null || lower == null || upper.bottom != lineTop-1 || lower.top != lineBottom+1
                 || upper.top <= top || lower.bottom >= bottom || y < upper.top || y > upper.bottom
@@ -1258,9 +1189,9 @@ final class FingeringAnnotationFilter {
         float left = x - .91f * gap, right = x + .91f * gap;
         float split = tip + 1.4f * gap;
         if (aliasY - tip < .8f * gap || aliasY - tip > 1.25f * gap
-                || !completeTwoCounterNumeral(ink, width, height, x, aliasY,
+                || !FingeringNumeralEvidence.completeTwoCounterNumeral(ink, width, height, x, aliasY,
                         left, tip + .1f * gap, right, split, gap)) return false;
-        var zero = completeNumeralInk(ink, width, height, left, split, right, tip + 3.4f * gap, gap);
+        var zero = FingeringNumeralEvidence.completeNumeralInk(ink, width, height, left, split, right, tip + 3.4f * gap, gap);
         if (zero == null) return false;
         int w = zero.right - zero.left + 1, h = zero.bottom - zero.top + 1;
         return h >= .99f * gap && h <= 1.4f * gap && w >= .61f * h && w <= .84f * h
@@ -1270,52 +1201,13 @@ final class FingeringAnnotationFilter {
 
     static boolean detachedOpenZeroAbove(byte[] ink, int width, int height,
             float x, float headY, float gap) {
-        var glyph = completeNumeralInk(ink, width, height,
+        var glyph = FingeringNumeralEvidence.completeNumeralInk(ink, width, height,
                 x - .93f * gap, headY - 3.02f * gap, x + .93f * gap, headY - 1.39f * gap, gap);
         if (glyph == null) return false;
         int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
         return h >= .98f * gap && h <= 1.33f * gap && w >= h * .60f && w <= h * .89f
                 && Math.abs((glyph.left + glyph.right) * .5f - x) <= .24f * gap
                 && OctaveClefDigit.holes(ink, width, glyph.left, glyph.top, w, h) == 1;
-    }
-
-    private static boolean completeTwoCounterNumeral(
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            float y,
-            float l,
-            float t,
-            float r,
-            float b,
-            float gap) {
-        var glyph = completeNumeralInk(gray, width, height, l, t, r, b, gap);
-        if (glyph == null || x < glyph.left || x > glyph.right || y < glyph.top || y > glyph.bottom)
-            return false;
-        int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
-        return h >= gap
-                && h <= gap * 1.6f
-                && w >= h * .52f
-                && w <= h * .85f
-                && OctaveClefDigit.holes(gray, width, glyph.left, glyph.top, w, h) == 2;
-    }
-
-    private static RawNumeralComponents.Component completeNumeralInk(byte[] gray, int width, int height,
-            float l, float t, float r, float b, float gap) {
-        int left = Math.max(0, Math.round(l)), right = Math.min(width - 1, Math.round(r));
-        int top = Math.max(0, Math.round(t)), bottom = Math.min(height - 1, Math.round(b));
-        if (left >= right || top >= bottom) return null;
-        var source = RawNumeralComponents.capture(
-                gray, width, height, left, top, right, bottom, 165, () -> {}, () -> {});
-        RawNumeralComponents.Component glyph = null;
-        for (var piece : source.components()) {
-            if (piece.size() < gap * gap * .05f) continue;
-            if (glyph != null) return null;
-            glyph = piece;
-        }
-        return glyph != null && glyph.left > left && glyph.right < right
-                && glyph.top > top && glyph.bottom < bottom ? glyph : null;
     }
 
     /** Staff-line fragments can be notehead-shaped while belonging to an alternate fingering. */
@@ -1357,8 +1249,8 @@ final class FingeringAnnotationFilter {
                             && (w.right()-w.left())*width<=gap*25).toList();
             if (approved.isEmpty()) continue;
             var falseHeads=local.stream().filter(FingeringAnnotationFilter::possiblyPrintedText).toList();
-            if (falseHeads.stream().allMatch(n -> insideInk(n,region,staff,approved,gray,width,height))
-                    && closedWrittenSixteenths(music)) result.removeAll(falseHeads);
+            if (falseHeads.stream().allMatch(n -> FingeringStaffRuleEvidence.insideInk(n,region,staff,approved,gray,width,height))
+                    && FingeringNumeralEvidence.closedWrittenSixteenths(music)) result.removeAll(falseHeads);
         }
         return result.size()==notes.size()?notes:List.copyOf(result);
     }
@@ -1388,7 +1280,7 @@ final class FingeringAnnotationFilter {
             var music = local.stream().filter(n -> n != alias)
                     .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
             if (music.stream().anyMatch(n -> n.stemDirection() != -1)) continue;
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
             for (var staff : staffs) {
                 float gap = staff.gap(), floor = staff.bottom();
                 if (staff.index() != 0 || staff.count() != 1 || gap < 10 || gap > 25
@@ -1410,7 +1302,7 @@ final class FingeringAnnotationFilter {
     private static boolean closedMergedSegueInitial(byte[] gray, int width, int height, MeasureRegion bar,
             PlayingTechniqueDetector.Staff staff, PlayingTechniqueDetector.Word caption, int digits,
             ScoreNoteEvent alias, float x, float y, List<ScoreNoteEvent> notes) {
-        return insideInk(alias, bar, staff, List.of(caption), gray, width, height)
+        return FingeringStaffRuleEvidence.insideInk(alias, bar, staff, List.of(caption), gray, width, height)
                 && ownsCompactSegueInitial(gray, width, height, staff, caption, digits, x, y, true)
                 && closedCaptionSixteenths(notes, bar, staff, gray, width, height,
                         3.9f, true, .95f, 0, 3.1f, true, true, true);
@@ -1443,7 +1335,7 @@ final class FingeringAnnotationFilter {
                 if (music.size() != 12 || local.size() < 15 || local.size() > 18) continue;
                 var nonMusic = local.stream().filter(n -> n.stemDirection() != -1).toList();
                 if (nonMusic.stream().anyMatch(n -> !captionHead(n)
-                        || !insideInk(n, region, staff, List.of(digits, caption), gray, width, height)))
+                        || !FingeringStaffRuleEvidence.insideInk(n, region, staff, List.of(digits, caption), gray, width, height)))
                     continue;
                 long wordHeads = nonMusic.stream().filter(n -> (region.left() + n.positionInMeasure()
                         * (region.right() - region.left())) > caption.left()).count();
@@ -1486,7 +1378,7 @@ final class FingeringAnnotationFilter {
                         .filter(n -> n.measureIndex() == measure && captionGlyphHead(n, false, -5, -1)
                                 && (n.beamCount() == 2 || n.beamCount() == 3)
                                 && n.unbeamedDurationBeats() == 0
-                                && insideInk(n, region, staff, List.of(word), gray, width, height))
+                                && FingeringStaffRuleEvidence.insideInk(n, region, staff, List.of(word), gray, width, height))
                         .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
                 if (proposals.size() == 2
                         && ownsDetachedSegueGlyphs(proposals, region, staff, word, gray, width, height))
@@ -1534,8 +1426,8 @@ final class FingeringAnnotationFilter {
         var descender = aliases.get(1);
         return Math.abs(first.top - last.top) <= gap * .20f
                 && last.bottom - first.bottom >= gap * .33f
-                && ownsTextCenter(first, left + span * upper.positionInMeasure(), upper.pageY() * height, width)
-                && ownsTextCenter(last, left + span * descender.positionInMeasure(),
+                && FingeringNumeralEvidence.ownsTextCenter(first, left + span * upper.positionInMeasure(), upper.pageY() * height, width)
+                && FingeringNumeralEvidence.ownsTextCenter(last, left + span * descender.positionInMeasure(),
                         descender.pageY() * height, width)
                 && descender.pageY() * height > first.bottom;
     }
@@ -1626,14 +1518,14 @@ final class FingeringAnnotationFilter {
                             || x < left + captionWidth * (separate ? .33f : .50f)
                             || x > left + captionWidth * (separate ? .58f : .72f)
                             || y < top || y > bottom
-                            || printedStemBeyondWord(gray, width, height, x, y, top, bottom, gap)
+                            || FingeringStaffRuleEvidence.printedStemBeyondWord(gray, width, height, x, y, top, bottom, gap)
                             || !captionDescender(gray, width, height, staff, caption, x, y, separate)) continue;
                     var run = notes.stream().filter(n -> n.measureIndex() == note.measureIndex() && n != note)
                             .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
                     if (!closesDescenderBar(run, span, gap)) continue;
                     if (beamAlias && (!separate
                             || !captionDescender(raw, width, height, staff, caption, x, y, true)
-                            || !insideInk(note, region, staff, List.of(caption), raw, width, height)
+                            || !FingeringStaffRuleEvidence.insideInk(note, region, staff, List.of(caption), raw, width, height)
                             || !closedCaptionSixteenths(run, region, staff, gray, width, height,
                                     3.9f, true, .95f, 0, 3.1f, true, true, true)
                             || !closedCaptionSixteenths(run, region, staff, raw, width, height,
@@ -1691,7 +1583,7 @@ final class FingeringAnnotationFilter {
                 if (spacing < gap * 1.6f || spacing > gap * 4) return false;
             }
         }
-        return closedWrittenSixteenths(run);
+        return FingeringNumeralEvidence.closedWrittenSixteenths(run);
     }
 
 
@@ -1804,8 +1696,8 @@ final class FingeringAnnotationFilter {
         if (glyphs.size() != 5) return false;
         var distinct = new java.util.HashSet<RawNumeralComponents.Component>();
         for (var alias : aliases) {
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
-            var matches = glyphs.stream().filter(glyph -> ownsTextCenter(glyph, x, y, width)).toList();
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            var matches = glyphs.stream().filter(glyph -> FingeringNumeralEvidence.ownsTextCenter(glyph, x, y, width)).toList();
             if (matches.size() != 1 || !distinct.add(matches.get(0))) return false;
         }
         return true;
@@ -1813,7 +1705,7 @@ final class FingeringAnnotationFilter {
 
     private static boolean ownsWordPosition(PlayingTechniqueDetector.Word word, MeasureRegion bar,
             ScoreNoteEvent owner, int width, int height) {
-        float x = fingeringHeadX(bar, owner, width), y = owner.pageY() * height;
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, owner, width), y = owner.pageY() * height;
         return x >= word.left() * width && x <= word.right() * width
                 && y >= word.top() * height && y <= word.bottom() * height;
     }
@@ -1824,7 +1716,7 @@ final class FingeringAnnotationFilter {
         var numbers = captionGlyphs(gray, width, height, staff, fingers);
         var glyphs = captionGlyphs(gray, width, height, staff, caption);
         if (numbers.size() != 2 || glyphs.size() != 7
-                || !aliases.stream().allMatch(n -> insideInk(
+                || !aliases.stream().allMatch(n -> FingeringStaffRuleEvidence.insideInk(
                         n, bar, staff, List.of(caption, fingers), gray, width, height))) return false;
         float gap = staff.gap();
         if (glyphs.get(2).left - glyphs.get(1).right < gap * .68f
@@ -1832,7 +1724,7 @@ final class FingeringAnnotationFilter {
         var owners = List.of(numbers.get(0), glyphs.get(2), glyphs.get(4));
         for (int i = 0; i < aliases.size(); i++) {
             var note = aliases.get(i);
-            if (!ownsTextCenter(owners.get(i), fingeringHeadX(bar, note, width),
+            if (!FingeringNumeralEvidence.ownsTextCenter(owners.get(i), FingeringStaffRuleEvidence.fingeringHeadX(bar, note, width),
                     note.pageY() * height, width)) return false;
         }
         return true;
@@ -1894,15 +1786,15 @@ final class FingeringAnnotationFilter {
             ScoreNoteEvent initial, ScoreNoteEvent descender) {
         var glyphs = captionGlyphs(gray, width, height, staff, caption);
         if (glyphs.size() != 6) return false;
-        float x = fingeringHeadX(bar, initial, width);
+        float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, initial, width);
         float y = initial.pageY() * height;
         float space = glyphs.get(1).left - glyphs.get(0).right;
         return space >= staff.gap() * .68f && space <= staff.gap() * 2.3f
-                && ownsTextCenter(glyphs.get(1), x, y, width)
-                && ownsTextCenter(glyphs.get(3), fingeringHeadX(bar, descender, width),
+                && FingeringNumeralEvidence.ownsTextCenter(glyphs.get(1), x, y, width)
+                && FingeringNumeralEvidence.ownsTextCenter(glyphs.get(3), FingeringStaffRuleEvidence.fingeringHeadX(bar, descender, width),
                         descender.pageY() * height, width)
-                && insideInk(initial, bar, staff, List.of(caption), gray, width, height)
-                && insideInk(descender, bar, staff, List.of(caption), gray, width, height);
+                && FingeringStaffRuleEvidence.insideInk(initial, bar, staff, List.of(caption), gray, width, height)
+                && FingeringStaffRuleEvidence.insideInk(descender, bar, staff, List.of(caption), gray, width, height);
     }
 
     /** An italic initial alongside fingering digits can own a false head below the staff. */
@@ -1999,7 +1891,7 @@ final class FingeringAnnotationFilter {
             PlayingTechniqueDetector.Staff staff, PlayingTechniqueDetector.Word caption, int digitCount,
             ScoreNoteEvent alias, float x, float y, List<ScoreNoteEvent> notes, boolean beamAlias,
             boolean nearStaffCaption) {
-        return insideInk(alias, bar, staff, List.of(caption), gray, width, height)
+        return FingeringStaffRuleEvidence.insideInk(alias, bar, staff, List.of(caption), gray, width, height)
                 && (ownsCompactSegueInitial(gray, width, height, staff, caption, digitCount, x, y, nearStaffCaption)
                         || nearStaffCaption && digitCount == 1
                                 && ownsCompactSegueDescender(gray, width, height, staff, caption, x, y))
@@ -2017,7 +1909,7 @@ final class FingeringAnnotationFilter {
         var lastDigit = glyphs.get(digitCount - 1);
         return initial.left - lastDigit.right >= gap * .68f
                 && initial.left - lastDigit.right <= gap * 2.3f
-                && ownsTextCenter(initial, x, y, width);
+                && FingeringNumeralEvidence.ownsTextCenter(initial, x, y, width);
     }
 
     /** The upper bowl of an italic lower-case g can seed another head in the same caption. */
@@ -2032,7 +1924,7 @@ final class FingeringAnnotationFilter {
         return initial.left - digit.right >= gap * .68f && initial.left - digit.right <= gap * 2.3f
                 && descender.bottom - Math.max(glyphs.get(2).bottom, glyphs.get(4).bottom) >= gap * .24f
                 && y <= descender.top + gap * .65f
-                && ownsTextCenter(descender, x, y, width);
+                && FingeringNumeralEvidence.ownsTextCenter(descender, x, y, width);
     }
 
     private static List<RawNumeralComponents.Component> captionGlyphs(byte[] gray, int width, int height,
@@ -2070,7 +1962,7 @@ final class FingeringAnnotationFilter {
     private static boolean shortCaptionInitialInk(ScoreNoteEvent alias, MeasureRegion region,
             PlayingTechniqueDetector.Staff staff, PlayingTechniqueDetector.Word caption,
             byte[] gray, int width, int height) {
-        if (!insideInk(alias, region, staff, List.of(caption), gray, width, height)) return false;
+        if (!FingeringStaffRuleEvidence.insideInk(alias, region, staff, List.of(caption), gray, width, height)) return false;
         float gap = staff.gap();
         int left = Math.round(caption.left() * width), right = Math.round(caption.right() * width);
         if (left < 0 || right > width || right - left < gap * 10 || right - left > gap * 17) return false;
@@ -2265,7 +2157,7 @@ final class FingeringAnnotationFilter {
         if (boundary < 0) return false;
         float space = (useSourceClose ? boundary : right) - previous;
         return space >= gap * .9f && space <= gap * closingGap
-                && closedWrittenSixteenths(music);
+                && FingeringNumeralEvidence.closedWrittenSixteenths(music);
     }
 
     private static boolean fadedCaptionOpening(byte[] gray, int width, int height, MeasureRegion bar,
@@ -2275,8 +2167,8 @@ final class FingeringAnnotationFilter {
             var a = notes.get(i);
             var b = notes.get(i + 1);
             if (!PrintedTupletBeamOwner.connectedHeads(gray, width, height,
-                    fingeringHeadX(bar, a, width), a.pageY() * height,
-                    fingeringHeadX(bar, b, width), b.pageY() * height, gap, -1)) return false;
+                    FingeringStaffRuleEvidence.fingeringHeadX(bar, a, width), a.pageY() * height,
+                    FingeringStaffRuleEvidence.fingeringHeadX(bar, b, width), b.pageY() * height, gap, -1)) return false;
         }
         return true;
     }
@@ -2385,16 +2277,16 @@ final class FingeringAnnotationFilter {
                 || glyphs.size() > 5
                 || !aliases.stream()
                         .allMatch(
-                                n -> insideInk(n, bar, staff, List.of(word), gray, width, height)))
+                                n -> FingeringStaffRuleEvidence.insideInk(n, bar, staff, List.of(word), gray, width, height)))
             return false;
         float start = bar.left() * width, span = (bar.right() - bar.left()) * width;
         float first = start + span * aliases.get(0).positionInMeasure();
         float later = start + span * aliases.get(1).positionInMeasure();
-        return ownsTextCenter(glyphs.get(0), first, aliases.get(0).pageY() * height, width)
+        return FingeringNumeralEvidence.ownsTextCenter(glyphs.get(0), first, aliases.get(0).pageY() * height, width)
                 && glyphs.subList(1, glyphs.size() - 1).stream()
                                 .filter(
                                         g ->
-                                                ownsTextCenter(
+                                                FingeringNumeralEvidence.ownsTextCenter(
                                                         g,
                                                         later,
                                                         aliases.get(1).pageY() * height,
@@ -2421,7 +2313,7 @@ final class FingeringAnnotationFilter {
                     || !digit.text().strip().equals("3")
                     || (digit.right() - digit.left()) * width < gap * .7f
                     || (digit.right() - digit.left()) * width > gap * 2.2f
-                    || !insideInk(alias, bar, staff, List.of(digit), gray, width, height)
+                    || !FingeringStaffRuleEvidence.insideInk(alias, bar, staff, List.of(digit), gray, width, height)
                     || !ownsNumeralBowl(gray, width, height, digit, staff, x, y)) continue;
             float center = (digit.top() + digit.bottom()) * height * .5f;
             boolean left = false, toCaption = false;
@@ -2473,7 +2365,7 @@ final class FingeringAnnotationFilter {
                                                 && c.size() >= gap * 2.1f
                                                 && c.right - c.left >= gap * .35f
                                                 && c.right - c.left <= gap * 1.1f
-                                                && ownsTextCenter(c, x, y, width))
+                                                && FingeringNumeralEvidence.ownsTextCenter(c, x, y, width))
                         .count()
                 == 1;
     }
@@ -2566,7 +2458,7 @@ final class FingeringAnnotationFilter {
                             y = height * alias.pageY();
                     if (y - staff.bottom() < gap * .5f
                             || y - staff.bottom() > gap * 1.2f
-                            || !insideInk(alias, bar, staff, List.of(caption), gray, width, height)
+                            || !FingeringStaffRuleEvidence.insideInk(alias, bar, staff, List.of(caption), gray, width, height)
                             || !proofCaptionInitial(gray, width, height, staff, caption, x, y))
                         continue;
                     if (!proofCaptionDigits(gray, width, height, staff, digits, bar, digitAliases))
@@ -2712,7 +2604,7 @@ final class FingeringAnnotationFilter {
                                                 && c.right - c.left <= gap * 1.5f)
                         .toList();
         return glyphs.size() >= 4
-                && ownsTextCenter(glyphs.get(0), x, y, width)
+                && FingeringNumeralEvidence.ownsTextCenter(glyphs.get(0), x, y, width)
                 && glyphs.stream()
                                 .skip(1)
                                 .filter(
@@ -2754,12 +2646,12 @@ final class FingeringAnnotationFilter {
                 aliases.stream()
                         .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure))
                         .toList();
-        return ownsTextCenter(
+        return FingeringNumeralEvidence.ownsTextCenter(
                         glyphs.get(0),
                         left + span * sorted.get(0).positionInMeasure(),
                         sorted.get(0).pageY() * height,
                         width)
-                && ownsTextCenter(
+                && FingeringNumeralEvidence.ownsTextCenter(
                         glyphs.get(3),
                         left + span * sorted.get(1).positionInMeasure(),
                         sorted.get(1).pageY() * height,
@@ -2767,7 +2659,7 @@ final class FingeringAnnotationFilter {
                 && sorted.stream()
                         .allMatch(
                                 n ->
-                                        insideInk(
+                                        FingeringStaffRuleEvidence.insideInk(
                                                 n,
                                                 bar,
                                                 staff,
@@ -2804,17 +2696,6 @@ final class FingeringAnnotationFilter {
                 || (long) (right - left + 1) * (bottom - top + 1) > 16384) return null;
         return RawNumeralComponents.capture(
                 gray, width, height, left, top, right, bottom, () -> {}, () -> {});
-    }
-
-    private static boolean ownsTextCenter(
-            RawNumeralComponents.Component glyph, float x, float y, int width) {
-        if (!(x >= glyph.left && x <= glyph.right && y >= glyph.top && y <= glyph.bottom))
-            return false;
-        for (int j = 0; j < glyph.size(); j++) {
-            int pixel = glyph.pixel(j);
-            if (Math.abs(pixel % width - x) <= 2 && Math.abs(pixel / width - y) <= 2) return true;
-        }
-        return false;
     }
 
     /** Two aligned fingering threes can create stemless heads below a complete sixteenth-note bar. */
@@ -2871,7 +2752,7 @@ final class FingeringAnnotationFilter {
             if (y < floor + gap * .28f || y > floor + gap * .78f
                     || y - owner.pageY() * height < gap * 6
                     || Math.abs(span * (alias.positionInMeasure() - owner.positionInMeasure())) > gap * .38f
-                    || !insideInk(alias, region, staff, pair.subList(i, i + 1), plane, width, height)
+                    || !FingeringStaffRuleEvidence.insideInk(alias, region, staff, pair.subList(i, i + 1), plane, width, height)
                     || !pairedStaffFingeringBowl(plane, width, height, x, floor, gap)) return false;
             var budget = new PrintedBeamShafts.Budget(20_000);
             if (!PrintedBeamShafts.at(plane, width, height, x, y, gap, budget).isEmpty() || budget.refused())
@@ -2909,7 +2790,7 @@ final class FingeringAnnotationFilter {
             if (measure < 0 || measure >= measures.size() || !captionGlyphHead(alias, false, -3, -3)
                     || alias.beamCount() != 2 || alias.unbeamedDurationBeats() != 0) continue;
             var bar = measures.get(measure);
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
             for (var open : opening) {
                 if (x < open.left() * width || x > open.right() * width
                         || y < open.top() * height || y > open.bottom() * height) continue;
@@ -2927,13 +2808,13 @@ final class FingeringAnnotationFilter {
                                 .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
                         if (line.size() != 16 || line.stream().anyMatch(n -> n.kind() != ScoreNoteEvent.Kind.PITCHED
                                 || n.beamCount() != 2 || n.stemDirection() != -1 || n.crossStaffBeam())
-                                || !closedWrittenSixteenths(line)) continue;
+                                || !FingeringNumeralEvidence.closedWrittenSixteenths(line)) continue;
                         float closeX = (close.left() + close.right()) * width * .5f;
                         for (int slot = 0; slot + 6 < line.size(); slot++) {
                             var first = line.get(slot);
                             var last = line.get(slot + 6);
-                            if (Math.abs(fingeringHeadX(bar, first, width) - x) > gap * .50f
-                                    || Math.abs(fingeringHeadX(bar, last, width) - closeX) > gap * .50f
+                            if (Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, first, width) - x) > gap * .50f
+                                    || Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, last, width) - closeX) > gap * .50f
                                     || first.pageY() * height >= floor - gap
                                     || last.pageY() * height >= floor - gap) continue;
                             if (pairedFingeringProof(gray, width, height, floor, gap, open, close, x, y)
@@ -2951,10 +2832,10 @@ final class FingeringAnnotationFilter {
             float gap, PlayingTechniqueDetector.Word open, PlayingTechniqueDetector.Word close, float x, float y) {
         var a = parenthesizedDigit(gray, width, height, open, floor, gap, true, true, 0);
         var b = parenthesizedDigit(gray, width, height, close, floor, gap, false, true, 0);
-        if (a == null || b == null || !ownsTextCenter(a, x, y, width)
+        if (a == null || b == null || !FingeringNumeralEvidence.ownsTextCenter(a, x, y, width)
                 || !sameDetachedDigit(gray, width, a, b)
                 || printedLedgerAcrossWord(gray, width, height, open.left() * width, open.right() * width, y, gap)
-                || printedStemBeyondWord(gray, width, height, x, y, open.top() * height, open.bottom() * height, gap)) return false;
+                || FingeringStaffRuleEvidence.printedStemBeyondWord(gray, width, height, x, y, open.top() * height, open.bottom() * height, gap)) return false;
         var budget = new PrintedBeamShafts.Budget(12_000);
         return PrintedBeamShafts.at(gray, width, height, x, y, gap, budget).isEmpty() && !budget.refused();
     }
@@ -2980,7 +2861,7 @@ final class FingeringAnnotationFilter {
             boolean latterHalf = alias.beamCount() == 2;
             int firstOwner = latterHalf ? 9 : 5, lastOwner = latterHalf ? 15 : 11;
             var bar = measures.get(measure);
-            float x = fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, alias, width), y = alias.pageY() * height;
             for (var staff : staffs) {
                 float gap = staff.gap(), floor = staff.bottom();
                 if (staff.count() != 1 || staff.index() != 0 || gap < 10 || gap > 25
@@ -3048,17 +2929,17 @@ final class FingeringAnnotationFilter {
         float closeX = (closing.left() + closing.right()) * width * .5f;
         var right = parenthesizedDigit(ink, width, height, closing, track.at(closeX)[0],
                 gap, false, false, .17f, true);
-        if (left == null || right == null || !ownsTextCenter(left, x, y, width)
+        if (left == null || right == null || !FingeringNumeralEvidence.ownsTextCenter(left, x, y, width)
                 || !sameDetachedDigit(ink, width, left, right)
                 || printedLedgerAcrossWord(ink, width, height,
                         opening.left() * width, opening.right() * width, y, gap)) return false;
         var budget = new PrintedBeamShafts.Budget(60_000);
         if (!PrintedBeamShafts.at(ink, width, height, x, y, gap, budget).isEmpty()
                 || budget.refused()) return false;
-        if (Math.abs(fingeringHeadX(bar, actual.get(5), width) - x) > gap * .38f
-                || Math.abs(fingeringHeadX(bar, actual.get(11), width) - closeX) > gap * .55f)
+        if (Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, actual.get(5), width) - x) > gap * .38f
+                || Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, actual.get(11), width) - closeX) > gap * .55f)
             return false;
-        float last = fingeringHeadX(bar, actual.get(15), width);
+        float last = FingeringStaffRuleEvidence.fingeringHeadX(bar, actual.get(15), width);
         return WrappedMeasureBoundaries.confirmsSampledClosingEdge(ink, width, height, bar, last)
                 && (MixedUpperLedgerBeamSource.provesUpperSixteenthLine(ink, width, height, track, bar, actual)
                         || "(3".equals(opening.text()) && !printedSixteenthLine(actual, closing,
@@ -3106,16 +2987,16 @@ final class FingeringAnnotationFilter {
         var b = lastOwner == 15
                 ? parenthesizedDigit(plane, width, height, closing, frame[0], gap, false, true)
                 : parenthesizedDigit(plane, width, height, closing, frame[0], gap, false);
-        if (a == null || b == null || !ownsTextCenter(a, x, y, width)
+        if (a == null || b == null || !FingeringNumeralEvidence.ownsTextCenter(a, x, y, width)
                 || !sameDetachedDigit(plane, width, a, b)
                 || printedLedgerAcrossWord(plane, width, height,
                         opening.left() * width, opening.right() * width, y, gap)) return false;
         var budget = new PrintedBeamShafts.Budget(60_000);
         if (!PrintedBeamShafts.at(plane, width, height, x, y, gap, budget).isEmpty()
                 || budget.refused()) return false;
-        float first = fingeringHeadX(bar, actual.get(0), width);
-        float last = fingeringHeadX(bar, actual.get(15), width);
-        if (Math.abs(fingeringHeadX(bar, actual.get(firstOwner), width) - x) > gap * .38f)
+        float first = FingeringStaffRuleEvidence.fingeringHeadX(bar, actual.get(0), width);
+        float last = FingeringStaffRuleEvidence.fingeringHeadX(bar, actual.get(15), width);
+        if (Math.abs(FingeringStaffRuleEvidence.fingeringHeadX(bar, actual.get(firstOwner), width) - x) > gap * .38f)
             return false;
         boolean separateSystem = lastOwner == 15 && index > 0
                 && (bar.top() - measures.get(index - 1).bottom()) * height > gap * 3;
@@ -3202,19 +3083,12 @@ final class FingeringAnnotationFilter {
         int same = 0, covered = 0;
         for (int y = 0; y < 12; y++)
             for (int x = 0; x < 12; x++) {
-                boolean first = sampledDigitInk(plane, width, a, x, y);
-                boolean second = sampledDigitInk(plane, width, b, x, y);
+                boolean first = FingeringNumeralEvidence.sampledDigitInk(plane, width, a, x, y);
+                boolean second = FingeringNumeralEvidence.sampledDigitInk(plane, width, b, x, y);
                 if (first || second) covered++;
                 if (first && second) same++;
             }
         return covered > 0 && same >= covered * .64f;
-    }
-
-    private static boolean sampledDigitInk(byte[] plane, int width,
-            RawNumeralComponents.Component digit, int col, int row) {
-        int x = digit.left + (int) ((col + .5f) * (digit.right - digit.left + 1) / 12);
-        int y = digit.top + (int) ((row + .5f) * (digit.bottom - digit.top + 1) / 12);
-        return (plane[y * width + x] & 255) < 165;
     }
 
     /** Paired below-staff fingerings can seed both a false pitch and a false triplet. */
@@ -3246,7 +3120,7 @@ final class FingeringAnnotationFilter {
                 float gap=staff.gap();
                 if (falseY<staff.bottom()+gap*.32f || falseY>staff.bottom()+gap*.9f) continue;
                 var pair=parenthesizedBoxes(opening,closing,bar,staff,width,height);
-                if (pair.isEmpty() || !insideInk(falseHead,bar,staff,pair.subList(0,1),gray,width,height))
+                if (pair.isEmpty() || !FingeringStaffRuleEvidence.insideInk(falseHead,bar,staff,pair.subList(0,1),gray,width,height))
                     continue;
                 float first=left+span*real.get(0).positionInMeasure(),last=left+span*real.get(15).positionInMeasure();
                 if (!WrappedMeasureBoundaries.confirmsInitialStaffBar(
@@ -3309,7 +3183,7 @@ final class FingeringAnnotationFilter {
                               : !pairedRails(gray,width,height,heads[i],heads[i+1],gap)) return List.of();
         }
         var result=notes.stream().map(n -> n.tupletDivisor()==3?n.withTupletRatio(1,1):n).toList();
-        return closedWrittenSixteenths(result)?result:List.of();
+        return FingeringNumeralEvidence.closedWrittenSixteenths(result)?result:List.of();
     }
 
     static boolean pairedBeamRails(
@@ -3367,10 +3241,10 @@ final class FingeringAnnotationFilter {
                     int inner = axis - separation * direction;
                     if (Math.max(axis, inner) + rad >= height || Math.min(axis, inner) - rad < 0)
                         continue;
-                    if(verticalInk(gray,width,x,axis,rad)>=2*rad) first++;
-                    if (verticalInk(gray, width, x, inner, rad) >= 2 * rad) second++;
+                    if(FingeringStaffRuleEvidence.verticalInk(gray,width,x,axis,rad)>=2*rad) first++;
+                    if (FingeringStaffRuleEvidence.verticalInk(gray, width, x, inner, rad) >= 2 * rad) second++;
                     int trough = axis - separation * direction / 2;
-                    if(verticalInk(gray,width,x,trough,1)<=1) seam++;
+                    if(FingeringStaffRuleEvidence.verticalInk(gray,width,x,trough,1)<=1) seam++;
                     int shade = gray[trough * width + x] & 255;
                     if (narrowSeam && shade >= 185) lightSeam++;
                     if (fineSeam && shade >= 185
@@ -3384,12 +3258,6 @@ final class FingeringAnnotationFilter {
                 if(first>=count*.96f && second>=count*.96f && visibleGap) return true;
             }
         return false;
-    }
-
-    private static int verticalInk(byte[] gray,int width,int x,int y,int radius) {
-        int dark=0;
-        for(int dy=-radius;dy<=radius;dy++) if((gray[(y+dy)*width+x]&255)<165) dark++;
-        return dark;
     }
 
     private static boolean possiblyPrintedText(ScoreNoteEvent n) {
@@ -3464,37 +3332,6 @@ final class FingeringAnnotationFilter {
                 && bottom-top>=gap*1.15f && bottom-top<=gap*3;
     }
 
-    private static boolean insideInk(ScoreNoteEvent n, MeasureRegion region,
-            PlayingTechniqueDetector.Staff staff, List<PlayingTechniqueDetector.Word> words,
-            byte[] gray, int width, int height) {
-        float x=(region.left()+n.positionInMeasure()*(region.right()-region.left()))*width;
-        float y=n.pageY()*height, gap=staff.gap();
-        for (var word:words) {
-            float t=word.top()*height,b=word.bottom()*height;
-            if (x<word.left()*width || x>word.right()*width || y<t || y>b
-                    || printedStemBeyondWord(gray,width,height,x,y,t,b,gap)) continue;
-            int ink=0;
-            for(int yy=Math.max(0,Math.round(y-gap*.33f));yy<=Math.min(height-1,Math.round(y+gap*.33f));yy++) {
-                float staffLine=(staff.bottom()-yy)/gap;
-                if(staffLine>=-.22f && staffLine<=4.22f
-                        && Math.abs(staffLine-Math.round(staffLine))<.22f) continue;
-                for(int xx=Math.max(0,Math.round(x-gap*.34f));xx<=Math.min(width-1,Math.round(x+gap*.34f));xx++)
-                    if((gray[yy*width+xx]&255)<160) ink++;
-            }
-            if (ink>=gap*.7f) return true;
-        }
-        return false;
-    }
-
-    private static boolean closedWrittenSixteenths(List<ScoreNoteEvent> music) {
-        int count=music.size();
-        for (int i=0;i<count;i++) {
-            var p=ScoreNoteTiming.writtenPlacement(music.get(i),music,count*.25f).orElse(null);
-            if (p==null || p.onsetBeats()!=i*.25f || p.durationBeats()!=.25f) return false;
-        }
-        return true;
-    }
-
     private static List<Candidate> candidates(
             List<PlayingTechniqueDetector.Word> words, int width, int height) {
         var result = new ArrayList<Candidate>();
@@ -3518,9 +3355,6 @@ final class FingeringAnnotationFilter {
         return HAND_OR_DIGIT.matcher(compact).matches() || HAND_SEQUENCE.matcher(compact).matches();
     }
 
-    /** OCR can call a notehead and its short ledger a digit. An attached shaft
-     * continuing well outside that text box is independent musical evidence. */
-    /** A typographic loop across the lowest staff rule can appear as a second head. */
     private record ChordFingering(int owner, int left, int top, int right, int bottom) {}
 
     private static List<ScoreNoteEvent> removeChordFingeringAliases(List<PlayingTechniqueDetector.Word> words,
@@ -3536,7 +3370,7 @@ final class FingeringAnnotationFilter {
                     || note.augmentationDots() != 0 || note.tupletDivisor() != 1
                     || (note.articulations() & NoteOrnament.GRACE) != 0 || note.tiedFromPrevious()) continue;
             var bar = measures.get(note.measureIndex());
-            float x = fingeringHeadX(bar, note, width), y = note.pageY() * height;
+            float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, note, width), y = note.pageY() * height;
             for (var mark : proved) {
                 if (notes.get(mark.owner()).measureIndex() != note.measureIndex()
                         || x < mark.left() || x > mark.right() || y < mark.top() || y > mark.bottom()) continue;
@@ -3573,23 +3407,23 @@ final class FingeringAnnotationFilter {
             boolean ambiguous = false;
             for (int i = 0; i < notes.size(); i++) {
                 var lower = notes.get(i);
-                if (!chordFingeringHead(lower)) continue;
+                if (!FingeringNumeralEvidence.chordFingeringHead(lower)) continue;
                 var bar = measures.get(lower.measureIndex());
                 float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-                float x = fingeringHeadX(bar, lower, width), y = lower.pageY() * height;
+                float x = FingeringStaffRuleEvidence.fingeringHeadX(bar, lower, width), y = lower.pageY() * height;
                 if (gap < 12 || gap > 23 || Math.abs(digitX - x) > .48f * gap
                         || digitY - y < 4.85f * gap || digitY - y > 6.65f * gap
                         || right - left < 1.1f * gap || right - left > 1.9f * gap
                         || bottom - top < 1.25f * gap || bottom - top > 2.65f * gap) continue;
-                int upper = chordFingeringPartner(notes, i, bar, width, height, gap, x, y);
+                int upper = FingeringNumeralEvidence.chordFingeringPartner(notes, i, bar, width, height, gap, x, y);
                 if (upper < 0) continue;
                 var companion = notes.get(upper);
-                float ax = fingeringHeadX(bar, companion, width), ay = companion.pageY() * height;
-                var observed = staffRuleThree(gray, width, height, left, top, right, bottom, digitX, digitY, gap);
+                float ax = FingeringStaffRuleEvidence.fingeringHeadX(bar, companion, width), ay = companion.pageY() * height;
+                var observed = FingeringStaffRuleEvidence.staffRuleThree(gray, width, height, left, top, right, bottom, digitX, digitY, gap);
                 if (observed == null || !Arrays.equals(observed,
-                        staffRuleThree(raw, width, height, left, top, right, bottom, digitX, digitY, gap))
-                        || !ownsFingeringShaft(gray, width, height, x, y, ax, ay, observed[0], gap)
-                        || !ownsFingeringShaft(raw, width, height, x, y, ax, ay, observed[0], gap)) continue;
+                        FingeringStaffRuleEvidence.staffRuleThree(raw, width, height, left, top, right, bottom, digitX, digitY, gap))
+                        || !FingeringStaffRuleEvidence.ownsFingeringShaft(gray, width, height, x, y, ax, ay, observed[0], gap)
+                        || !FingeringStaffRuleEvidence.ownsFingeringShaft(raw, width, height, x, y, ax, ay, observed[0], gap)) continue;
                 if (match != null) {
                     ambiguous = true;
                     break;
@@ -3599,259 +3433,6 @@ final class FingeringAnnotationFilter {
             if (!ambiguous && match != null) result.add(match);
         }
         return result;
-    }
-
-    private static boolean chordFingeringHead(ScoreNoteEvent note) {
-        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.staffIndex() == 0 && note.staffCount() == 1
-                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && note.stemDirection() == -1
-                && note.beamCount() >= 2 && note.beamCount() <= 3 && (note.articulations() & NoteOrnament.GRACE) == 0;
-    }
-
-    private static int chordFingeringPartner(List<ScoreNoteEvent> notes, int lower, MeasureRegion bar,
-            int width, int height, float gap, float x, float y) {
-        int result = -1;
-        for (int i = Math.max(0, lower - 3); i <= Math.min(notes.size() - 1, lower + 3); i++) {
-            var other = notes.get(i);
-            float rise = y - other.pageY() * height;
-            if (other.measureIndex() != notes.get(lower).measureIndex() || !chordFingeringHead(other)
-                    || Math.abs(fingeringHeadX(bar, other, width) - x) > .22f * gap
-                    || rise < .79f * gap || rise > 2.85f * gap) continue;
-            if (result >= 0) return -1;
-            result = i;
-        }
-        return result;
-    }
-
-    private static boolean ownsFingeringShaft(byte[] ink, int width, int height, float x, float y,
-            float ax, float ay, int digitTop, float gap) {
-        var budget = new PrintedBeamShafts.Budget(70_000);
-        for (var shaft : PrintedBeamShafts.at(ink, width, height, x, y, gap, budget)) {
-            if (shaft.direction() != 1 || shaft.endY() > digitTop || digitTop - shaft.endY() > 2.45f * gap)
-                continue;
-            for (var upper : PrintedBeamShafts.at(ink, width, height, ax, ay, gap, budget))
-                if (upper.direction() == 1 && upper.left() <= shaft.right() && shaft.left() <= upper.right()
-                        && Math.abs(shaft.endY() - upper.endY()) <= 2) return true;
-        }
-        return false;
-    }
-
-    private static int[] staffRuleThree(byte[] ink, int width, int height, int left, int top,
-            int right, int bottom, float x, float y, float gap) {
-        int reach = Math.round(.30f * gap);
-        if (left < reach || right + reach >= width || top < 2 || bottom + 2 >= height
-                || printedStemBeyondWord(ink, width, height, x, y, top, bottom, gap)) return null;
-        int stride = right - left + 1, rows = bottom - top + 1;
-        byte[] glyphInk = new byte[stride * rows];
-        for (int row = top; row <= bottom; row++) {
-            boolean rule = true;
-            for (int dx = 1; dx <= reach; dx++)
-                if ((ink[row * width + left - dx] & 255) >= 165
-                        || (ink[row * width + right + dx] & 255) >= 165) rule = false;
-            int to = (row - top) * stride;
-            if (rule) Arrays.fill(glyphInk, to, to + stride, (byte) 255);
-            else System.arraycopy(ink, row * width + left, glyphInk, to, stride);
-        }
-        var lobes = RawNumeralComponents.capture(glyphInk, stride, rows, 0, 0, stride - 1, rows - 1,
-                165, () -> {}, () -> {}).components().stream()
-                .filter(c -> c.size() >= gap * gap * .07f).sorted(Comparator.comparingInt(c -> c.top)).toList();
-        if (lobes.size() != 2) return null;
-        var a = lobes.get(0);
-        var b = lobes.get(1);
-        if (b.top - a.bottom < 2 || b.top - a.bottom > .34f * gap
-                || b.bottom - a.top < .9f * gap || b.bottom - a.top > 1.45f * gap
-                || a.left > b.right || b.left > a.right || Math.abs(a.right - b.right) > .43f * gap)
-            return null;
-        return new int[]{top + a.top, top + b.bottom};
-    }
-
-    private static List<ScoreNoteEvent> removeStaffRuleFingeringLobes(
-            List<PlayingTechniqueDetector.Word> words, List<PlayingTechniqueDetector.Staff> staffs,
-            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, byte[] gray, int width, int height) {
-        var digits = words.stream().filter(word -> word.text() != null
-                && (word.text().strip().equals("3") || word.text().strip().equals("8"))).toList();
-        if (digits.isEmpty()) return notes;
-        List<ScoreNoteEvent> removed = new ArrayList<>();
-        for (var note : notes) {
-            int index = note.measureIndex();
-            if (index < 0 || index >= measures.size()
-                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
-                    || note.staffIndex() != 0 || note.staffCount() != 1 || note.staffStep() != 0
-                    || note.stemDirection() != 0 || note.beamCount() != 3 || note.tupletDivisor() != 1
-                    || note.augmentationDots() != 0 || note.unbeamedDurationBeats() != 0
-                    || note.tiedFromPrevious() || note.boundaryTies() != 0
-                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
-            var measure = measures.get(index);
-            float x = fingeringHeadX(measure, note, width), y = note.pageY() * height;
-            for (var staff : staffs) {
-                float gap = staff.gap();
-                if (staff.index() != 0 || staff.count() != 1 || gap < 10 || gap > 25
-                        || staff.top() < measure.top() * height || staff.bottom() > measure.bottom() * height
-                        || Math.abs(y - staff.bottom()) > gap * .48f) continue;
-                for (var digit : digits) {
-                    float left = digit.left() * width, right = digit.right() * width;
-                    float top = digit.top() * height, bottom = digit.bottom() * height;
-                    if (x <= left || x >= right || y <= top || y >= bottom
-                            || Math.abs((left + right) * .5f - x) > gap * .23f
-                            || right - left < gap * .95f || right - left > gap * 1.75f
-                            || bottom - top < gap * 1.2f || bottom - top > gap * 2.15f
-                            || printedStemBeyondWord(gray, width, height, x, y, top, bottom, gap)
-                            || !twoLobesOnStaffRule(gray, width, height, x, y, gap, left, right, bottom)
-                            || !hasIndependentUpperBeam(gray, width, height, measure, notes, note, x, y, gap))
-                        continue;
-                    removed.add(note);
-                    break;
-                }
-                if (removed.contains(note)) break;
-            }
-        }
-        return removed.isEmpty() ? notes : notes.stream().filter(note -> !removed.contains(note)).toList();
-    }
-
-    private static float fingeringHeadX(MeasureRegion measure, ScoreNoteEvent note, int width) {
-        return (measure.left() + (measure.right() - measure.left()) * note.positionInMeasure()) * width;
-    }
-
-    private static boolean hasIndependentUpperBeam(
-            byte[] gray, int width, int height, MeasureRegion measure, List<ScoreNoteEvent> notes,
-            ScoreNoteEvent alias, float x, float y, float gap) {
-        ScoreNoteEvent left = null, center = null, right = null;
-        for (var note : notes) {
-            if (note.measureIndex() != alias.measureIndex() || note.staffIndex() != 0
-                    || note.staffCount() != 1 || note.kind() != ScoreNoteEvent.Kind.PITCHED
-                    || note.stemDirection() != -1 || note.beamCount() != 2
-                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
-                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
-            float dx = fingeringHeadX(measure, note, width) - x, dy = y - note.pageY() * height;
-            if (dy < gap * 5.1f || dy > gap * 7.7f) continue;
-            if (Math.abs(dx) <= gap * .24f) {
-                if (center != null) return false;
-                center = note;
-            } else if (dx >= -gap * 2.35f && dx <= -gap * 1.64f) {
-                if (left != null) return false;
-                left = note;
-            } else if (dx <= gap * 2.35f && dx >= gap * 1.64f) {
-                if (right != null) return false;
-                right = note;
-            }
-        }
-        if (left == null || center == null || right == null) return false;
-        float a = left.pageY() * height, b = center.pageY() * height, c = right.pageY() * height;
-        if (b - a < gap * .34f || b - a > gap * .68f
-                || c - b < gap * .34f || c - b > gap * .68f) return false;
-        float centerX = fingeringHeadX(measure, center, width);
-        return PrintedTupletBeamOwner.connectedHeads(gray, width, height,
-                    fingeringHeadX(measure, left, width), a, centerX, b, gap, -1)
-                && PrintedTupletBeamOwner.connectedHeads(gray, width, height,
-                    centerX, b, fingeringHeadX(measure, right, width), c, gap, -1);
-    }
-
-    private static boolean twoLobesOnStaffRule(
-            byte[] gray, int width, int height, float x, float y, float gap,
-            float opticalLeft, float opticalRight, float opticalBottom) {
-        int l = Math.round(opticalLeft), r = Math.round(opticalRight);
-        int margin = Math.round(gap * .45f);
-        int start = Math.round(y - gap * .55f), end = Math.round(y + gap * .18f);
-        if (l < margin || r + margin >= width || start < gap || end + gap >= height) return false;
-        int lineTop = -1, lineBottom = -1;
-        for (int row = start; row <= end; row++) {
-            boolean connects = true;
-            for (int offset = 1; offset <= margin; offset++) {
-                if ((gray[row * width + l-offset] & 255) > 165
-                        || (gray[row * width + r+offset] & 255) > 165) connects = false;
-            }
-            if (!connects) continue;
-            if (lineBottom >= 0 && lineBottom + 1 != row) return false;
-            if (lineTop < 0) lineTop = row;
-            lineBottom = row;
-        }
-        if (lineTop < 0 || lineBottom - lineTop + 1 > gap * .31f
-                || y - lineBottom < .6f || y - lineBottom > gap * .24f) return false;
-        int t = lineTop - Math.round(gap * .76f), bottom = Math.round(opticalBottom);
-        if (t < 0 || bottom >= height || bottom <= lineBottom) return false;
-        var topInk = RawNumeralComponents.capture(gray, width, height, l, t, r, lineTop - 1, () -> {}, () -> {});
-        var bottomInk = RawNumeralComponents.capture(
-                gray, width, height, l, lineBottom + 1, r, bottom, () -> {}, () -> {});
-        var upper = joinedLobe(topInk, l, r, x, gap, .40f, .77f);
-        var lower = joinedLobe(bottomInk, l, r, x, gap, .20f, .48f);
-        if (upper == null || lower == null || upper.top <= t || upper.bottom != lineTop - 1
-                || lower.top != lineBottom + 1 || lower.bottom >= bottom
-                || y < lower.top || y > lower.bottom) return false;
-        int openingRows = 0;
-        for (int row = upper.top + 1; row < upper.bottom; row++) {
-            boolean leftInk = false, rightInk = false;
-            int white = 0;
-            for (int col = upper.left; col <= upper.right; col++) {
-                if ((gray[row * width + col] & 255) <= 165) {
-                    if (col < x) leftInk = true;
-                    else if (col > x) rightInk = true;
-                } else if (leftInk && !rightInk) white++;
-            }
-            if (leftInk && rightInk && white >= 2) openingRows++;
-        }
-        return openingRows >= 2;
-    }
-
-    private static RawNumeralComponents.Component joinedLobe(
-            RawNumeralComponents ink, int left, int right, float x, float gap, float minHeight, float maxHeight) {
-        RawNumeralComponents.Component found = null;
-        for (var shape : ink.components()) {
-            float w = shape.right - shape.left + 1, h = shape.bottom - shape.top + 1;
-            if (w < gap * .55f || w > gap * .99f || h < gap * minHeight || h > gap * maxHeight
-                    || shape.left <= left || shape.right >= right
-                    || Math.abs((shape.left + shape.right) * .5f - x) > gap * .22f) continue;
-            if (found != null) return null;
-            found = shape;
-        }
-        return found;
-    }
-
-    private static boolean printedStemBeyondWord(
-            byte[] gray,
-            int width,
-            int height,
-            float x,
-            float y,
-            float top,
-            float bottom,
-            float gap) {
-        int limit = 170;
-        int local =
-                BeamInkThreshold.at(
-                        gray,
-                        width,
-                        height,
-                        Math.round(x),
-                        Math.round(top - gap),
-                        Math.round(bottom + gap),
-                        gap);
-        if (local < 153) limit = Math.min(limit, local + 15);
-        for (int direction : new int[] {-1, 1})
-            for (int offset = Math.round(gap * .35f); offset <= Math.round(gap * .9f); offset++) {
-                int xx = Math.round(x) - direction * offset;
-                if (xx < 0 || xx >= width) continue;
-                int end =
-                        Math.round(
-                                direction < 0
-                                        ? Math.min(y - gap * 2, top - gap * .7f)
-                                        : Math.max(y + gap * 2, bottom + gap * .7f));
-                if (end < 0 || end >= height || Math.abs(end - y) > gap * 5) continue;
-                int ink = 0, total = 0, run = 0, longestBlank = 0;
-                for (int yy = Math.round(y); direction * (end - yy) >= 0; yy += direction) {
-                    total++;
-                    if ((gray[yy * width + xx] & 255) < limit) {
-                        ink++;
-                        run = 0;
-                    } else {
-                        run++;
-                        longestBlank = Math.max(longestBlank, run);
-                    }
-                }
-                if (total >= gap * 1.9f
-                        && ink >= total * .9f
-                        && longestBlank <= Math.max(1, Math.round(gap * .15f))) return true;
-            }
-        return false;
     }
 
     private static boolean printedLedgerAcrossWord(
