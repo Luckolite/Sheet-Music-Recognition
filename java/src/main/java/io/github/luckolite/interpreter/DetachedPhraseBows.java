@@ -19,6 +19,12 @@ final class DetachedPhraseBows {
     static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
             List<? extends PrintedSlurPageCapture.Frame<?>> frames, List<ScoreNoteEvent> notes,
             byte[] raw, byte[] gray, int width, int height) {
+        return add(previous, page, frames, notes, raw, gray, width, height, List.of());
+    }
+
+    static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
+            List<? extends PrintedSlurPageCapture.Frame<?>> frames, List<ScoreNoteEvent> notes,
+            byte[] raw, byte[] gray, int width, int height, List<MeasureRegion> measures) {
         if (previous.limitReached() || raw == null || raw == gray || raw.length != gray.length)
             return previous;
         var current = previous.source();
@@ -32,7 +38,20 @@ final class DetachedPhraseBows {
         var statuses = new EnumMap<PrintedSlurOwners.Status, Integer>(PrintedSlurOwners.Status.class);
         statuses.putAll(previous.statuses());
         long budget = PIXEL_BUDGET;
+        long[] crossBarBudget = {CrossBarPhraseBows.PIXEL_BUDGET};
         for (var frame : frames) {
+            if (!measures.isEmpty() && crossBarBudget[0] > 0) {
+                for (var binding : CrossBarPhraseBows.find(page, frame, notes, measures,
+                        raw, gray, width, height, crossBarBudget)) {
+                    var span = binding.span().orElseThrow();
+                    var owners = new Owners(span.start().noteIndex(), span.end().noteIndex(),
+                            span.placement() == ScoreSlurSpan.Placement.ABOVE);
+                    if (occupied.add(owners)) {
+                        candidates.add(span);
+                        statuses.merge(binding.status(), 1, Integer::sum);
+                    }
+                }
+            }
             var heads = frame.heads().stream()
                     .sorted(Comparator.comparingDouble(PrintedSlurOwners.Location::x)).toList();
             for (int i = 0; i + 1 < heads.size(); i++) {

@@ -197,7 +197,7 @@ final class PrintedSlurOwners {
             int width,
             int height,
             StaffPitchTrack track) {
-        return binding(id, page, bow, heads, gray, width, height, track, 0);
+        return binding(id, page, bow, heads, gray, width, height, track, 0, 0);
     }
 
     static Binding bindPixelCells(
@@ -209,7 +209,19 @@ final class PrintedSlurOwners {
             int width,
             int height,
             StaffPitchTrack track) {
-        return binding(id, page, bow, heads, gray, width, height, track, .5f);
+        return binding(id, page, bow, heads, gray, width, height, track, .5f, .5f);
+    }
+
+    /** Facing-cap reach for a continuous phrase proved across the actual barline. */
+    static Binding bindBarlinePhrase(
+            String id, int page, PrintedSlurContours.Bow bow, List<? extends Location> heads,
+            byte[] gray, int width, int height, StaffPitchTrack track, int first, int last) {
+        float endAllowance = track.at(bow.end().x())[1] * .24f;
+        var result = binding(id, page, bow, heads, gray, width, height, track, .5f, endAllowance);
+        if (result.span().isEmpty()) return result;
+        var span = result.span().orElseThrow();
+        return span.start().noteIndex() == first && span.end().noteIndex() == last
+                ? result : new Binding(Status.NO_END_OWNER, Optional.empty());
     }
 
     private static Binding binding(
@@ -221,7 +233,7 @@ final class PrintedSlurOwners {
             int width,
             int height,
             StaffPitchTrack track,
-            float horizontalCellRadius) {
+            float startCellRadius, float endCellRadius) {
         Objects.requireNonNull(id);
         Objects.requireNonNull(bow);
         if (id.isBlank() || page < 0)
@@ -248,7 +260,7 @@ final class PrintedSlurOwners {
                         width,
                         height,
                         track,
-                        horizontalCellRadius);
+                        startCellRadius);
         var end =
                 candidates(
                         bow.end(),
@@ -259,7 +271,7 @@ final class PrintedSlurOwners {
                         width,
                         height,
                         track,
-                        horizontalCellRadius);
+                        endCellRadius);
         if (ambiguous(start))
             start = exteriorChordCap(start, bow.start(), bow.above(), gray, width, height, track);
         if (ambiguous(end))

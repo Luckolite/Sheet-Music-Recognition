@@ -256,7 +256,7 @@ final class PrintedSlurRecognition {
                     score.notes(), heads, prepared, score.measures());
             frames.addAll(extra.frames());
         }
-        return DetachedPhraseBows.add(captured, page, frames, score.notes(), raw, gray, width, height);
+        return DetachedPhraseBows.add(captured, page, frames, score.notes(), raw, gray, width, height, score.measures());
     }
 
     private static ScorePageInterpretation withPageEdges(

@@ -77,6 +77,58 @@ public class PrintedSlurPageCaptureTest {
         assertSame(empty, DetachedPhraseBows.add(empty, 9, List.of(frame), tie, gray.clone(), gray, W, H));
     }
 
+    @Test
+    public void crossBarPhraseRequiresVisibleInkOnBothSidesOfAnObservedBarline() {
+        var track = StaffPitchTrack.fromVerifiedSamples(
+                List.of(new float[] {0, 126, 12}, new float[] {W - 1, 126, 12}));
+        var heads = List.of(new PrintedSlurOwners.GeometryHead(0, 38, 136, 0, 1, false),
+                new PrintedSlurOwners.GeometryHead(1, 215, 100, 0, 1, false));
+        var frame = new PrintedSlurPageCapture.Frame<>(0, 30, W - 1, H - 1, track, heads);
+        var measures = List.of(
+                new MeasureRegion(.04f, 166f / W, 60f / H, 165f / H),
+                new MeasureRegion(178f / W, .98f, 60f / H, 165f / H));
+        var notes = List.of(detachedNote(.20f, 0, false), new ScoreNoteEvent(
+                1, .60f, 3, 0, 1, .38f, false, 0, 0, ScoreNoteEvent.ACCIDENTAL_FROM_KEY,
+                1, 1, 0, 0, 30, false, 0, false, 0, 0, 1, -1));
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int rule = 0; rule < 5; rule++) {
+            int y = 126 - 12 * rule;
+            Arrays.fill(gray, y * W + 10, y * W + W - 10, (byte) 30);
+        }
+        for (int y = 78; y <= 126; y++)
+            Arrays.fill(gray, y * W + 170, y * W + 173, (byte) 20);
+        for (var head : heads) {
+            int x = Math.round(head.x()), y = Math.round(head.y());
+            for (int row = y - 3; row <= y + 3; row++)
+                Arrays.fill(gray, row * W + x - 5, row * W + x + 6, (byte) 0);
+        }
+        for (int x = 39; x <= 203; x++) {
+            double t = (x - 39) / 164.0;
+            int y = (int) Math.round(145 - 33 * t + 65 * t * (1 - t));
+            for (int row = y - 1; row <= y + 1; row++) gray[row * W + x] = 20;
+        }
+
+        var empty = new PrintedSlurPageCapture.Result(ScoreSlurSource.empty(2), Map.of(), false);
+        var result = DetachedPhraseBows.add(empty, 6, List.of(frame), notes, gray.clone(), gray, W, H, measures);
+        assertEquals(1, result.source().candidates().size());
+        var arc = result.source().candidates().get(0);
+        assertEquals(new ScoreSlurPages.Anchor(6, 0), arc.start());
+        assertEquals(new ScoreSlurPages.Anchor(6, 1), arc.end());
+        assertEquals(ScoreSlurSpan.Placement.BELOW, arc.placement());
+        assertSame(result, DetachedPhraseBows.add(result, 6, List.of(frame), notes, gray.clone(), gray, W, H, measures));
+
+        var noReturn = gray.clone();
+        for (int y = 106; y <= 132; y++)
+            Arrays.fill(noReturn, y * W + 180, y * W + 205, (byte) 255);
+        assertSame(empty, DetachedPhraseBows.add(empty, 6, List.of(frame), notes, noReturn, gray, W, H, measures));
+        var noBar = gray.clone();
+        for (int y = 78; y < 116; y++)
+            if ((126 - y) % 12 != 0)
+                Arrays.fill(noBar, y * W + 170, y * W + 173, (byte) 255);
+        assertSame(empty, DetachedPhraseBows.add(empty, 6, List.of(frame), notes, noBar, gray, W, H, measures));
+    }
+
     private static ScoreNoteEvent detachedNote(float position, int step, boolean tied) {
         return new ScoreNoteEvent(0, position, step, 0, 1, .38f, tied, 0, 0,
                 ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 1, 1, 0, 0, 30, false, 0, false,
