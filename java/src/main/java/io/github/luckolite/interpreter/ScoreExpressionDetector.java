@@ -22,6 +22,8 @@ public final class ScoreExpressionDetector {
     static final boolean CACHES_CAPTION_PATTERNS = true;
     static final boolean PROVES_LEDGER_TEMPO_CAPTIONS = false;
 
+    static final boolean USE_CACHED_REST_RELEASE_ONSET = true;
+
     private ScoreExpressionDetector() {}
 
     static ScorePageInterpretation apply(
@@ -56,29 +58,6 @@ public final class ScoreExpressionDetector {
     record CodaCharacter(PlayingTechniqueDetector.Word word, PlayingTechniqueDetector.Staff staff) {}
 
     record HighVibratoOwner(ScoreNoteEvent note, PlayingTechniqueDetector.Staff staff) {}
-
-    /** Re-use exact silent-slot accounting; a spatially selected rest supplies no guessed beat. */
-    private static double restRelease(
-            ScorePageInterpretation score, Column column, float beats, double start) {
-        if (!Double.isFinite(start) || start < 0) return Double.NaN;
-        ScoreRestEvent target = null;
-        for (var rest : score.rests())
-            if (rest.measureIndex() == column.measure()
-                    && rest.staffIndex() == column.staff()
-                    && rest.staffCount() == column.count()
-                    && Math.abs(rest.positionInMeasure() - column.position()) <= .018f) {
-                if (target != null || rest.isFullMeasure()) return Double.NaN;
-                target = rest;
-            }
-        if (target == null) return Double.NaN;
-        double duration = target.resolvedDurationBeats(beats), end = start + duration;
-        if (!Double.isFinite(duration)
-                || duration <= 0
-                || !Double.isFinite(end)
-                || end <= start
-                || end > beats) return Double.NaN;
-        return end;
-    }
 
     static boolean directBarlineDirection(ScoreExpressiveEvent event) {
         return event.scope() == Scope.SCORE && event.start().isPresent()
@@ -202,7 +181,7 @@ public final class ScoreExpressionDetector {
                                         column.count(), column.position(), beats));
                         proved = onsetRole && Double.isFinite(start) && start >= 0 && start < beats;
                         if (releaseRole) {
-                            release = restRelease(score, target, beats, start);
+                            release = PrintedRestDirection.release(score, target, beats, start);
                             proved = Double.isFinite(release);
                         }
                     }

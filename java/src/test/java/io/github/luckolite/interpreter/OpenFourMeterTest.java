@@ -40,7 +40,7 @@ public final class OpenFourMeterTest {
         if (lowerShaft) rectangle(1, 6, 36, 65);
         rectangle(-15, -10, 43, 51);
         rectangle(-12, 14, 49, 54);
-        return OmrMeasurePostProcessor.twoOverOpenFour(labels, gray, WIDTH, HEIGHT,
+        return StaffMeterCounterInk.twoOverOpenFour(labels, gray, WIDTH, HEIGHT,
                 COLUMN - 1, TOP + 2, GAP);
     }
 

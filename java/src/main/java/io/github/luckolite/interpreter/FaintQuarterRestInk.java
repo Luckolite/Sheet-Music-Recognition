@@ -176,15 +176,8 @@ final class FaintQuarterRestInk extends FaintQuarterRestBudgetOps {
             long area = (long) w * h;
             // Fixed local arrays, cardinal samples, crossing scans, flood and closure census.
             if (!budget.prepay(128 * area + 256L * h + 512, 6 * area + 16L * h + 512)) return null;
-            // Explicit paper at the crop boundary; unclassified gray is not paper.
-            for (int y = first; y <= last; y++)
-                if (!rules[y]) {
-                    if ((raw[y * width + left] & 255) < 230 || (raw[y * width + right] & 255) < 230)
-                        return null;
-                    if (y == first || y == last)
-                        for (int x = left; x <= right; x++)
-                            if ((raw[y * width + x] & 255) < 230) return null;
-                }
+            if (!FaintQuarterRestFloodEvidence.hasPaperBoundary(this, left, right, first, last))
+                return null;
             byte[] support = new byte[(int) area];
             byte[] crossing = null;
             int[] queue = null;

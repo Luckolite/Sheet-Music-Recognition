@@ -6,6 +6,37 @@ import java.util.*;
 
 /** Rest-owned directions require an identified silent glyph and complete local printed rails. */
 final class PrintedRestDirection {
+    /** Release requires the unique printed rest and its resolved written duration. */
+    static double release(
+            ScorePageInterpretation score, ExpressionColumns.Column column, float beats,
+            double start) {
+        if (ScoreExpressionDetector.USE_CACHED_REST_RELEASE_ONSET
+                && (!Double.isFinite(start) || start < 0)) return Double.NaN;
+        ScoreRestEvent target = null;
+        for (var rest : score.rests())
+            if (rest.measureIndex() == column.measure()
+                    && rest.staffIndex() == column.staff()
+                    && rest.staffCount() == column.count()
+                    && Math.abs(rest.positionInMeasure() - column.position()) <= .018f) {
+                if (target != null || rest.isFullMeasure()) return Double.NaN;
+                target = rest;
+            }
+        if (target == null) return Double.NaN;
+        if (!ScoreExpressionDetector.USE_CACHED_REST_RELEASE_ONSET) {
+            start = onset(score, column.measure(), column.staff(), column.count(),
+                    column.position(), beats);
+        }
+        double duration = target.resolvedDurationBeats(beats), end = start + duration;
+        if ((!ScoreExpressionDetector.USE_CACHED_REST_RELEASE_ONSET
+                        && (!Double.isFinite(start) || start < 0))
+                || !Double.isFinite(duration)
+                || duration <= 0
+                || !Double.isFinite(end)
+                || end <= start
+                || end > beats) return Double.NaN;
+        return end;
+    }
+
     static boolean allows(ScoreExpressiveEvent.Kind kind) {
         return switch (kind) {
             case RITARDANDO,

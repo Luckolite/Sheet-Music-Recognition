@@ -68,7 +68,7 @@ public class ParallelStaffRulesTest {
         rect(91, 102, 81, 89, 0);
         for (int row = 0; row < 5; row++)
             rect(98 - Math.min(6, row + 2) + 1, 98, 83 + row, 83 + row, 255);
-        assertTrue(OmrMeasurePostProcessor.threeOverFourCounters(g, W, H, 100, 38, 98, 14));
+        assertTrue(StaffMeterCounterInk.threeOverFourCounters(g, W, H, 100, 38, 98, 14));
         var m =
                 OmrMeasurePostProcessor.class.getDeclaredMethod(
                         "rawBarlineColumn",

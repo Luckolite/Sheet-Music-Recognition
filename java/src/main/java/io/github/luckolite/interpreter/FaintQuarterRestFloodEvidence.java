@@ -67,6 +67,19 @@ final class FaintQuarterRestFloodEvidence {
         return new Seed(scan, left, right, scanTop, scanBottom, mask.clone());
     }
 
+    /** Require bright paper on the crop perimeter outside the staff-rule rows. */
+    static boolean hasPaperBoundary(Scan scan, int left, int right, int first, int last) {
+        for (int y = first; y <= last; y++)
+            if (!scan.rules[y]) {
+                if ((scan.raw[y * scan.width + left] & 255) < 230 || (scan.raw[y * scan.width + right] & 255) < 230)
+                    return false;
+                if (y == first || y == last)
+                    for (int x = left; x <= right; x++)
+                        if ((scan.raw[y * scan.width + x] & 255) < 230) return false;
+            }
+        return true;
+    }
+
     /** Require the closed component to still own enough of the original dark seed. */
     static Candidate confirmSeed(
             Scan scan, Seed seed, byte[] support, int left, int first, int w, int h,

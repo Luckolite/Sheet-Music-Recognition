@@ -377,7 +377,7 @@ final class MeterOnlyCourtesyTail {
         float cx;
         if (holes.size() == 1) {
             var a = holes.get(0);
-            if (!OmrMeasurePostProcessor.completeFourCounter(
+            if (!StaffMeterCounterInk.completeFourCounter(
                     gray, width, height, (int) a[2], (int) a[3], (int) a[4], (int) a[5], top, gap))
                 return false;
             cx = a[0];

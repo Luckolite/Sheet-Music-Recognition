@@ -8246,7 +8246,7 @@ final class OmrScoreInterpreter {
         for (int column = Math.round(head.centerX + gap * .23f);
                 column <= Math.min(width - 1, Math.round(head.centerX + gap * .85f));
                 column++)
-            if (OmrMeasurePostProcessor.twoOverFourCounters(
+            if (StaffMeterCounterInk.twoOverFourCounters(
                     gray, width, height, column, firstLine, lastLine, gap)) return true;
         return false;
     }

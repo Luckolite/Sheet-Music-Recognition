@@ -5510,16 +5510,16 @@
         "standalone_lf_sha256": "47f66703935a1da16c1195c672a2a359ce7b28403490ca80e23022fdf85b597b",
         "scope": "Opening two-over-four repair. The production patches match after path normalization. Broader source differences remain subject to review."
       },
-      "source_sha256": "37cf2eb7705861b6d12c7ec81eba4ba96909a59cbc0d27c5c53e9d92004fb644",
+      "source_sha256": "27f0a574ef5f610bd2aea518190f1cad42b080d9ae2569c47a3399caa4f28f3e",
       "review_note": "Append complete component seeds after existing projected crops; preserve existing crop order, caller eligibility and total 48-crop budget. No numeric meter value is inferred from semantic labels.",
-      "source_normalized_sha256": "37cf2eb7705861b6d12c7ec81eba4ba96909a59cbc0d27c5c53e9d92004fb644",
-      "standalone_sha256": "0ae4d6f07627ad3f417c38133498dd73e065ea2384346fe9c3bd76b8333eae4b",
-      "reviewed_app_commit": "8f1b8a9c12675863804df6a17c93292be5a381e3",
+      "source_normalized_sha256": "27f0a574ef5f610bd2aea518190f1cad42b080d9ae2569c47a3399caa4f28f3e",
+      "standalone_sha256": "6ad19dddbf5cb89695b0f0b8f3d07dcd4537baf1b7ff92ae873e1013395517f9",
+      "reviewed_app_commit": "7abb7b4d6d97eef190c4fb9cfbce434b61a02892",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterChangeDetector.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
       "reviewed_app_state": "Reviewed recognition95 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "0ae4d6f07627ad3f417c38133498dd73e065ea2384346fe9c3bd76b8333eae4b",
+      "standalone_normalized_sha256": "6ad19dddbf5cb89695b0f0b8f3d07dcd4537baf1b7ff92ae873e1013395517f9",
       "current_source_review": "Shared OCR-only half-note meter admissibility and written-bar contradiction. Standalone uses equivalent read-only stream results and its own package, retaining the same raster and note authority.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -5570,7 +5570,7 @@
         "desktop_call_block_lf_sha256": "dab0a51df8bd092e3301c948ee6a0178c8c601a12205625e03afa2a93da80b0e",
         "scope": "Shared accepted crop ownership check. Desktop reader vote gates remain intact and Android uses the helper after syntax admission. Whole-file drift remains open."
       },
-      "parallel_interpreter_review": "Shared meter detector with existing nominal and prepared reads retained through compile-time source policy.",
+      "parallel_interpreter_review": "Direct counter proof calls retargeted to the shared ink owner with unchanged arguments.",
       "reviewed_source_state": "committed-app-source"
     },
     "MeterComponentSeeds.java": {
@@ -5749,19 +5749,19 @@
     },
     "MeterOnlyCourtesyTail.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterOnlyCourtesyTail.java",
-      "source_sha256": "d3b25f80bb7e71c16102925d422470c5d27f0c6f9933ebf74bc731e8a895be53",
-      "source_normalized_sha256": "d3b25f80bb7e71c16102925d422470c5d27f0c6f9933ebf74bc731e8a895be53",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "source_sha256": "a99833653b1ce39c0895d76d4c454a3a91f133326c72381b25fa51311be4d00e",
+      "source_normalized_sha256": "a99833653b1ce39c0895d76d4c454a3a91f133326c72381b25fa51311be4d00e",
+      "reviewed_app_commit": "7abb7b4d6d97eef190c4fb9cfbce434b61a02892",
       "scoped_reviewed_app_commit": "f04835489efe8307a9a6471ffe2aa5aa9f832fc8",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Recognize key-bearing courtesy tails and independently proved four denominators without treating them as played bars.",
-      "standalone_sha256": "b8d6eb9b376a9f2d075628c9986a7c2934362a172b97383dedd3211f9d354763",
+      "standalone_sha256": "41e08265b3613ff04153b9768c4c5d63a54680c3f7afb3fb79c857d506ca892f",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterOnlyCourtesyTail.java",
-      "standalone_normalized_sha256": "b8d6eb9b376a9f2d075628c9986a7c2934362a172b97383dedd3211f9d354763",
+      "standalone_normalized_sha256": "41e08265b3613ff04153b9768c4c5d63a54680c3f7afb3fb79c857d506ca892f",
       "license": "Apache-2.0",
       "current_source_review": "Complete thin staff-rule crossing continuity preserves a truly attached ledger stem; finite complete figure-eight rim ownership exempts only its sparse model head fragments in a cautionary meter tail. Existing raw, bar, counter, rest and head guards retained. Twenty-one original controls;156 focused tests; separate private full-page proof.",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization."
+      "parallel_interpreter_review": "Direct complete-four proof call retargeted to the shared ink owner with unchanged arguments."
     },
     "MeterReflowEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterReflowEvidence.java",
@@ -8261,12 +8261,12 @@
     },
     "PrintedRestDirection.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedRestDirection.java",
-      "source_sha256": "81726b9b9418dd9ee907a660309f54bdc210d7dfd684678aa4a3ce83cce5b62c",
-      "source_normalized_sha256": "81726b9b9418dd9ee907a660309f54bdc210d7dfd684678aa4a3ce83cce5b62c",
-      "reviewed_app_commit": "323c99bea4d506873931e423534754f69d51be3d",
+      "source_sha256": "8195c06eaa99996a5552ab4a1269ce88787ddb5d5258bf600d004dc53aa7584b",
+      "source_normalized_sha256": "8195c06eaa99996a5552ab4a1269ce88787ddb5d5258bf600d004dc53aa7584b",
+      "reviewed_app_commit": "7abb7b4d6d97eef190c4fb9cfbce434b61a02892",
       "scoped_reviewed_app_commit": "7d993c3129c8c79cc6afafb6d899a571760f30a1",
       "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material.",
-      "standalone_sha256": "97ed44d0047752113b092a891ea8125fe517bcfeeff8b87bb2f6feca98db04c8",
+      "standalone_sha256": "7c62015d333907cdf892c95fc229c9b2933368a0c8119905a9f6113f1d010d99",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedRestDirection.java",
       "license": "Apache-2.0",
       "recognition97_review_note": "Complete rail-crossing phrase evidence retains finite full-curve checks. Literal neutral full-rest captions require complete original OCR wording, unique existing full-rest ownership and independently registered staff/paper separation when the OCR box includes a rule. Part-local neutral captions preserve literal words on the owning staff without adding pedal sound or changing timing. Guide292/audio97/model lineage unchanged.",
@@ -8274,7 +8274,9 @@
       "midbar_written_tempo_note": "Prove the rest under a tempo caption using the caption start and the printed rails.",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
       "shared_rest_clock_review": "Reviewed direct calls to each build’s original onset proof after moving it into RestFermataClock.",
-      "standalone_normalized_sha256": "97ed44d0047752113b092a891ea8125fe517bcfeeff8b87bb2f6feca98db04c8"
+      "standalone_normalized_sha256": "7c62015d333907cdf892c95fc229c9b2933368a0c8119905a9f6113f1d010d99",
+      "reviewed_source_state": "committed-app-source",
+      "parallel_interpreter_review": "Shared proved breath and caesura release placement, retaining the existing fallback and onset validation order."
     },
     "PrintedRestFrameTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedRestFrameTest.java",
@@ -15179,13 +15181,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FaintQuarterRestFloodEvidence.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/FaintQuarterRestFloodEvidence.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "acff70a2040e1cf9fc62027a417b176ea2b2af27",
+      "reviewed_app_commit": "7abb7b4d6d97eef190c4fb9cfbce434b61a02892",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Shared raster admission, seed issuance, and post-flood proof gates.",
-      "source_sha256": "67a72846ac5540fea020b00f53fb89cf85797ec1efafd82875ace747ea722342",
-      "source_normalized_sha256": "67a72846ac5540fea020b00f53fb89cf85797ec1efafd82875ace747ea722342",
-      "standalone_sha256": "5f238bc41cc0fc588bb1f2c57ff02d2a437808340bf8042383c6027c46e89b04",
-      "standalone_normalized_sha256": "5f238bc41cc0fc588bb1f2c57ff02d2a437808340bf8042383c6027c46e89b04"
+      "parallel_interpreter_review": "Shared bright-paper perimeter scan, with platform-specific flood setup order retained by each caller.",
+      "source_sha256": "bd62ddb3279ed8474a966b4423c048404a6457b3ed159c493a951830f886c907",
+      "source_normalized_sha256": "bd62ddb3279ed8474a966b4423c048404a6457b3ed159c493a951830f886c907",
+      "standalone_sha256": "8052f2a4efc7b78574059de58b3749c8eefd408f2cc2bb70f2f038fef2e7ff21",
+      "standalone_normalized_sha256": "8052f2a4efc7b78574059de58b3749c8eefd408f2cc2bb70f2f038fef2e7ff21"
     },
     "FingeringNumeralEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FingeringNumeralEvidence.java",
@@ -15567,13 +15569,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffMeterCounterInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StaffMeterCounterInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "reviewed_app_commit": "7abb7b4d6d97eef190c4fb9cfbce434b61a02892",
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
-      "source_sha256": "367f5bee11b1043448a89ae32ec0638460832fd3c9334c759ebb10c84b6fe618",
-      "source_normalized_sha256": "367f5bee11b1043448a89ae32ec0638460832fd3c9334c759ebb10c84b6fe618",
-      "standalone_sha256": "6c569212a5186e1e0cd447c2b2e864aa6c16624a933c0736996ae9e87a38b05e",
-      "standalone_normalized_sha256": "6c569212a5186e1e0cd447c2b2e864aa6c16624a933c0736996ae9e87a38b05e"
+      "parallel_interpreter_review": "Shared meter four-counter and printed numeral scans with original algorithm operations.",
+      "source_sha256": "a446d6ffae2cb6cc5e648ac86211ddb2a686c7a406a6c62dc1d6096685395895",
+      "source_normalized_sha256": "a446d6ffae2cb6cc5e648ac86211ddb2a686c7a406a6c62dc1d6096685395895",
+      "standalone_sha256": "68e24f21ecadbf7aa06004e5f5c1fe0df4b0a76b27aee4f470b85ee5e51ca62e",
+      "standalone_normalized_sha256": "68e24f21ecadbf7aa06004e5f5c1fe0df4b0a76b27aee4f470b85ee5e51ca62e"
     },
     "FiniteBarlineEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/FiniteBarlineEvidence.java",

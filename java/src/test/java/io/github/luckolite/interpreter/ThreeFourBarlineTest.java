@@ -36,7 +36,7 @@ public class ThreeFourBarlineTest {
     }
 
     private boolean digit() {
-        return OmrMeasurePostProcessor.threeOverFourCounters(gray, W, H, X, 38, 98, 14);
+        return StaffMeterCounterInk.threeOverFourCounters(gray, W, H, X, 38, 98, 14);
     }
 
     private int bar() throws Exception {
@@ -78,7 +78,7 @@ public class ThreeFourBarlineTest {
         for (int row = 0; row < 4; row++)
             for (int c = 159 - new int[] {8, 9, 10, 10}[row]; c <= 158; c++)
                 ink[(115 + row) * w + c] = (byte) 255;
-        assertTrue(OmrMeasurePostProcessor.threeOverFourCounters(ink, w, h, x, 47, 137, 21));
+        assertTrue(StaffMeterCounterInk.threeOverFourCounters(ink, w, h, x, 47, 137, 21));
     }
 
     @Test

@@ -548,7 +548,7 @@ public final class MeterChangeDetector {
         int top = crop.firstLine(), bottom = Math.round(top + 4 * gap);
         int run = 0, margin = Math.max(1, Math.round(gap * .15f));
         for (int x = crop.left() + margin; x < crop.right() - margin; x++) {
-            if (OmrMeasurePostProcessor.threeOverFourCounters(gray, width, height, x, top, bottom, gap)) {
+            if (StaffMeterCounterInk.threeOverFourCounters(gray, width, height, x, top, bottom, gap)) {
                 if (++run >= Math.max(2, Math.round(gap * .18f))) return true;
             } else run = 0;
         }
@@ -772,7 +772,7 @@ public final class MeterChangeDetector {
                 int middle = (crop.left() + crop.right()) / 2;
                 int end = Math.min(crop.right(), Math.round(middle + crop.gap() * .65f));
                 for (int x = middle; x < end; x++) {
-                    if (!OmrMeasurePostProcessor.twoOverFourCounters(
+                    if (!StaffMeterCounterInk.twoOverFourCounters(
                             gray, width, height, x, crop.firstLine(),
                             MeterCandidateSourcePolicy.HOIST_NUMERIC_LAST_LINE
                                     ? lastLine : Math.round(crop.firstLine() + 4 * crop.gap()),
@@ -829,7 +829,7 @@ public final class MeterChangeDetector {
         int middle = (crop.left() + crop.right()) / 2;
         int end = Math.min(crop.right(), Math.round(middle + .55f * gap));
         for (int x = middle; x < end; x++)
-            if (OmrMeasurePostProcessor.twoOverOpenFour(labels, gray, width, height, x,
+            if (StaffMeterCounterInk.twoOverOpenFour(labels, gray, width, height, x,
                     crop.firstLine(), gap)) return true;
         return false;
     }
