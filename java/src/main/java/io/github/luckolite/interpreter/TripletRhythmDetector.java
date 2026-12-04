@@ -1563,6 +1563,9 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                 if (numeral == null)
                     numeral = repeatNeighborThree(decoderGray, gray, width, height,
                             groups, i, notes, bar, gap);
+                if (numeral == null && decoderGray != gray)
+                    numeral = recoverCurledThree(decoderGray, gray, width, height, gap,
+                            first, notes, bar, x1, x3, y1, y3);
             }
             if (numeral == null || TupletNumeralOwnership.insideOtherSystem(numeral, bar, measures, width, height)) continue;
             result.set(ia, first.withTupletRatio(3, 2));
@@ -1580,6 +1583,24 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
     /**
      * A neighboring read numeral can resolve a staff-rule overlap for an independently closed beam.
      */
+    private static Glyph recoverCurledThree(byte[] prepared, byte[] source, int width, int height,
+            float gap, ScoreNoteEvent first, List<ScoreNoteEvent> notes, MeasureRegion bar,
+            float x1, float x3, float y1, float y3) {
+        var raw = CurledTupletThree.find(source, width, height, x1, x3, y1, y3, gap,
+                first.stemDirection(), c -> TupletNumeralOwnership.beamOwnsNumeral(
+                        new Glyph(c.left, c.top, c.right, c.bottom), first, notes, bar,
+                        source, width, height, x1, x3, gap));
+        if (raw == null) return null;
+        var support = CurledTupletThree.find(prepared, width, height, x1, x3, y1, y3, gap,
+                first.stemDirection(), c -> Math.abs(c.left - raw.left) <= gap * .2f
+                        && Math.abs(c.top - raw.top) <= gap * .2f
+                        && Math.abs(c.right - raw.right) <= gap * .2f
+                        && Math.abs(c.bottom - raw.bottom) <= gap * .2f
+                        && TupletNumeralOwnership.beamOwnsNumeral(new Glyph(c.left, c.top, c.right, c.bottom),
+                                first, notes, bar, prepared, width, height, x1, x3, gap));
+        return support == null ? null : new Glyph(raw.left, raw.top, raw.right, raw.bottom);
+    }
+
     private static Glyph repeatNeighborThree(
             byte[] decoderGray, byte[] sourceGray, int width, int height, List<Onset> groups,
             int start, List<ScoreNoteEvent> notes, MeasureRegion bar,
