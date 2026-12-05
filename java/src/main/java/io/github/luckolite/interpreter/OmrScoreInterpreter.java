@@ -2222,6 +2222,9 @@ final class OmrScoreInterpreter {
                     ? null : tiedBassLedgerQuarter(labels, gray, annotationGray, width, height,
                             head, physicalStaff, staff, staffs, heads);
             int crossedFlaggedStem = crossedFlaggedHeads.getOrDefault(head, 0);
+            Component bassGraceCompanion = unpitched || physicalStaff == null ? null
+                    : compactBassGraceCompanion(gray, annotationGray, width, height, head,
+                            physicalStaff, staff, heads);
             int filledLedgerOctaveStep = 0;
             int fadedLowerLedgerStep = 0;
             int bareLowerChordSpaceStep = 0;
@@ -2232,7 +2235,7 @@ final class OmrScoreInterpreter {
                             || head.centerY
                                     > physicalStaff.bottom + physicalStaff.gap * ledgerClearance)
                     && !upperSpaceAtBeamBoundary
-                    && openingLedgerStep == 0 && stackedLedgerStep == 0
+                    && openingLedgerStep == 0 && bassGraceCompanion == null && stackedLedgerStep == 0
                     && !stoppedLedger
                     && highBass == null
                     && longLedgerTie == null
@@ -2356,7 +2359,7 @@ final class OmrScoreInterpreter {
                     || (measureIndex + 1 < measures.size()
                             && measure.equals(measures.get(measureIndex + 1)))) continue;
             float position =
-                    (ruledHalfChordColumns.getOrDefault(head, head.centerX) / width - measure.left())
+                    ((bassGraceCompanion == null ? ruledHalfChordColumns.getOrDefault(head, head.centerX) : bassGraceCompanion.centerX) / width - measure.left())
                             / Math.max(0.0001f, measure.right() - measure.left());
             float[] nominalPitch = localStaffPitch(labels, gray, width, height, staff, head);
             float[] displacedPhase = !unpitched && staff.count == 1
@@ -2383,6 +2386,7 @@ final class OmrScoreInterpreter {
                     : bassSpaceHead || fadedLedgerBeamPeer != null || ledgerQuarter != null ? 13
                     : openingLedgerStep != 0 ? openingLedgerStep
                     : filledLedgerOctaveStep != 0 ? filledLedgerOctaveStep
+                    : bassGraceCompanion != null ? -5
                     : bareLowerChordSpaceStep != 0 ? bareLowerChordSpaceStep
                     : fadedLowerLedgerStep != 0 ? fadedLowerLedgerStep
                     : stackedLedgerStep != 0 ? stackedLedgerStep
@@ -3459,6 +3463,7 @@ final class OmrScoreInterpreter {
                                     : crossedFlaggedStem != 0 ? crossedFlaggedStem
                                     : fadedLedgerBeam || bareLowerChordSpaceStep != 0 ? -1
                                     : harmonicShaft != 0 ? harmonicShaft : provedHalfShaft);
+            if (bassGraceCompanion != null) event = asEngravedGrace(event, 1);
             if (accidentalGraces.contains(head))
                 event = event.withArticulations(event.articulations() | NoteOrnament.GRACE);
             if (recoveredCreaseGraces.containsKey(head))
@@ -19859,6 +19864,38 @@ final class OmrScoreInterpreter {
     }
 
     /** Retain a full-size chord member in the space below two pale lower ledger rules. */
+    private static Component compactBassGraceCompanion(byte[] gray, byte[] raw, int width,
+            int height, Component head, Staff physical, Staff owner, List<Component> heads) {
+        float gap = physical.pitchGap, bottom = physical.pitchBottom;
+        if (owner.count < 2 || owner.index != owner.count - 1 || !compactOpticalGraceHead(head, gap)
+                || head.area < .13f * gap * gap || Math.abs((head.centerY - bottom) / gap - 2.5f) > .30f)
+            return null;
+        Component upper = null, principal = null;
+        for (Component peer : heads) {
+            float dx = peer.centerX - head.centerX, dy = head.centerY - peer.centerY;
+            if (Math.abs(dx) <= .20f * gap && Math.abs(dy / gap - 3.5f) <= .23f
+                    && compactOpticalGraceHead(peer, gap) && peer.area >= .13f * gap * gap) {
+                if (upper != null) return null;
+                upper = peer;
+            }
+            if (dx >= 1.1f * gap && dx <= 2.4f * gap && Math.abs(dy) <= .22f * gap
+                    && peer.area > 2f * head.area) {
+                if (principal != null) return null;
+                principal = peer;
+            }
+        }
+        if (upper == null || principal == null || !ShadedLedgerRule.compactLowerSpace(gray, raw,
+                width, height, head.centerX, head.centerY, bottom, gap)
+                || paleDownstemBassChordSpace(gray, raw, width, height, principal, physical, owner, heads) == 0)
+            return null;
+        for (int x = upper.maxX - Math.round(.12f * gap); x <= upper.maxX + 1; x++) {
+            if (SlashedGraceFlagInk.count(gray, width, height, upper.centerX, upper.centerY, x, gap) == 1
+                    && SlashedGraceFlagInk.count(raw, width, height, upper.centerX, upper.centerY, x, gap) == 1)
+                return upper;
+        }
+        return null;
+    }
+
     private static int paleDownstemBassChordSpace(byte[] gray, byte[] raw, int width, int height,
             Component head, Staff frame, Staff owner, List<Component> heads) {
         float gap = frame.pitchGap, bottom = frame.pitchBottom;

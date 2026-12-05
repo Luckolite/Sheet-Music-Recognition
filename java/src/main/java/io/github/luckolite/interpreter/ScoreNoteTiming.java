@@ -616,7 +616,9 @@ public final class ScoreNoteTiming {
             List<ScoreNoteEvent> metrical,
             ScoreNoteEvent principal,
             int index,
+            int attack,
             int count,
+            int members,
             boolean trailing,
             boolean bothSides) {
         private GracePlayback {
@@ -649,13 +651,7 @@ public final class ScoreNoteTiming {
                                     && !grace(target)
                             || prefix.contains(target)))
                 prefixContext =
-                        new GracePlayback(
-                                metrical,
-                                note,
-                                prefix.indexOf(target),
-                                prefix.size(),
-                                false,
-                                false);
+                        graceGroup(metrical, note, prefix, target, false);
             prefix.clear();
             prior = note;
         }
@@ -663,13 +659,38 @@ public final class ScoreNoteTiming {
                 && prior != null
                 && (prefix.contains(target) || prior.equals(target))) {
             if (prefixContext != null && prior.equals(target))
-                return new GracePlayback(metrical, prior, -1, prefixContext.count, false, true);
-            return new GracePlayback(
-                    metrical, prior, prefix.indexOf(target), prefix.size(), true, false);
+                return new GracePlayback(metrical, prior, -1, -1, prefixContext.count, 1, false, true);
+            return graceGroup(metrical, prior, prefix, target, true);
         }
         return prefixContext != null
                 ? prefixContext
-                : new GracePlayback(metrical, null, -1, 0, false, false);
+                : new GracePlayback(metrical, null, -1, -1, 0, 1, false, false);
+    }
+
+    /** Chord members share a grace attack while retaining distinct source ordinals. */
+    private static GracePlayback graceGroup(List<ScoreNoteEvent> metrical, ScoreNoteEvent principal,
+            List<ScoreNoteEvent> prefix, ScoreNoteEvent target, boolean trailing) {
+        int index = prefix.indexOf(target), attack = -1, count = 0, members = 1;
+        for (int first = 0; first < prefix.size(); count++) {
+            int end = first + 1;
+            while (end < prefix.size() && sameGraceColumn(prefix.get(end - 1), prefix.get(end))) end++;
+            if (first <= index && index < end) {
+                attack = count;
+                members = end - first;
+            }
+            first = end;
+        }
+        return new GracePlayback(metrical, principal, index, attack, count, members, trailing, false);
+    }
+
+    static boolean sameGraceColumn(ScoreNoteEvent a, ScoreNoteEvent b) {
+        return grace(a) && grace(b) && a.measureIndex() == b.measureIndex()
+                && a.staffIndex() == b.staffIndex() && a.staffCount() == b.staffCount()
+                && a.positionInMeasure() == b.positionInMeasure() && a.staffStep() != b.staffStep()
+                && a.beamCount() == b.beamCount() && a.augmentationDots() == b.augmentationDots()
+                && a.unbeamedDurationBeats() == b.unbeamedDurationBeats()
+                && a.tupletDivisor() == b.tupletDivisor()
+                && a.tupletNormalNotes() == b.tupletNormalNotes();
     }
 
     private static double graceBudget(GracePlayback context, float beats) {
@@ -723,7 +744,7 @@ public final class ScoreNoteTiming {
             ordinal = context.index;
             if (after) onset += principalDuration;
             duration = advanceDurationBeats(target);
-            steal = 100 * graceBudget(context, beats) / context.count / principalDuration;
+            steal = 100 * graceBudget(context, beats) / context.count / context.members / principalDuration;
         } else {
             onset = metricalBeatAfterGrace(target, notes, metrical, beats);
             duration = resolvedWrittenDurationBeats(target, metrical, beats);
@@ -860,9 +881,9 @@ public final class ScoreNoteTiming {
                 double duration =
                         resolvedWrittenDurationBeats(
                                 grace.principal, grace.metrical, beatsPerMeasure);
-                return onset + duration - budget + budget * grace.index / grace.count;
+                return onset + duration - budget + budget * grace.attack / grace.count;
             }
-            return onset + (grace.index < 0 ? budget : budget * grace.index / grace.count);
+            return onset + (grace.index < 0 ? budget : budget * grace.attack / grace.count);
         }
         double safeBeats = Math.max(.125, Math.min(128, beatsPerMeasure));
         var sixteenths = opposedSixteenthPlacement(target, notes, safeBeats);

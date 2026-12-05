@@ -41,6 +41,55 @@ final class ShadedLedgerRule {
                 && Math.abs(a.axis() - b.axis()) <= .13f * gap;
     }
 
+    /** A slashed miniature octave still needs two independently visible rules for its lower head. */
+    static boolean compactLowerSpace(byte[] prepared, byte[] original, int width, int height,
+            float x, float y, float bottom, float gap) {
+        if (prepared == original || prepared == null || original == null
+                || (long) width * height != prepared.length || original.length != prepared.length
+                || gap < 8 || x < gap || x + gap >= width || bottom < 0 || y + gap >= height
+                || Math.abs((y - bottom) / gap - 2.5f) > .30f) return false;
+        int center = Math.round(x), head = Math.round(y);
+        if ((prepared[head * width + center] & 255) > 155
+                || (original[head * width + center] & 255) > 155) return false;
+        int a = compactLedgerRow(prepared, width, center, bottom + gap, gap);
+        int b = compactLedgerRow(prepared, width, center, bottom + 2 * gap, gap);
+        int c = compactLedgerRow(original, width, center, bottom + gap, gap);
+        int d = compactLedgerRow(original, width, center, bottom + 2 * gap, gap);
+        return a >= 0 && b >= 0 && c >= 0 && d >= 0
+                && Math.abs(a - c) <= .16f * gap && Math.abs(b - d) <= .16f * gap
+                && Math.abs(b - a - gap) <= .18f * gap && Math.abs(d - c - gap) <= .18f * gap
+                && y - b >= .43f * gap && y - b <= .80f * gap;
+    }
+
+    private static int compactLedgerRow(byte[] ink, int width, int center, float expected, float gap) {
+        int reach = Math.max(2, Math.round(.27f * gap));
+        int inner = Math.max(1, Math.round(.13f * gap)), outer = Math.round(.31f * gap);
+        int distant = Math.round(.69f * gap);
+        int best = -1, strength = 0;
+        for (int y = Math.round(expected - .24f * gap); y <= Math.round(expected + .14f * gap); y++) {
+            int left = 0, right = 0;
+            for (int dx = inner; dx <= outer; dx++) {
+                left += compactRuleContrast(ink, width, center - dx, y, reach);
+                right += compactRuleContrast(ink, width, center + dx, y, reach);
+            }
+            if (compactRuleContrast(ink, width, center - distant, y, reach) >= 14
+                    || compactRuleContrast(ink, width, center + distant, y, reach) >= 14) continue;
+            int support = Math.min(left, right);
+            if (support >= Math.ceil((outer - inner + 1) * 13f) && support > strength) {
+                best = y;
+                strength = support;
+            }
+        }
+        return best;
+    }
+
+    private static int compactRuleContrast(byte[] ink, int width, int x, int y, int reach) {
+        int at = y * width + x;
+        int value = Math.min(ink[at] & 255, Math.min(ink[at - width] & 255, ink[at + width] & 255));
+        int paper = Math.min(ink[at - reach * width] & 255, ink[at + reach * width] & 255);
+        return Math.max(0, Math.min(42, paper - value));
+    }
+
     record ChordHead(float y, int left, int right) {}
 
     /** Follow both planes along the left shaft, excluding independently rooted upward shafts. */
