@@ -78,6 +78,44 @@ public class TabErasureEvidenceOriginalTest {
 
 
     @Test
+    public void rejectsSevenHalfSpacedRailsWithOneExposedNotationRule() {
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 80; y <= 134; y += 18)
+            Arrays.fill(gray, y * W + 20, y * W + 480, (byte) 0);
+        for (int y = 89; y <= 125; y += 18)
+            Arrays.fill(gray, y * W + 20, y * W + 480, (byte) 190);
+        Arrays.fill(gray, 152 * W + 120, 152 * W + 380, (byte) 0);
+        for (int y = 80; y <= 134; y++)
+            for (int x : new int[] {20, 479}) gray[y * W + x] = 0;
+
+        assertTrue(TablatureDecoder.detect(gray, W, H).isEmpty());
+    }
+
+    @Test
+    public void distinguishesAnArtworkStripeFromALightSixthString() {
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 96; y <= 160; y += 16)
+            Arrays.fill(gray, y * W + 20, y * W + 480, (byte) 0);
+        for (int y = 80; y <= 160; y++)
+            for (int x : new int[] {20, 479}) gray[y * W + x] = 0;
+        for (int y = 74; y <= 86; y++)
+            Arrays.fill(gray, y * W + 21, y * W + 479, (byte) 246);
+        Arrays.fill(gray, 80 * W + 21, 80 * W + 479, (byte) 244);
+
+        assertTrue(TablatureDecoder.detect(gray, W, H).isEmpty());
+
+        for (int y = 74; y <= 86; y++)
+            Arrays.fill(gray, y * W + 21, y * W + 479, (byte) 255);
+        Arrays.fill(gray, 80 * W + 21, 80 * W + 479, (byte) 244);
+        var tabs = TablatureDecoder.detect(gray, W, H);
+        assertEquals(1, tabs.size());
+        assertEquals(6, tabs.get(0).stringCount());
+        assertEquals(80, tabs.get(0).top(), 0);
+    }
+
+    @Test
     public void nearbyStandardStaffDoesNotByItselfAuthorizeErasure() {
         byte[] data = raster(true);
         assertArrayEquals(

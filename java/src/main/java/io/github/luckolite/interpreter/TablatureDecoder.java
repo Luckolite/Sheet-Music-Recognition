@@ -164,7 +164,7 @@ public final class TablatureDecoder {
                 }
         if (found.isEmpty()) return List.of();
         var notationStaves = RawStaffLineDetector.detect(gray, w, h);
-        found.removeIf(candidate -> isNotationRailAlias(candidate, notationStaves));
+        found.removeIf(candidate -> isNotationRailAlias(candidate, notationStaves, gray, w, h));
         found.sort(Comparator.comparingDouble(Staff::top));
         var result = new ArrayList<Staff>();
         for (var staff : found) {
@@ -189,21 +189,76 @@ public final class TablatureDecoder {
         return List.copyOf(result);
     }
 
-    /** A half-spaced proposal inside five wider rules cannot replace the printed note staff. */
+    /** Regularly spaced artwork can complete apparent tab rails across a real five-line staff. */
     private static boolean isNotationRailAlias(
-            Staff proposal, List<RawStaffLineDetector.StaffLines> notation) {
+            Staff proposal, List<RawStaffLineDetector.StaffLines> notation,
+            byte[] gray, int width, int height) {
         float tolerance = proposal.gap() * .3f;
         for (var staff : notation) {
-            if (Math.abs(staff.gap() - 2 * proposal.gap()) > tolerance
-                    || proposal.top() < staff.top() - tolerance
-                    || proposal.bottom() > staff.bottom() + tolerance) continue;
-            int outerRules = 0;
-            for (int row : staff.rows())
-                if (row < proposal.top() - tolerance || row > proposal.bottom() + tolerance)
-                    outerRules++;
-            if (outerRules >= 2) return true;
+            if (Math.abs(staff.gap() - 2 * proposal.gap()) <= tolerance
+                    && proposal.top() >= staff.top() - tolerance
+                    && proposal.bottom() <= staff.bottom() + tolerance) {
+                int outside = 0, aligned = 0;
+                for (int row : staff.rows()) {
+                    if (row < proposal.top() - tolerance || row > proposal.bottom() + tolerance) {
+                        outside++;
+                    } else {
+                        int string = Math.round((row - proposal.top()) / proposal.gap());
+                        if (Math.abs(row - proposal.top() - string * proposal.gap()) <= tolerance)
+                            aligned++;
+                    }
+                }
+                if (outside >= 2 || (outside == 1 && aligned == 4)) return true;
+            }
+            if (proposal.stringCount() == 6
+                    && Math.abs(staff.gap() - proposal.gap()) <= proposal.gap() * .12f
+                    && hasUnsupportedOutsideRail(proposal, staff, gray, width, height)) return true;
         }
         return false;
+    }
+
+    private static boolean hasUnsupportedOutsideRail(
+            Staff tab, RawStaffLineDetector.StaffLines staff, byte[] gray, int width, int height) {
+        int offset = Math.round((staff.top() - tab.top()) / tab.gap());
+        if (offset != 0 && offset != 1) return false;
+        float tolerance = tab.gap() * .17f;
+        for (int i = 0; i < staff.rows().length; i++)
+            if (Math.abs(staff.rows()[i] - tab.top() - (i + offset) * tab.gap()) > tolerance)
+                return false;
+
+        int supportRadius = Math.max(1, Math.min(2, Math.round(tab.gap() * .13f)));
+        int paperRadius = Math.max(supportRadius + 2, Math.round(tab.gap() * .35f));
+        int minFaint = width, minClear = width;
+        for (int row : staff.rows()) {
+            var support = contrastSupport(gray, width, height, row, supportRadius, paperRadius);
+            minFaint = Math.min(minFaint, support.faint());
+            minClear = Math.min(minClear, support.clear());
+        }
+        if (minClear < width / 3) return false;
+        int outerRow = Math.round(offset == 0 ? tab.bottom() : tab.top());
+        var outer = contrastSupport(gray, width, height, outerRow, supportRadius, paperRadius);
+        return outer.faint() * 2 < minFaint && outer.clear() * 2 < minClear;
+    }
+
+    private record RailSupport(int faint, int clear) {}
+
+    private static RailSupport contrastSupport(byte[] gray, int width, int height, int row,
+            int supportRadius, int paperRadius) {
+        if (row < paperRadius || row + paperRadius >= height) return new RailSupport(0, 0);
+        int faint = 0, clear = 0;
+        for (int x = 0; x < width; x++) {
+            int rail = 255, above = 0, below = 0;
+            for (int dy = -supportRadius; dy <= supportRadius; dy++)
+                rail = Math.min(rail, gray[(row + dy) * width + x] & 255);
+            for (int dy = supportRadius + 1; dy <= paperRadius; dy++) {
+                above = Math.max(above, gray[(row - dy) * width + x] & 255);
+                below = Math.max(below, gray[(row + dy) * width + x] & 255);
+            }
+            int contrast = Math.min(above, below) - rail;
+            if (contrast >= 4) faint++;
+            if (contrast >= 12) clear++;
+        }
+        return new RailSupport(faint, clear);
     }
 
     private record LineBands(int[] lines, int[] thickness, int[] strength) {}
