@@ -924,36 +924,46 @@ final class SixteenthRestDetector {
         if (prepared == null || original == null || prepared == original || labels == null
                 || prepared.length != (long) width * height || original.length != prepared.length
                 || labels.length != prepared.length) return existing;
+        var first = new ScoreNoteEvent[bars.size()];
         var last = new ScoreNoteEvent[bars.size()];
         var attacks = new int[bars.size()];
-        var trailing = new float[bars.size()];
+        var trailing = new ScoreRestEvent[bars.size()];
         for (var note : notes) {
             int m = note.measureIndex();
             if (m < 0 || m >= bars.size() || note.staffCount() != 1 || note.kind() != ScoreNoteEvent.Kind.PITCHED
                     || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
             attacks[m]++;
+            if (first[m] == null || note.positionInMeasure() < first[m].positionInMeasure()) first[m] = note;
             if (last[m] == null || note.positionInMeasure() > last[m].positionInMeasure()) last[m] = note;
         }
         for (var rest : existing) {
             int m = rest.measureIndex();
-            if (m >= 0 && m < bars.size() && rest.staffCount() == 1)
-                trailing[m] = Math.max(trailing[m], rest.positionInMeasure());
+            if (m >= 0 && m < bars.size() && rest.staffCount() == 1
+                    && (trailing[m] == null || rest.positionInMeasure() > trailing[m].positionInMeasure()))
+                trailing[m] = rest;
         }
         List<ScoreRestEvent> added = null;
         for (int m = 0; m < bars.size(); m++) {
             var tail = last[m];
-            if (tail == null || attacks[m] < 3 || tail.positionInMeasure() < .50f
-                    || tail.positionInMeasure() >= .90f || tail.positionInMeasure() <= trailing[m]
-                    || tail.beamCount() != 0 || tail.augmentationDots() != 0
+            if (tail == null || tail.beamCount() != 0 || tail.augmentationDots() != 0
                     || tail.tupletDivisor() != 1 || tail.unbeamedDurationBeats() != 1) continue;
+            var closing = trailing[m];
+            float lastRest = closing == null ? 0 : closing.positionInMeasure();
+            boolean terminal = attacks[m] >= 3 && tail.positionInMeasure() >= .50f
+                    && tail.positionInMeasure() < .90f && tail.positionInMeasure() > lastRest;
+            boolean beforeHalf = attacks[m] == 2 && closingQuarterBeforeHalf(existing, m, first[m], tail, closing);
+            if (!terminal && !beforeHalf) continue;
             var bar = bars.get(m);
             float attackX = (bar.left() + tail.positionInMeasure() * (bar.right() - bar.left())) * width;
             for (var staff : staffs) {
                 if (staff.count() != 1 || staff.index() != tail.staffIndex()) continue;
                 float middle = (staff.top() + staff.bottom()) * .5f;
                 if (middle < bar.top() * height || middle > bar.bottom() * height) continue;
+                float endX = beforeHalf
+                        ? (bar.left() + lastRest * (bar.right() - bar.left())) * width - staff.gap() * .30f
+                        : bar.right() * width;
                 var rest = terminalQuarterRest(labels, prepared, original, width, height,
-                        staff, bar, m, attackX);
+                        staff, bar, m, attackX, endX);
                 if (rest == null) continue;
                 if (added == null) added = new ArrayList<>(existing);
                 added.add(rest);
@@ -963,12 +973,33 @@ final class SixteenthRestDetector {
         return added == null ? existing : List.copyOf(added);
     }
 
+    /** Distinguish a missing quarter before an already recognized terminal half rest. */
+    private static boolean closingQuarterBeforeHalf(List<ScoreRestEvent> rests, int measure,
+            ScoreNoteEvent first, ScoreNoteEvent last, ScoreRestEvent half) {
+        if (first == null || half == null || half.kind() != ScoreRestEvent.Kind.LITERAL
+                || half.durationBeats() != 2 || half.staffIndex() != last.staffIndex()
+                || half.positionInMeasure() <= last.positionInMeasure()
+                || first.beamCount() != 0 || first.unbeamedDurationBeats() != 1
+                || first.augmentationDots() != 0 || first.tupletDivisor() != 1
+                || first.staffIndex() != last.staffIndex()) return false;
+        int intervening = 0;
+        for (var rest : rests) {
+            if (rest.measureIndex() != measure || rest.equals(half)) continue;
+            if (rest.staffCount() != 1 || rest.staffIndex() != last.staffIndex()
+                    || rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != 1
+                    || rest.positionInMeasure() <= first.positionInMeasure()
+                    || rest.positionInMeasure() >= last.positionInMeasure()) return false;
+            intervening++;
+        }
+        return intervening == 1;
+    }
+
     private static ScoreRestEvent terminalQuarterRest(byte[] labels, byte[] prepared, byte[] original,
-            int width, int height, Staff staff, MeasureRegion bar, int measure, float attackX) {
+            int width, int height, Staff staff, MeasureRegion bar, int measure, float attackX, float endX) {
         float[] track = PrintedRestFrameEvidence.restFrame(staff, attackX);
         float gap = track[1];
         if (gap < 10 || gap > 24) return null;
-        int left = Math.round(attackX + gap * 1.6f), right = Math.round(bar.right() * width - gap * .6f);
+        int left = Math.round(attackX + gap * 1.6f), right = Math.round(endX - gap * .6f);
         int top = Math.round(track[0] - 4.3f * gap), bottom = Math.round(track[0] + gap * .25f);
         if (left < 0 || right >= width || top < 0 || bottom >= height
                 || right - left < gap || right - left > gap * 7) return null;

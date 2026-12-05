@@ -2048,7 +2048,8 @@ final class OmrScoreInterpreter {
                     || downstemRailCapHead(labels, gray, annotationGray, width, height, head, staff, heads))
                 continue;
             if (dashedOpeningStaffHead(annotationGray, width, height, head, staff, measures)) continue;
-            if (compactDownstemBeamBodyAlias(labels, gray, annotationGray, width, height, head, staff, heads))
+            if (compactDownstemHookAliases(labels, gray, annotationGray, width, height, head, staff, heads)
+                    || compactDownstemBeamBodyAlias(labels, gray, annotationGray, width, height, head, staff, heads))
                 continue;
             if (interShaftDoubleBeamAlias(gray, annotationGray, width, height, head, staff, heads)
                     || interShaftStaffRailAlias(labels, gray, annotationGray, width, height, head, staff, heads,
@@ -4583,6 +4584,13 @@ final class OmrScoreInterpreter {
             printedValueAdmissions.put(repaired, List.copyOf(facts));
             printedValueRoutes.computeIfPresent(repaired, (head, route) -> route.withCallerState(0, 2, facts));
         }
+        for (var repaired : recoverInclinedTripleBeamHeads(
+                joined, voicedNotes, gray, annotationGray, width, height)) {
+            var facts = new ArrayList<>(printedValueAdmissions.getOrDefault(repaired, List.of()));
+            facts.add("OWNED_INCLINED_DOWNSTEM_TRIPLE_BEAM");
+            printedValueAdmissions.put(repaired, List.copyOf(facts));
+            printedValueRoutes.computeIfPresent(repaired, (head, route) -> route.withCallerState(0, 3, facts));
+        }
         // Opposed-pair ownership needs the printed directions of the original heads.
         // Preserve the early legacy pass and finish this proof before appending extra voices.
         for (var repaired : completePaleBassChordQuarters(joined, voicedNotes, paleBassRoots,
@@ -4664,9 +4672,15 @@ final class OmrScoreInterpreter {
                     || anotherHeadOwnsVoiceShaft(joined, printed, gap, up, upBeams > 0)
                     || anotherHeadOwnsVoiceShaft(joined, printed, gap, down, downBeams > 0)) continue;
             if (upBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, up)
-                            || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawUp))
-                    || downBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, down)
-                            || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawDown))) continue;
+                            || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawUp)))
+                continue;
+            if (downBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, down)
+                            || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawDown))
+                    && !(upBeams == 1 && voiceSource != gray
+                            && sharedBeamTouchesHead(gray, width, height, h, frame, gap, up)
+                            && sharedBeamTouchesHead(voiceSource, width, height, h, frame, gap, rawUp)
+                            && narrowFadingVoiceTip(gray, width, height, h, gap, down)
+                            && narrowFadingVoiceTip(voiceSource, width, height, h, gap, rawDown))) continue;
             if ((upBeams == 0) != (downBeams == 0)) {
                 int[] beamed = upBeams > 0 ? up : down;
                 int[] rawBeamed = upBeams > 0 ? rawUp : rawDown;
@@ -5354,6 +5368,40 @@ final class OmrScoreInterpreter {
         for (int i = 1; i <= cap; i++)
             if ((gray[(y + direction * i) * width + x] & 255) < 175) return false;
         return true;
+    }
+
+    /** Prove a tapered free downstem where a staff rule or pale pixels obscure its last rows. */
+    private static boolean narrowFadingVoiceTip(
+            byte[] ink, int width, int height, Component head, float gap, int[] shaft) {
+        int x = shaft[0], tip = shaft[1];
+        float length = tip - head.centerY;
+        int reach = Math.round(gap * .86f), shoulder = Math.max(3, Math.round(gap * .33f));
+        int top = tip - Math.round(gap * .90f), bottom = tip + Math.round(gap * .42f);
+        if (shaft[2] != 1 || length < gap * 2.7f || length > gap * 4.25f
+                || x - reach < 0 || x + reach >= width || top < 0 || bottom >= height) return false;
+        int support = 0, last = -1;
+        for (int y = top; y <= bottom; y++) {
+            if (StemStrokeEvidence.rawRuleBeyondFlag(ink, width, y, x, gap, 160)) {
+                if (y > tip) return false;
+                continue;
+            }
+            int pixel = y * width + x;
+            int core = Math.min(ink[pixel - 1] & 255, Math.min(ink[pixel] & 255, ink[pixel + 1] & 255));
+            int left = 255, right = 255;
+            for (int side = shoulder; side <= reach; side++) {
+                left = Math.min(left, ink[pixel - side] & 255);
+                right = Math.min(right, ink[pixel + side] & 255);
+            }
+            // A flag or smudged beam can carry dark ink to either flank of a stem.
+            if (Math.min(left, right) < 150 && Math.max(left, right) - Math.min(left, right) > 25)
+                return false;
+            if (core < 155 && Math.min(left, right) - core >= 22) {
+                if (y > tip + Math.round(gap * .14f)) return false;
+                support++;
+                last = y;
+            }
+        }
+        return support >= Math.round(gap * .48f) && last >= tip - Math.round(gap * .29f);
     }
 
     /** Prove the near-side head shoulder touches this shaft away from staff rules. */
@@ -9275,6 +9323,99 @@ final class OmrScoreInterpreter {
                     && (ink[inner * width + x + d] & 255) >= 175) paper++;
         }
         return paper >= (last - first + 1) * .78f;
+    }
+
+    /** A long ledger downstem can run into all three rails despite a faint lower segment. */
+    private static List<Component> recoverInclinedTripleBeamHeads(
+            List<DetectedNote> printed, List<ScoreNoteEvent> voiced,
+            byte[] gray, byte[] original, int w, int h) {
+        if (!sameRaster(gray, original) || gray == original) return List.of();
+        var recovered = new ArrayList<Component>();
+        for (int i = 0; i < voiced.size(); i++) {
+            var note = voiced.get(i);
+            if (note.staffIndex() != 1 || note.staffCount() != 2 || note.staffStep() < 11
+                    || note.beamCount() != 0 || note.stemDirection() != -1
+                    || note.unbeamedDurationBeats() != ScoreNoteEvent.DURATION_QUARTER
+                    || !regularTripleBeamHead(note)) continue;
+            var head = printed.get(i);
+            float gap = head.staffGap;
+            if (gap < 10 || gap > 28) continue;
+            int left = adjacentTripleBeamHead(printed, voiced, i, -1, gap);
+            int right = adjacentTripleBeamHead(printed, voiced, i, 1, gap);
+            if (left < 0 || right < 0) continue;
+            var a = printed.get(left).head;
+            var b = printed.get(right).head;
+            if (!ownsInclinedTripleBeam(gray, w, h, a, head.head, b, gap)
+                    || !ownsInclinedTripleBeam(original, w, h, a, head.head, b, gap)) continue;
+            voiced.set(i, note.withBeamAndStem(3, -1, 0));
+            recovered.add(head.head);
+        }
+        return recovered;
+    }
+
+    private static boolean regularTripleBeamHead(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && !note.crossStaffBeam() && note.tupletDivisor() == 1 && note.augmentationDots() == 0
+                && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static int adjacentTripleBeamHead(
+            List<DetectedNote> printed, List<ScoreNoteEvent> voiced, int index, int side, float gap) {
+        var owner = voiced.get(index);
+        var head = printed.get(index).head;
+        for (int i = index + side; i >= 0 && i < voiced.size() && Math.abs(i - index) <= 7; i += side) {
+            var note = voiced.get(i);
+            if (note.measureIndex() != owner.measureIndex() || note.staffIndex() != owner.staffIndex()
+                    || note.staffCount() != owner.staffCount()) continue;
+            var other = printed.get(i).head;
+            float advance = (other.centerX - head.centerX) * side;
+            if (advance < gap * .25f) continue;
+            return advance >= gap * 1.1f && advance <= gap * 2.7f && other.centerY - head.centerY >= gap
+                    && regularTripleBeamHead(note) && note.unbeamedDurationBeats() == 0
+                    && note.beamCount() == 3 && note.stemDirection() == -1 ? i : -1;
+        }
+        return -1;
+    }
+
+    private static boolean ownsInclinedTripleBeam(
+            byte[] ink, int w, int h, Component left, Component head, Component right, float gap) {
+        int[] a = directionalVoiceShaft(ink, w, h, left, gap, 1);
+        int[] b = directionalVoiceShaft(ink, w, h, right, gap, 1);
+        int[] own = directionalVoiceShaft(ink, w, h, head, gap, 1);
+        if (a == null || b == null || own == null || b[0] <= a[0] || own[0] <= a[0] || own[0] >= b[0]
+                || own[1] - head.centerY < gap * 4
+                || !WideTripleBeamInk.provesInclinedDownstemTriple(ink, w, h, a, b, gap)) return false;
+        int flank = Math.round(gap * .28f), start = Math.round(head.centerY + gap * .4f);
+        for (int x = own[0] - 1; x <= own[0] + 1; x++) {
+            float tip = a[1] + (b[1] - a[1]) * (x - a[0]) / (float) (b[0] - a[0]);
+            int neck = Math.round(tip - gap * 2.4f);
+            int end = Math.round(tip - gap * .07f);
+            if (x - flank < 0 || x + flank >= w || start < 0 || end >= h
+                    || tip - head.centerY < gap * 7.5f || tip - head.centerY > gap * 10.5f) continue;
+            int inkRows = 0, thinRows = 0, blankRun = 0;
+            for (int y = start; y <= neck; y++) {
+                int row = y * w;
+                if ((ink[row + x] & 255) < 170) {
+                    inkRows++;
+                    if ((ink[row + x - flank] & 255) >= 170 && (ink[row + x + flank] & 255) >= 170)
+                        thinRows++;
+                    blankRun = 0;
+                } else if (++blankRun > Math.round(gap * .26f)) {
+                    break;
+                }
+            }
+            int samples = neck - start + 1;
+            if (inkRows < samples * .90f || thinRows < samples * .5f
+                    || blankRun > Math.round(gap * .26f)) continue;
+            int tail = 0;
+            for (int y = Math.round(tip - gap * .25f); y <= end; y++)
+                if ((ink[y * w + x] & 255) < 170) tail++;
+            int[] terminal = {x, Math.round(tip), 1};
+            if (tail >= 3 && !WideTripleBeamInk.hasInclinedFourthRail(ink, w, h, a, terminal, gap)
+                    && !WideTripleBeamInk.hasInclinedFourthRail(ink, w, h, terminal, b, gap)) return true;
+        }
+        return false;
     }
 
     /** Retain a line-note dot whose lower edge joins the staff rule beside a proved chord. */
@@ -53277,25 +53418,8 @@ final class OmrScoreInterpreter {
                 || original != null && Math.min(Math.abs(original[0] - a[0]), Math.abs(original[0] - b[0])) > 2)
             return false;
 
-        int lo = -Math.round(gap * 1.15f), hi = Math.round(gap * .22f);
-        int seed = -Math.round(gap * .45f), top = 0, bottom = 0;
-        for (float fraction : new float[]{.48f, .60f, .72f, .84f}) {
-            int x = Math.round(a[0] + fraction * span);
-            int row = Math.round(a[1] + slope * (x - a[0]));
-            if (row + lo < 0 || row + hi >= height
-                    || !compactBeamBodyInk(gray, raw, (row + seed) * width + x)) return false;
-            int first = seed, last = seed;
-            while (first > lo && compactBeamBodyInk(gray, raw, (row + first - 1) * width + x)) first--;
-            while (last < hi && compactBeamBodyInk(gray, raw, (row + last + 1) * width + x)) last++;
-            int thickness = last - first + 1;
-            if (first == lo || last == hi || thickness < gap * .48f || thickness > gap * .98f) return false;
-            top = Math.min(top, first);
-            bottom = Math.max(bottom, last);
-        }
-        for (int x = a[0]; x <= b[0]; x++) {
-            int y = Math.round(a[1] + slope * (x - a[0])) + seed;
-            if (!compactBeamBodyInk(gray, raw, y * width + x)) return false;
-        }
+        CompactBeamBody beam = compactDownstemPrimaryBeam(gray, raw, width, height, a, b, gap);
+        if (beam == null) return false;
         int total = 0, owned = 0, edge = Math.max(1, Math.round(gap * .09f));
         for (int y = fragment.minY; y <= fragment.maxY; y++) {
             for (int x = fragment.minX; x <= fragment.maxX; x++) {
@@ -53303,10 +53427,136 @@ final class OmrScoreInterpreter {
                 if (!compactBeamBodyInk(gray, raw, at)) continue;
                 total++;
                 int phase = y - Math.round(a[1] + slope * (x - a[0]));
-                if (phase >= top - edge && phase <= bottom + edge) owned++;
+                if (phase >= beam.topOffset - edge && phase <= beam.bottomOffset + edge) owned++;
             }
         }
         return total >= fragment.area * .65f && owned >= total * .95f;
+    }
+
+    /** Two flat-ended partial beams on one downstem can look like additional chord heads. */
+    private static boolean compactDownstemHookAliases(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component candidate, Staff staff, List<Component> heads) {
+        float gap = staff.gap;
+        if (gray == null || raw == null || raw == gray || staff.count != 2 || staff.index != 0
+                || gap < 12 || gap > 28 || !compactHookCandidate(candidate, gap)) return false;
+        Component left = null, right = null;
+        for (var head : heads) {
+            float dx = (head.centerX - candidate.centerX) / gap;
+            float dy = (candidate.centerY - head.centerY) / gap;
+            if (head.area < gap * gap * .66f) continue;
+            if (Math.abs(dx) <= .28f && dy >= 1.55f && dy <= 3.15f
+                    && (left == null || head.centerY > left.centerY)) left = head;
+            if (dx >= 1.7f && dx <= 2.7f && dy >= 1.05f && dy <= 2.95f
+                    && (right == null || head.centerX < right.centerX)) right = head;
+        }
+        if (left == null || right == null) return false;
+        int[] a = compactDownstemBeamOwner(labels, gray, raw, width, height, left, gap);
+        int[] b = compactDownstemBeamOwner(labels, gray, raw, width, height, right, gap);
+        if (a == null || b == null) return false;
+        CompactBeamBody main = compactDownstemPrimaryBeam(gray, raw, width, height, a, b, gap);
+        if (main == null) return false;
+        float limit = a[1] + main.topOffset - gap * .24f;
+        if (candidate.centerY > limit) return false;
+        CompactHook own = compactDownstemHook(labels, gray, raw, width, height, candidate, a[0], gap);
+        if (own == null) return false;
+        for (var peer : heads) {
+            float dy = Math.abs(peer.centerY - candidate.centerY) / gap;
+            if (peer == candidate || peer.centerY > limit || dy < .77f || dy > 1.24f
+                    || Math.abs(peer.centerX - candidate.centerX) > gap * .22f
+                    || !compactHookCandidate(peer, gap)) continue;
+            CompactHook paired = compactDownstemHook(labels, gray, raw, width, height, peer, a[0], gap);
+            if (paired == null || Math.abs(paired.width - own.width) > gap * .18f) continue;
+            CompactHook upper = own.top < paired.top ? own : paired;
+            CompactHook lower = upper == own ? paired : own;
+            if (lower.top - upper.bottom - 1 >= Math.max(2, Math.round(gap * .09f))) return true;
+        }
+        return false;
+    }
+
+    private record CompactHook(int top, int bottom, int width) {}
+
+    private static boolean compactHookCandidate(Component head, float gap) {
+        int wide = head.maxX - head.minX + 1, tall = head.maxY - head.minY + 1;
+        return head.area >= gap * gap * .31f && head.area <= gap * gap * .61f
+                && wide >= gap * .62f && wide <= gap * 1.15f
+                && tall >= gap * .48f && tall <= gap * .91f;
+    }
+
+    private static CompactHook compactDownstemHook(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component head, int shaft, float gap) {
+        if (head.minX < shaft - 1 || head.minX > shaft + gap * .24f
+                || attachedRawStem(gray, width, height, head, gap) != null
+                || attachedRawStem(raw, width, height, head, gap) != null) return null;
+        int minWidth = Math.round(gap * .76f), maxWidth = Math.round(gap * 1.08f);
+        int margin = Math.round(gap * .30f);
+        int from = head.minY - margin, to = head.maxY + margin;
+        if (shaft < 0 || shaft + maxWidth + 4 >= width || from < 0 || to >= height) return null;
+        int center = Math.round(head.centerY);
+        int middleWidth = hookRowWidth(gray, raw, width, shaft, center, minWidth, maxWidth);
+        if (middleWidth == 0) return null;
+        int top = center, bottom = center;
+        while (top > from && hookRowWidth(gray, raw, width, shaft, top - 1, minWidth, maxWidth) != 0) top--;
+        while (bottom < to && hookRowWidth(gray, raw, width, shaft, bottom + 1, minWidth, maxWidth) != 0) bottom++;
+        int thickness = bottom - top + 1;
+        if (top == from || bottom == to || thickness < gap * .52f || thickness > gap * .98f) return null;
+        int flatRows = 0;
+        for (int y = top; y <= bottom; y++)
+            if (Math.abs(hookRowWidth(gray, raw, width, shaft, y, minWidth, maxWidth) - middleWidth)
+                    <= gap * .11f) flatRows++;
+        if (flatRows < thickness * .78f) return null;
+        int ink = 0, owned = 0;
+        for (int y = head.minY; y <= head.maxY; y++)
+            for (int x = head.minX; x <= head.maxX; x++) {
+                int at = y * width + x;
+                if (labels[at] != OmrMeasurePostProcessor.NOTEHEAD || !compactBeamBodyInk(gray, raw, at))
+                    continue;
+                ink++;
+                if (y >= top - 1 && y <= bottom + 1 && x <= shaft + maxWidth + 1) owned++;
+            }
+        return ink >= head.area * .70f && owned >= ink * .96f
+                ? new CompactHook(top, bottom, middleWidth) : null;
+    }
+
+    private static int hookRowWidth(
+            byte[] gray, byte[] raw, int width, int shaft, int y, int minWidth, int maxWidth) {
+        int at = y * width + shaft, end = 1;
+        while (end <= maxWidth && compactBeamBodyInk(gray, raw, at + end + 1)) end++;
+        if (end < minWidth || end > maxWidth) return 0;
+        for (int x = maxWidth + 2; x <= maxWidth + 4; x++)
+            if (compactBeamBodyInk(gray, raw, at + x)) return 0;
+        return end;
+    }
+
+    private record CompactBeamBody(int topOffset, int bottomOffset) {}
+
+    private static CompactBeamBody compactDownstemPrimaryBeam(
+            byte[] gray, byte[] raw, int width, int height, int[] a, int[] b, float gap) {
+        int span = b[0] - a[0];
+        if (span < gap * 1.7f || span > gap * 2.8f) return null;
+        float slope = (b[1] - a[1]) / (float) span;
+        if (Math.abs(slope) > .15f) return null;
+        int lo = -Math.round(gap * 1.15f), hi = Math.round(gap * .22f);
+        int seed = -Math.round(gap * .45f), top = 0, bottom = 0;
+        for (float fraction : new float[]{.48f, .60f, .72f, .84f}) {
+            int x = Math.round(a[0] + fraction * span);
+            int row = Math.round(a[1] + slope * (x - a[0]));
+            if (row + lo < 0 || row + hi >= height
+                    || !compactBeamBodyInk(gray, raw, (row + seed) * width + x)) return null;
+            int first = seed, last = seed;
+            while (first > lo && compactBeamBodyInk(gray, raw, (row + first - 1) * width + x)) first--;
+            while (last < hi && compactBeamBodyInk(gray, raw, (row + last + 1) * width + x)) last++;
+            int thickness = last - first + 1;
+            if (first == lo || last == hi || thickness < gap * .48f || thickness > gap * .98f) return null;
+            top = Math.min(top, first);
+            bottom = Math.max(bottom, last);
+        }
+        for (int x = a[0]; x <= b[0]; x++) {
+            int y = Math.round(a[1] + slope * (x - a[0])) + seed;
+            if (!compactBeamBodyInk(gray, raw, y * width + x)) return null;
+        }
+        return new CompactBeamBody(top, bottom);
     }
 
     private static int[] compactDownstemBeamOwner(

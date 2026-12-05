@@ -172,13 +172,7 @@ final class PrintedSlurRecognition {
         if (!score.slurSource().spans().isEmpty() || !score.slurSource().candidates().isEmpty())
             return new Result(score, Map.of(), Set.of(), 0, false, true);
         var written = ScorePlacementMap.resolveWritten(score.notes(), meter);
-        var pitches = new HashMap<Integer, Integer>();
-        for (int i = 0; i < score.notes().size(); i++) {
-            // The decoder has already applied printed accidental state to retained notes.
-            // Reuse its existing final tie-guard pitch policy; do not infer an unknown key.
-            int pitch = ScoreTiePitchGuard.midi(score.notes().get(i), keys);
-            if (pitch >= 0 && pitch <= 127) pitches.put(i, pitch);
-        }
+        var pitches = PrintedSlurContext.soundingPitches(score.notes(), keys);
         var heads =
                 PrintedSlurContext.heads(
                         score.notes(),

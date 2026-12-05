@@ -14,12 +14,24 @@ final class WrittenTwoBeatSpans {
 
     private WrittenTwoBeatSpans() {}
 
+    record Edit(ScorePageInterpretation score, List<Integer> sourceOwners) {
+        // An empty map is identity; -1 means the note was recovered by this stage.
+        int sourceOwner(int noteIndex) {
+            return sourceOwners.isEmpty() ? noteIndex : sourceOwners.get(noteIndex);
+        }
+    }
+
     static ScorePageInterpretation apply(ScorePageInterpretation score, ScoreMeterChange initialMeter,
+            byte[] gray, byte[] source, int width, int height, float[] spans) {
+        return applyWithOwnership(score, initialMeter, gray, source, width, height, spans).score();
+    }
+
+    static Edit applyWithOwnership(ScorePageInterpretation score, ScoreMeterChange initialMeter,
             byte[] gray, byte[] source, int width, int height, float[] spans) {
         if (initialMeter.numerator() != 4 || initialMeter.denominator() != 4
                 || !score.meterChanges().isEmpty() || spans.length < 3
                 || gray == null || source == null || gray.length != (long) width * height
-                || source.length != gray.length) return score;
+                || source.length != gray.length) return new Edit(score, List.of());
         var regions = score.measures();
         var bars = new ArrayList<List<ScoreNoteEvent>>(spans.length);
         for (int i = 0; i < spans.length; i++) bars.add(new ArrayList<>());
@@ -140,7 +152,7 @@ final class WrittenTwoBeatSpans {
             start = end;
         }
         var result = OpeningRestAndBeamPair.restore(OpposedRestLedDuple.restoreBass(score, correctedBassBars), openingRests);
-        if (correctedBeams.isEmpty() && crossingHeads.isEmpty()) return result;
+        if (correctedBeams.isEmpty() && crossingHeads.isEmpty()) return new Edit(result, List.of());
         var repairedNotes = new ArrayList<ScoreNoteEvent>(result.notes().size() + crossingHeads.size());
         var sourceOwners = new ArrayList<Integer>(result.notes().size() + crossingHeads.size());
         for (int i = 0; i < result.notes().size(); i++) {
@@ -153,7 +165,8 @@ final class WrittenTwoBeatSpans {
                 sourceOwners.add(-1);
             }
         }
-        return result.withNotes(repairedNotes, sourceOwners);
+        return new Edit(result.withNotes(repairedNotes, sourceOwners),
+                repairedNotes.size() == result.notes().size() ? List.of() : List.copyOf(sourceOwners));
     }
 
     private record CrossingInsertion(ScoreNoteEvent mate, ScoreNoteEvent head) {}

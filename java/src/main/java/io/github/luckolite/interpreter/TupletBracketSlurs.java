@@ -3,7 +3,6 @@
 package io.github.luckolite.interpreter;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -26,8 +25,7 @@ final class TupletBracketSlurs {
         if (notes.stream().noneMatch(n -> n.tupletDivisor() == 3
                 && n.beamCount() == 0 && n.unbeamedDurationBeats() == 1f)) return score;
         var meter = new ScoreMeterMap(opening.quarterBeats(), score.meterChanges());
-        var pitches = new HashMap<Integer, Integer>();
-        for (int i = 0; i < notes.size(); i++) pitches.put(i, ScoreTiePitchGuard.midi(notes.get(i), score.keyChanges()));
+        var pitches = PrintedSlurContext.soundingPitches(notes, score.keyChanges());
         var heads = PrintedSlurContext.heads(notes, score.measures(),
                 ScorePlacementMap.resolveWritten(notes, meter), meter, Map.of(), pitches, width, height);
         int remaining = 12;

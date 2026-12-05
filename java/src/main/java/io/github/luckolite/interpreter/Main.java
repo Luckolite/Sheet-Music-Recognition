@@ -344,7 +344,10 @@ public final class Main {
                 labels, decoderGray == null ? gray : decoderGray, width, height, score, initialKey);
         int sharedThird = TerminalSharedArtificialHarmonics.stoppedThird(score);
         WrittenThreeBeatSpans.apply(score, rhythmRaster, gray, width, height, beats);
-        score = WrittenTwoBeatSpans.apply(score, initialMeter, rhythmRaster, gray, width, height, beats);
+        var timedNotes = score.notes();
+        var writtenSpanEdit = WrittenTwoBeatSpans.applyWithOwnership(
+                score, initialMeter, rhythmRaster, gray, width, height, beats);
+        score = writtenSpanEdit.score();
         for (int measure : OpposedDottedEighthVoices.closedCompoundMeasures(score))
             beats[measure] = Math.min(beats[measure], (float) RepeatedTripleRailBass.WRITTEN_SPAN);
         for (int measure : RestLedMixedBeamRun.closedChordMeasures(score))
@@ -359,7 +362,8 @@ public final class Main {
                 int bar = note.measureIndex();
                 var region = score.measures().get(bar);
                 var identity = HarmonicEventNotation.noteIdentity(note, keys[bar]);
-                var harmonic = harmonicPitches.get(note);
+                int timingOwner = writtenSpanEdit.sourceOwner(noteIndex);
+                var harmonic = timingOwner < 0 ? null : harmonicPitches.get(timedNotes.get(timingOwner));
                 if (harmonic != null) {
                     identity.put("writtenMidi", harmonic.writtenMidi());
                     identity.put("harmonicTouchMidi", harmonic.touchMidi());
@@ -367,7 +371,7 @@ public final class Main {
                 }
                 if (bar == beats.length - 1 && cadences[bar]
                         && note.harmonicSemitones() == 28 && note.octaveShift() == 0
-                        && (noteIndex == sharedThird || standardViolin && note.openStringTouch() != null)) {
+                        && (timingOwner >= 0 && timingOwner == sharedThird || standardViolin && note.openStringTouch() != null)) {
                     int written = ScoreTiePitchGuard.writtenMidi(
                             note.diatonicPitchIdentity(), note.writtenAccidental(), keys[bar]);
                     int touch = ScoreTiePitchGuard.writtenMidi(
@@ -383,8 +387,8 @@ public final class Main {
                 double duration =
                         ScoreNoteTiming.resolvedWrittenDurationBeats(
                                 note, score.notes(), beats[bar]);
-                var wrappedTiming = wrapped.written()[noteIndex];
-                var tiedCadenceTiming = tiedCadence.written()[noteIndex];
+                var wrappedTiming = timingOwner < 0 ? null : wrapped.written()[timingOwner];
+                var tiedCadenceTiming = timingOwner < 0 ? null : tiedCadence.written()[timingOwner];
                 if (wrappedTiming != null) duration = wrappedTiming.duration();
                 if (tiedCadenceTiming != null) duration = tiedCadenceTiming.duration();
                 boolean estimated = !Double.isFinite(duration) || duration <= 0;
@@ -418,12 +422,13 @@ public final class Main {
                                 + (wrappedTiming != null ? wrappedTiming.onset()
                                   : tiedCadenceTiming != null ? tiedCadenceTiming.onset() : cadences[bar] ? 0
                                         : ScoreNoteTiming.beatInMeasure(note, score.notes(), beats[bar]));
-                Integer harmonicOnset = harmonicQuarterOnsets.get(noteIndex);
+                Integer harmonicOnset = harmonicQuarterOnsets.get(timingOwner);
                 if (harmonicOnset != null) startBeat = starts[bar] + harmonicOnset;
-                Double closedHarmonicOnset = closedHarmonicOnsets.get(noteIndex);
+                Double closedHarmonicOnset = closedHarmonicOnsets.get(timingOwner);
                 if (closedHarmonicOnset != null) startBeat = starts[bar] + closedHarmonicOnset;
-                if (lateDyadOnsets.length > 0 && Float.isFinite(lateDyadOnsets[noteIndex]))
-                    startBeat = starts[bar] + lateDyadOnsets[noteIndex];
+                if (timingOwner >= 0 && lateDyadOnsets.length > 0
+                        && Float.isFinite(lateDyadOnsets[timingOwner]))
+                    startBeat = starts[bar] + lateDyadOnsets[timingOwner];
                 if (note.kind() == ScoreNoteEvent.Kind.UNPITCHED
                         && (!Double.isFinite(startBeat)
                                 || startBeat < 0
@@ -467,18 +472,23 @@ public final class Main {
             attachWrittenPlacements(score.notes(), events, beats, cadences);
             if (score.notes().stream().anyMatch(n -> (n.articulations() & NoteOrnament.GRACE) != 0))
                 for (int i = 0; i < events.size(); i++) {
-                    var wrappedHead = wrapped.written()[i];
-                    var cadenceHead = tiedCadence.written()[i];
+                    int timingOwner = writtenSpanEdit.sourceOwner(i);
+                    if (timingOwner < 0) continue;
+                    var wrappedHead = wrapped.written()[timingOwner];
+                    var cadenceHead = tiedCadence.written()[timingOwner];
                     if (wrappedHead == null && cadenceHead == null) continue;
                     double onset = wrappedHead != null ? wrappedHead.onset() : cadenceHead.onset();
                     double duration = wrappedHead != null ? wrappedHead.duration() : cadenceHead.duration();
                     events.get(i).put("writtenPlacement", new ScoreNoteTiming.WrittenPlacement(
                             onset, duration, -1, -1, false, 0));
                 }
-            for (int i = 0; i < lateDyadOnsets.length; i++) {
-                if (Float.isFinite(lateDyadOnsets[i]))
-                    events.get(i).put("writtenPlacement", new ScoreNoteTiming.WrittenPlacement(
-                            lateDyadOnsets[i], .25, -1, -1, false, 0));
+            if (lateDyadOnsets.length > 0) {
+                for (int i = 0; i < events.size(); i++) {
+                    int timingOwner = writtenSpanEdit.sourceOwner(i);
+                    if (timingOwner >= 0 && Float.isFinite(lateDyadOnsets[timingOwner]))
+                        events.get(i).put("writtenPlacement", new ScoreNoteTiming.WrittenPlacement(
+                                lateDyadOnsets[timingOwner], .25, -1, -1, false, 0));
+                }
             }
         }
         HarmonicBeamBarline.placeTails(
