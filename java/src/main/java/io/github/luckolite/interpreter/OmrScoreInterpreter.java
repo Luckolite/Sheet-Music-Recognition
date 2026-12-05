@@ -1338,6 +1338,8 @@ final class OmrScoreInterpreter {
             var last = measures.get(measures.size() - 1);
             heads.removeIf(head -> terminalBarlineHead(gray, width, height, head, last, staffs));
         }
+        heads.removeIf(head -> lowerStaffClosingJoint(
+                gray, annotationGray, width, height, head, staffs, measures));
         heads.removeAll(outlinedHookHeads(gray, width, height, heads, staffs));
         heads.removeAll(isolatedBeamTipHeads(gray, width, height, heads, staffs));
         heads.removeAll(trailingGraceFlagHeads(heads, staffs));
@@ -3480,6 +3482,10 @@ final class OmrScoreInterpreter {
                 augmentationDots = 0;
                 unbeamedDuration = 0;
             }
+            if (highBass != null && highBass.isolatedQuarter()) {
+                beamCount = 0;
+                unbeamedDuration = ScoreNoteEvent.DURATION_QUARTER;
+            }
             if (remoteBassDoubleStep != 0) {
                 beamCount = 2;
                 unbeamedDuration = 0;
@@ -3511,6 +3517,7 @@ final class OmrScoreInterpreter {
                                             : ScoreNoteEvent.Kind.PITCHED)
                             .withStemDirection(unpitched ? crossStem[2]
                                     : crossedFlaggedStem != 0 ? crossedFlaggedStem
+                                    : highBass != null && highBass.isolatedQuarter() ? -1
                                     : remoteBassDoubleStep != 0 ? -1
                                     : remoteBassStep != 0 ? 1
                                     : denseUpperLedgerStep != 0 ? -1
@@ -10867,6 +10874,14 @@ final class OmrScoreInterpreter {
                 || keys.get(0).measureIndex() != 0) return;
         int count = -keys.get(0).fifths();
         if (count < 5 || count > 7) return;
+        reservePairedFlatGlyphs(labels, gray, original, width, height, opening, staffs,
+                candidates, heads, count, reserved);
+    }
+
+    private static void reservePairedFlatGlyphs(
+            byte[] labels, byte[] gray, byte[] original, int width, int height,
+            MeasureRegion opening, List<Staff> staffs, List<AccidentalCandidate> candidates,
+            List<Component> heads, int count, List<Component> reserved) {
         float edge = opening.left() * width;
         List<Component> upper = List.of(), lower = List.of();
         for (Staff staff : staffs) {
@@ -10894,12 +10909,15 @@ final class OmrScoreInterpreter {
                 && c.component.centerY > staff.top - gap && c.component.centerY < staff.bottom + gap)
                 .map(c -> c.component)
                 .filter(c -> staff.index == 0 ? completeHeaderTreble(c, staff)
+                        : count == 2 ? pairedTwoFlatBassClef(gray, original, width, height, staff, c)
                         : rawBassClef(c, gray, width, height, staff, true)
                                 && rawBassClef(c, original, width, height, staff, true))
                 .max(Comparator.comparingInt(Component::maxX)).orElse(null);
         if (clef == null) return List.of();
+        boolean twoFlats = count == 2;
+        float right = twoFlats ? edge - gap * .40f : edge + gap * .55f;
         var ordered = candidates.stream().filter(c -> c.label == OmrMeasurePostProcessor.CLEF_OR_KEY
-                && c.component.minX > clef.maxX && c.component.maxX <= edge + gap * .55f
+                && c.component.minX > clef.maxX && c.component.maxX <= right
                 && c.component.centerY > staff.top - gap && c.component.centerY < staff.bottom + gap
                 && c.component.maxY - c.component.minY + 1 >= gap * 1.4f
                 && isFlatGlyph(labels, width, height, c, gap))
@@ -10908,7 +10926,7 @@ final class OmrScoreInterpreter {
         var first = ordered.get(0).component;
         var last = ordered.get(count - 1).component;
         if (first.centerX - clef.maxX < gap * .85f || first.centerX - clef.maxX > gap * 1.9f
-                || last.maxX < edge - gap * .9f) return List.of();
+                || last.maxX < edge - gap * (twoFlats ? 1.05f : .9f)) return List.of();
         boolean spacedAttack = heads.stream().anyMatch(h -> h.minX - last.maxX >= gap * 1.25f
                 && h.minX - last.maxX <= gap * 3.2f && h.centerY >= staff.top - gap * 3
                 && h.centerY <= staff.bottom + gap * 2 && h.area >= gap * gap * .5f);
@@ -10927,14 +10945,31 @@ final class OmrScoreInterpreter {
             float pitch = (frame.bottom - flatPitchCenter(labels, width, flat, frame.gap)) * 2 / frame.gap;
             float error = Math.abs(pitch - steps[i]);
             if (error > 1.48f || error > .65f && ++displaced > 1) return List.of();
+            // A touching neighbor's left spine cannot complete this flat's own profile.
+            int ownRight = twoFlats && i + 1 < count
+                    ? Math.min(glyph.maxX, ordered.get(i + 1).component.minX - 2) : glyph.maxX;
             if (PrintedFlatGlyph.matches(gray, width, height, glyph.minX, glyph.minY,
-                    glyph.maxX, glyph.maxY, frame.gap)) preparedCount++;
+                    ownRight, glyph.maxY, frame.gap)) preparedCount++;
             if (PrintedFlatGlyph.matches(original, width, height, glyph.minX, glyph.minY,
-                    glyph.maxX, glyph.maxY, frame.gap)) originalCount++;
+                    ownRight, glyph.maxY, frame.gap)) originalCount++;
             previous = glyph.centerX;
             result.add(glyph);
         }
-        return preparedCount >= count - 1 && originalCount * 2 >= count ? result : List.of();
+        boolean proved = twoFlats ? preparedCount == count && originalCount == count
+                : preparedCount >= count - 1 && originalCount * 2 >= count;
+        return proved ? result : List.of();
+    }
+
+    private static boolean pairedTwoFlatBassClef(
+            byte[] gray, byte[] original, int width, int height, Staff staff, Component body) {
+        float x = body.maxX + staff.gap * 2;
+        var prepared = PrintedDirectionStaff.printedRules(gray, width, height, x, staff.bottom, staff.gap);
+        var raw = PrintedDirectionStaff.printedRules(original, width, height, x, staff.bottom, staff.gap);
+        if (prepared == null || raw == null || Math.abs(prepared[0] - raw[0]) > staff.gap * .13f
+                || Math.abs(prepared[1] - raw[1]) > staff.gap * .07f) return false;
+        var frame = new Staff(raw[0] - raw[1] * 4, raw[0], raw[1]);
+        return rawBassClef(body, gray, width, height, frame, true, 130, 4.0f)
+                && rawBassClef(body, original, width, height, frame, true, 130, 4.0f);
     }
 
     /** Packed four-flat headers can merge the two inner flat bowls in the semantic mask. */
@@ -11995,6 +12030,10 @@ final class OmrScoreInterpreter {
                     if (other.left() < measure.left()
                             && staffCenter >= other.top() - tolerance
                             && staffCenter <= other.bottom() + tolerance) firstInRow = false;
+                if (firstInRow && staff.count == 2 && staff.index == 0 && headerAccidentals != null
+                        && sameRaster(gray, annotationRaw) && gray != annotationRaw && (prior == null || prior == -2))
+                    reservePairedFlatGlyphs(labels, gray, annotationRaw, width, height, measure, staffs,
+                            candidates, heads, 2, headerAccidentals);
                 if (firstInRow && staff.count == 1) {
                     var provedFlats = measureIndex == 0
                             ? openingHeaderFlats(labels, gray, repeatedSharpSource, width, height,
@@ -20988,6 +21027,7 @@ final class OmrScoreInterpreter {
             List<MeasureRegion> measures, byte[] labels, byte[] ready, byte[] raw, int width, int height) {
         if (ready == raw || !sameRaster(ready, raw) || rests.isEmpty()) return rests;
         var recovered = new ArrayList<ScoreRestEvent>();
+        var corrected = new HashMap<ScoreRestEvent, ScoreRestEvent>();
         var removed = new ArrayList<DetectedNote>();
         for (var suspect : suspects) {
             var note = suspect.event;
@@ -21050,6 +21090,31 @@ final class OmrScoreInterpreter {
                         (y + gap * .46f) / height, gap * 1.65f / height, note.staffIndex(), note.staffCount(), 1));
                 recovered.add(new ScoreRestEvent(note.measureIndex(), (secondX - left) / measureWidth,
                         (secondY + gap * .46f) / height, gap * 1.65f / height, note.staffIndex(), note.staffCount(), 1));
+                var middle = RawBeamedTwoBulbRests.compactTwoBulbRest(labels, ready, raw, width, height,
+                        Math.round(restX - gap * 1.05f), Math.round(restX + gap * 1.12f),
+                        rest.pageY() * height, gap);
+                if (middle != null && rest.durationBeats() == .5
+                        && rest.kind() == ScoreRestEvent.Kind.LITERAL)
+                    corrected.put(rest, new ScoreRestEvent(rest.measureIndex(),
+                            rest.positionInMeasure(), rest.pageY(), rest.pageHeight(),
+                            rest.staffIndex(), rest.staffCount(), .25));
+                float firstAttack = firstX;
+                for (var peer : joined) {
+                    if (peer.event.measureIndex() == note.measureIndex()
+                            && peer.event.staffIndex() == note.staffIndex()
+                            && peer.head.centerX < firstAttack)
+                        firstAttack = peer.head.centerX;
+                }
+                int start = Math.round(left + gap * .13f), end = Math.round(firstAttack - gap * .59f);
+                var opening = RawBeamedTwoBulbRests.compactTwoBulbRest(labels, ready, raw, width, height,
+                        start, end, rest.pageY() * height, gap);
+                if (opening != null) {
+                    float center = (opening.upper().x() + opening.lower().x()) * .5f;
+                    recovered.add(new ScoreRestEvent(note.measureIndex(), (center - left) / measureWidth,
+                            (opening.top() + opening.bottom()) * .5f / height,
+                            (opening.bottom() - opening.top() + 1) / (float) height,
+                            note.staffIndex(), note.staffCount(), .25));
+                }
                 break;
             }
         }
@@ -21060,6 +21125,7 @@ final class OmrScoreInterpreter {
             heads.remove(rejected.head);
         }
         var merged = new ArrayList<>(rests);
+        merged.replaceAll(rest -> corrected.getOrDefault(rest, rest));
         for (var rest : recovered) {
             if (merged.stream().noneMatch(old -> old.measureIndex() == rest.measureIndex()
                     && old.staffIndex() == rest.staffIndex() && old.staffCount() == rest.staffCount()
@@ -21253,7 +21319,11 @@ final class OmrScoreInterpreter {
         return hits >= (end - start + 1) * .77f;
     }
 
-    private record HighBassLedger(Staff staff, int step) {}
+    private record HighBassLedger(Staff staff, int step, boolean isolatedQuarter) {
+        HighBassLedger(Staff staff, int step) {
+            this(staff, step, false);
+        }
+    }
 
     /** Read a high bass note whose own shaft and short ledgers reach the lower piano staff. */
     private static HighBassLedger highBassLedger(
@@ -21270,6 +21340,8 @@ final class OmrScoreInterpreter {
             int step = highBassLedgerStep(gray, raw, width, height, head, top, pitch[1]);
             if (step == 14 && approximateDepth >= 2.65f && approximateDepth <= 3.70f)
                 return new HighBassLedger(closest, step);
+            if (isolatedHighBassQuarter(labels, gray, raw, width, height, head, top, pitch[1]))
+                return new HighBassLedger(closest, 14, true);
             if (staffForHead(labels, gray, width, height, staffs, head) != closest
                     && downstemTwoLedgerBassSpace(gray, raw, width, height, head, top, pitch[1]))
                 return new HighBassLedger(closest, 13);
@@ -21292,6 +21364,49 @@ final class OmrScoreInterpreter {
         // At this clearance only a fully proved fourth ledger owns the bass note.
         return step != 0 && (!betweenWidelySpacedStaffs || step == 16)
                 ? new HighBassLedger(lower, step) : null;
+    }
+
+    /** The third ledger can own an isolated quarter with a short, faint downstem. */
+    private static boolean isolatedHighBassQuarter(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component head, float top, float gap) {
+        float position = (top - head.centerY) / gap;
+        if (gray == raw || gap < 12 || gap > 26 || Math.abs(position - 3) > .24f
+                || head.area < gap * gap * .64f || head.area > gap * gap * 1.12f
+                || !printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap))
+            return false;
+        for (int row = 1; row <= 3; row++)
+            if (!pairedOpeningLedgerContrast(gray, raw, width, height, head, gap,
+                    top - row * gap, row == 3)) return false;
+        int first = Math.round(head.centerY + gap * .32f);
+        int inner = Math.round(top - gap);
+        int axis = remoteBassLedgerAxis(labels, gray, raw, width, height, head.minX, first, inner, gap);
+        return axis >= 0 && isolatedHighBassShaftEnd(gray, raw, width, height, axis, inner, top, gap);
+    }
+
+    private static boolean isolatedHighBassShaftEnd(
+            byte[] gray, byte[] raw, int width, int height, int axis, int inner, float top, float gap) {
+        int flank = Math.round(gap * .24f);
+        int last = Math.round(top - gap * .20f);
+        int left = axis - Math.round(gap * .88f), right = axis + Math.round(gap * 1.22f);
+        if (left < 0 || right >= width || inner < 0 || last >= height) return false;
+        int end = inner;
+        for (int row = inner; row <= last; row++) {
+            int at = row * width + axis;
+            if (shaftPaperContrast(gray, at, flank) >= 19 && shaftPaperContrast(raw, at, flank) >= 13)
+                end = row;
+        }
+        if (end - inner > gap * .44f || last - end < gap * .30f) return false;
+        int grayPaper = 0, rawPaper = 0, total = 0;
+        for (int row = inner + Math.round(gap * .15f); row <= last; row++)
+            for (int x = left; x <= right; x++) {
+                if (Math.abs(x - axis) < gap * .28f) continue;
+                int at = row * width + x;
+                if ((gray[at] & 255) >= 177) grayPaper++;
+                if ((raw[at] & 255) >= 181) rawPaper++;
+                total++;
+            }
+        return total > 0 && grayPaper >= total * .86f && rawPaper >= total * .86f;
     }
 
     /** Recover the space above two compressed ledger rules when the shaft owns the lower staff. */
@@ -45686,6 +45801,29 @@ final class OmrScoreInterpreter {
                 return false;
         return true;
     }
+
+    /** A compact mask centered on a closing bar and the lower staff rule is a junction. */
+    private static boolean lowerStaffClosingJoint(byte[] gray, byte[] raw, int width, int height,
+            Component head, List<Staff> staffs, List<MeasureRegion> measures) {
+        if (gray == null || raw == null) return false;
+        var staff = nearestHeadStaff(staffs, head.centerY);
+        if (staff == null || staff.count != 2 || staff.index != 1) return false;
+        float[] local = staff.pitchTrack == null ? new float[] {staff.pitchBottom, staff.pitchGap}
+                : staff.pitchTrack.at(head.centerX);
+        float gap = local[1];
+        if (gap < 10 || gap > 28 || Math.abs(head.centerY - (local[0] - 4 * gap)) > gap * .43f
+                || head.maxX - head.minX + 1 > gap * .80f
+                || head.maxY - head.minY + 1 > gap * .57f
+                || head.area > gap * gap * .37f) return false;
+        int measure = containingMeasureForStaff(measures, head.centerX / width,
+                head.centerY / height, staff, height);
+        if (measure < 0) return false;
+        float closing = measures.get(measure).right() * width;
+        if (Math.abs(head.centerX - closing) > gap * .48f) return false;
+        return GrandStaffBarlineInk.closesLowerTopRule(gray, raw, width, height,
+                head.minX, head.maxX, head.centerY, closing, gap);
+    }
+
 
     /** Ink at the foot of a down-stem dyad can borrow the same shaft in reverse. */
     private static List<Component> ownedDyadRailMasks(
