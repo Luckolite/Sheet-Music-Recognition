@@ -58,7 +58,8 @@ public class PrintedRuleSlurRecoveryTest {
         if (connected) for (int y = 137; y <= 144; y++) pixel(X, y, 20, 1);
     }
 
-    boolean recovery() throws Exception {
+    // Other pale-beam checks also affect recovery. This test isolates the printed-rule veto.
+    boolean recoveryAllowedByRuleProof() throws Exception {
         Class<?> type = OmrScoreInterpreter.class;
         Class<?> headType = Class.forName(type.getName() + "$Component");
         Class<?> staffType = Class.forName(type.getName() + "$Staff");
@@ -84,19 +85,22 @@ public class PrintedRuleSlurRecoveryTest {
         trackField.setAccessible(true);
         trackField.set(staff, originalTrack);
         lastStaff = staff;
-        var method =
-                type.getDeclaredMethod(
-                        "fadedDoubleBeamJunction",
-                        byte[].class,
-                        byte[].class,
-                        int.class,
-                        int.class,
-                        headType,
-                        staffType,
-                        int[].class);
-        method.setAccessible(true);
+        float gap = 16;
+        int headX = rotated ? 165 : 154;
+        int headY = rotated ? 79 : 200;
+        int threshold = BeamInkThreshold.at(
+                gray, W, H, headX, headY - 80, headY + 80, gap) + 5;
+        var attached = type.getDeclaredMethod(
+                "attachedRawStem", byte[].class, int.class, int.class, headType,
+                float.class, int.class, int.class);
+        attached.setAccessible(true);
+        int[] strict = (int[]) attached.invoke(null, gray, W, H, head, gap, 1, threshold);
         int[] pale = rotated ? new int[] {155, 142, 1} : new int[] {164, 137, -1};
-        return (boolean) method.invoke(null, labels, gray, W, H, head, staff, pale);
+        var method = type.getDeclaredMethod(
+                "crossesPrintedRuleSlurCap", byte[].class, byte[].class, int.class, int.class,
+                staffType, int[].class, int[].class, float.class, int.class);
+        method.setAccessible(true);
+        return !(boolean) method.invoke(null, labels, gray, W, H, staff, strict, pale, gap, threshold);
     }
 
     void referenceInk(int line, int ink, int label) {
@@ -107,13 +111,13 @@ public class PrintedRuleSlurRecoveryTest {
     @Test
     public void upperCurveCrossingProvedRuleCannotPromoteRail() throws Exception {
         draw(false, true, false);
-        assertFalse(recovery());
+        assertFalse(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void lowerCurveCrossingProvedRuleCannotPromoteRail() throws Exception {
         draw(true, true, false);
-        assertFalse(recovery());
+        assertFalse(recoveryAllowedByRuleProof());
     }
 
     @Test
@@ -121,14 +125,14 @@ public class PrintedRuleSlurRecoveryTest {
         draw(false, true, false);
         referenceInk(2, 255, 0);
         referenceInk(3, 255, 0);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void semanticSecondaryRailsCannotBecomeReferences() throws Exception {
         draw(false, true, false);
         for (int line : new int[] {2, 3, 4}) referenceInk(line, 120, 5);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
@@ -136,7 +140,7 @@ public class PrintedRuleSlurRecoveryTest {
         draw(false, true, false);
         referenceInk(2, 20, 4);
         referenceInk(3, 20, 4);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
@@ -147,41 +151,41 @@ public class PrintedRuleSlurRecoveryTest {
             for (int x = 20; x < 300; x++)
                 for (int y = 153 + line * 16; y <= 154 + line * 16; y++) pixel(x, y, 120, 4);
         }
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void connectedUpperShaftRetainsRecovery() throws Exception {
         draw(false, true, true);
         for (int y = 137; y <= 149; y++) pixel(X, y, 20, 1);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void connectedLowerShaftRetainsRecovery() throws Exception {
         draw(true, true, true);
         for (int y = 137; y <= 149; y++) pixel(X, y, 20, 1);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void straightSecondaryRailRetainsRecovery() throws Exception {
         draw(false, false, false);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void brokenCurveCannotBorrowRuleInk() throws Exception {
         draw(false, true, false);
         for (int y = 130; y <= 149; y++) pixel(X + 30, y, 255, 0);
-        assertTrue(recovery());
+        assertTrue(recoveryAllowedByRuleProof());
     }
 
     @Test
     public void sourceGrayAndLabelsStayExact() throws Exception {
         draw(false, true, false);
         byte[] before = gray.clone(), masks = labels.clone();
-        assertFalse(recovery());
+        assertFalse(recoveryAllowedByRuleProof());
         assertArrayEquals(before, gray);
         assertArrayEquals(masks, labels);
     }
@@ -189,7 +193,7 @@ public class PrintedRuleSlurRecoveryTest {
     @Test
     public void originalPitchFrameIsNotReplaced() throws Exception {
         draw(false, true, false);
-        assertFalse(recovery());
+        assertFalse(recoveryAllowedByRuleProof());
         var field = lastStaff.getClass().getDeclaredField("pitchTrack");
         field.setAccessible(true);
         assertSame(originalTrack, field.get(lastStaff));

@@ -55,6 +55,7 @@ final class ExpressiveWordBodyInk {
                     || word.text() == null
                     || !exclamation && !admitted
                     || !vibrato && word.text().replaceAll("[^A-Za-z]", "").length() < 6
+                    || word.text().strip().equalsIgnoreCase("espress")
                     || ExpressiveDirectionText.parse(word.text()).isEmpty()
                     || !Float.isFinite(word.left())
                     || !Float.isFinite(word.top())

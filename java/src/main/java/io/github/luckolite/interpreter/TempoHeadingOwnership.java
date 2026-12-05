@@ -44,7 +44,13 @@ final class TempoHeadingOwnership {
         var existing = measures.get(detected);
         int result = -1;
         float distance = Float.POSITIVE_INFINITY;
+        var headings = new java.util.ArrayList<>(words);
+        var joined = new java.util.HashSet<PlayingTechniqueDetector.Word>();
         for (var word : words) {
+            var complete = splitNamedTempoHeading(word, words, gray, width, height, unit);
+            if (complete != null && joined.add(complete)) headings.add(complete);
+        }
+        for (var word : headings) {
             if (word == null || word.text() == null || word.left() > digits.annotationLeft() + .003f
                     || Math.abs(word.top() - digits.top()) * height > unit * .85f
                     || Math.abs(word.bottom() - digits.bottom()) * height > unit * .85f) continue;
@@ -56,9 +62,11 @@ final class TempoHeadingOwnership {
             if (merged) {
                 if (!tail.matches("[^=0-9]*=\\h*" + digits.value() + "[.)\\]]?$")
                         || word.right() < digits.right() - .002f) continue;
-            } else if (word.right() < digits.annotationLeft() - unit * .5f / width
-                    || equals - word.right() * width > unit * 1.75f
+            } else if (word.right() < digits.annotationLeft() - unit * (joined.contains(word) ? .95f : .5f) / width
+                    || equals - word.right() * width > unit * (joined.contains(word) ? 2.05f : 1.75f)
                     || word.right() * width > equals + unit * .2f) continue;
+            if (joined.contains(word) && !Double.isFinite(
+                    TempoEquationInk.printedBeatUnitWithDigitHeight(digits, gray, width, height, equals, 165, unit))) continue;
             for (int i = 0; i < measures.size(); i++) {
                 var bar = measures.get(i);
                 float adjusted = Math.abs(word.left() - bar.left()) * width;
@@ -71,6 +79,49 @@ final class TempoHeadingOwnership {
             }
         }
         return result;
+    }
+
+    private static final List<String> TEMPO_HEADING_MODIFIERS =
+            List.of("assai", "molto", "non molto", "con brio", "ma non troppo");
+
+    /** Overlapping header OCR windows may supply different words from a single printed row. */
+    private static PlayingTechniqueDetector.Word splitNamedTempoHeading(
+            PlayingTechniqueDetector.Word start, List<PlayingTechniqueDetector.Word> words,
+            byte[] gray, int width, int height, int unit) {
+        if (!OpeningPartTempo.valid(start)) return null;
+        String name = start.text().trim();
+        if (name.indexOf(' ') >= 0 || !TempoChangeDetector.isNamedTempoHeading(name)
+                || !OpeningPartTempo.printedWord(start, gray, width, height)) return null;
+        var previous = start;
+        float top = start.top(), bottom = start.bottom();
+        String modifier = "";
+        for (int i = 0; i < 3; i++) {
+            PlayingTechniqueDetector.Word closest = null;
+            String expansion = "";
+            for (var word : words) {
+                if (!OpeningPartTempo.valid(word) || word.right() <= previous.right()
+                        || Math.abs(word.top() - start.top()) * height > unit * .82f
+                        || Math.abs(word.bottom() - start.bottom()) * height > unit * .66f) continue;
+                float separation = (word.left() - previous.right()) * width;
+                if (separation < -unit * .12f || separation > unit * .98f
+                        || closest != null && word.left() >= closest.left()) continue;
+                String part = word.text().trim().toLowerCase(java.util.Locale.ROOT);
+                String extended = modifier.isEmpty() ? part : modifier + " " + part;
+                if (TEMPO_HEADING_MODIFIERS.stream().noneMatch(m -> m.equals(extended) || m.startsWith(extended + " "))
+                        || !OpeningPartTempo.printedWord(word, gray, width, height)) continue;
+                closest = word;
+                expansion = extended;
+            }
+            if (closest == null) return null;
+            modifier = expansion;
+            top = Math.min(top, closest.top());
+            bottom = Math.max(bottom, closest.bottom());
+            if (TEMPO_HEADING_MODIFIERS.contains(modifier))
+                return new PlayingTechniqueDetector.Word(name + " " + modifier,
+                        start.left(), top, closest.right(), bottom);
+            previous = closest;
+        }
+        return null;
     }
 
     /** A stacked section heading can start left of the first playable bar. */

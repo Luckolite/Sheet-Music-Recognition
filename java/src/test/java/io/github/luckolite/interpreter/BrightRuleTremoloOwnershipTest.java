@@ -61,7 +61,8 @@ public class BrightRuleTremoloOwnershipTest {
                         float.class,
                         float.class,
                         List.class,
-                        StaffPitchTrack.class);
+                        StaffPitchTrack.class,
+                        float[].class);
         m.setAccessible(true);
         return ((int[])
                         m.invoke(
@@ -74,6 +75,7 @@ public class BrightRuleTremoloOwnershipTest {
                                 knownFrame ? (flip ? 99f : 92f) : Float.NaN,
                                 0f,
                                 List.of(h),
+                                null,
                                 null))
                 [0];
     }

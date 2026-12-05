@@ -77,9 +77,11 @@ public class CrossedFourthUpperLedgerTest {
         constructor.setAccessible(true);
         var head = constructor.newInstance(237, X - 10, X + 10, 49, 63, (float) X, 56f);
         var method = OmrScoreInterpreter.class.getDeclaredMethod("crossedThirdUpperLedgerSpace",
-                byte[].class, byte[].class, int.class, int.class, type, float.class, float.class);
+                byte[].class, byte[].class, int.class, int.class, type, float.class, float.class,
+                boolean.class);
         method.setAccessible(true);
-        return (float[]) method.invoke(null, prepared, original, WIDTH, HEIGHT, head, (float) BOTTOM, GAP);
+        return (float[]) method.invoke(
+                null, prepared, original, WIDTH, HEIGHT, head, (float) BOTTOM, GAP, false);
     }
 
     private static byte[] page(int omitted) {

@@ -217,7 +217,7 @@ public class TremoloRhythmTest {
                                             ? 255
                                             : 0);
                 }
-        byte[] rawBefore = gray.clone(), maskBefore = labels.clone();
+        byte[] rawBefore = gray.clone(), original = gray.clone(), maskBefore = labels.clone();
         var component = Class.forName(OmrScoreInterpreter.class.getName() + "$Component");
         var ctor = component.getDeclaredConstructors()[0];
         ctor.setAccessible(true);
@@ -231,6 +231,7 @@ public class TremoloRhythmTest {
                 OmrScoreInterpreter.class.getDeclaredMethod(
                         "stemSlashFragments",
                         byte[].class,
+                        byte[].class,
                         int.class,
                         int.class,
                         List.class,
@@ -239,7 +240,7 @@ public class TremoloRhythmTest {
         List<?> fragments =
                 (List<?>)
                         fragmentsMethod.invoke(
-                                null, gray, W, H, List.of(principal, competitor), List.of(staff));
+                                null, gray, original, W, H, List.of(principal, competitor), List.of(staff));
         assertFalse(
                 "A genuine chord head remains an independent competitor",
                 fragments.contains(competitor));
@@ -259,6 +260,7 @@ public class TremoloRhythmTest {
                                 null, gray, W, H, principal, 12f, List.of(principal, competitor));
         assertEquals(0, counts[0]);
         assertArrayEquals(rawBefore, gray);
+        assertArrayEquals(rawBefore, original);
         assertArrayEquals(maskBefore, labels);
     }
 

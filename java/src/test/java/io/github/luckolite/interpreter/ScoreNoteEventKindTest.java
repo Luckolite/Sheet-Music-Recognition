@@ -161,6 +161,7 @@ public class ScoreNoteEventKindTest {
         assertCopy(source, source.withStaffStep(source.staffStep() + 1), Map.of("staffStep", source.staffStep() + 1));
         assertCopy(source, source.withBeamAndStem(3, -1), Map.of("beamCount", 3, "stemDirection", -1));
         assertCrossedBassCopy(source);
+        assertRhythmCopies(source);
         var touch = new ScoreNoteEvent.OpenStringTouch(4, .5f, 0);
         assertCopy(pitched, pitched.withHarmonicSemitones(24), Map.of("harmonicSemitones", 24));
         assertCopy(pitched, pitched.withOpenStringTouch(touch), Map.of("openStringTouch", touch));
@@ -180,6 +181,7 @@ public class ScoreNoteEventKindTest {
                         "withPositionInMeasure",
                         "withStaffStep",
                         "withBeamAndStem",
+                        "withBeamDotsAndStem",
                         "withCrossedBassDyad",
                         "withTupletRatio",
                         "withBoundaryTies",
@@ -189,6 +191,7 @@ public class ScoreNoteEventKindTest {
                         "withLeadingRest",
                         "withFollowingRest",
                         "withCrossStaffBeam",
+                        "withoutCrossStaffBeam",
                         "withClef",
                         "withArticulations",
                         "withKind",
@@ -225,6 +228,19 @@ public class ScoreNoteEventKindTest {
                 source.withArticulations(NoteArticulation.TENUTO),
                 Map.of("articulations", NoteArticulation.TENUTO));
         assertCrossedBassCopy(source.withCrossStaffBeam());
+        assertRhythmCopies(source);
+    }
+
+    private static void assertRhythmCopies(ScoreNoteEvent source) throws Exception {
+        assertCopy(source, source.withBeamAndStem(3, 1, .75f),
+                Map.of("beamCount", 3, "stemDirection", 1, "unbeamedDurationBeats", .75f));
+        assertCopy(source, source.withBeamDotsAndStem(3, 1, 1),
+                Map.of("beamCount", 3, "augmentationDots", 1, "stemDirection", 1));
+        assertCopy(source, source.withBeamDotsAndStem(3, 1, 1, .75f),
+                Map.of("beamCount", 3, "augmentationDots", 1, "stemDirection", 1,
+                        "unbeamedDurationBeats", .75f));
+        var crossing = source.withCrossStaffBeam();
+        assertCopy(crossing, crossing.withoutCrossStaffBeam(), Map.of("crossStaffBeam", false));
     }
 
     @Test

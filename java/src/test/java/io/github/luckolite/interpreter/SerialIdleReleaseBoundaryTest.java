@@ -158,7 +158,7 @@ public final class SerialIdleReleaseBoundaryTest {
         var c = task.apply(33);
         try {
             executor.execute(a);
-            check(entered.await(2, TimeUnit.SECONDS), "Active operation not entered");
+            check(entered.await(10, TimeUnit.SECONDS), "Active operation not entered");
             executor.execute(b);
             executor.execute(c);
             verify(

@@ -405,7 +405,7 @@ final class ScoreDynamicsDetector {
         // Do not accept arbitrary trailing words or search inside lyrics.
         token =
                 token.replaceFirst(
-                        "^(ppp|pp|p|mp|mf|fff|ff|f)\\s+(?:(?:molto|poco|sempre|piu|piÃ¹)\\s+)?(?:animato|scherzando|furioso|legato|espressivo|dolce|cantabile|marcato|sostenuto|tranquillo|agitato|maestoso|grazioso|giocoso|appassionato|leggiero)(?:\\s+con\\s+(?:brio|fuoco|anima))?$",
+                        "^(ppp|pp|p|mp|mf|fff|ff|f)\\s+(?:(?:molto|poco|sempre|piu|pi\u00f9)\\s+)?(?:animato|scherzando|furioso|legato|espressivo|dolce|cantabile|marcato|sostenuto|tranquillo|agitato|maestoso|grazioso|giocoso|appassionato|leggiero)(?:\\s+con\\s+(?:brio|fuoco|anima))?$",
                         "$1");
         return switch (token) {
             case "ppp" -> -18;
@@ -427,7 +427,7 @@ final class ScoreDynamicsDetector {
                         || text.trim()
                                 .toLowerCase(Locale.ROOT)
                                 .matches(
-                                        "(?:(?:subito|sub|sempre|poco|a|piÃ¹|piu|cantabile|sostenuto|marcato|dolce|tranquillo|espressivo|crescendo|diminuendo|cresc|dim|decrescendo|decresc|ppp|pp|p|mp|m|mf|fff|ff|f)[.,:;]?\\s*)+"));
+                                        "(?:(?:subito|sub|sempre|poco|a|pi\u00f9|piu|cantabile|sostenuto|marcato|dolce|tranquillo|espressivo|crescendo|diminuendo|cresc|dim|decrescendo|decresc|ppp|pp|p|mp|m|mf|fff|ff|f)[.,:;]?\\s*)+"));
     }
 
     static List<String> packedLevels(String text) {
