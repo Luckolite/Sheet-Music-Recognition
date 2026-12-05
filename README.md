@@ -91,12 +91,17 @@ LilyPond and its bundled components retain their own licenses.
 
 ## Benchmarks
 
-| Latest results | Coverage |
-| --- | --- |
-| [Historical piano and phone-photo results](benchmarks/corpus/BASELINE.md#latest-regression-results) | 24/24 exports. Exact-note F1 was 50.1% on full piano pages, 88.6% on flat photos and 84.8% on challenging photos. |
-| [Earlier real-score measurements](benchmarks/corpus/BASELINE.md#earlier-measurements) | Engraved string parts, phone photos and scanned piano systems |
-| [Full-page piano accuracy and timings](benchmarks/complex/README.md) | Multi-system chord study and three-voice counterpoint |
-| [Four-page smoke test and timings](benchmarks/heldout/README.md) | Tilted accidentals, mixed rhythms, faint ledger lines, and piano chords |
+December 5, 2026. **30/30 MusicXML exports** on Windows CPU. Times are median wall-clock seconds per page.
+
+| Suite | Pages | Exact-note F1 | Recognition | Through export |
+| --- | ---: | ---: | ---: | ---: |
+| [Historical piano, all full pages](benchmarks/corpus/BASELINE.md#latest-regression-results) | 12 | 55.2% | 144.6 s | 144.8 s |
+| [Historical piano, dense](benchmarks/corpus/BASELINE.md#latest-regression-results) | 4 | 65.7% | 152.1 s | 152.3 s |
+| [Flat phone photos](benchmarks/corpus/BASELINE.md#latest-regression-results) | 6 | 97.2% | 151.2 s | 151.4 s |
+| [Challenging phone photos](benchmarks/corpus/BASELINE.md#latest-regression-results) | 6 | 99.5% | 115.9 s | 116.5 s |
+| [Tilted photos (subset)](benchmarks/corpus/BASELINE.md#latest-regression-results) | 2 | 100.0% | 111.5 s | 112.1 s |
+| [Original multi-system piano](benchmarks/complex/README.md) | 2 | 100.0% | 58.7 s | 59.9 s |
+| [Four-page smoke fixture](benchmarks/heldout/README.md) | 4 | 100.0% | 7.9 s | 8.1 s |
 
 ## Integration and model
 

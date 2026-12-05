@@ -8,16 +8,14 @@ sounding at the same time.
 
 ## Latest verified results
 
+December 5, 2026, standalone source `5b939646868cf94e62396c8139a077ba07acf82f`.
+
 | Page | Exact notes | Exact-note F1 | Recognition | Through MusicXML export |
 | --- | ---: | ---: | ---: | ---: |
-| Grand-staff chord study | 200/200 | 100.0% | 56.3 s | 56.4 s |
-| Three-voice counterpoint | 155/155 | 100.0% | 58.8 s | 58.9 s |
+| Grand-staff chord study | 200/200 | 100.0% | 58.5 s | 60.5 s |
+| Three-voice counterpoint | 155/155 | 100.0% | 58.8 s | 59.2 s |
 
-One serial run on a shared Windows i9-10900K CPU host with LiteRT 2.3.0,
-two inference threads and one unscored warmup. Times are wall-clock seconds
-per page. Exact-note F1 matches physical staff, measure, pitch, written onset
-and duration.
-[Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/4ea925d98c74ec8a53e440029a237818915fccfa)
+Times are wall-clock per page on a shared Windows i9-10900K CPU host with LiteRT 2.3.0 and two inference threads per job. Up to five jobs ran concurrently, with one unscored warmup per job and one measured read per page. Recognition includes image preparation, inference, OCR and notation decoding. Through-export also includes writing MusicXML. Exact-note F1 matches physical staff, measure, pitch, written onset and duration.
 
 ## Reproduce
 

@@ -5,22 +5,18 @@ images on a Windows CPU and how many written notes it reads correctly. The
 pages cover accidentals on a tilted page, a clean melody with mixed rhythms,
 faint ledger lines, and two-staff piano chords.
 
-## Latest verified result
+## Latest verified results
 
-All **49 of 49 notes matched exactly**, with zero misses or extras and 100%
-exact-note F1. [Tested source](https://github.com/Luckolite/Sheet-Music-Recognition/commit/4ea925d98c74ec8a53e440029a237818915fccfa)
+December 5, 2026, standalone source `5b939646868cf94e62396c8139a077ba07acf82f`. **49/49 exact notes** and 100.0% exact-note F1.
 
-| Page | Exact notes | Recognition |
-| --- | ---: | ---: |
-| Accidentals on a tilted page | 10/10 | 54.6 s |
-| Clean melody with mixed rhythms | 11/11 | 31.5 s |
-| Faint ledger lines | 10/10 | 18.8 s |
-| Two-staff piano chords | 18/18 | 29.1 s |
-| Total / mean per page | 49/49 | 33.5 s |
+| Page | Exact notes | Exact-note F1 | Recognition | Through MusicXML export |
+| --- | ---: | ---: | ---: | ---: |
+| Accidentals on a tilted page | 10/10 | 100.0% | 8.4 s | 8.4 s |
+| Clean melody with mixed rhythms | 11/11 | 100.0% | 6.8 s | 6.8 s |
+| Faint ledger lines | 10/10 | 100.0% | 7.5 s | 7.9 s |
+| Two-staff piano chords | 18/18 | 100.0% | 15.2 s | 15.2 s |
 
-These are wall-clock observations from one serial run on a shared Windows CPU
-host with two inference threads. The tilted page ran first and includes OCR
-startup. The timer ends before MusicXML export.
+Times are wall-clock per page on a shared Windows i9-10900K CPU host with LiteRT 2.3.0 and two inference threads per job. Up to five jobs ran concurrently, with one unscored warmup per job and one measured read per page. Recognition includes image preparation, inference, OCR and notation decoding. Through-export also includes writing MusicXML.
 
 An exact match has the right pitch, start time, and duration in the same part,
 staff, and measure. A note read at the wrong pitch can count as both one
@@ -36,22 +32,13 @@ accuracy for each group. [Real-score benchmark](../corpus/README.md) · [Full-pa
 
 ## Run or verify the benchmark
 
-Install the interpreter and run this command from the repository root with
-a fresh output directory.
+Install the interpreter and run from the repository root with a fresh output directory.
 
 ```sh
-python benchmarks/heldout/run.py build/heldout
+python benchmarks/corpus/run.py benchmarks/heldout/manifest.json build/heldout --threads 2 --source-revision REV --warmup benchmarks/heldout/clean-melody.png
 ```
 
-The runner saves recognition JSON, MusicXML, note counts, and timings. It
-reuses one CPU interpreter with two inference threads by default. Read time
-includes image preparation, inference, OCR, and Java decoding. The first
-page also includes OCR startup. Interpreter construction and MusicXML
-export happen outside the timer.
-
-To verify note counts without running recognition again, rescore the MusicXML
-from your run. The same command accepts another engine's uncompressed partwise
-MusicXML with matching filenames.
+To verify note counts from existing MusicXML without running recognition again:
 
 ```sh
 python benchmarks/heldout/run.py build/heldout --rescore
