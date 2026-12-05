@@ -6,7 +6,7 @@ and independent voices across three systems per page. The real-score corpus
 below measures recognition on independently published scores and real
 captures. The sample was frozen before running any engine.
 
-[See the latest results by input type](BASELINE.md).
+[See the latest results by input type](BASELINE.md#latest-regression-results). The December 4 run exported all 12 historical piano pages and all 12 paired phone photos. [Earlier measurements](BASELINE.md#earlier-measurements) cover the broader real-score suite and matched piano systems.
 
 | Input | Count | Coverage |
 | --- | ---: | --- |

@@ -93,7 +93,8 @@ LilyPond and its bundled components retain their own licenses.
 
 | Latest results | Coverage |
 | --- | --- |
-| [Real scores and recognition/export times](benchmarks/corpus/BASELINE.md) | Engraved pages, phone photos, scanned piano systems, and a dense full-page subset |
+| [Historical piano and phone-photo results](benchmarks/corpus/BASELINE.md#latest-regression-results) | 24/24 exports. Exact-note F1 was 50.1% on full piano pages, 88.6% on flat photos and 84.8% on challenging photos. |
+| [Earlier real-score measurements](benchmarks/corpus/BASELINE.md#earlier-measurements) | Engraved string parts, phone photos and scanned piano systems |
 | [Full-page piano accuracy and timings](benchmarks/complex/README.md) | Multi-system chord study and three-voice counterpoint |
 | [Four-page smoke test and timings](benchmarks/heldout/README.md) | Tilted accidentals, mixed rhythms, faint ledger lines, and piano chords |
 
