@@ -261,6 +261,8 @@ final class PrintedSlurRecognition {
                 originalInk, gray, labels, width, height, ties);
         ownedPhrases = ShortStaffCapSlurs.append(ownedPhrases, score, physicalPage, prepared.frames(),
                 originalInk, gray, labels, width, height, ties);
+        ownedPhrases = LongTerminalPhrase.append(ownedPhrases, score, physicalPage, prepared.frames(),
+                originalInk, gray, width, height, ties);
         var result = recoverDynamicContact(score, ownedPhrases, physicalPage, gray,
                 width, height, prepared.frames());
         return new Result(
