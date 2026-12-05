@@ -97,8 +97,8 @@ final class DetachedPhraseBows {
                         if (bow == null && (j >= i + 2 || separation >= gap * 4)
                                 && !wideChordBow && !first.grace() && !last.grace()
                                 && (separation >= gap * 4.5f || Math.abs(first.y() - last.y()) >= gap * .80f)
-                                && coreBudget >= pixels * 4) {
-                            coreBudget -= pixels * 4;
+                                && coreBudget >= pixels * 6) {
+                            coreBudget -= pixels * 6;
                             bow = agreeOnCurveCore(raw, gray, width, height, frame.track(),
                                     first, last, gap, side, clippedShoulder ? 3 : 0);
                         }
@@ -158,7 +158,7 @@ final class DetachedPhraseBows {
             StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
             float gap, int side, int trim) {
         float cropGap = (float) Math.ceil(gap * 2) * .5f;
-        for (int level : new int[] {95, 76}) {
+        for (int level : new int[] {95, 76, 56}) {
             int[] cutoff = {level};
             var original = read(raw, width, height, track, first, last, cropGap, side, cutoff, trim);
             var prepared = read(gray, width, height, track, first, last, cropGap, side, cutoff, trim);
