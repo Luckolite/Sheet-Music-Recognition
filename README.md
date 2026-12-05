@@ -103,6 +103,8 @@ December 5, 2026. **30/30 MusicXML exports** on Windows CPU. Times are median wa
 | [Original multi-system piano](benchmarks/complex/README.md) | 2 | 100.0% | 58.7 s | 59.9 s |
 | [Four-page smoke fixture](benchmarks/heldout/README.md) | 4 | 100.0% | 7.9 s | 8.1 s |
 
+The [full benchmark report](benchmarks/corpus/BASELINE.md) includes scores and timings for each measured page, note counts, the pinned runtime, and reproduction instructions.
+
 ## Integration and model
 
 Use `Interpreter` and `write_musicxml` from Python, or `SheetInterpreter.analyze()`
