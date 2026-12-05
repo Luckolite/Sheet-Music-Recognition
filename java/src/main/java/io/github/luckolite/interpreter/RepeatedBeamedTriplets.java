@@ -212,6 +212,11 @@ final class RepeatedBeamedTriplets {
                 return new CarryGroup(List.copyOf(attacks), crosses);
         }
         if (crosses) {
+            var first = attacks.get(1);
+            var last = attacks.get(2);
+            if (closedCrossedLead(gray, raw, width, height, gap, lead.x(), lead.y(),
+                    first.x(), first.y(), last.x(), last.y()))
+                return new CarryGroup(List.copyOf(attacks), true);
             for (boolean staggered : new boolean[]{false, true}) {
                 var printed = hiddenCarryHead(lead, labels, gray, raw, width, height, gap, staggered);
                 if (printed == null) continue;
@@ -247,6 +252,16 @@ final class RepeatedBeamedTriplets {
         if (Math.abs(headX - x) > gap * .19f || Math.abs(headY - y) > gap * .19f) return null;
         // The observed upper lobe can establish its rail. It is not a new score event.
         return new CarryAttack(-1, headX, headY, 1);
+    }
+
+    static boolean closedCrossedLead(byte[] gray, byte[] raw, int width, int height, float gap,
+            float x, float y, float firstX, float firstY, float secondX, float secondY) {
+        var attacks = List.of(new CarryAttack(-1, x, y, 1), new CarryAttack(0, firstX, firstY, 0),
+                new CarryAttack(1, secondX, secondY, 0));
+        for (int direction : new int[]{1, -1})
+            if (carryBeam(gray, width, height, attacks, gap, 1, direction)
+                    && carryBeam(raw, width, height, attacks, gap, 1, direction)) return true;
+        return false;
     }
 
     private static boolean carryBeam(byte[] ink, int width, int height, List<CarryAttack> attacks,

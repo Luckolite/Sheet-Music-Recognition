@@ -1831,8 +1831,14 @@ final class NoteArticulationDetector {
                                         note.gap,
                                         glyph.pixels)) continue;
                         if (raw && candidate == NoteArticulation.STACCATO
-                                && octaveDottedRun(annotationGray != null && annotationGray.length == gray.length
-                                        ? annotationGray : gray, width, height, glyph, note.gap)) continue;
+                                && (octaveDottedRun(annotationGray != null && annotationGray.length == gray.length
+                                        ? annotationGray : gray, width, height, glyph, note.gap)
+                                    || note.staffCount == 2 && note.staffIndex == 1
+                                        && note.y - glyph.y() > note.gap * 1.8f
+                                        && annotationGray != null && annotationGray.length == gray.length
+                                        && inclinedOctaveDottedRun(gray, width, height, glyph, note.gap)
+                                        && inclinedOctaveDottedRun(annotationGray, width, height, glyph, note.gap)))
+                            continue;
                         if (raw && candidate == NoteArticulation.TENUTO) {
                             if (pairedEquationStroke(glyph, note, gray, width, height)) continue;
                             if (octaveDashInk == null) {
@@ -4031,6 +4037,35 @@ final class NoteArticulationDetector {
 
     /** A separated, matching stroke above the staff belongs to an equals sign. */
     /** A compact glyph within a tightly spaced dotted octave extension is line ink. */
+    private static boolean inclinedOctaveDottedRun(byte[] gray, int width, int height, Glyph glyph, float gap) {
+        int span = Math.round(gap * 3.8f), rise = Math.round(gap * .85f);
+        int x = Math.round(glyph.x()), y = Math.round(glyph.y());
+        if (x - span < 0 || x + span >= width || y - rise < 0 || y + rise >= height) return false;
+        var field = RawNumeralComponents.capture(gray, width, height,
+                x - span, y - rise, x + span, y + rise, 164, () -> {}, () -> {});
+        var dots = OctaveDottedRibbonInk.dottedComponents(field, gap, .52f);
+        for (var seed : dots) {
+            float cx = OctaveDottedRibbonInk.dotX(seed), cy = OctaveDottedRibbonInk.dotY(seed);
+            if (Math.abs(cx - x) > gap * .16f || Math.abs(cy - y) > gap * .14f) continue;
+            for (var next : dots) {
+                float dx = OctaveDottedRibbonInk.dotX(next) - cx;
+                float dy = OctaveDottedRibbonInk.dotY(next) - cy;
+                if (Math.abs(dx) < gap * .39f || Math.abs(dx) > gap * .68f
+                        || Math.abs(dy) < Math.abs(dx) * .06f || Math.abs(dy) > Math.abs(dx) * .23f) continue;
+                int following = 0;
+                for (int step = 2; step <= 5; step++) {
+                    float targetX = cx + step * dx, targetY = cy + step * dy;
+                    boolean found = dots.stream().anyMatch(dot ->
+                            Math.abs(OctaveDottedRibbonInk.dotX(dot) - targetX) <= gap * .15f
+                                    && Math.abs(OctaveDottedRibbonInk.dotY(dot) - targetY) <= gap * .12f);
+                    if (found) following++;
+                }
+                if (following == 4) return true;
+            }
+        }
+        return false;
+    }
+
     private static boolean octaveDottedRun(byte[] gray, int width, int height, Glyph glyph, float gap) {
         int center = (glyph.left + glyph.right) / 2;
         int left = Math.max(0, Math.round(center - 3f * gap));

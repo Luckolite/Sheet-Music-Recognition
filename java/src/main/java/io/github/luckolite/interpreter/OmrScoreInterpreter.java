@@ -203,6 +203,7 @@ final class OmrScoreInterpreter {
         }
         rawHeadComponents.addAll(wholeColumnEnds);
         var physicalSplitCache = new java.util.IdentityHashMap<Component, List<Component>>();
+        var crossedFlaggedHeads = new IdentityHashMap<Component, Integer>();
         var wideLedgerThirdHeads = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         boolean sharedLedgerStorage = false;
         java.util.IdentityHashMap<Component, Component> exactStackOwners = null;
@@ -256,6 +257,13 @@ final class OmrScoreInterpreter {
                                 head.area(), head.left(), head.right(), head.top(), head.bottom(),
                                 head.x(), head.y())).toList();
                 }
+            }
+            var crossedPair = splitCrossedLeadAndFlag(labels, gray, annotationGray, width, height,
+                    original, exactSplit, rawHeadComponents, staffs);
+            if (!crossedPair.isEmpty()) {
+                exactSplit = crossedPair;
+                crossedFlaggedHeads.put(crossedPair.get(0), 1);
+                crossedFlaggedHeads.put(crossedPair.get(1), -1);
             }
             physicalSplitCache.put(original, exactSplit);
             boolean exactSplitOwnersCaptured = false;
@@ -2213,10 +2221,12 @@ final class OmrScoreInterpreter {
             BassLedgerQuarter ledgerQuarter = unpitched || physicalStaff == null || fadedLedgerBeamPeer != null
                     ? null : tiedBassLedgerQuarter(labels, gray, annotationGray, width, height,
                             head, physicalStaff, staff, staffs, heads);
+            int crossedFlaggedStem = crossedFlaggedHeads.getOrDefault(head, 0);
             int filledLedgerOctaveStep = 0;
             int fadedLowerLedgerStep = 0;
             int bareLowerChordSpaceStep = 0;
-            if (gray != null
+            if (crossedFlaggedStem == 0
+                    && gray != null
                     && physicalStaff != null
                     && (head.centerY < physicalStaff.top - physicalStaff.gap * ledgerClearance
                             || head.centerY
@@ -3423,6 +3433,11 @@ final class OmrScoreInterpreter {
                 beamCount = 1;
                 unbeamedDuration = 0;
             }
+            if (!unpitched && crossedFlaggedStem != 0) {
+                beamCount = 1;
+                augmentationDots = 0;
+                unbeamedDuration = 0;
+            }
             ScoreNoteEvent event =
                     new ScoreNoteEvent(
                                     measureIndex,
@@ -3441,6 +3456,7 @@ final class OmrScoreInterpreter {
                                             ? ScoreNoteEvent.Kind.UNPITCHED
                                             : ScoreNoteEvent.Kind.PITCHED)
                             .withStemDirection(unpitched ? crossStem[2]
+                                    : crossedFlaggedStem != 0 ? crossedFlaggedStem
                                     : fadedLedgerBeam || bareLowerChordSpaceStep != 0 ? -1
                                     : harmonicShaft != 0 ? harmonicShaft : provedHalfShaft);
             if (accidentalGraces.contains(head))
@@ -15864,6 +15880,71 @@ final class OmrScoreInterpreter {
      * A narrow raw-ink neck and opposing stems identify two touching filled voices. Split before
      * event decoding so each head retains its own position and duration.
      */
+    private static List<Component> splitCrossedLeadAndFlag(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component original, List<Component> split, List<Component> components,
+            List<Staff> staffs) {
+        if (!sameRaster(gray, raw) || gray == raw || split.size() > 2) return List.of();
+        Staff bass = nearestHeadStaff(staffs, original.maxY);
+        if (bass == null || bass.count != 2 || bass.index != 1) return List.of();
+        int staffIndex = staffs.indexOf(bass);
+        if (staffIndex < 1) return List.of();
+        Staff treble = staffs.get(staffIndex - 1);
+        float gap = bass.gap;
+        if (treble.count != 2 || treble.index != 0 || gap < 12 || gap > 26
+                || original.centerY < bass.top - gap * 3.5f
+                || original.centerY > bass.top + gap * 1.8f) return List.of();
+        Component lead, flagged;
+        if (split.size() == 2) {
+            lead = split.get(0);
+            flagged = split.get(1);
+            if (flagged.centerY - lead.centerY < gap * .82f
+                    || flagged.centerY - lead.centerY > gap * 1.18f
+                    || Math.abs(lead.centerX - flagged.centerX) > gap * .20f) return List.of();
+        } else {
+            float spanX = original.maxX - original.minX + 1;
+            float spanY = original.maxY - original.minY + 1;
+            if (spanX < gap * 1.72f || spanX > gap * 2.24f
+                    || spanY < gap * 1.35f || spanY > gap * 1.82f) return List.of();
+            int splitX = (original.minX + original.maxX) / 2;
+            lead = horizontalHeadSlice(labels, width, original, original.minX, splitX);
+            flagged = horizontalHeadSlice(labels, width, original, splitX + 1, original.maxX);
+            if (lead == null || flagged == null || flagged.centerX - lead.centerX < gap * .74f
+                    || flagged.centerY - lead.centerY < gap * .33f
+                    || flagged.centerY - lead.centerY > gap * .67f) return List.of();
+        }
+        if (!plausibleHead(lead, gap) || !plausibleHead(flagged, gap)) return List.of();
+        for (byte[] ink : new byte[][] {gray, raw}) {
+            if (!FilledSparseBeamHead.completeInterior(ink, width, height, lead.centerX, lead.centerY, gap)
+                    || !FilledSparseBeamHead.completeInterior(ink, width, height, flagged.centerX, flagged.centerY, gap))
+                return List.of();
+            var stem = PairedTremoloInk.stem(ink, width, height, flagged.centerX, flagged.centerY, gap, -1);
+            if (stem == null || !hasCurvedFlag(labels, ink, width, height, flagged, gap,
+                    stem.x(), stem.endY(), false)) return List.of();
+        }
+        Component first = crossedLeadFollower(components, treble, lead, lead, gap);
+        if (first == null) return List.of();
+        Component second = crossedLeadFollower(components, treble, lead, first, gap);
+        if (second == null || !RepeatedBeamedTriplets.closedCrossedLead(gray, raw, width, height, gap,
+                lead.centerX, lead.centerY, first.centerX, first.centerY, second.centerX, second.centerY))
+            return List.of();
+        return List.of(lead, flagged);
+    }
+
+    private static Component crossedLeadFollower(List<Component> components, Staff treble,
+            Component lead, Component preceding, float gap) {
+        Component next = null;
+        for (var head : components) {
+            float dx = head.centerX - preceding.centerX;
+            if (dx < gap * 1.35f || dx > gap * 3.45f
+                    || lead.centerY - head.centerY < gap * 2.1f
+                    || head.centerY < treble.top - gap * 2.5f
+                    || head.centerY > treble.bottom + gap * 2.4f
+                    || !plausibleHead(head, gap)) continue;
+            if (next == null || head.centerX < next.centerX) next = head;
+        }
+        return next;
+    }
+
     private static List<Component> splitTouchingFilledVoices(
             byte[] labels, byte[] gray, int width, int height, Component head, Staff staff) {
         if (gray == null || staff == null) return List.of();
