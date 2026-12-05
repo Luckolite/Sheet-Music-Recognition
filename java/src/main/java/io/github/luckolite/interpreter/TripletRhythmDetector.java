@@ -3248,7 +3248,8 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                             * width;
             float candidateY = candidate.pageY() * height;
             if (candidate.staffCount() == 1 && candidate.stemDirection() == 0
-                    && candidate.unbeamedDurationBeats() < ScoreNoteEvent.DURATION_HALF
+                    && (candidate.unbeamedDurationBeats() < ScoreNoteEvent.DURATION_HALF
+                            || candidate.unbeamedDurationBeats() == ScoreNoteEvent.DURATION_WHOLE)
                     && (candidate.staffStep() < 0 || candidate.staffStep() > 8)
                     && bracketDigitAlias(gray, width, height, candidateX, candidateY, gap)
                     && (source == gray || bracketDigitAlias(source, width, height, candidateX, candidateY, gap))) {

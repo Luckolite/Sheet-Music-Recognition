@@ -24,6 +24,18 @@ public class DetachedBracketNumeralHeadTest {
     }
 
     @Test
+    public void openBowlOfBracketNumeralDoesNotBecomeAWholeNote() {
+        var hollowAlias = new ScoreNoteEvent(0, .3125f, -3, 0, 1, 161f / H,
+                false, 0, 0, 2, ScoreNoteEvent.DURATION_WHOLE, 1);
+        var candidates = List.of(LEFT, hollowAlias, RIGHT);
+        byte[] ink = bracket(true);
+        assertEquals(List.of(LEFT, RIGHT), TripletRhythmDetector.withoutNumeralHeads(
+                candidates, BracketOwnedEarlyNumeralTest.BARS, ink, ink.clone(), W, H));
+        assertEquals(candidates, TripletRhythmDetector.withoutNumeralHeads(
+                candidates, BracketOwnedEarlyNumeralTest.BARS, ink, bracket(false), W, H));
+    }
+
+    @Test
     public void detachedThreeWithoutBothSourceBracketArmsDoesNotClaimAHead() {
         assertEquals(NOTES, decode(bracket(true), bracket(false)));
     }

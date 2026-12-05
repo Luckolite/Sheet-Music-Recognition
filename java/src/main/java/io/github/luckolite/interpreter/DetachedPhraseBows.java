@@ -8,9 +8,12 @@ import java.util.*;
 final class DetachedPhraseBows {
     private record Stroke(PrintedSlurContours.Bow bow, float error) {}
 
-    private static final int[] LEVELS = {110, 135, 85, 156, 56};
-    private static final int[] SHOULDER_LEVELS = {76, 95, 103, 47};
+    private static final int[] LEVELS = {110, 135, 85, 156};
+    private static final int[] FAINT_LEVELS = {56};
+    private static final int[] SHOULDER_LEVELS = {76, 95, 103};
+    private static final int[] FAINT_SHOULDER_LEVELS = {47};
     private static final int[] CHORD_LEVELS = {103};
+    private static final int[] CORE_LEVELS = {95, 76, 56};
     private static final int KEEP_SPLIT_COLUMNS = 0;
     private static final int CHORD_SPLIT_COLUMN = 1;
     private static final int LIMIT = 4;
@@ -82,23 +85,30 @@ final class DetachedPhraseBows {
                         if (occupied.contains(owners)) continue;
                         long pixels = (long) Math.ceil(separation + 1.7f * gap + 2)
                                 * (long) Math.ceil(Math.abs(first.y() - last.y()) + 4 * gap + 2);
-                        budget -= pixels * LEVELS.length * 2;
+                        budget -= pixels * (LEVELS.length + FAINT_LEVELS.length) * 2;
                         if (budget < 0) return previous;
                         var bow = wideChordBow
                                 ? agreeChordCore(raw, gray, width, height, frame.track(), first, last, gap, side)
-                                : agree(raw, gray, width, height, frame.track(), first, last, gap, side);
+                                : agree(raw, gray, width, height, frame.track(), first, last, gap, side, LEVELS);
+                        // Faint components can fragment a clear arc. Use them only after the regular fit fails.
+                        if (bow == null && !wideChordBow)
+                            bow = agree(raw, gray, width, height, frame.track(), first, last, gap, side, FAINT_LEVELS);
                         if (bow == null && clippedShoulder) {
                             boolean gracePair = first.grace() && !last.grace() && j == i + 2
                                     && heads.get(i + 1).grace();
-                            if (!first.grace() || gracePair)
+                            if (!first.grace() || gracePair) {
                                 bow = agreeShoulders(raw, gray, width, height, frame.track(),
-                                        first, last, gap, side, gracePair);
+                                        first, last, gap, side, gracePair, SHOULDER_LEVELS);
+                                if (bow == null)
+                                    bow = agreeShoulders(raw, gray, width, height, frame.track(),
+                                            first, last, gap, side, gracePair, FAINT_SHOULDER_LEVELS);
+                            }
                         }
                         if (bow == null && (j >= i + 2 || separation >= gap * 4)
                                 && !wideChordBow && !first.grace() && !last.grace()
                                 && (separation >= gap * 4.5f || Math.abs(first.y() - last.y()) >= gap * .80f)
-                                && coreBudget >= pixels * 6) {
-                            coreBudget -= pixels * 6;
+                                && coreBudget >= pixels * CORE_LEVELS.length * 2) {
+                            coreBudget -= pixels * CORE_LEVELS.length * 2;
                             bow = agreeOnCurveCore(raw, gray, width, height, frame.track(),
                                     first, last, gap, side, clippedShoulder ? 3 : 0);
                         }
@@ -132,10 +142,10 @@ final class DetachedPhraseBows {
 
     private static PrintedSlurContours.Bow agree(byte[] raw, byte[] gray, int width, int height,
             StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
-            float gap, int side) {
-        var original = read(raw, width, height, track, first, last, gap, side);
+            float gap, int side, int[] levels) {
+        var original = read(raw, width, height, track, first, last, gap, side, levels, KEEP_SPLIT_COLUMNS);
         if (original.isEmpty()) return null;
-        var prepared = read(gray, width, height, track, first, last, gap, side);
+        var prepared = read(gray, width, height, track, first, last, gap, side, levels, KEEP_SPLIT_COLUMNS);
         var ordinary = agreedStroke(original, prepared, gap, false);
         return ordinary != null ? ordinary : agreedStroke(original, prepared, gap, true);
     }
@@ -158,7 +168,7 @@ final class DetachedPhraseBows {
             StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
             float gap, int side, int trim) {
         float cropGap = (float) Math.ceil(gap * 2) * .5f;
-        for (int level : new int[] {95, 76, 56}) {
+        for (int level : CORE_LEVELS) {
             int[] cutoff = {level};
             var original = read(raw, width, height, track, first, last, cropGap, side, cutoff, trim);
             var prepared = read(gray, width, height, track, first, last, cropGap, side, cutoff, trim);
@@ -183,11 +193,6 @@ final class DetachedPhraseBows {
             if (Math.abs(yAt(a, x) - yAt(b, x)) > gap * .13f) return false;
         }
         return true;
-    }
-
-    private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,
-            PrintedSlurOwners.Location first, PrintedSlurOwners.Location last, float gap, int side) {
-        return read(gray, width, height, track, first, last, gap, side, LEVELS, KEEP_SPLIT_COLUMNS);
     }
 
     private static boolean chordAtFirst(List<? extends PrintedSlurOwners.Location> heads,
@@ -218,13 +223,13 @@ final class DetachedPhraseBows {
     /** A sloped tip can span tall columns or touch an independently drawn staff rule. */
     private static PrintedSlurContours.Bow agreeShoulders(byte[] raw, byte[] gray, int width, int height,
             StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
-            float gap, int side, boolean gracePair) {
+            float gap, int side, boolean gracePair, int[] levels) {
         if (last.x() - first.x() > gap * 4.2f
                 || !gracePair && Math.abs(first.y() - last.y()) < gap * .80f) return null;
         int trim = gracePair ? 6 : 3;
-        var a = read(raw, width, height, track, first, last, gap, side, SHOULDER_LEVELS, trim);
+        var a = read(raw, width, height, track, first, last, gap, side, levels, trim);
         if (a.isEmpty()) return null;
-        var b = read(gray, width, height, track, first, last, gap, side, SHOULDER_LEVELS, trim);
+        var b = read(gray, width, height, track, first, last, gap, side, levels, trim);
         Stroke found = null;
         for (var stroke : b) {
             if (stroke.error() > .057f || a.stream().noneMatch(other ->
