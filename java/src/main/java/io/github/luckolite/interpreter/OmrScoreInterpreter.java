@@ -4700,7 +4700,9 @@ final class OmrScoreInterpreter {
             int upBeams = detectBeamCount(labels, gray, width, height, h, frame, false, false, up);
             int downBeams =
                     detectBeamCount(labels, gray, width, height, h, frame, false, false, down);
-            if (upBeams != n.beamCount() && downBeams != n.beamCount()) continue;
+            boolean missingInclinedShaft = upBeams == 0 && downBeams == 0 && n.beamCount() == 1
+                    && voiceSource != gray;
+            if (!missingInclinedShaft && upBeams != n.beamCount() && downBeams != n.beamCount()) continue;
             // A single rail on each side can come from overlapping adjacent beamed notes.
             // Require independent pairs of rails when neither shaft has a free tip.
             if (Math.min(upBeams, downBeams) == 1) continue;
@@ -4708,6 +4710,18 @@ final class OmrScoreInterpreter {
                     : directionalVoiceShaft(voiceSource, width, height, h, gap, -1);
             int[] rawDown = voiceSource == gray ? down
                     : directionalVoiceShaft(voiceSource, width, height, h, gap, 1);
+            boolean rescuedInclinedUpstem = missingInclinedShaft && rawUp != null && rawDown != null
+                    && sharedBeamTouchesHead(voiceSource, width, height, h, frame, gap, rawUp)
+                    && sharedUpstemReachesBeam(gray, width, height, h, frame, gap, up, rawUp)
+                    && detectBeamCount(labels, gray, width, height, h, frame, false, false, rawUp) == 1
+                    && bareVoiceTipBelowRule(gray, width, height, frame, gap, down)
+                    && narrowFadingVoiceTip(voiceSource, width, height, h, gap, rawDown);
+            if (rescuedInclinedUpstem) {
+                up = rawUp;
+                upBeams = 1;
+            } else if (missingInclinedShaft) {
+                continue;
+            }
             if (!corroboratesVoiceShaft(up, rawUp, gap) || !corroboratesVoiceShaft(down, rawDown, gap)
                     || voiceSource != gray
                             && (upBeams != detectBeamCount(labels, voiceSource, width, height, h, frame,
@@ -4721,6 +4735,7 @@ final class OmrScoreInterpreter {
                 continue;
             if (downBeams == 0 && (!bareVoiceTip(gray, width, height, h, gap, down)
                             || voiceSource != gray && !bareVoiceTip(voiceSource, width, height, h, gap, rawDown))
+                    && !rescuedInclinedUpstem
                     && !(upBeams == 1 && voiceSource != gray
                             && sharedBeamTouchesHead(gray, width, height, h, frame, gap, up)
                             && sharedBeamTouchesHead(voiceSource, width, height, h, frame, gap, rawUp)
@@ -4731,7 +4746,7 @@ final class OmrScoreInterpreter {
                 int[] rawBeamed = upBeams > 0 ? rawUp : rawDown;
                 // A rule can connect a filled head to the shaft of a neighboring chord.
                 // Only exclude that borrowed beam when neither raster shows head contact.
-                if (!sharedBeamTouchesHead(gray, width, height, h, frame, gap, beamed)
+                if (!rescuedInclinedUpstem && !sharedBeamTouchesHead(gray, width, height, h, frame, gap, beamed)
                         && (voiceSource == gray
                                 || !sharedBeamTouchesHead(voiceSource, width, height, h, frame, gap, rawBeamed))
                         && anotherHeadOwnsVoiceShaft(joined, printed, gap, beamed, false)) continue;
@@ -5413,6 +5428,59 @@ final class OmrScoreInterpreter {
         for (int i = 1; i <= cap; i++)
             if ((gray[(y + direction * i) * width + x] & 255) < 175) return false;
         return true;
+    }
+
+    /** A long upstem may move across columns before reaching the beam in prepared ink. */
+    private static boolean sharedUpstemReachesBeam(byte[] gray, int width, int height,
+            Component head, Staff staff, float gap, int[] near, int[] attached) {
+        if (near == null || attached == null || gap < 12 || gap > 28
+                || near[2] != -1 || attached[2] != -1 || near[1] - attached[1] < gap * 1.4f
+                || head.centerY - attached[1] < gap * 4.6f || head.centerY - attached[1] > gap * 7.3f
+                || Math.abs(near[0] - attached[0]) > gap * .23f
+                || !sharedBeamTouchesHead(gray, width, height, head, staff, gap, near))
+            return false;
+        int start = head.minY, end = attached[1];
+        if (start >= height || end < 0 || start <= end) return false;
+        int blanks = 0, resolved = 0;
+        for (int y = end; y <= start; y++) {
+            float fraction = (start - y) / (float) (start - end);
+            int x = Math.round(near[0] + fraction * (attached[0] - near[0]));
+            if (x < 2 || x + 2 >= width) return false;
+            int at = y * width + x;
+            boolean ink = inclinedShaftPixel(gray, at)
+                    || (gray[at - 2] & 255) < 155 || (gray[at + 2] & 255) < 155;
+            if (!ink) {
+                if (++blanks > 2) return false;
+            } else {
+                blanks = 0;
+                resolved++;
+            }
+        }
+        return resolved >= (start - end + 1) * .96f;
+    }
+
+    /** A bare stem can end just under an inclined bottom rule that obscures its taper. */
+    private static boolean bareVoiceTipBelowRule(byte[] gray, int width, int height,
+            Staff staff, float gap, int[] shaft) {
+        int x = shaft[0], tip = shaft[1];
+        var rules = PrintedDirectionStaff.printedRules(gray, width, height, x, staff.bottom, gap);
+        if (rules == null || tip - rules[0] < gap * .22f || tip - rules[0] > gap * .59f) return false;
+        int first = Math.round(rules[0] + gap * .20f);
+        int end = tip + Math.round(gap * .38f);
+        int reach = Math.round(gap * .75f), outside = Math.max(3, Math.round(gap * .31f));
+        if (first < 0 || end >= height || x - reach < 0 || x + reach >= width) return false;
+        int narrow = 0, last = -1;
+        for (int y = first; y <= end; y++) {
+            int at = y * width + x;
+            for (int dx = outside; dx <= reach; dx++)
+                if ((gray[at - dx] & 255) < 150 || (gray[at + dx] & 255) < 150) return false;
+            if (inclinedShaftPixel(gray, at)) {
+                narrow++;
+                last = y;
+            }
+        }
+        return narrow >= Math.max(3, Math.round(gap * .18f)) && last >= tip - Math.round(gap * .13f)
+                && last <= tip + Math.round(gap * .10f);
     }
 
     /** Prove a tapered free downstem where a staff rule or pale pixels obscure its last rows. */

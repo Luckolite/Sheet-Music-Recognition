@@ -605,6 +605,28 @@ final class ScoreRhythmGeometry {
                 && lastSpatial >= written + grid * .75;
     }
 
+    /** Regularly spaced thirty-seconds use their local pulse, even if the bar reads short. */
+    static double denseBeamPositionPerBeat(List<RhythmGroup> groups, double[] durations) {
+        int count = groups.size() - 1;
+        if (count < 12 || leadingRest(groups) != 0) return Double.NaN;
+        double[] spacing = new double[count - 1];
+        for (int i = 0; i < count; i++) {
+            var group = groups.get(i);
+            if (group.beamCount() != 3 || group.writtenDuration() != .125
+                    || durations[i] != .125 || followingRest(group) != 0) return Double.NaN;
+            if (i > 0) spacing[i - 1] = group.position - groups.get(i - 1).position;
+        }
+        java.util.Arrays.sort(spacing);
+        double ordinary = spacing[spacing.length / 2];
+        if (!(ordinary > 0)) return Double.NaN;
+        // Larger gaps remain visible to the local missing-slot inference, but they
+        // cannot spread every intact interval evenly across the inferred meter.
+        int regular = 0;
+        for (double gap : spacing)
+            if (gap >= .72 * ordinary && gap <= 1.45 * ordinary) regular++;
+        return regular >= spacing.length * .80 ? ordinary / .125 : Double.NaN;
+    }
+
     /** Learns this engraved measure's ordinary horizontal space per written beat. The lower
      * quartile ignores deliberately enlarged rest gaps and makes the estimate independent of the
      * absolute measure width chosen by the publisher. */
