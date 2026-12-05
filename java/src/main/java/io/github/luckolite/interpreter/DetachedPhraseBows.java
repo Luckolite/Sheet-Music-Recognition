@@ -8,8 +8,8 @@ import java.util.*;
 final class DetachedPhraseBows {
     private record Stroke(PrintedSlurContours.Bow bow, float error) {}
 
-    private static final int[] LEVELS = {110, 135, 85, 156};
-    private static final int[] SHOULDER_LEVELS = {76, 95, 103};
+    private static final int[] LEVELS = {110, 135, 85, 156, 56};
+    private static final int[] SHOULDER_LEVELS = {76, 95, 103, 47};
     private static final int[] CHORD_LEVELS = {103};
     private static final int KEEP_SPLIT_COLUMNS = 0;
     private static final int CHORD_SPLIT_COLUMN = 1;
@@ -18,6 +18,7 @@ final class DetachedPhraseBows {
 
     private static final int COLUMN_LOOKAHEAD = 4;
     private static final long PIXEL_BUDGET = 192_000_000L;
+    private static final long CORE_AGREEMENT_BUDGET = 48_000_000L;
     private record Owners(int first, int last, boolean above) {}
 
     static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
@@ -41,7 +42,7 @@ final class DetachedPhraseBows {
         var candidates = new ArrayList<>(current.candidates());
         var statuses = new EnumMap<PrintedSlurOwners.Status, Integer>(PrintedSlurOwners.Status.class);
         statuses.putAll(previous.statuses());
-        long budget = PIXEL_BUDGET;
+        long budget = PIXEL_BUDGET, coreBudget = CORE_AGREEMENT_BUDGET;
         long[] crossBarBudget = {CrossBarPhraseBows.PIXEL_BUDGET};
         for (var frame : frames) {
             if (!measures.isEmpty() && crossBarBudget[0] > 0) {
@@ -93,6 +94,13 @@ final class DetachedPhraseBows {
                                 bow = agreeShoulders(raw, gray, width, height, frame.track(),
                                         first, last, gap, side, gracePair);
                         }
+                        if (bow == null && j >= i + 2 && !wideChordBow && !first.grace() && !last.grace()
+                                && (separation >= gap * 4.5f || Math.abs(first.y() - last.y()) >= gap * .80f)
+                                && coreBudget >= pixels * 4) {
+                            coreBudget -= pixels * 4;
+                            bow = agreeOnCurveCore(raw, gray, width, height, frame.track(),
+                                    first, last, gap, side, clippedShoulder ? 3 : 0);
+                        }
                         if (bow == null) continue;
                         var binding = PrintedSlurOwners.bindPixelCells(
                                 "printed-page-" + page + "-detached-" + first.owner() + "-"
@@ -142,6 +150,38 @@ final class DetachedPhraseBows {
             if (chosen == null || hit.error() < chosen.error()) chosen = hit;
         }
         return chosen == null ? null : chosen.bow();
+    }
+
+    /** Corrected paper may join a tip to a rule while leaving the curved interior unchanged. */
+    private static PrintedSlurContours.Bow agreeOnCurveCore(byte[] raw, byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedSlurOwners.Location first, PrintedSlurOwners.Location last,
+            float gap, int side, int trim) {
+        float cropGap = (float) Math.ceil(gap * 2) * .5f;
+        for (int level : new int[] {95, 76}) {
+            int[] cutoff = {level};
+            var original = read(raw, width, height, track, first, last, cropGap, side, cutoff, trim);
+            var prepared = read(gray, width, height, track, first, last, cropGap, side, cutoff, trim);
+            if (original.size() != 1 || prepared.size() != 1
+                    || original.get(0).error() > .057f || prepared.get(0).error() > .057f) continue;
+            var a = original.get(0).bow();
+            var b = prepared.get(0).bow();
+            if (singleCore(a, b, gap)) return a;
+        }
+        return null;
+    }
+
+    private static boolean singleCore(PrintedSlurContours.Bow a, PrintedSlurContours.Bow b, float gap) {
+        if (a.above() != b.above() || Math.abs(a.start().x() - b.start().x()) > gap * .40f
+                || Math.abs(a.end().x() - b.end().x()) > gap * .40f
+                || Math.abs(a.start().y() - b.start().y()) > gap * .49f
+                || Math.abs(a.end().y() - b.end().y()) > gap * .49f) return false;
+        int left = Math.max(a.start().x(), b.start().x()), right = Math.min(a.end().x(), b.end().x());
+        if (right - left < gap * 1.5f) return false;
+        for (int i = 2; i <= 6; i++) {
+            int x = left + (right - left) * i / 8;
+            if (Math.abs(yAt(a, x) - yAt(b, x)) > gap * .13f) return false;
+        }
+        return true;
     }
 
     private static List<Stroke> read(byte[] gray, int width, int height, StaffPitchTrack track,

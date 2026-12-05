@@ -86,7 +86,7 @@ final class HookedQuarterEighth {
                 away[offset] = Math.max(away[offset], -stem * (y - arm.top));
                 if (Math.abs(x - outer) <= inside) hookRows.set(y - arm.top);
             }
-            if (hookRows.cardinality() >= h * .74f && alignedRail(away, gap)) {
+            if (hookRows.cardinality() >= Math.round(h * .74f) && alignedRail(away, gap)) {
                 int innerEdge = left ? w - 2 : 1;
                 if (away[innerEdge] == Integer.MIN_VALUE) continue;
                 return new Arm(arm, outer, arm.top - stem * away[innerEdge]);

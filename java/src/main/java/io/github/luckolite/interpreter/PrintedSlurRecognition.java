@@ -255,6 +255,8 @@ final class PrintedSlurRecognition {
             var extra = PrintedSlurFrames.prepareSupplemental(gray, width, height, staffs,
                     score.notes(), heads, prepared, score.measures());
             frames.addAll(extra.frames());
+            frames.addAll(PrintedSlurFrames.proveDetachedStaffs(
+                    raw, gray, width, height, staffs, score.notes(), heads, prepared));
         }
         var withDetached = DetachedPhraseBows.add(
                 captured, page, frames, score.notes(), raw, gray, width, height, score.measures());

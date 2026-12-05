@@ -48,7 +48,9 @@ final class OverlappingTripletChordClock {
             rests.get(i).sort(Comparator.comparingDouble(ScoreRestEvent::positionInMeasure));
             if (!closesBar(row, rests.get(i))) continue;
             float gap = (bar.bottom() - bar.top()) * height / 8.2f;
-            if (!provesGeometry(raw, gray, width, height, bar, row, gap)) continue;
+            // The measure rectangle and the staff rails can quantize to different rows.
+            if (!provesGeometry(raw, gray, width, height, bar, row, gap)
+                    && !provesGeometry(raw, gray, width, height, bar, row, gap - .25f)) continue;
             var updated = rejoin(beams, owners.subList(4, 10));
             if (updated == beams || updated.equals(beams)
                     && row.get(5).beamCount() == 1 && row.get(5).tupletDivisor() == 3

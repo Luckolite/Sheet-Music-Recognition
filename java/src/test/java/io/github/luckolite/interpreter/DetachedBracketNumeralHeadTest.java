@@ -28,6 +28,17 @@ public class DetachedBracketNumeralHeadTest {
         assertEquals(NOTES, decode(bracket(true), bracket(false)));
     }
 
+    @Test
+    public void printedThreeCanBeMistakenForTheNearestLedgerHead() {
+        var leading = LEFT.withStemDirection(1);
+        var following = RIGHT.withStemDirection(1);
+        var nearStaff = new ScoreNoteEvent(0, .3125f, -1, 0, 1, 161f / H, false, 0, 1, 2, 0, 1);
+        var candidates = List.of(leading, nearStaff, following);
+        byte[] ink = bracket(true);
+        assertEquals(List.of(leading, following), TripletRhythmDetector.withoutNumeralHeads(
+                candidates, BracketOwnedEarlyNumeralTest.BARS, ink, ink.clone(), W, H));
+    }
+
     private static List<ScoreNoteEvent> decode(byte[] prepared, byte[] source) {
         return TripletRhythmDetector.withoutNumeralHeads(
                 NOTES, BracketOwnedEarlyNumeralTest.BARS, prepared, source, W, H);

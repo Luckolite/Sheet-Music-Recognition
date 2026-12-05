@@ -47,11 +47,14 @@ final class PrintedLocalAccidentalInk {
                 case ScoreNoteEvent.ACCIDENTAL_SHARP ->
                         agree(raw, gray, width, height, x, y, gap, clearance, 1.95f, .86f, sign)
                         || agree(raw, gray, width, height, x, y, gap, clearance, 2.25f, 1.05f, sign)
+                        || note.tiedFromPrevious() && agree(raw, gray, width, height, x, y, gap,
+                                clearance, 1.65f, .95f, sign)
                         || afterGrace && agree(raw, gray, width, height, x, y, gap * .85f, clearance,
                                 2.05f, .70f, sign);
                 case ScoreNoteEvent.ACCIDENTAL_NATURAL ->
                         agree(raw, gray, width, height, x, y, gap, clearance, 1.95f, 1.05f, sign)
-                        || agree(raw, gray, width, height, x, y, gap, clearance, 2.55f, .86f, sign);
+                        || agree(raw, gray, width, height, x, y, gap, clearance, 2.55f, .86f, sign)
+                        || agree(raw, gray, width, height, x, y, gap, clearance, 1.75f, 1.08f, sign);
                 case ScoreNoteEvent.ACCIDENTAL_FLAT ->
                         agree(raw, gray, width, height, x, y, gap, clearance, 2.65f, .70f, sign)
                         || agree(raw, gray, width, height, x, y, gap, clearance, 1.95f, .70f, sign);

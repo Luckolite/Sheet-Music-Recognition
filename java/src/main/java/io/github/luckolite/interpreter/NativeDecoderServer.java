@@ -92,13 +92,16 @@ public final class NativeDecoderServer {
                 request = NativeDecoderWire.readRequest(body);
             }
             long started = System.nanoTime();
-            if (request.operation() == NativeDecoderWire.GEOMETRY) {
+            if (NativeDecoderWire.isGeometry(request.operation())) {
                 var geometry =
                         NativeDecoderStages.geometry(
                                 request.labels(),
                                 request.gray(),
+                                request.annotationGray(),
                                 request.width(),
-                                request.height());
+                                request.height(),
+                                null,
+                                null);
                 NativeDecoderWire.packet(
                         out, data -> NativeDecoderWire.writeGeometry(data, geometry));
                 awaitClientClose(in);

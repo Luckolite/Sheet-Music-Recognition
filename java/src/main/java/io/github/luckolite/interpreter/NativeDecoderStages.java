@@ -29,7 +29,12 @@ public final class NativeDecoderStages {
             int height,
             SelectedMeasureOrigins origins,
             Consumer<MeasureRegion> onProvisionalMeasure) {
-        var systems = OmrMeasurePostProcessor.detectSystems(labels, gray, width, height, origins);
+        return geometry(labels, gray, gray, width, height, origins, onProvisionalMeasure);
+    }
+
+    public static Geometry geometry(byte[] labels, byte[] gray, byte[] source, int width, int height,
+            SelectedMeasureOrigins origins, Consumer<MeasureRegion> onProvisionalMeasure) {
+        var systems = OmrMeasurePostProcessor.detectSystems(labels, gray, source, width, height, origins);
         boolean incompleteStaffs = origins != null && origins.incomplete();
         var raw = systems.measures(labels, origins, onProvisionalMeasure);
         byte[] prepared =
@@ -40,7 +45,8 @@ public final class NativeDecoderStages {
                 if (origins != null) origins.reframeMeasures(incompleteStaffs);
                 raw = systems.measures(prepared, origins);
             } else {
-                raw = OmrMeasurePostProcessor.process(textGeometry, gray, width, height, prepared, origins);
+                raw = OmrMeasurePostProcessor.detectSystems(textGeometry, gray, source, width, height, origins)
+                        .measures(prepared, origins);
             }
         }
         if (origins != null) origins.prepared(prepared);

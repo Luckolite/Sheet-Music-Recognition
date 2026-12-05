@@ -65,11 +65,19 @@ final class OmrMeasurePostProcessor {
 
     static StaffSystems detectSystems(
             byte[] labels, byte[] gray, int width, int height, SelectedMeasureOrigins origins) {
+        return detectSystems(labels, gray, gray, width, height, origins);
+    }
+
+    static StaffSystems detectSystems(
+            byte[] labels, byte[] gray, byte[] source, int width, int height,
+            SelectedMeasureOrigins origins) {
         if (labels == null || width <= 0 || height <= 0 || labels.length != width * height)
             return new StaffSystems(List.of(), null, width, height);
         if (gray != null && gray.length != labels.length) gray = null;
         if (origins != null) origins.begin(labels, gray, width, height);
         List<StaffRun> staffs = findStaffs(labels, gray, width, height, origins);
+        if (source != gray && source != null && source.length == labels.length)
+            removeExteriorArtworkStaffs(staffs, gray, source, width, height);
         if (staffs.isEmpty()) return new StaffSystems(List.of(), gray, width, height);
         if (gray != null && staffs.size() > 1) {
             byte[] raster = gray;
@@ -85,6 +93,47 @@ final class OmrMeasurePostProcessor {
                 if (isUpperOssia(systems.get(i), systems.get(i + 1), labels, width, height))
                     systems.remove(i);
         return new StaffSystems(systems, gray, width, height);
+    }
+
+    /** Paper correction can lighten image texture enough to admit unsupported edge rows. */
+    private static void removeExteriorArtworkStaffs(
+            List<StaffRun> staffs, byte[] prepared, byte[] original, int width, int height) {
+        if (staffs.size() < 4 || prepared == null) return;
+        int first = Integer.MAX_VALUE, last = Integer.MIN_VALUE, printed = 0;
+        for (var staff : staffs) {
+            if (!hasPrintedStaff(original, width, height, staff)) continue;
+            first = Math.min(first, staff.top);
+            last = Math.max(last, staff.bottom);
+            printed++;
+        }
+        if (printed < 3) return;
+        final int firstPrinted = first, lastPrinted = last;
+        staffs.removeIf(staff -> {
+            if (staff.bottom >= firstPrinted && staff.top <= lastPrinted) return false;
+            PrintedStaffAdmission.Rules rules = (line, x) -> {
+                if (staff.track != null) {
+                    float[] at = staff.track.at(x);
+                    return at[0] - (4 - line) * at[1];
+                }
+                return staff.top + line * staff.gap + staff.slope * (x - width * .5f);
+            };
+            var source = PrintedStaffAdmission.evidence(
+                    original, width, height, staff.left, staff.right, staff.gap, rules);
+            if (source.admitted()) return false;
+            var corrected = PrintedStaffAdmission.railEvidence(
+                    prepared, width, height, staff.left, staff.right, staff.gap, rules);
+            return !corrected.printed();
+        });
+    }
+
+    private static boolean hasPrintedStaff(byte[] gray, int width, int height, StaffRun staff) {
+        int supported = 0;
+        for (int sample = 1; sample <= 5; sample++) {
+            int x = staff.left + (staff.right - staff.left) * sample / 6;
+            if (horizontalStaffBeside(gray, width, height, x, staff.top,
+                    staff.gap, staff.slope, staff.track) && ++supported >= 2) return true;
+        }
+        return false;
     }
 
     /** Several reduced lanes can begin together over the same printed, left-margin bracket. */

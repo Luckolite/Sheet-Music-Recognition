@@ -26,7 +26,7 @@ final class ShortDownstemGrace {
         var original = direction > 0 ? reflect(source, width, height, x, y, gap) : null;
         var prepared = direction > 0 ? reflect(normalized, width, height, x, y, gap) : null;
         if (direction > 0 && (original == null || prepared == null)) return false;
-        int left = Math.round(x + gap * (direction > 0 ? -.63f : .24f));
+        int left = direction > 0 ? Math.round(x - gap * .63f) : (int) Math.floor(x + gap * .24f);
         int right = Math.round(x + gap * (direction > 0 ? -.26f : .75f));
         int single = 0, multiple = 0;
         boolean agrees = false;
@@ -34,9 +34,9 @@ final class ShortDownstemGrace {
             int a = 0, b = 0;
             if (shortStroke(source, width, height, stem, y, gap, direction)
                     && shortStroke(normalized, width, height, stem, y, gap, direction)) {
-                a = original == null ? SlashedGraceFlagInk.count(source, width, height, x, y, stem, gap)
+                a = original == null ? upFlag(source, width, height, x, y, stem, gap)
                         : original.count(x, y, stem, gap);
-                b = prepared == null ? SlashedGraceFlagInk.count(normalized, width, height, x, y, stem, gap)
+                b = prepared == null ? upFlag(normalized, width, height, x, y, stem, gap)
                         : prepared.count(x, y, stem, gap);
             }
             single = a == 1 && b == 1 ? single + 1 : 0;
@@ -68,12 +68,20 @@ final class ShortDownstemGrace {
 
     static boolean provesUpstem(byte[] gray, int width, int height, float x, float y, float gap) {
         if (gap < 8 || gap > 30) return false;
-        for (int stem = Math.round(x + gap * .24f); stem <= Math.round(x + gap * .75f); stem++) {
+        for (int stem = (int) Math.floor(x + gap * .24f); stem <= Math.round(x + gap * .75f); stem++) {
             if (shortStroke(gray, width, height, stem, y, gap, -1)
-                    && SlashedGraceFlagInk.count(gray, width, height, x, y, stem, gap) == 1)
+                    && upFlag(gray, width, height, x, y, stem, gap) == 1)
                 return true;
         }
         return false;
+    }
+
+    private static int upFlag(byte[] gray, int width, int height, float x, float y, int stem, float gap) {
+        int physical = SlashedGraceFlagInk.count(gray, width, height, x, y, stem, gap);
+        if (physical != 0) return physical;
+        // The adjacent inner edge can expose the returning flag when antialiasing moves
+        // its first independent column. The caller already proved this printed shaft.
+        return SlashedGraceFlagInk.count(gray, width, height, x, y, stem - 1, gap) == 1 ? 1 : 0;
     }
 
     private static boolean shortStroke(byte[] gray, int w, int h, int x, float y, float gap, int direction) {

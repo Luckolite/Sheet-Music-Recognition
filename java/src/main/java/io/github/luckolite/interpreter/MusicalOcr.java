@@ -56,7 +56,7 @@ public final class MusicalOcr {
             List<MeasureRegion> measures,
             List<ScoreNoteEvent> notes)
             throws Exception {
-        return meterEvidence(labels, gray, width, height, measures, notes).changes();
+        return meterEvidence(labels, gray, width, height, measures, notes, List.of()).changes();
     }
 
     MeterEvidence meterEvidence(
@@ -65,7 +65,8 @@ public final class MusicalOcr {
             int width,
             int height,
             List<MeasureRegion> measures,
-            List<ScoreNoteEvent> notes)
+            List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests)
             throws Exception {
         var clockMeterSource =
                 AcceptedMeterHeaderBounds.source(labels, gray, width, height, measures);
@@ -115,6 +116,8 @@ public final class MusicalOcr {
                 if (excluded != null) clockMeterObservations.add(excluded);
                 continue;
             }
+            if (MeterCandidateSourcePolicy.ownedByRest(crop, measure, measures, rests, gray, width, height))
+                continue;
             var bound = meterWithBounds(gray, width, height, crop);
             MeterReading reading = bound.reading();
             clockMeterObservations.add(

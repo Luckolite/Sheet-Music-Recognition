@@ -61,6 +61,75 @@ final class PrintedSlurFrames {
                 legacy.unprovedStaffSlots(), measures);
     }
 
+    /** Rebuild an unbound staff from local five-rule observations in both source planes. */
+    static <T extends PrintedSlurOwners.Location> List<PrintedSlurPageCapture.Frame<T>> proveDetachedStaffs(
+            byte[] raw, byte[] gray, int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
+            List<ScoreNoteEvent> notes, List<T> heads, Result<?> prior) {
+        var frames = new ArrayList<PrintedSlurPageCapture.Frame<T>>();
+        for (int slot : prior.unprovedStaffSlots()) {
+            var staff = staffs.get(slot);
+            float gap = staff.gap();
+            if (staff.count() != 1 || gap < 7 || gap > 36) continue;
+            var local = heads.stream().filter(head -> prior.unboundOwners().contains(head.owner())
+                            && head.staffCount() == 1
+                            && Math.abs(head.y() - staff.bottom()
+                                    + notes.get(head.owner()).staffStep() * gap * .5f) <= gap * .65f)
+                    .sorted(Comparator.comparingDouble(PrintedSlurOwners.Location::x)).toList();
+            if (local.size() < 3) continue;
+            float begin = local.get(0).x(), end = local.get(local.size() - 1).x();
+            if (end - begin < gap * 4) continue;
+            var proof = new ArrayList<float[]>();
+            for (int i = 0; i <= 12; i++) {
+                float x = begin + (end - begin) * i / 12;
+                var sample = detachedStaffSample(raw, gray, width, height, staff, x);
+                if (sample == null && (i == 0 || i == 12)) {
+                    // A head or beam at a system edge can obscure one sampling column.
+                    float inset = Math.min(gap * .72f, (end - begin) / 24);
+                    sample = detachedStaffSample(raw, gray, width, height, staff, x + (i == 0 ? inset : -inset));
+                    if (sample == null)
+                        sample = detachedStaffSample(raw, gray, width, height, staff, x + (i == 0 ? -inset : inset));
+                    if (sample == null) {
+                        float extended = Math.min(gap * 1.35f, (end - begin) / 24);
+                        sample = detachedStaffSample(raw, gray, width, height, staff,
+                                x + (i == 0 ? extended : -extended));
+                    }
+                }
+                if (sample != null) proof.add(sample);
+            }
+            if (proof.size() < 5 || proof.get(proof.size() - 1)[0] - proof.get(0)[0] < (end - begin) * .72f)
+                continue;
+            var track = StaffPitchTrack.fromVerifiedSamples(proof);
+            float left = proof.get(0)[0] - gap * 1.38f, right = proof.get(proof.size() - 1)[0] + gap * 1.38f;
+            var bound = local.stream().filter(head -> {
+                var at = track.at(head.x());
+                return head.x() >= left && head.x() <= right
+                        && (track.verifiedAt(head.x())
+                                || PrintedSlurOwners.headBody(raw, width, height, head, at[1])
+                                && PrintedSlurOwners.headBody(gray, width, height, head, at[1]))
+                        && Math.abs(head.y() - at[0]
+                                + notes.get(head.owner()).staffStep() * at[1] * .5f) <= at[1] * .40f;
+            }).toList();
+            if (bound.size() < 3) continue;
+            int top = Math.max(0, (int) Math.floor(staff.top() - gap * 9));
+            int bottom = Math.min(height - 1, (int) Math.ceil(staff.bottom() + gap * 7));
+            frames.add(new PrintedSlurPageCapture.Frame<T>(0, top, width - 1, bottom, track, bound));
+        }
+        return frames;
+    }
+
+    private static float[] detachedStaffSample(byte[] raw, byte[] gray, int width, int height,
+            PlayingTechniqueDetector.Staff staff, float x) {
+        float gap = staff.gap();
+        if (x < 0 || x >= width) return null;
+        var prepared = PrintedDirectionStaff.printedRules(gray, width, height, x, staff.bottom(), gap);
+        if (prepared == null || Math.abs(prepared[0] - staff.bottom()) > gap * .24f
+                || Math.abs(prepared[1] - gap) > gap * .07f) return null;
+        var source = PrintedDirectionStaff.printedRules(raw, width, height, x, staff.bottom(), gap);
+        if (source == null || Math.abs(source[0] - prepared[0]) > gap * .13f
+                || Math.abs(source[1] - prepared[1]) > gap * .06f) return null;
+        return new float[] {x, (source[0] + prepared[0]) * .5f, (source[1] + prepared[1]) * .5f};
+    }
+
     private static MeasureRegion lastMeasure(List<MeasureRegion> measures,
             PlayingTechniqueDetector.Staff staff, int height) {
         if (staff.count() != 1) return null;

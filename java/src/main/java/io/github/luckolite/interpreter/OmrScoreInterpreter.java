@@ -1968,6 +1968,8 @@ final class OmrScoreInterpreter {
         java.util.Set<CrossHeadIdentity> retainedCrossHeads = new java.util.HashSet<>();
         var closingLedgerSixths = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         var ownedDoubleBeamEnds = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
+        byte[] originalInk = annotationGray != null ? annotationGray : gray;
+        boolean illustrated = PrintedPageArtworkPolicy.hasDistributedImageTexture(originalInk, width, height);
         for (Component head : heads) {
             Staff closest = nearestHeadStaff(staffs, head.centerY);
             var ledgerRows = closest != null && head.centerY < closest.top
@@ -2042,6 +2044,11 @@ final class OmrScoreInterpreter {
                 physicalStaff = new Staff(frame[0] - 4 * frame[1], frame[0], frame[1]);
                 physicalStaff.printedPhase = true;
             }
+            if (!unpitched && physicalStaff != null && originalInk != null
+                    && !recoveredFadedHeads.contains(head) && !recoveredShadedChordHeads.contains(head)
+                    && !roundedLedgerGraces.contains(head)
+                    && unownedArtworkHead(originalInk, width, height, head, physicalStaff, heads, illustrated))
+                continue;
             if (!unpitched && physicalStaff != null
                     && paleHeaderInkHead(gray, width, height, head, physicalStaff)) continue;
             if (gray != null
@@ -3788,7 +3795,8 @@ final class OmrScoreInterpreter {
                 joined.stream().map(n -> n.head).collect(java.util.stream.Collectors.toList());
         if (gray != null && annotationGray != null && annotationGray.length == gray.length)
             rests = rests.stream()
-                    .filter(rest -> !printedHeaderOwnsQuarterRest(
+                    .filter(rest -> !headerAccidentalOwnsRest(rest, measures, headerAccidentals, width, height)
+                            && !printedHeaderOwnsQuarterRest(
                             rest, measures, staffs, headerAccidentals, gray, annotationGray, width, height)
                             && !flatHeaderOwnsSixteenthRest(
                                     rest, measures, keyChanges, result, gray, annotationGray, width, height)
@@ -11476,6 +11484,27 @@ final class OmrScoreInterpreter {
                 return false;
         }
         return true;
+    }
+
+    /** A recognized key-signature glyph can resemble a rest in the playable rectangle. */
+    private static boolean headerAccidentalOwnsRest(
+            ScoreRestEvent rest, List<MeasureRegion> measures, List<Component> header, int width, int height) {
+        if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.measureIndex() < 0
+                || rest.measureIndex() >= measures.size()) return false;
+        var measure = measures.get(rest.measureIndex());
+        float x = (measure.left() + rest.positionInMeasure() * (measure.right() - measure.left())) * width;
+        float y = rest.pageY() * height;
+        float halfHeight = rest.pageHeight() * height * .5f;
+        if (halfHeight <= 0) return false;
+        for (var accidental : header) {
+            if (x < accidental.minX || x > accidental.maxX
+                    || accidental.centerY < measure.top() * height
+                    || accidental.centerY > measure.bottom() * height) continue;
+            float overlap = Math.min(y + halfHeight, accidental.maxY)
+                    - Math.max(y - halfHeight, accidental.minY);
+            if (overlap >= halfHeight * .65f) return true;
+        }
+        return false;
     }
 
     /** A dense repeated flat signature can be split into a false sixteenth rest. */
@@ -20629,31 +20658,39 @@ final class OmrScoreInterpreter {
                 if (principal == null || note.centerX < principal.centerX) principal = note;
             }
             if (principal == null) continue;
-            Component second = null;
+            Component second = null, partial = null;
             int beam = -1;
             for (List<Component> candidates : List.of(originalHeads, symbols)) {
-                for (var note : candidates) {
-                    float dx = note.centerX - first.centerX, dy = first.centerY - note.centerY;
+                for (var seed : candidates) {
+                    float dx = seed.centerX - first.centerX, dy = first.centerY - seed.centerY;
                     if (dx < gap * .9f || dx > gap * 2
                             || dy < gap * .35f || dy > gap * 1.35f
-                            || principal.centerX - note.centerX < gap * 1.15f
-                            || principal.area < note.area * 1.55f
-                            || note.area < first.area * .65f
+                            || principal.centerX - seed.centerX < gap * 1.15f) continue;
+                    Component note = seed;
+                    if (candidates == originalHeads && !smallGracePairMember(seed, gap)) {
+                        note = completeCompactGraceSeed(source, gray, width, height, seed, gap);
+                        if (note == null) continue;
+                    }
+                    if (principal.area < note.area * 1.55f || note.area < first.area * .65f
                             || !smallGracePairMember(note, gap)) continue;
                     var b = compactDownstem(source, width, height, note, gap);
+                    // A staff crossing can extend one observed shaft beyond the connecting beam.
+                    float endTolerance = gap * (note == seed ? .65f : 1.10f);
                     if (b == null || b[0] - a[0] < gap * .85f
-                            || Math.abs(a[1] - b[1]) > gap * .65f) continue;
+                            || Math.abs(a[1] - b[1]) > endTolerance) continue;
                     int y = compactGraceRail(source, width, height, a, b, gap);
                     int painted = compactGraceRail(gray, width, height, a, b, gap);
                     if (y < 0 || painted < 0 || Math.abs(y - painted) > gap * .22f) continue;
                     if (second == null || note.area > second.area()) {
                         second = note;
+                        partial = note == seed ? null : seed;
                         beam = y;
                     }
                 }
                 if (second != null) break;
             }
             if (second == null) continue;
+            if (partial != null) heads.remove(partial);
             if (!heads.contains(second)) {
                 heads.add(second);
                 faded.add(second);
@@ -20664,6 +20701,38 @@ final class OmrScoreInterpreter {
             rails.add(new CompactGraceRail(first.centerX, second.centerX, beam, gap));
         }
         return List.copyOf(rails);
+    }
+
+    /** A tiny semantic lobe can seed an independently printed compact grace body. */
+    private static Component completeCompactGraceSeed(
+            byte[] source, byte[] gray, int width, int height, Component seed, float gap) {
+        if (seed.maxX - seed.minX + 1 > gap * .7f || seed.maxY - seed.minY + 1 > gap * .64f
+                || seed.area < gap * .062f) return null;
+        int left = Math.max(0, seed.minX - Math.round(gap * .33f));
+        int right = Math.min(width - 1, seed.maxX + Math.round(gap * .55f));
+        int top = Math.max(0, seed.minY - Math.round(gap * .32f));
+        int bottom = Math.min(height - 1, seed.maxY + Math.round(gap * .30f));
+        int cropWidth = right - left + 1, cropHeight = bottom - top + 1;
+        var body = new byte[cropWidth * cropHeight];
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++) {
+                int index = y * width + x;
+                if ((source[index] & 255) <= 105 && (gray[index] & 255) <= 105)
+                    body[(y - top) * cropWidth + x - left] = OmrMeasurePostProcessor.NOTEHEAD;
+            }
+        Component claimed = null;
+        for (var piece : findComponents(body, cropWidth, cropHeight, OmrMeasurePostProcessor.NOTEHEAD)) {
+            int x0 = piece.minX + left, x1 = piece.maxX + left;
+            int y0 = piece.minY + top, y1 = piece.maxY + top;
+            if (seed.centerX < x0 || seed.centerX > x1 || seed.centerY < y0 || seed.centerY > y1
+                    || y0 == top || x0 == left || x1 == right || piece.area < gap * gap * .17f) continue;
+            var complete = new Component(piece.area, x0, x1, y0, y1,
+                    piece.centerX + left, piece.centerY + top);
+            if (!smallGracePairMember(complete, gap)) continue;
+            if (claimed != null) return null;
+            claimed = complete;
+        }
+        return claimed;
     }
 
     private static boolean onCompactGraceRail(Component head, List<CompactGraceRail> rails) {
@@ -24059,6 +24128,14 @@ final class OmrScoreInterpreter {
                         && ShortDownstemGrace.singleFlag(source, gray, width, height, x, y, gap, 1);
                 boolean up = event.stemDirection() >= 0
                         && ShortDownstemGrace.singleFlag(source, gray, width, height, x, y, gap, -1);
+                // Compact flags can land on a different pixel when the staff spacing rounds.
+                // Only retry untyped, already-slashed graces with no assigned shaft direction.
+                if (event.beamCount() == 0 && event.stemDirection() == 0 && !up && !down) {
+                    for (float scale : new float[] {.96f, 1.04f}) {
+                        down |= ShortDownstemGrace.singleFlag(source, gray, width, height, x, y, gap * scale, 1);
+                        up |= ShortDownstemGrace.singleFlag(source, gray, width, height, x, y, gap * scale, -1);
+                    }
+                }
                 if (down != up) events.set(i, event.withBeamAndStem(1, event.stemDirection(), 0));
             }
         }
@@ -24098,7 +24175,10 @@ final class OmrScoreInterpreter {
             float gap = grace.staffGap;
             float dx = principal.head.centerX - grace.head.centerX;
             int graceWidth = grace.head.maxX - grace.head.minX + 1;
-            if (!sameGraceVoice(grace, principal) || event.beamCount() < 1 || event.beamCount() > 2
+            boolean untypedCompactHead = event.beamCount() == 0 && event.stemDirection() == 0
+                    && event.unbeamedDurationBeats() == ScoreNoteEvent.DURATION_QUARTER;
+            if (!sameGraceVoice(grace, principal) || event.beamCount() > 2
+                    || event.beamCount() == 0 && !untypedCompactHead
                     || event.augmentationDots() != 0 || principal.event.beamCount() != 0
                     || principal.event.unbeamedDurationBeats() != ScoreNoteEvent.DURATION_QUARTER
                     || graceWidth > Math.ceil(gap) || grace.head.maxY - grace.head.minY + 1 > Math.ceil(gap * .87f)
@@ -44099,6 +44179,57 @@ final class OmrScoreInterpreter {
     }
 
     /** A small pale projection from darker lettering cannot own a head above the staff. */
+    /** Pale image ink needs independent notation when darker printed heads set the local tone. */
+    private static boolean unownedArtworkHead(
+            byte[] source, int width, int height, Component head, Staff staff, List<Component> heads, boolean illustrated) {
+        float gap = staff.gap;
+        if (gap < 6 || gap > 64) return false;
+        int darkest = minimumBodyInk(source, width, head, 112);
+        if (darkest < 112) return false;
+        int radius = Math.round(gap * 3);
+        int x = Math.round(head.centerX), y = Math.round(head.centerY);
+        if (!illustrated && !PrintedPageArtworkPolicy.hasArtworkTexture(source, width,
+                Math.max(0, x - radius), Math.min(width - 1, x + radius),
+                Math.max(0, y - radius), Math.min(height - 1, y + radius), Math.max(2, Math.round(gap * .25f)),
+                .45f, .022f)) return false;
+        int witnessed = 0;
+        float middle = (staff.top + staff.bottom) * .5f;
+        for (var neighbor : heads) {
+            if (Math.abs(neighbor.centerX - head.centerX) > gap * 16
+                    || Math.abs(neighbor.centerY - middle) > gap * 4.75f
+                    || neighbor.maxX - neighbor.minX + 1 < gap * .65f
+                    || neighbor.maxY - neighbor.minY + 1 < gap * .50f) continue;
+            if (minimumBodyInk(source, width, neighbor, 78) < 78 && ++witnessed >= 3) break;
+        }
+        if (witnessed < 3) return false;
+        int ink = darkest - 24;
+        if (attachedRawStem(source, width, height, head, gap,
+                Math.max(1, Math.round(gap * .16f)), ink) != null) return false;
+        PrintedStaffAdmission.Rules rules = (line, col) -> staff.top + line * gap;
+        int wide = Math.round(gap * 6);
+        var nearby = PrintedStaffAdmission.railEvidence(
+                source, width, height, x - wide, x + wide, gap, rules);
+        if (nearby.alignedColumns() < gap * 1.75f) return false;
+        if (head.centerY < staff.top - gap * .72f || head.centerY > staff.bottom + gap * .72f) {
+            return !LedgerRuleContrast.proved(source, width, height, head.minX, head.maxX,
+                    head.centerY, gap, ink);
+        }
+        int near = Math.max(3, Math.round(gap * .55f));
+        return PrintedStaffAdmission.railEvidence(
+                source, width, height, x - near, x + near, gap, rules).alignedColumns() <= 1;
+    }
+
+    private static int minimumBodyInk(byte[] gray, int width, Component head, int stopAt) {
+        int ink = 255;
+        for (int y = head.minY; y <= head.maxY; y++) {
+            for (int x = head.minX; x <= head.maxX; x++) {
+                ink = Math.min(ink, gray[y * width + x] & 255);
+                if (ink < stopAt) return ink;
+            }
+        }
+        return ink;
+    }
+
     private static boolean paleHeaderInkHead(
             byte[] gray, int width, int height, Component head, Staff staff) {
         if (gray == null) return false;

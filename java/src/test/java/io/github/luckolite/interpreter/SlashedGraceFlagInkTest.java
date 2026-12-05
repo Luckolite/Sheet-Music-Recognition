@@ -194,6 +194,15 @@ public class SlashedGraceFlagInkTest {
     }
 
     @Test
+    public void compactUpstemRetainsTheFirstPixelInsideTheSearchWindow() {
+        flag();
+        slash();
+        line(99, 87, 99, 120, 0, 30);
+        line(100, 87, 100, 120, 0, 30);
+        assertTrue(ShortDownstemGrace.provesUpstem(gray, W, H, 96.8f, 120f, 16f));
+    }
+
+    @Test
     public void singleFlagRequiresMatchingShortShaftInkInBothPlanes() {
         flag();
         slash();

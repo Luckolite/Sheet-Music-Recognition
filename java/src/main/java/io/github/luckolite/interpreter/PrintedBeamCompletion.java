@@ -34,14 +34,25 @@ final class PrintedBeamCompletion {
         for (int i = 0; i < resolved.size(); i++) {
             var group = resolved.get(i);
             var original = group.source();
-            int mask = original.bridges().get(0);
-            if ((mask != 1 && mask != 3) || !original.hooks().isEmpty() || original.tupletMark() != null
-                    || original.bridges().stream().anyMatch(bridge -> bridge != mask)
+            if (!original.hooks().isEmpty() || original.tupletMark() != null
                     || group.columns().stream().anyMatch(c -> c.owners().size() != 1
                             || c.source().members().size() != 1 || !c.usable())) continue;
             int first = group.columns().get(0).owners().get(0);
             int last = group.columns().get(group.columns().size() - 1).owners().get(0);
             if (last - first + 1 != group.columns().size()) continue;
+            var completed = completeSecondaryRail(score, planes, staffs, original, first);
+            if (completed != original) {
+                groups.set(i, completed);
+                original = completed;
+            }
+            int mask = original.bridges().get(0);
+            if ((mask != 1 && mask != 3) || original.bridges().stream().anyMatch(bridge -> bridge != mask))
+                continue;
+            var mixedTail = mixedTripletTail(score, planes, staffs, source, occupied, original, first, last);
+            if (mixedTail != null) {
+                groups.set(i, mixedTail);
+                continue;
+            }
             var left = column(source, occupied, first - 1);
             var right = column(source, occupied, last + 1);
             var start = original.columns().get(0);
@@ -83,6 +94,43 @@ final class PrintedBeamCompletion {
                 : score.withBeamSource(new ScoreBeamSource(groups, source.detachedColumns(), source.noteOrigins()));
     }
 
+    private static ScoreBeamSource.Group completeSecondaryRail(
+            ScorePageInterpretation score, Planes planes, List<PlayingTechniqueDetector.Staff> staffs,
+            ScoreBeamSource.Group group, int first) {
+        if (!group.bridges().contains(3) || !group.bridges().contains(1)) return group;
+        var bridges = new ArrayList<>(group.bridges());
+        for (int i = 0; i < bridges.size(); i++) {
+            if (bridges.get(i) == 1 && edge(score, planes, staffs, first + i, first + i + 1, 3))
+                bridges.set(i, 3);
+        }
+        return bridges.equals(group.bridges()) ? group
+                : new ScoreBeamSource.Group(group.id(), group.columns(), bridges, List.of());
+    }
+
+    /** Two sixteenths can begin the same triplet as two following eighths. */
+    private static ScoreBeamSource.Group mixedTripletTail(
+            ScorePageInterpretation score, Planes planes, List<PlayingTechniqueDetector.Staff> staffs,
+            ScoreBeamSource source, Set<ScoreBeamSource.Anchor> occupied, ScoreBeamSource.Group group,
+            int first, int last) {
+        var notes = score.notes();
+        if (last != first + 1 || last + 2 >= notes.size() || !group.bridges().equals(List.of(3))
+                || !eighthTriplet(notes.get(last + 1)) || !eighthTriplet(notes.get(last + 2))
+                || !ClosedMonophonicSixteenths.regularBeamHead(notes.get(first), 2)
+                || notes.get(first).tupletDivisor() != 3 || notes.get(first).tupletNormalNotes() != 2) return null;
+        var third = column(source, occupied, last + 1);
+        var fourth = column(source, occupied, last + 2);
+        var start = group.columns().get(0);
+        if (third == null || fourth == null || !samePage(start, third) || !samePage(start, fourth)
+                || !edge(score, planes, staffs, last, last + 1, 1, 2)
+                || !edge(score, planes, staffs, last + 1, last + 2, 1)) return null;
+        occupied.addAll(third.members());
+        occupied.addAll(fourth.members());
+        var columns = new ArrayList<>(group.columns());
+        columns.add(third);
+        columns.add(fourth);
+        return new ScoreBeamSource.Group(group.id(), columns, List.of(3, 1, 1), List.of());
+    }
+
     private static ScoreBeamSource.Column column(ScoreBeamSource source, Set<ScoreBeamSource.Anchor> occupied,
             int owner) {
         if (owner < 0 || owner >= source.noteOrigins().size()) return null;
@@ -109,10 +157,15 @@ final class PrintedBeamCompletion {
 
     private static boolean edge(ScorePageInterpretation score, Planes planes,
             List<PlayingTechniqueDetector.Staff> staffs, int first, int second, int mask) {
+        return edge(score, planes, staffs, first, second, mask, Integer.bitCount(mask));
+    }
+
+    private static boolean edge(ScorePageInterpretation score, Planes planes,
+            List<PlayingTechniqueDetector.Staff> staffs, int first, int second, int mask, int firstLevels) {
         var a = score.notes().get(first);
         var b = score.notes().get(second);
         int levels = Integer.bitCount(mask);
-        if (!sameStaffBar(a, b) || !ClosedMonophonicSixteenths.regularBeamHead(a, levels)
+        if (!sameStaffBar(a, b) || !ClosedMonophonicSixteenths.regularBeamHead(a, firstLevels)
                 || !ClosedMonophonicSixteenths.regularBeamHead(b, levels)
                 || a.stemDirection() != b.stemDirection() || a.tupletDivisor() != b.tupletDivisor()
                 || a.tupletNormalNotes() != b.tupletNormalNotes() || a.augmentationDots() != 0

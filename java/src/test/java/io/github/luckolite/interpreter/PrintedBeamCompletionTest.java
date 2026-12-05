@@ -36,6 +36,37 @@ public final class PrintedBeamCompletionTest {
         assertSame(score, PrintedBeamCompletion.apply(score, erased, intact, WIDTH, HEIGHT, STAFFS));
     }
 
+    @Test
+    public void singlePrintedRailExtendsTheDoubleBeamAcrossTwoEighths() {
+        var score = mixedTriplet();
+        var ink = raster();
+        fill(ink, headX(1) + 11, headX(3) + 10, 40, 46, 255);
+        for (int i = 2; i < 4; i++)
+            fill(ink, headX(i) + 8, headX(i) + 10, 28, headY(i), 0);
+        var result = PrintedBeamCompletion.apply(score, ink, ink.clone(), WIDTH, HEIGHT, STAFFS);
+        assertEquals(List.of(3, 1, 1), result.beamSource().groups().get(0).bridges());
+        assertEquals(score, result.withBeamSource(score.beamSource()));
+
+        var erased = ink.clone();
+        fill(erased, 109, 128, 25, 33, 255);
+        assertSame(score, PrintedBeamCompletion.apply(score, ink, erased, WIDTH, HEIGHT, STAFFS));
+    }
+
+    private static ScorePageInterpretation mixedTriplet() {
+        var base = incompleteQuartet();
+        var notes = new ArrayList<ScoreNoteEvent>(base.notes());
+        for (int index = 0; index < notes.size(); index++) {
+            var note = notes.get(index).withTupletRatio(3, 2);
+            if (index >= 2) note = note.withBeamAndStem(1, note.stemDirection(), 0);
+            notes.set(index, note);
+        }
+        var source = base.beamSource();
+        var first = source.groups().get(0).columns().subList(0, 2);
+        var partial = new ScoreBeamSource(List.of(new ScoreBeamSource.Group(
+                "first-two", first, List.of(3), List.of())), List.of(), source.noteOrigins());
+        return new ScorePageInterpretation(base.measures(), notes).withBeamSource(partial);
+    }
+
     private static ScorePageInterpretation incompleteQuartet() {
         var bar = new MeasureRegion(15f / WIDTH, 232f / WIDTH, 16f / HEIGHT, 147f / HEIGHT);
         var notes = new ArrayList<ScoreNoteEvent>();

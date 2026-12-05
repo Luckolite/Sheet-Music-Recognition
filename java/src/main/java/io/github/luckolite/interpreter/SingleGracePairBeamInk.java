@@ -29,19 +29,22 @@ final class SingleGracePairBeamInk {
             float firstX, float firstY, float lastX, float lastY, float gap, boolean overRule) {
         if (gap < 8 || gap > 30 || lastX - firstX < gap * 1.18f || lastX - firstX > gap * 2.8f
                 || Math.abs(firstY - lastY) > gap * 1.2f) return false;
-        var a = read(source, width, height, firstX, firstY, lastX, lastY, gap, overRule);
-        var b = read(prepared, width, height, firstX, firstY, lastX, lastY, gap, overRule);
-        return a != null && b != null && Math.abs(a.leftY() - b.leftY()) <= gap * .24f
+        var a = read(source, width, height, firstX, firstY, lastX, lastY, gap, overRule, 0);
+        if (a == null) return false;
+        // The source already proves the shaft. Permit one clipped pixel in its prepared copy.
+        var b = read(prepared, width, height, firstX, firstY, lastX, lastY, gap, overRule, 1);
+        return b != null && Math.abs(a.leftY() - b.leftY()) <= gap * .24f
                 && Math.abs(a.rightY() - b.rightY()) <= gap * .24f;
     }
 
     private static Rail read(byte[] gray, int width, int height,
-            float firstX, float firstY, float lastX, float lastY, float gap, boolean overRule) {
+            float firstX, float firstY, float lastX, float lastY, float gap, boolean overRule,
+            int leftTolerance) {
         int top = Math.round(Math.min(firstY, lastY) + gap * .25f);
         int bottom = Math.round(Math.max(firstY, lastY) + gap * 3.1f);
         if (firstX < gap || lastX + gap >= width || top < 1 || bottom + 1 >= height) return null;
-        int left = shaft(gray, width, firstX, firstY, gap, overRule ? .74f : .98f);
-        int right = shaft(gray, width, lastX, lastY, gap, .98f);
+        int left = shaft(gray, width, firstX, firstY, gap, overRule ? .74f : .98f, overRule ? 0 : leftTolerance);
+        int right = shaft(gray, width, lastX, lastY, gap, .98f, 0);
         if (left < 0 || right - left < gap * 1.18f || right - left > gap * 2.8f) return null;
         int inner = Math.max(2, Math.round(gap * .16f));
         int count = right - left - 2 * inner + 1;
@@ -77,7 +80,7 @@ final class SingleGracePairBeamInk {
         return best;
     }
 
-    private static int shaft(byte[] gray, int width, float x, float y, float gap, float minimumCoverage) {
+    private static int shaft(byte[] gray, int width, float x, float y, float gap, float minimumCoverage, int tolerance) {
         int top = Math.round(y + gap * .30f), bottom = Math.round(y + gap * 1.70f);
         int best = -1, strongest = 0;
         for (int col = Math.round(x - gap * .66f); col <= Math.round(x - gap * .23f); col++) {
@@ -89,7 +92,7 @@ final class SingleGracePairBeamInk {
                     strength += CORE - value;
                 }
             }
-            if (hits >= gap * minimumCoverage && strength > strongest) {
+            if (hits + tolerance >= gap * minimumCoverage && strength > strongest) {
                 strongest = strength;
                 best = col;
             }

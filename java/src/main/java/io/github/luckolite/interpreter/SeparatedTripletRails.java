@@ -130,21 +130,24 @@ final class SeparatedTripletRails {
         float high = Math.min(rail.leftY, rail.rightY), low = Math.max(rail.leftY, rail.rightY);
         int top = Math.max(0, Math.round(stem > 0 ? high - gap * 4.5f : high + gap * .35f));
         int bottom = Math.min(height - 1, Math.round(stem > 0 ? low - gap * .35f : low + gap * 4.5f));
-        RawNumeralComponents.Component match = null;
-        var components = RawNumeralComponents.captureLongWindow(
-                gray, width, height, left, top, right, bottom, 165).components();
-        for (var c : components) {
-            float mid = (c.left + c.right) / 2f, range = (mid - rail.left) / (rail.right - rail.left);
-            float distance = stem > 0 ? rail.y(mid) - c.bottom : c.top - rail.y(mid);
-            int glyphHeight = c.bottom - c.top + 1;
-            if (c.left <= left || c.right >= right || c.top <= top || c.bottom >= bottom
-                    || range < .17f || range > .83f || glyphHeight < gap * .82f || glyphHeight > gap * 1.62f
-                    || distance < gap * .45f || distance > gap * 3.20f
-                    || !TripletRhythmDetector.isIsolatedThree(c, width) && !CurledTupletThree.matches(c, width))
-                continue;
-            if (match != null) return null;
-            match = c;
+        for (int level : new int[] {165, 145}) {
+            RawNumeralComponents.Component match = null;
+            var components = RawNumeralComponents.captureLongWindow(
+                    gray, width, height, left, top, right, bottom, level).components();
+            for (var c : components) {
+                float mid = (c.left + c.right) / 2f, range = (mid - rail.left) / (rail.right - rail.left);
+                float distance = stem > 0 ? rail.y(mid) - c.bottom : c.top - rail.y(mid);
+                int glyphHeight = c.bottom - c.top + 1;
+                if (c.left <= left || c.right >= right || c.top <= top || c.bottom >= bottom
+                        || range < .17f || range > .83f || glyphHeight < gap * .82f || glyphHeight > gap * 1.62f
+                        || distance < gap * .45f || distance > gap * 3.20f
+                        || !TripletRhythmDetector.isIsolatedThree(c, width) && !CurledTupletThree.matches(c, width))
+                    continue;
+                if (match != null) return null;
+                match = c;
+            }
+            if (match != null) return match;
         }
-        return match;
+        return null;
     }
 }

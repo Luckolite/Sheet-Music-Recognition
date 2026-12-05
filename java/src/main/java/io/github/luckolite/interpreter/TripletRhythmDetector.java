@@ -1624,6 +1624,21 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             float y3 = Math.max(a.bottom(), Math.max(b.bottom(), c.bottom())) * height;
             Glyph numeral = null;
             double d3 = ScoreNoteTiming.writtenDurationBeats(third);
+            boolean eighths = d1 == .5 && d2 == .5 && d3 == .5;
+            boolean separatedOnsets = (i == 0 || outsideSingleRail(first, groups.get(i - 1), result))
+                    && (i + 3 == groups.size() || outsideSingleRail(third, groups.get(i + 3), result));
+            if (eighths && separatedOnsets && decoderGray != gray
+                    && score.rests().stream().noneMatch(r -> r.measureIndex() == m
+                            && r.staffIndex() == first.staffIndex()
+                            && r.positionInMeasure() > a.position() && r.positionInMeasure() < c.position())
+                    && numberedRail(groups.subList(i, i + 3), result, bar, decoderGray, gray, width, height, gap)
+                            != null) {
+                result.set(ia, first.withTupletRatio(3, 2));
+                result.set(ib, second.withTupletRatio(3, 2));
+                result.set(ic, third.withTupletRatio(3, 2));
+                changed = true;
+                continue;
+            }
             if (!withRest.get(m) && d1 == 1 && d2 == 1 && d3 == 1) {
                 numeral = findPrintedThree(gray, width, height, x1, x3, y1, y3, gap,
                         false, Float.NaN, Float.NaN);
@@ -1695,6 +1710,15 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                 && Math.abs(raw.top() - other.top()) <= gap * .20f
                 && Math.abs(raw.bottom() - other.bottom()) <= gap * .20f
                 ? raw : null;
+    }
+
+    private static boolean outsideSingleRail(ScoreNoteEvent head, Onset adjacent, List<ScoreNoteEvent> notes) {
+        for (int owner : adjacent.indices()) {
+            var other = notes.get(owner);
+            if (sameVoice(head, other) && other.beamCount() != 0
+                    && head.stemDirection() == other.stemDirection()) return false;
+        }
+        return true;
     }
 
     private static boolean isQuarterEighthMember(ScoreNoteEvent n) {
@@ -3225,7 +3249,7 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
             float candidateY = candidate.pageY() * height;
             if (candidate.staffCount() == 1 && candidate.stemDirection() == 0
                     && candidate.unbeamedDurationBeats() < ScoreNoteEvent.DURATION_HALF
-                    && (candidate.staffStep() <= -3 || candidate.staffStep() >= 11)
+                    && (candidate.staffStep() < 0 || candidate.staffStep() > 8)
                     && bracketDigitAlias(gray, width, height, candidateX, candidateY, gap)
                     && (source == gray || bracketDigitAlias(source, width, height, candidateX, candidateY, gap))) {
                 result.remove(candidate);
@@ -4378,7 +4402,7 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
         int left = Math.max(0, Math.round(x - 2 * gap));
         int right = Math.min(width - 1, Math.round(x + 2 * gap));
         int top = Math.max(0, Math.round(y - 1.8f * gap));
-        int bottom = Math.min(height - 1, Math.round(y + 1.1f * gap));
+        int bottom = Math.min(height - 1, Math.round(y + 1.65f * gap));
         for (int threshold : new int[] {135, 155, 165}) {
             var crop = RawNumeralComponents.capture(
                     gray, width, height, left, top, right, bottom, threshold, () -> {}, () -> {});

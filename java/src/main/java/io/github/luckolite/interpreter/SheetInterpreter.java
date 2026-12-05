@@ -312,7 +312,7 @@ public final class SheetInterpreter {
         RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
         BeamInkConnectivity.bindPreparedRaster(gray);
         var geometry = reuseGeometry ? prefetched.geometry()
-                : NativeDecoderStages.geometry(labels, gray, width, height, selectedOrigins);
+                : NativeDecoderStages.geometry(labels, gray, annotationGray, width, height, selectedOrigins, null);
         var measures = geometry.measures();
         labels = geometry.labels();
         RegionalStaffSeeds.bindPreparedRasters(labels, gray, width, height);
@@ -553,7 +553,7 @@ public final class SheetInterpreter {
         var meterEvidence =
                 ocr == null
                         ? new MeterEvidence(List.of(), List.of())
-                        : ocr.meterEvidence(labels, annotationGray, width, height, measures, notes);
+                        : ocr.meterEvidence(labels, annotationGray, width, height, measures, notes, rhythm.rests());
         var inferredMeters = ocr != null
                 ? meterEvidence.changes()
                 : MeterFontMatcher.standaloneReadings(labels, gray, width, height, measures, notes);

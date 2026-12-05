@@ -88,6 +88,12 @@ final class PrintedTripletBracket {
     /** A numbered bracket ending over the specified first and last attacks. */
     static boolean witnesses(byte[] gray, int width, int height,
             float firstX, float lastX, float closestY, float gap) {
+        return witnesses(gray, width, height, firstX, lastX, closestY, gap, 135)
+                || witnesses(gray, width, height, firstX, lastX, closestY, gap, 145);
+    }
+
+    private static boolean witnesses(byte[] gray, int width, int height,
+            float firstX, float lastX, float closestY, float gap, int threshold) {
         float span = lastX - firstX;
         if (gap < 8 || gap > 30 || span < 3.5f * gap || span > 12 * gap) return false;
         int left = Math.max(0, Math.round(firstX - gap * 1.20f));
@@ -95,7 +101,7 @@ final class PrintedTripletBracket {
         int top = Math.max(0, Math.round(closestY - gap * 5.1f));
         int bottom = Math.min(height - 1, Math.round(closestY - gap * .18f));
         if (left >= right || top >= bottom) return false;
-        var components = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 135)
+        var components = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, threshold)
                 .components();
         for (var first : components) {
             if (Math.abs(first.left - firstX) > gap * .95f || !armWidth(first, span)) continue;

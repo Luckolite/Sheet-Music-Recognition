@@ -58,7 +58,7 @@ public final class DocumentPageDecoder {
             }
             var origins = new SelectedMeasureOrigins();
             var geometry = NativeDecoderStages.geometry(
-                    labels, corrected == null ? gray : corrected, width, height, origins);
+                    labels, corrected == null ? gray : corrected, gray, width, height, origins, null);
             return new PreparedGeometry(labels, gray, corrected, width, height, origins, geometry);
         } catch (IOException | RuntimeException refused) {
             return null;

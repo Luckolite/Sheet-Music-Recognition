@@ -5,6 +5,10 @@ package io.github.luckolite.interpreter;
 /** Positive contrast of a ledger rule protruding on both sides of a predicted head. */
 final class LedgerRuleContrast {
     static boolean proved(byte[] g, int w, int h, int left, int right, float cy, float gap) {
+        return proved(g, w, h, left, right, cy, gap, 245);
+    }
+
+    static boolean proved(byte[] g, int w, int h, int left, int right, float cy, float gap, int inkCeiling) {
         if (g == null || g.length != (long) w * h || gap < 6 || !Float.isFinite(gap)) return false;
         int flank = Math.max(2, Math.round(gap * .35f)),
                 reach = Math.max(3, Math.round(gap * .65f));
@@ -14,9 +18,9 @@ final class LedgerRuleContrast {
             int a = 0, b = 0;
             for (int d = 1; d <= reach; d++) {
                 int x = left - d;
-                if (x >= 0 && contrast(g, w, x, y, flank)) a++;
+                if (x >= 0 && contrast(g, w, x, y, flank, inkCeiling)) a++;
                 x = right + d;
-                if (x < w && contrast(g, w, x, y, flank)) b++;
+                if (x < w && contrast(g, w, x, y, flank, inkCeiling)) b++;
             }
             if (a >= Math.max(2, Math.round(gap * .18f))
                     && b >= Math.max(2, Math.round(gap * .18f))) return true;
@@ -24,9 +28,9 @@ final class LedgerRuleContrast {
         return false;
     }
 
-    private static boolean contrast(byte[] g, int w, int x, int y, int f) {
+    private static boolean contrast(byte[] g, int w, int x, int y, int f, int inkCeiling) {
         int ink = g[y * w + x] & 255;
-        return ink <= 245
+        return ink <= inkCeiling
                 && (g[(y - f) * w + x] & 255) >= ink + 8
                 && (g[(y + f) * w + x] & 255) >= ink + 8;
     }
