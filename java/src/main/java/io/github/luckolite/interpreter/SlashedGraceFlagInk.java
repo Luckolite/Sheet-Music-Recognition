@@ -71,6 +71,21 @@ final class SlashedGraceFlagInk {
                 && count(source, width, height, headX, headY, x, gap) == 1;
     }
 
+    /** Some small printed heads leave a white gap below the slashed shaft. */
+    static boolean detachedUpstemPrefix(byte[] prepared, byte[] original, int width, int height,
+            float headX, float headY, int headRight, float gap) {
+        if (original == null || original == prepared || original.length != prepared.length || gap < 10)
+            return false;
+        int first = Math.round(headY - gap * 2.35f), last = Math.round(headY - gap * 1.65f);
+        int flank = Math.max(3, Math.round(gap * .35f));
+        if (first < 0 || last >= height || headRight - flank < 0 || headRight + 2 >= width)
+            return false;
+        return shaftEdge(prepared, width, headRight, first, last, flank)
+                && shaftEdge(original, width, headRight, first, last, flank)
+                && count(prepared, width, height, headX, headY, headRight - 1, gap) == 1
+                && count(original, width, height, headX, headY, headRight - 1, gap) == 1;
+    }
+
     private static boolean shaftEdge(byte[] ink, int width, int x, int first, int last, int flank) {
         int hits = 0;
         for (int y = first; y <= last; y++) {

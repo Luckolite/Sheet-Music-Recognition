@@ -4,7 +4,10 @@ package io.github.luckolite.interpreter;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 /** A curved, numbered single beam can enclose five repeated attacks at the end of a bar. */
@@ -67,6 +70,95 @@ final class TerminalQuintuplet {
         }
         return result == null ? score : score.withBeamSource(beams).withNotes(result,
                 IntStream.range(0, notes.size()).boxed().toList()).withClockContextSource(score.clockContextSource());
+    }
+
+    static final double WRITTEN_DURATION = 2.0 / 5;
+
+    /** Recover the closed 5:4 clock from its literal rail and a complete counter-staff. */
+    static Map<ScoreNoteEvent, Double> clock(ScorePageInterpretation score) {
+        var source = score.beamSource();
+        if (source.noteOrigins().size() != score.notes().size()) return Map.of();
+        var groups = source.groups().stream()
+                .filter(group -> group.bridges().equals(List.of(1, 1, 1, 1)) && group.hooks().isEmpty()
+                        && group.columns().stream().allMatch(column -> column.members().size() == 1))
+                .toList();
+        if (groups.isEmpty()) return Map.of();
+        var origins = new HashMap<ScoreBeamSource.Anchor, ScoreNoteEvent>();
+        for (int i = 0; i < score.notes().size(); i++) {
+            var note = score.notes().get(i);
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.staffCount() != 2
+                    || note.staffIndex() != 0 || note.beamCount() != 1 || note.stemDirection() != 1
+                    || note.tupletDivisor() != 5 || note.tupletNormalNotes() != 4
+                    || note.augmentationDots() != 0 || note.crossStaffBeam()
+                    || note.tiedFromPrevious() || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                    || ScoreNoteTiming.grace(note)) continue;
+            source.noteOrigins().get(i).ifPresent(anchor -> origins.put(anchor, note));
+        }
+        if (origins.size() < 5) return Map.of();
+
+        var clock = new IdentityHashMap<ScoreNoteEvent, Double>();
+        for (var group : groups) {
+            var members = group.columns().stream().map(column -> origins.get(column.members().get(0))).toList();
+            if (members.stream().anyMatch(java.util.Objects::isNull)) continue;
+            var first = members.get(0);
+            var last = members.get(4);
+            int measure = first.measureIndex();
+            if (measure == 0 && score.openingPickup()) continue;
+            float prior = -1;
+            boolean ordered = true;
+            for (var note : members) {
+                ordered &= note.measureIndex() == measure && note.staffStep() == first.staffStep()
+                        && note.positionInMeasure() > prior;
+                prior = note.positionInMeasure();
+            }
+            if (!ordered || score.notes().stream().anyMatch(note -> note.measureIndex() == measure
+                    && note.staffIndex() == 0 && note.positionInMeasure() >= first.positionInMeasure()
+                    && (note.positionInMeasure() > last.positionInMeasure() || !members.contains(note)))) continue;
+            if (!counterStaffAnchor(score, first)) continue;
+            for (int i = 0; i < members.size(); i++) clock.put(members.get(i), 2 + i * WRITTEN_DURATION);
+        }
+        return clock;
+    }
+
+    private static boolean counterStaffAnchor(ScorePageInterpretation score, ScoreNoteEvent first) {
+        int measure = first.measureIndex();
+        var rests = score.rests().stream().filter(rest -> rest.measureIndex() == measure).toList();
+        if (rests.size() != 1) return false;
+        var rest = rests.get(0);
+        if (rest.staffCount() != 2 || rest.staffIndex() != 1 || rest.isFullMeasure()
+                || rest.durationBeats() != .5 || Math.abs(rest.positionInMeasure() - first.positionInMeasure()) > .007)
+            return false;
+
+        var bass = score.notes().stream().filter(note -> note.measureIndex() == measure
+                && note.staffIndex() == 1 && !ScoreNoteTiming.grace(note))
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        if (bass.isEmpty() || bass.get(0).positionInMeasure() > .15f) return false;
+        double before = 0, after = 0, chordDuration = 0, trailingRest = 0;
+        float column = Float.NEGATIVE_INFINITY;
+        boolean previousAfterRest = false, sawRestEdge = false;
+        for (var note : bass) {
+            double duration = ScoreNoteTiming.writtenDurationBeats(note);
+            if (note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()
+                    || note.leadingRestBeats() != 0 || note.tupletDivisor() != 1
+                    || !Double.isFinite(duration) || duration <= 0
+                    || Math.abs(note.positionInMeasure() - rest.positionInMeasure()) <= .007) return false;
+            boolean afterRest = note.positionInMeasure() > rest.positionInMeasure();
+            if (note.positionInMeasure() - column <= .006) {
+                if (chordDuration != duration || trailingRest != note.followingRestBeats()) return false;
+                continue;
+            }
+            if (trailingRest != 0) {
+                if (sawRestEdge || previousAfterRest || !afterRest || trailingRest != rest.durationBeats()) return false;
+                sawRestEdge = true;
+            }
+            column = note.positionInMeasure();
+            previousAfterRest = afterRest;
+            chordDuration = duration;
+            trailingRest = note.followingRestBeats();
+            if (afterRest) after += duration;
+            else before += duration;
+        }
+        return sawRestEdge && trailingRest == 0 && before == 2 && after + rest.durationBeats() == 2;
     }
 
     static boolean closed(byte[] labels, byte[] prepared, byte[] original, int width, int height,

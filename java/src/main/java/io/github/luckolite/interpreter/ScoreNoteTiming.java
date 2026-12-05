@@ -226,6 +226,7 @@ public final class ScoreNoteTiming {
         private DottedOpeningLedgerRun.Clock dottedLedgerClock = DottedOpeningLedgerRun.Clock.empty();
         private OpeningBassClock openingBass;
         private java.util.Map<ScoreNoteEvent, Double> commonTimeOpeningOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> terminalQuintupletOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> shortSixteenthOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> openingDyadQuartetOnsets = java.util.Map.of();
@@ -250,6 +251,7 @@ public final class ScoreNoteTiming {
                 restLedMixedBeamOnsets = previous.restLedMixedBeamOnsets;
                 restLedEighthChordOnsets = previous.restLedEighthChordOnsets;
                 dottedLedgerClock = previous.dottedLedgerClock;
+                terminalQuintupletOnsets = previous.terminalQuintupletOnsets;
                 counterStaffOnsets = previous.counterStaffOnsets;
                 shortSixteenthOnsets = previous.shortSixteenthOnsets;
                 openingDyadQuartetOnsets = previous.openingDyadQuartetOnsets;
@@ -287,6 +289,7 @@ public final class ScoreNoteTiming {
             restLedMixedBeamOnsets = RestLedMixedBeamRun.onsets(score);
             restLedEighthChordOnsets = RestLedEighthChords.onsets(score);
             dottedLedgerClock = DottedOpeningLedgerRun.clock(score, repeatedTripleRailOnsets);
+            terminalQuintupletOnsets = TerminalQuintuplet.clock(score);
             counterStaffOnsets = RepeatedBeamedTriplets.counterStaffOnsets(score);
             shortSixteenthOnsets = ShortSixteenthMeasure.onsets(score);
             openingDyadQuartetOnsets = OpeningDyadQuartets.onsets(score);
@@ -810,6 +813,10 @@ public final class ScoreNoteTiming {
         if (target == null || notes == null || notes.isEmpty())
             return beatInMeasure(target, beatsPerMeasure);
         TimingSession timing = SESSION.get();
+        if (timing != null && beatsPerMeasure == 4) {
+            Double anchored = timing.terminalQuintupletOnsets.get(target);
+            if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
+        }
         if (timing != null && timing.openingDuple != null) {
             Double anchored = timing.openingDuple.beats().get(target);
             if (anchored != null && anchored < beatsPerMeasure) return anchored;
@@ -1037,6 +1044,9 @@ public final class ScoreNoteTiming {
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
         var pairedSession = SESSION.get();
+        if (pairedSession != null && beatsPerMeasure == 4
+                && pairedSession.terminalQuintupletOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return TerminalQuintuplet.WRITTEN_DURATION;
         if (pairedSession != null && pairedSession.openingDuple != null
                 && Double.isFinite(pairedSession.openingDuple.pickup())
                 && pairedSession.openingDuple.beats().containsKey(target))

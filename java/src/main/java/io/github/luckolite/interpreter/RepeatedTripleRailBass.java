@@ -309,15 +309,26 @@ final class RepeatedTripleRailBass {
             float gap = staffGap(score, owners, xs, ys);
             if (!(gap >= 12 && gap <= 24)) continue;
             float bottom = bassStaffBottom(score, owners, ys, gap);
-            for (int i = 2; i + 1 < owners.size(); i++) {
+            for (int i = 2; i < owners.size(); i++) {
                 int index = owners.get(i);
                 var note = notes.get(index);
                 if (!interruptedDownstemOwner(note) || !unambiguousBassOwner(note.withBeamAndStem(3, -1))
                         || score.beamSource().noteOrigins().get(index).isPresent()
                         || !terminalRailOwner(notes.get(owners.get(i - 2)))
-                        || !terminalRailOwner(notes.get(owners.get(i - 1)))
-                        || !terminalRailOwner(notes.get(owners.get(i + 1)))) continue;
-                float first = xs[i - 1] - xs[i - 2], second = xs[i] - xs[i - 1], following = xs[i + 1] - xs[i];
+                        || !terminalRailOwner(notes.get(owners.get(i - 1)))) continue;
+                float first = xs[i - 1] - xs[i - 2], second = xs[i] - xs[i - 1];
+                if (i + 1 == owners.size()) {
+                    float closing = box.right() * width - xs[i];
+                    if (closing >= gap * .25f && closing <= gap * 1.6f
+                            && first >= gap * 1.2f && first <= gap * 2.5f
+                            && second >= first * 1.65f && second <= first * 2.45f
+                            && closingTripleRails(raw, width, height, xs, ys, i, bottom, gap)
+                            && closingTripleRails(gray, width, height, xs, ys, i, bottom, gap))
+                        edits.add(index);
+                    continue;
+                }
+                if (!terminalRailOwner(notes.get(owners.get(i + 1)))) continue;
+                float following = xs[i + 1] - xs[i];
                 if (Math.min(first, Math.min(second, following)) < gap
                         || Math.max(first, Math.max(second, following)) > 2.6f * gap
                         || Math.abs(first - second) > .45f * gap) continue;
@@ -366,6 +377,34 @@ final class RepeatedTripleRailBass {
         }
         return true;
     }
+
+    /** The closing stem can still own three rails across a head omitted from the lane. */
+    private static boolean closingTripleRails(byte[] ink, int width, int height, float[] xs, float[] ys,
+            int i, float bottom, float gap) {
+        var first = bassStem(ink, width, height, xs[i - 2], ys[i - 2], gap, -1);
+        var before = bassStem(ink, width, height, xs[i - 1], ys[i - 1], gap, -1);
+        var tail = traceInterruptedShaft(ink, width, height, xs[i], ys[i], gap, -1);
+        if (first == null || before == null || tail == null) return false;
+        int[] rules = staffRules(ink, width, height, xs, bottom, gap);
+        if (!provesDarkRailBridge(ink, width, height, first, before, rules, gap, -1)
+                || !provesDarkRailBridge(ink, width, height, before, tail, rules, gap, -1)) return false;
+        int[] bands = new int[6];
+        int attachment = tail.x() - Math.max(3, Math.round(gap * .30f));
+        if (!railColumn(ink, width, height, attachment, tail.endY(), rules, gap, -1, 145, bands)
+                && !railColumn(ink, width, height, attachment, tail.endY(), rules, gap, -1, 100, bands))
+            return false;
+        int left = tail.x() + Math.round(gap * .30f), right = tail.x() + Math.round(gap * .70f);
+        if (right >= width) return false;
+        for (int band = 0; band < bands.length; band += 2) {
+            int row = tail.endY() - (bands[band] + bands[band + 1] - 1) / 2;
+            int paper = 0;
+            for (int x = left; x <= right; x++)
+                if ((ink[row * width + x] & 255) >= 155) paper++;
+            if (paper < (right - left + 1) * .85f) return false;
+        }
+        return true;
+    }
+
 
     private static boolean bracketsShaft(byte[] raster, int width, int height, float[] xs, float[] ys,
             int center, int direction, float staffBottom, float gap) {
