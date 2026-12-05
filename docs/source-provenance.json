@@ -1,4 +1,9 @@
 {
+  "printed_beam_completion_review": {
+    "reviewed_app_commit": "cceacb053c361cc4559e6fefa676068616d803be",
+    "scope": "Ports printed beam completion across matching source and prepared rasters, including compact grace beams close to a staff rule. Completion runs after written clock normalization in both entry points.",
+    "validation": "Original synthetic recovery and one-plane erasure controls accompany the portable code. The interpreter bundle transports the existing beam layout."
+  },
   "optional_segmentation_and_ocr_reuse_review": {
     "reviewed_app_commit": "994380ee52a1d9a3b483f13850b11542aa15d67a",
     "scope": "Ports optional CPU core segmentation, packed rest ink scanning, and repeatable system-number OCR from the reviewed app and worker paths. The standalone DirectML path also admits the validated phase guard and fixed interior crop and overlaps eligible guarded retries at the existing CPU thread count.",
@@ -7344,6 +7349,33 @@
         "rollout": "Source only; cumulative paired packaging deferred during active goal.",
         "app_commit": "82f9f4808a0149942eefb460e48510d0a87fe71e"
       }
+    },
+    "PrintedBeamCompletion.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedBeamCompletion.java",
+      "source_sha256": "a075909beb87eb4129c3b27aa7817470ca1f1c1ec748200611032035a7df2a58",
+      "source_normalized_sha256": "a075909beb87eb4129c3b27aa7817470ca1f1c1ec748200611032035a7df2a58",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedBeamCompletion.java",
+      "standalone_sha256": "dec5ebd7e3da84c2796897777b7f2d3cf659c6274d3ac9ab54beb9efe07ff4f6",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cceacb053c361cc4559e6fefa676068616d803be"
+    },
+    "SingleGracePairBeamInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/SingleGracePairBeamInk.java",
+      "source_sha256": "ddbe668c98b501a563ecae978d625c7bb3aac36c323fc6566893064f513341fd",
+      "source_normalized_sha256": "ddbe668c98b501a563ecae978d625c7bb3aac36c323fc6566893064f513341fd",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/SingleGracePairBeamInk.java",
+      "standalone_sha256": "4c104acfd50d542bff06ff0a28a8ab4b94480c1563212b8fb648bf7de20461d8",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cceacb053c361cc4559e6fefa676068616d803be"
+    },
+    "PrintedBeamCompletionTest.java": {
+      "source_path": "app/src/test/java/com/musicsheets/app/pdf/PrintedBeamCompletionTest.java",
+      "source_sha256": "c601d3ee80bb438a0ef9f2159c3d3299062bbdaae10ec4c75474dd47760271ba",
+      "source_normalized_sha256": "c601d3ee80bb438a0ef9f2159c3d3299062bbdaae10ec4c75474dd47760271ba",
+      "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/PrintedBeamCompletionTest.java",
+      "standalone_sha256": "04c94db04dd09da041933bf7aafcf0a1012a9a6b6be532001d63b2eb7b59376f",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "cceacb053c361cc4559e6fefa676068616d803be"
     },
     "PrintedBeamContrastWitness.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedBeamContrastWitness.java",

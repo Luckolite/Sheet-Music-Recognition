@@ -1301,6 +1301,7 @@ public final class SheetInterpreter {
                 TerminalCutTime.apply(continued, gray, width, height), words);
         complete = OverlappingTripletChordClock.restore(
                 complete, inheritedMeter, gray, annotationGray, width, height);
+        complete = PrintedBeamCompletion.apply(complete, gray, annotationGray, width, height, staffs);
         return new AnalyzedPage(
                 complete,
                 clockAnalysis.notes(),

@@ -16,20 +16,32 @@ final class SingleGracePairBeamInk {
 
     static boolean proves(byte[] source, byte[] prepared, int width, int height,
             float firstX, float firstY, float lastX, float lastY, float gap) {
+        return proves(source, prepared, width, height, firstX, firstY, lastX, lastY, gap, false);
+    }
+
+    static boolean provesConnection(byte[] source, byte[] prepared, int width, int height,
+            float firstX, float firstY, float lastX, float lastY, float gap) {
+        return proves(source, prepared, width, height, firstX, firstY, lastX, lastY, gap, false)
+                || proves(source, prepared, width, height, firstX, firstY, lastX, lastY, gap, true);
+    }
+
+    private static boolean proves(byte[] source, byte[] prepared, int width, int height,
+            float firstX, float firstY, float lastX, float lastY, float gap, boolean overRule) {
         if (gap < 8 || gap > 30 || lastX - firstX < gap * 1.18f || lastX - firstX > gap * 2.8f
                 || Math.abs(firstY - lastY) > gap * 1.2f) return false;
-        var a = read(source, width, height, firstX, firstY, lastX, lastY, gap);
-        var b = read(prepared, width, height, firstX, firstY, lastX, lastY, gap);
+        var a = read(source, width, height, firstX, firstY, lastX, lastY, gap, overRule);
+        var b = read(prepared, width, height, firstX, firstY, lastX, lastY, gap, overRule);
         return a != null && b != null && Math.abs(a.leftY() - b.leftY()) <= gap * .24f
                 && Math.abs(a.rightY() - b.rightY()) <= gap * .24f;
     }
 
     private static Rail read(byte[] gray, int width, int height,
-            float firstX, float firstY, float lastX, float lastY, float gap) {
+            float firstX, float firstY, float lastX, float lastY, float gap, boolean overRule) {
         int top = Math.round(Math.min(firstY, lastY) + gap * .25f);
         int bottom = Math.round(Math.max(firstY, lastY) + gap * 3.1f);
         if (firstX < gap || lastX + gap >= width || top < 1 || bottom + 1 >= height) return null;
-        int left = shaft(gray, width, firstX, firstY, gap), right = shaft(gray, width, lastX, lastY, gap);
+        int left = shaft(gray, width, firstX, firstY, gap, overRule ? .74f : .98f);
+        int right = shaft(gray, width, lastX, lastY, gap, .98f);
         if (left < 0 || right - left < gap * 1.18f || right - left > gap * 2.8f) return null;
         int inner = Math.max(2, Math.round(gap * .16f));
         int count = right - left - 2 * inner + 1;
@@ -38,9 +50,9 @@ final class SingleGracePairBeamInk {
             rules[row - top] = FlagRootStaffRule.matches(gray, width, height, row,
                     (left + right) / 2, gap, CORE);
         Rail best = null;
-        int bestSupport = 0;
+        int bestSupport = -1;
         for (int first = Math.round(firstY + gap * 1.55f); first <= firstY + gap * 2.15f; first++) {
-            for (int last = Math.round(lastY + gap * 1.60f); last <= lastY + gap * 2.45f; last++) {
+            for (int last = Math.round(lastY + gap * 1.60f); last <= lastY + gap * (overRule ? 2.85f : 2.45f); last++) {
                 if (Math.abs(first - last) > (right - left) * .44f) continue;
                 var rail = new Rail(first, last);
                 int support = 0, free = 0;
@@ -51,8 +63,10 @@ final class SingleGracePairBeamInk {
                     support++;
                     if (!rules[y - top]) free++;
                 }
-                if (support < count * .90f || free < count * .78f
-                        || !dark(gray, width, left, first) || !dark(gray, width, right, last)) continue;
+                if (support < count * .90f || !dark(gray, width, left, first)
+                        || !dark(gray, width, right, last)) continue;
+                if (overRule ? free > count * .50f || !thickerThanRule(gray, width, height, rail,
+                        left, right, inner, gap) : free < count * .78f) continue;
                 if (secondRail(gray, width, rail, left, right, inner, gap, rules, top)) return null;
                 if (free > bestSupport) {
                     bestSupport = free;
@@ -63,7 +77,7 @@ final class SingleGracePairBeamInk {
         return best;
     }
 
-    private static int shaft(byte[] gray, int width, float x, float y, float gap) {
+    private static int shaft(byte[] gray, int width, float x, float y, float gap, float minimumCoverage) {
         int top = Math.round(y + gap * .30f), bottom = Math.round(y + gap * 1.70f);
         int best = -1, strongest = 0;
         for (int col = Math.round(x - gap * .66f); col <= Math.round(x - gap * .23f); col++) {
@@ -75,12 +89,54 @@ final class SingleGracePairBeamInk {
                     strength += CORE - value;
                 }
             }
-            if (hits >= gap * .98f && strength > strongest) {
+            if (hits >= gap * minimumCoverage && strength > strongest) {
                 strongest = strength;
                 best = col;
             }
         }
         return best;
+    }
+
+    /** The beam adds ink through the span of a narrow staff rule that continues outside the pair. */
+    private static boolean thickerThanRule(byte[] gray, int width, int height, Rail rail,
+            int left, int right, int inner, float gap) {
+        int from = Math.round(gap * .55f), to = Math.round(gap * 1.15f);
+        int radius = Math.max(2, Math.round(gap * .17f));
+        if (left < to || right + to >= width) return false;
+        int first = outsideRuleDepth(gray, width, height, left, Math.round(rail.leftY()), -1,
+                from, to, radius);
+        int last = outsideRuleDepth(gray, width, height, right, Math.round(rail.rightY()), 1,
+                from, to, radius);
+        if (first < 1 || last < 1 || Math.abs(first - last) > 2
+                || Math.max(first, last) > Math.ceil(gap * .20f)) return false;
+        int minimum = Math.max(first, last) + Math.max(2, Math.round(gap * .11f));
+        int thick = 0;
+        for (int x = left + inner; x <= right - inner; x++) {
+            int depth = inkDepth(gray, width, height, x, rail.at(x, left, right));
+            if (depth >= minimum) thick++;
+        }
+        return thick >= (right - left - 2 * inner + 1) * .80f;
+    }
+
+    private static int outsideRuleDepth(byte[] gray, int width, int height, int x, int y,
+            int direction, int from, int to, int radius) {
+        int[] depths = new int[to - from + 1];
+        for (int distance = from; distance <= to; distance++) {
+            int depth = 0;
+            for (int row = y - radius; row <= y + radius; row++)
+                depth = Math.max(depth, inkDepth(gray, width, height, x + distance * direction, row));
+            depths[distance - from] = depth;
+        }
+        java.util.Arrays.sort(depths);
+        return depths[depths.length / 2];
+    }
+
+    private static int inkDepth(byte[] gray, int width, int height, int x, int y) {
+        if (y < 0 || y >= height || !dark(gray, width, x, y)) return 0;
+        int top = y, bottom = y;
+        while (top > 0 && top > y - 8 && dark(gray, width, x, top - 1)) top--;
+        while (bottom + 1 < height && bottom < y + 8 && dark(gray, width, x, bottom + 1)) bottom++;
+        return bottom - top + 1;
     }
 
     /** A secondary rail or endpoint stub needs a separate thick core past a paper seam. */
