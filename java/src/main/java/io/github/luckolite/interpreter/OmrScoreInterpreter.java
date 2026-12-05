@@ -53583,6 +53583,10 @@ final class OmrScoreInterpreter {
                                     staffs,
                                     result.get(previousIndex),
                                     current))) tied = true;
+            if (!tied && previousIndex >= 0 && previousIndex + 1 < currentIndex
+                    && currentIndex + 1 < result.size())
+                tied = hasDisplacedLowerChordTie(labels, gray, width, height,
+                        result.get(previousIndex), current, result.get(previousIndex + 1), result.get(currentIndex + 1));
             if (tied && previousIndex >= 0) {
                 var previous = result.get(previousIndex);
                 float gap = (previous.staffGap + current.staffGap) * .5f;
@@ -53848,6 +53852,108 @@ final class OmrScoreInterpreter {
     }
 
     /** Reuses the complete curve proof after independently corroborated rule contrast removal. */
+    /** A displaced down-stem second can cap a low bow just above the upper staff rule. */
+    private static boolean hasDisplacedLowerChordTie(
+            byte[] labels, byte[] gray, int width, int height,
+            DetectedNote before, DetectedNote after, DetectedNote beforeMate, DetectedNote afterMate) {
+        if (gray == null || labels == null || gray.length != labels.length
+                || before.event.measureIndex() != after.event.measureIndex()
+                || before.event.staffStep() != 9 || after.event.staffStep() != 9) return false;
+        float gap = (before.staffGap + after.staffGap) * .5f;
+        float span = after.head.centerX - before.head.centerX;
+        if (gap < 8 || span < gap * 3.3f || span > gap * 5.2f
+                || Math.abs(after.head.centerY - before.head.centerY) > gap * .15f
+                || !displacedUpperChordMember(before, beforeMate, gap)
+                || !displacedUpperChordMember(after, afterMate, gap)) return false;
+        int left = Math.max(before.head.maxX + 1, Math.round(before.head.centerX + gap));
+        int right = Math.min(after.head.minX - 1, Math.round(after.head.centerX - gap));
+        if (left < 0 || right >= width || right - left < gap * 1.5f) return false;
+        float y = (before.head.centerY + after.head.centerY) * .5f;
+        int top = Math.round(y);
+        int upperRule = Math.round(y + gap * .5f);
+        int minRule = upperRule - Math.round(gap * .12f);
+        int maxRule = upperRule + Math.round(gap * .12f);
+        if (top < 0 || maxRule >= height) return false;
+        int darkest = 0;
+        for (int row = minRule; row <= maxRule; row++) {
+            int hits = 0;
+            for (int x = left; x <= right; x++)
+                if ((gray[row * width + x] & 255) <= 125) hits++;
+            if (hits > darkest) {
+                darkest = hits;
+                upperRule = row;
+            }
+        }
+        int count = right - left + 1;
+        if (darkest < count * .9f || upperRule - top < 4) return false;
+        int shoulder = count / 5, paper = 0;
+        float[] sum = new float[3];
+        int[] samples = new int[3];
+        float priorY = Float.NaN;
+        for (int x = left; x <= right; x++) {
+            if ((gray[(upperRule - 1) * width + x] & 255) >= 205) paper++;
+            int weight = 0, moment = 0, ink = 0;
+            for (int row = top; row <= upperRule - 2; row++) {
+                int dark = Math.max(0, 175 - (gray[row * width + x] & 255));
+                if (dark > 0) ink++;
+                weight += dark;
+                moment += dark * row;
+            }
+            if (weight == 0 && (x == left || x == right)) continue;
+            if (weight == 0 || ink > Math.ceil(gap * .3f)) return false;
+            float ridgeY = moment / (float) weight;
+            if (Float.isFinite(priorY) && Math.abs(ridgeY - priorY) > 1.6f) return false;
+            priorY = ridgeY;
+            int zone = x < left + shoulder ? 0 : x > right - shoulder ? 2 : 1;
+            sum[zone] += ridgeY;
+            samples[zone]++;
+        }
+        if (paper < count * .85f || samples[0] < 3 || samples[1] < 3 || samples[2] < 3) return false;
+        float crest = sum[1] / samples[1];
+        return crest - sum[0] / samples[0] >= gap * .10f
+                && crest - sum[2] / samples[2] >= gap * .10f
+                && hasDisplacedChordMateArc(labels, gray, width, height, beforeMate, afterMate, gap);
+    }
+
+
+    /** Keep the upper proof inside its own pitch band, away from the disputed lower arc. */
+    private static boolean hasDisplacedChordMateArc(
+            byte[] labels, byte[] gray, int width, int height,
+            DetectedNote before, DetectedNote after, float gap) {
+        float y = (before.head.centerY + after.head.centerY) * .5f;
+        int x0 = Math.max(0, Math.round(before.head.centerX + gap * .45f));
+        int x1 = Math.min(width - 1, Math.round(after.head.centerX - gap * .15f));
+        int y0 = Math.max(0, (int) Math.floor(y - gap));
+        int y1 = Math.min(height - 1, (int) Math.ceil(y + gap * .35f));
+        int w = x1 - x0 + 1, h = y1 - y0 + 1;
+        int left = Math.max(0, before.head.maxX + 1 - x0);
+        int right = Math.min(w - 1, after.head.minX - 1 - x0);
+        if (right - left < gap * 1.4f || h < 3) return false;
+        byte[] ink = new byte[w * h], mask = new byte[w * h];
+        for (int row = 0; row < h; row++) {
+            int at = (y0 + row) * width + x0;
+            System.arraycopy(gray, at, ink, row * w, w);
+            System.arraycopy(labels, at, mask, row * w, w);
+        }
+        int inset = Math.round(gap * .35f);
+        for (int a = left; a <= left + inset; a++)
+            for (int b = right; b >= right - inset && b - a >= gap * 1.4f; b--)
+                if (hasContinuousTieArc(mask, ink, w, h, a, b, y - y0, gap,
+                        null, 205, -1, true)) return true;
+        return false;
+    }
+
+    private static boolean displacedUpperChordMember(DetectedNote lower, DetectedNote upper, float gap) {
+        float displacement = upper.head.centerX - lower.head.centerX;
+        return upper.event.kind() == ScoreNoteEvent.Kind.PITCHED
+                && upper.event.staffIndex() == lower.event.staffIndex()
+                && upper.event.staffCount() == lower.event.staffCount()
+                && upper.event.staffStep() == lower.event.staffStep() + 1
+                && sameOnset(lower.event, upper.event)
+                && displacement >= gap * .7f && displacement <= gap * 1.6f
+                && Math.abs(lower.head.centerY - upper.head.centerY - gap * .5f) <= gap * .22f;
+    }
+
     private static boolean hasRuleCrossingTieArc(
             byte[] labels,
             byte[] gray,
