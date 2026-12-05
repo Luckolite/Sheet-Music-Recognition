@@ -141,6 +141,18 @@ final class DownFlagBranchOwnership {
         return bestX < 0 || maximum - minimum > gap * .3f ? null : new int[] {bestX, end};
     }
 
+    static boolean provesDownFlag(byte[] raw, int width, int height, NoteSlideDetector.Head head) {
+        var cap = shaft(raw, width, height, head);
+        return cap != null && profile(raw, width, height, head, cap[0], cap[1], head.gap());
+    }
+
+    /** Use an independently traced downstem when a staff crossing interrupted its strict cap scan. */
+    static boolean provesDownFlag(byte[] raw, int width, int height, NoteSlideDetector.Head head,
+            PrintedBeamShafts.Shaft shaft) {
+        return shaft.direction() == 1 && shaft.columns().stream()
+                .anyMatch(column -> profile(raw, width, height, head, column.x(), column.endY(), head.gap()));
+    }
+
     /** Raw counterpart of the existing narrow curved-flag profile, without invented labels. */
     private static boolean profile(
             byte[] raw, int w, int h, NoteSlideDetector.Head head, int sx, int end, float gap) {

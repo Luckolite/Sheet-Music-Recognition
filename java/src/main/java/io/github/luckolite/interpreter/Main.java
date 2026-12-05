@@ -345,6 +345,11 @@ public final class Main {
         int sharedThird = TerminalSharedArtificialHarmonics.stoppedThird(score);
         WrittenThreeBeatSpans.apply(score, rhythmRaster, gray, width, height, beats);
         score = WrittenTwoBeatSpans.apply(score, initialMeter, rhythmRaster, gray, width, height, beats);
+        for (int measure : OpposedDottedEighthVoices.closedCompoundMeasures(score))
+            beats[measure] = Math.min(beats[measure], (float) RepeatedTripleRailBass.WRITTEN_SPAN);
+        for (int measure : RestLedMixedBeamRun.closedChordMeasures(score))
+            beats[measure] = Math.min(beats[measure], (float) RestLedMixedBeamRun.SPAN);
+        RepeatSplitRhythm.spans(score, i -> beats[i]).forEach((i, span) -> beats[i] = span.floatValue());
         double[] starts = new double[beats.length + 1];
         for (int i = 0; i < beats.length; i++) starts[i + 1] = starts[i] + beats[i];
         var events = new ArrayList<Map<String, Object>>();

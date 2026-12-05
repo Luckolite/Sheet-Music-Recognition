@@ -27,4 +27,43 @@ final class LedgerSpacePhase {
         if (distance < .55f || distance > .95f) return original;
         return original + inward;
     }
+
+    /** Three short rules above the top staff rule establish the space before a fourth ledger. */
+    static boolean provesSpaceAboveThreeLedgers(byte[] gray, int width, int height,
+            float x, float headY, float topRuleY, float gap) {
+        if (gray == null || width < 1 || height < 1 || gray.length != (long) width * height
+                || !Float.isFinite(x + headY + topRuleY + gap)) return false;
+        int center = Math.round(x), radius = Math.round(1.4f * gap);
+        if (!(gap >= 12 && gap <= 24) || center - radius < 0 || center + radius >= width
+                || headY < gap || topRuleY + gap >= height
+                || !FlagRootStaffRule.matches(gray, width, height, Math.round(topRuleY), center, gap, 180)
+                || !FilledSparseBeamHead.completeInterior(gray, width, height, x, headY, gap)) return false;
+        float previous = topRuleY;
+        for (int i = 1; i <= 3; i++) {
+            int ledger = shortLedger(gray, width, height, center, radius, topRuleY - i * gap, gap);
+            float spacing = previous - ledger;
+            if (ledger < 0 || spacing < .72f * gap || spacing > 1.28f * gap) return false;
+            previous = ledger;
+        }
+        float above = previous - headY;
+        return above >= .41f * gap && above <= .83f * gap
+                && shortLedger(gray, width, height, center, radius, headY, gap) < 0
+                && shortLedger(gray, width, height, center, radius, previous - gap, gap) < 0;
+    }
+
+    private static int shortLedger(byte[] ink, int width, int height, int x, int radius, float y, float gap) {
+        int tolerance = Math.round(.29f * gap), center = Math.round(y), run = 0;
+        for (int row = Math.max(0, center - tolerance); row <= Math.min(height - 1, center + tolerance); row++) {
+            int offset = row * width;
+            int left = x, right = x;
+            while (left > x - radius && (ink[offset + left - 1] & 255) < 155) left--;
+            while (right < x + radius && (ink[offset + right + 1] & 255) < 155) right++;
+            boolean bilateral = (ink[offset + x] & 255) < 155 && left > x - radius && right < x + radius
+                    && x - left >= .76f * gap && right - x >= .37f * gap
+                    && right - left + 1 >= 1.36f * gap;
+            run = bilateral ? run + 1 : 0;
+            if (run == 2) return row;
+        }
+        return -1;
+    }
 }

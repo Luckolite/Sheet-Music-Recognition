@@ -60,6 +60,42 @@ public class MixedBracketTupletTest {
     }
 
     @Test
+    public void bracketedThreeCannotAlsoBecomeFingering() {
+        var notes = List.of(100, 160, 220).stream()
+                .map(x -> new ScoreNoteEvent(0, x / 400f, 8, 0, 1, 175 / 240f,
+                        false, 0, 0, 2, 1).withStemDirection(-1).withTupletRatio(3, 2))
+                .toList();
+        var score = new ScorePageInterpretation(
+                List.of(new MeasureRegion(0, 1, .25f, .865f)), notes, 1);
+        byte[] full = upperBracket(true, true);
+        assertTrue(PrintedQuarterTriplets.ownsMiddleNumeral(score, 1, 163, 130,
+                full, full.clone(), 400, 240));
+        assertFalse(PrintedQuarterTriplets.ownsMiddleNumeral(score, 1, 163, 153,
+                full, full.clone(), 400, 240));
+        assertFalse(PrintedQuarterTriplets.ownsMiddleNumeral(score, 1, 163, 130,
+                full, upperBracket(false, true), 400, 240));
+        assertFalse(PrintedQuarterTriplets.ownsMiddleNumeral(score, 1, 163, 130,
+                upperBracket(true, false), full, 400, 240));
+    }
+
+    private static byte[] upperBracket(boolean left, boolean right) {
+        byte[] numeral = image(false, false, true);
+        byte[] gray = new byte[numeral.length];
+        Arrays.fill(gray, (byte) 255);
+        for (int row = 0; row < 22; row++)
+            System.arraycopy(numeral, (145 + row) * 400 + 119, gray, (119 + row) * 400 + 157, 12);
+        if (left) {
+            Arrays.fill(gray, 130 * 400 + 100, 130 * 400 + 144, (byte) 0);
+            for (int y = 131; y < 142; y++) gray[y * 400 + 100] = 0;
+        }
+        if (right) {
+            Arrays.fill(gray, 130 * 400 + 177, 130 * 400 + 221, (byte) 0);
+            for (int y = 131; y < 142; y++) gray[y * 400 + 220] = 0;
+        }
+        return gray;
+    }
+
+    @Test
     public void quarterPlusEighthUsesThreeInTwo() {
         var out = run(List.of(note(.25f, 1), note(.375f, .5f)), true, true, true);
         assertEquals(2.0 / 3, ScoreNoteTiming.writtenDurationBeats(out.get(0)), .0001);

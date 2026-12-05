@@ -176,4 +176,44 @@ public class HalfRestRuleBodyTest {
                         List.of(n));
         assertTrue(r.isEmpty());
     }
+
+    @Test
+    public void recoversClosingSittingRestOnPrintedRulesBeyondTheTrackedPhase() {
+        int w = 480, h = 210;
+        byte[] prepared = new byte[w * h], original = new byte[w * h], labels = new byte[w * h];
+        Arrays.fill(prepared, (byte) 240);
+        Arrays.fill(original, (byte) 208);
+        for (byte[] ink : List.of(prepared, original)) {
+            for (int row = 80; row <= 144; row += 16)
+                Arrays.fill(ink, row * w + 25, row * w + 458, (byte) 48);
+            for (int y = 104; y <= 111; y++)
+                Arrays.fill(ink, y * w + 363, y * w + 380, (byte) 32);
+        }
+        for (int y = 104; y <= 111; y++)
+            Arrays.fill(labels, y * w + 364, y * w + 380, OmrMeasurePostProcessor.STEM_OR_REST);
+
+        var bar = new MeasureRegion(120f / w, 410f / w, 48f / h, 169f / h);
+        var tracked = new SixteenthRestDetector.Staff(76, 140, 16, 0, 1);
+        var note = new ScoreNoteEvent(0, 100f / 290, 2, 0, 1, 120f / h, false, 0, 0,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 1);
+        var rest = new ScoreRestEvent(0, 194f / 290, 112f / h, 28f / h, 0, 1, 1);
+        var existing = List.of(rest);
+        var bars = List.of(bar);
+        var staffs = List.of(tracked);
+        var notes = List.of(note);
+        var withHalf = SixteenthRestDetector.recoverClosingHalfRests(existing, notes, bars, staffs,
+                labels, prepared, original, w, h);
+        assertEquals(2, withHalf.size());
+        assertSame(rest, withHalf.get(0));
+        assertEquals(2, withHalf.get(1).durationBeats(), 0);
+        assertEquals(371f, bar.left() * w + withHalf.get(1).positionInMeasure() * 290, 1);
+
+        byte[] erased = original.clone();
+        for (int y = 104; y <= 111; y++)
+            Arrays.fill(erased, y * w + 363, y * w + 380, (byte) 208);
+        assertSame(existing, SixteenthRestDetector.recoverClosingHalfRests(existing,
+                notes, bars, staffs, labels, prepared, erased, w, h));
+        assertSame(existing, SixteenthRestDetector.recoverClosingHalfRests(existing,
+                notes, bars, staffs, new byte[w * h], prepared, original, w, h));
+    }
 }

@@ -23,6 +23,7 @@ public final class ScoreArpeggioDetector {
             List<PlayingTechniqueDetector.Staff> staffs, int sourcePage, byte[] annotationGray) {
         if (gray == null || gray.length != width * height || width <= 0 || height <= 0)
             return score;
+        score = restoreRepeatedQuarterChord(score, gray, annotationGray, width, height);
         var done = new HashSet<String>();
         for (int i = 0; i < score.notes().size(); i++) {
             var n = score.notes().get(i);
@@ -98,6 +99,9 @@ public final class ScoreArpeggioDetector {
                 continue;
             }
             // A long wave must span this chord, not just an adjacent accidental or rest hook.
+            int scanTop = Math.round(top - gap * .8f), scanBottom = Math.round(bottom + gap * .8f);
+            IsolatedSharp sharp = null;
+            boolean sharpChecked = false;
             for (int left = Math.max(0, Math.round(x - gap * 3)); left <= x - gap * 1.1f; left++) {
                 int right = Math.round(left + gap * .8f);
                 if (wave(
@@ -106,8 +110,8 @@ public final class ScoreArpeggioDetector {
                         height,
                         left,
                         right,
-                        Math.round(top - gap * .8f),
-                        Math.round(bottom + gap * .8f),
+                        scanTop,
+                        scanBottom,
                         gap)) {
                     var extent =
                             finiteExtent(
@@ -116,10 +120,22 @@ public final class ScoreArpeggioDetector {
                                     height,
                                     left,
                                     right,
-                                    Math.round(top - gap * .8f),
-                                    Math.round(bottom + gap * .8f),
+                                    scanTop,
+                                    scanBottom,
                                     gap,
                                     owner);
+                    if (extent == null) {
+                        if (!sharpChecked) {
+                            sharp = isolatedSharp(gray, width, height, owner);
+                            if (sharp != null && gray != annotationGray
+                                    && !sharp.equals(isolatedSharp(annotationGray, width, height, owner)))
+                                sharp = null;
+                            sharpChecked = true;
+                        }
+                        if (sharp != null && right < sharp.left)
+                            extent = finiteExtent(gray, width, height, left, right,
+                                    scanTop, scanBottom, gap, owner, 3.5f, sharp);
+                    }
                     if (extent == null || !ownedExtent(extent, top, bottom, chosen, staffs))
                         continue;
                     score =
@@ -138,6 +154,175 @@ public final class ScoreArpeggioDetector {
             }
         }
         return score;
+    }
+
+    /** An arpeggio can join the lowest head of a repeated quarter chord across a faded stem. */
+    static ScorePageInterpretation restoreRepeatedQuarterChord(
+            ScorePageInterpretation score, byte[] gray, byte[] raw, int width, int height) {
+        if (score.meterChanges().isEmpty() || gray == null || raw == null || gray.length != (long) width * height
+                || raw.length != gray.length) return score;
+        var upper = new HashMap<Integer, List<Integer>>();
+        for (int i = 0; i < score.notes().size(); i++) {
+            var n = score.notes().get(i);
+            if (n.staffCount() == 2 && n.staffIndex() == 0)
+                upper.computeIfAbsent(n.measureIndex(), ignored -> new ArrayList<>()).add(i);
+        }
+        var silent = new BitSet(score.measures().size());
+        for (var r : score.rests()) if (r.staffIndex() == 0) silent.set(r.measureIndex());
+        List<ScoreNoteEvent> edited = null;
+        var changed = new HashSet<Integer>();
+        ScoreMeterChange meter = null;
+        int nextMeter = 0;
+        for (int bar = 0; bar + 1 < score.measures().size(); bar++) {
+            while (nextMeter < score.meterChanges().size()
+                    && score.meterChanges().get(nextMeter).measureIndex() <= bar)
+                meter = score.meterChanges().get(nextMeter++);
+            if (meter == null || meter.numerator() != 2 || meter.denominator() != 4
+                    || nextMeter < score.meterChanges().size()
+                    && score.meterChanges().get(nextMeter).measureIndex() == bar + 1
+                    || silent.get(bar) || silent.get(bar + 1)) continue;
+            var first = quarterChordPair(score.notes(), upper.get(bar), true);
+            var model = quarterChordPair(score.notes(), upper.get(bar + 1), false);
+            if (first.isEmpty() || model.isEmpty()) continue;
+            var region = score.measures().get(bar);
+            var following = score.measures().get(bar + 1);
+            if (!WrittenThreeBeatSpans.sameRow(region, following) || !sameQuarterChordPrint(first, model)) continue;
+            var highest = first.get(0);
+            var lowest = first.get(3);
+            float gap = 2 * height * (lowest.pageY() - highest.pageY()) / (highest.staffStep() - lowest.staffStep());
+            if (gap < 8 || gap > Math.min(width, height) / 8f || !provesRepeatedQuarterChord(gray, width, height, region, following, first, model, gap)
+                    || !provesRepeatedQuarterChord(raw, width, height, region, following, first, model, gap)) continue;
+            int index = upper.get(bar).stream().filter(i -> score.notes().get(i) == first.get(3)).findFirst().orElseThrow();
+            var n = score.notes().get(index);
+            if (edited == null) edited = new ArrayList<>(score.notes());
+            edited.set(index, new ScoreNoteEvent(n.measureIndex(), n.positionInMeasure(), n.staffStep(), n.staffIndex(),
+                    n.staffCount(), n.pageY(), n.tiedFromPrevious(), 0, 0, n.writtenAccidental(), 1,
+                    n.tupletDivisor(), n.followingRestBeats(), n.articulations(), n.clefBottomDiatonic(),
+                    n.crossStaffBeam(), n.leadingRestBeats(), n.compactOpening(), n.octaveShift(),
+                    n.boundaryTies(), n.tupletNormalNotes(), 1, n.kind(), n.visualSize(),
+                    n.harmonicSemitones(), n.openStringTouch()));
+            changed.add(index);
+        }
+        return edited == null ? score : score.withNotes(edited,
+                java.util.stream.IntStream.range(0, edited.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource().withoutNoteObservations(changed));
+    }
+
+    private static List<ScoreNoteEvent> quarterChordPair(List<ScoreNoteEvent> notes, List<Integer> indices,
+            boolean looseLowest) {
+        if (indices == null || indices.size() != 7) return List.of();
+        var inX = indices.stream().map(notes::get)
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        var first = inX.subList(0, 4).stream().sorted(Comparator.comparingDouble(ScoreNoteEvent::pageY)).toList();
+        var second = inX.subList(4, 7).stream().sorted(Comparator.comparingDouble(ScoreNoteEvent::pageY)).toList();
+        float a = inX.get(0).positionInMeasure(), b = inX.get(4).positionInMeasure();
+        if (a > .28f || b - a < .32f || b - a > .63f
+                || inX.get(3).positionInMeasure() - a > .024f
+                || inX.get(6).positionInMeasure() - b > .024f) return List.of();
+        var ordered = new ArrayList<>(first);
+        ordered.addAll(second);
+        for (int i = 0; i < ordered.size(); i++) {
+            var note = ordered.get(i);
+            boolean detached = looseLowest && i == 3;
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || note.augmentationDots() != 0 || note.tupletDivisor() != 1 || note.tupletNormalNotes() != 1
+                    || note.tiedFromPrevious() || note.boundaryTies() != 0 || note.crossStaffBeam()
+                    || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                    || note.clefBottomDiatonic() != first.get(0).clefBottomDiatonic()
+                    || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0
+                    || (detached ? note.stemDirection() != 0 || note.beamCount() != 1
+                        : note.beamCount() != 0 || note.unbeamedDurationBeats() != 1 || note.stemDirection() < 0))
+                return List.of();
+        }
+        if (first.get(0).staffStep() - first.get(3).staffStep() < 6
+                || first.get(2).staffStep() - first.get(3).staffStep() < 3
+                || first.stream().noneMatch(n -> n.stemDirection() == 1)
+                || second.stream().noneMatch(n -> n.stemDirection() == 1)) return List.of();
+        return ordered;
+    }
+
+    private static boolean sameQuarterChordPrint(List<ScoreNoteEvent> a, List<ScoreNoteEvent> b) {
+        for (int i = 0; i < a.size(); i++) if (a.get(i).staffStep() != b.get(i).staffStep()
+                || a.get(i).clefBottomDiatonic() != b.get(i).clefBottomDiatonic()
+                || Math.abs(a.get(i).positionInMeasure() - b.get(i).positionInMeasure()) > .065f) return false;
+        return true;
+    }
+
+    private static boolean provesRepeatedQuarterChord(byte[] ink, int width, int height, MeasureRegion region,
+            MeasureRegion modelBar, List<ScoreNoteEvent> notes, List<ScoreNoteEvent> model, float gap) {
+        var bottom = notes.get(3);
+        float x = headX(region, bottom, width);
+        float y = bottom.pageY() * height;
+        return FilledSparseBeamHead.completeInterior(ink, width, height, x, y, gap)
+                && !contrastShaft(ink, width, height, x - gap * .78f, x - gap * .28f,
+                        y + gap * .44f, y + gap * 2.65f, gap)
+                && closeArpeggioWave(ink, width, height, x, notes.get(0).pageY() * height, y, gap)
+                && contrastQuarterShaft(ink, width, height, region, notes.subList(0, 3), gap)
+                && contrastQuarterShaft(ink, width, height, modelBar, model.subList(0, 4), gap);
+    }
+
+    private static float headX(MeasureRegion bar, ScoreNoteEvent note, int width) {
+        return (bar.left() + (bar.right() - bar.left()) * note.positionInMeasure()) * width;
+    }
+
+    private static boolean contrastQuarterShaft(byte[] ink, int width, int height, MeasureRegion bar,
+            List<ScoreNoteEvent> heads, float gap) {
+        float x = headX(bar, heads.get(0), width);
+        return contrastShaft(ink, width, height, x + gap * .32f, x + gap * .76f,
+                heads.get(0).pageY() * height - gap * 2.67f,
+                heads.get(heads.size() - 1).pageY() * height - gap * .26f, gap);
+    }
+
+    private static boolean contrastShaft(byte[] ink, int width, int height,
+            float leftX, float rightX, float topY, float bottomY, float gap) {
+        int left = Math.round(leftX), right = Math.round(rightX);
+        int top = Math.round(topY), bottom = Math.round(bottomY);
+        int flank = Math.max(3, Math.round(gap * .23f));
+        if (left < flank || right + flank >= width || top < 0 || bottom >= height || top >= bottom) return false;
+        for (int col = left; col <= right; col++) {
+            int hits = 0;
+            for (int y = top; y <= bottom; y++) {
+                int p = y * width + col;
+                int side = Math.max(ink[p - flank] & 255, ink[p + flank] & 255);
+                if (side - (ink[p] & 255) >= 12) hits++;
+            }
+            if (hits >= (bottom - top + 1) * .83f) return true;
+        }
+        return false;
+    }
+
+    private static boolean closeArpeggioWave(byte[] ink, int width, int height,
+            float x, float headTop, float headBottom, float gap) {
+        int left = Math.round(x - gap * 1.48f), right = Math.round(x - gap * .87f);
+        int top = Math.round(headTop - gap * .43f), bottom = Math.round(headBottom + gap * .18f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        var turns = new EdgeTurns(gap * .10f);
+        int rows = 0, first = -1, last = -1;
+        for (int y = top; y <= bottom; y++) {
+            int min = 255, paper = 0;
+            for (int col = left; col <= right; col++) {
+                int tone = ink[y * width + col] & 255;
+                min = Math.min(min, tone);
+                paper = Math.max(paper, tone);
+            }
+            int sum = 0, run = 0;
+            for (int col = left; col <= right; col++) {
+                int tone = ink[y * width + col] & 255;
+                if (tone <= min + 30 && paper - tone >= 30) {
+                    sum += col;
+                    run++;
+                }
+            }
+            if (run == 0 || run > gap * .34f) continue;
+            turns.add(sum / (float) run);
+            if (first < 0) first = y;
+            last = y;
+            rows++;
+        }
+        return first >= 0 && first <= headTop && last >= headBottom - gap * .4f
+                && rows >= (bottom - top + 1) * .72f && turns.turns >= 7
+                && turns.max - turns.min <= gap * .32f;
     }
 
     /** A grand-staff wave must own both simultaneous, stemless chord columns. */
@@ -278,6 +463,12 @@ public final class ScoreArpeggioDetector {
     static Extent finiteExtent(
             byte[] ink, int width, int height, int left, int right, int top, int bottom, float gap,
             ColumnOwner owner, float minStaffGaps) {
+        return finiteExtent(ink, width, height, left, right, top, bottom, gap, owner, minStaffGaps, null);
+    }
+
+    private static Extent finiteExtent(
+            byte[] ink, int width, int height, int left, int right, int top, int bottom, float gap,
+            ColumnOwner owner, float minStaffGaps, IsolatedSharp sharp) {
         int seed = -1;
         InkRow seedRow = null;
         int middle = (top + bottom) / 2;
@@ -332,8 +523,8 @@ public final class ScoreArpeggioDetector {
                     // Uniform staff ink cannot prove hidden path displacement. Inspect the whole
                     // declared ownership strip on both visible faces, excluding only anchored
                     // objects.
-                    var before = bandFace(ink, width, height, y, gap, owner);
-                    var after = bandFace(ink, width, height, next, gap, owner);
+                    var before = bandFace(ink, width, height, y, gap, owner, sharp);
+                    var after = bandFace(ink, width, height, next, gap, owner, sharp);
                     if (!before.valid
                             || before.rule
                             || before.empty()
@@ -350,10 +541,10 @@ public final class ScoreArpeggioDetector {
                         int needed = Math.max(2, (int) Math.ceil(gap * .25f));
                         for (int d = 0; d < needed; d++) {
                             var cap =
-                                    bandFace(ink, width, height, next + d * direction, gap, owner);
+                                    bandFace(ink, width, height, next + d * direction, gap, owner, sharp);
                             if (!cap.valid || cap.rule || !cap.empty()) return null;
                         }
-                    } else if (!quietCap(ink, width, height, previous, next, direction, gap, 0))
+                    } else if (!quietCap(ink, width, height, previous, next, direction, gap, owner.staff))
                         return null;
                     if (lastRule >= 0) {
                         if (direction < 0) first = lastRule;
@@ -382,20 +573,22 @@ public final class ScoreArpeggioDetector {
             int first,
             int direction,
             float gap,
-            int crossedRows) {
+            PlayingTechniqueDetector.Staff staff) {
         int needed = Math.max(2, (int) Math.ceil(gap * .25f));
-        for (int distance = 1; distance <= needed; distance++) {
+        int ruleRows = 0;
+        for (int distance = 1; distance <= needed + ruleRows; distance++) {
             int y = first + (distance - 1) * direction;
-            var row =
-                    inkRow(
-                            ink,
-                            width,
-                            height,
-                            previous.left - distance - crossedRows,
-                            previous.right + distance + crossedRows,
-                            y,
-                            gap);
-            if (!row.valid || row.rule || !row.empty()) return false;
+            var row = inkRow(ink, width, height, previous.left - distance,
+                    previous.right + distance, y, gap);
+            if (!row.valid) return false;
+            if (row.rule) {
+                // A visible white row already ends the wave. Continue the cap
+                // proof on the far side of the independently anchored staff rule.
+                int staffRule = Math.round((y - staff.top()) / staff.gap());
+                if (distance == 1 || staffRule < 0 || staffRule > 4
+                        || Math.abs(y - (staff.top() + staffRule * staff.gap())) > gap * .18f
+                        || ++ruleRows > needed) return false;
+            } else if (!row.empty()) return false;
         }
         return true;
     }
@@ -429,7 +622,7 @@ public final class ScoreArpeggioDetector {
     /** Conservative spatial glyph class: all unowned ink in the complete chord strip is ambiguous.
      * This is observable ownership, not universal component identity through an opaque rail. */
     private static InkRow bandFace(
-            byte[] ink, int width, int height, int y, float gap, ColumnOwner o) {
+            byte[] ink, int width, int height, int y, float gap, ColumnOwner o, IsolatedSharp sharp) {
         int left = (int) Math.floor(o.headX - 3 * gap),
                 right = (int) Math.ceil(o.stripRight);
         if (y < 0 || y >= height || left < 0 || right >= width)
@@ -446,12 +639,73 @@ public final class ScoreArpeggioDetector {
                 if (b > left && a < right
                         && ownedBarline(ink, width, height, a, b, y, gap, o)) continue;
                 if (a <= left || b >= right) return new InkRow(a, b, false, false);
-                if (ownedChordInk(ink, width, height, a, b, y, gap, o)) continue;
+                if (ownedChordInk(ink, width, height, a, b, y, gap, o)
+                        || sharp != null && sharp.owns(a, b, y)) continue;
                 if (++count > 1 || b - a > gap * .8f) return new InkRow(a, b, false, false);
                 lo = a;
                 hi = b;
             }
         return new InkRow(lo, hi, false, true);
+    }
+
+    private record IsolatedSharp(int left, int right,
+                                 AccidentalSlurSpines.Spine first, AccidentalSlurSpines.Spine second) {
+        boolean owns(int lo, int hi, int y) {
+            return lo >= left && hi <= right && (touches(first, lo, hi, y) || touches(second, lo, hi, y));
+        }
+
+        private static boolean touches(AccidentalSlurSpines.Spine spine, int lo, int hi, int y) {
+            return y >= spine.top() && y <= spine.bottom() && hi >= spine.left() && lo <= spine.right();
+        }
+    }
+
+    /** Exclude an already read sharp only where raw ink proves a separate pitch-local glyph. */
+    private static IsolatedSharp isolatedSharp(byte[] ink, int width, int height, ColumnOwner o) {
+        if (ink == null || ink.length != (long) width * height) return null;
+        ScoreNoteEvent owner = null;
+        for (var note : o.heads) {
+            if (note.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_SHARP) continue;
+            if (owner != null) return null;
+            owner = note;
+        }
+        if (owner == null) return null;
+        float gap = o.staff.gap(), y = owner.pageY() * height;
+        var spines = AccidentalSlurSpines.prove(ink, width, Math.max(o.measureLeft, o.headX - 3 * gap),
+                o.headX, y, gap, ScoreNoteEvent.ACCIDENTAL_SHARP);
+        if (spines.size() != 2) return null;
+        var first = spines.get(0);
+        var second = spines.get(1);
+        int top = Math.min(first.top(), second.top()), bottom = Math.max(first.bottom(), second.bottom());
+        int left = sharpSeparator(ink, width, o, first.left(), -1, top, bottom);
+        int right = sharpSeparator(ink, width, o, second.right(), 1, top, bottom);
+        if (left < o.measureLeft || right <= left || right >= o.headX - gap * .55f
+                || right - left - 1 > gap * 1.20f) return null;
+        return new IsolatedSharp(left + 1, right - 1, first, second);
+    }
+
+    private static int sharpSeparator(byte[] ink, int width, ColumnOwner o,
+            int spine, int direction, int top, int bottom) {
+        float gap = o.staff.gap();
+        int stripLeft = Math.max(0, (int) Math.floor(o.headX - 3 * gap));
+        int stripRight = Math.min(width - 1, (int) Math.ceil(o.stripRight));
+        int reach = (int) Math.ceil(gap * .32f);
+        for (int distance = 1; distance <= reach; distance++) {
+            int x = spine + direction * distance;
+            if (x <= stripLeft || x >= stripRight) break;
+            boolean quiet = true;
+            for (int y = top; y <= bottom; y++) {
+                if (!traceDark(ink, width, x, y)) continue;
+                int rule = Math.round((y - o.staff.top()) / gap);
+                if (rule < 0 || rule > 4
+                        || Math.abs(y - (o.staff.top() + rule * gap)) > gap * .18f
+                        || !horizontalRule(ink, width, stripLeft, stripRight, y, gap)) {
+                    quiet = false;
+                    break;
+                }
+            }
+            if (quiet) return x;
+        }
+        return -1;
     }
 
     private static boolean ownedBarline(
@@ -464,12 +718,14 @@ public final class ScoreArpeggioDetector {
             float gap,
             ColumnOwner o) {
         if (right - left > gap * .3f) return false;
-        int top = Math.round(o.staff.top()), bottom = Math.round(o.staff.bottom() + gap);
-        if (y < top || top < 0 || bottom >= height) return false;
+        // A barline on the bottom staff can end at the last rule. Only require
+        // extension past an outer rule when the inspected run is itself beyond it.
+        int top = Math.round(o.staff.top()), bottom = Math.round(o.staff.bottom());
+        if (top < 0 || bottom >= height) return false;
         for (int x = left; x <= right; x++) {
             if (Math.min(Math.abs(x - o.measureLeft), Math.abs(x - o.measureRight)) > gap * .8f)
                 continue;
-            if (straightShaft(ink, width, x, top, Math.max(bottom, y))) return true;
+            if (straightShaft(ink, width, x, Math.min(top, y), Math.max(bottom, y))) return true;
         }
         return false;
     }

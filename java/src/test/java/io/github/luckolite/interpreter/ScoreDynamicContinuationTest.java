@@ -260,7 +260,16 @@ public class ScoreDynamicContinuationTest {
     }
 
     @Test
-    public void detectorRetainsOnlyOpenLexicalWords() {
+    public void lexicalCaptionRetainsItsExactRangeIdentityAcrossPageOffsets() {
+        var change = ramp(0, 1, 1);
+        var open = ScoreDynamicContinuation.evidence(change, "cresc.", .26f);
+        var offset = ScoreDynamicContinuation.offsetEvidence(open, 8, 2);
+        assertEquals("cresc.", ScoreDynamicContinuation.lexicalCaption(change.offset(8), List.of(offset)).orElseThrow());
+        assertTrue(ScoreDynamicContinuation.lexicalCaption(change.offset(9), List.of(offset)).isEmpty());
+    }
+
+    @Test
+    public void detectorRetainsOpenLexicalWords() {
         var note = new ScoreNoteEvent(0, .2f, 0, 0, 1, .4f, false, 1, 0, 2, 2);
         var detection =
                 ScoreDynamicsDetector.detectWithEvidence(

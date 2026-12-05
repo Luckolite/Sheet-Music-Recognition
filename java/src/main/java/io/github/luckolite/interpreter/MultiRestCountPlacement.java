@@ -95,7 +95,15 @@ final class MultiRestCountPlacement {
                         .mapToInt(RawStaffLineDetector.StaffLines::top)
                         .min()
                         .orElse(-1);
-        return first >= 0 && countAboveRule(token, labels, gray, width, height, top + first);
+        if (first >= 0) return countAboveRule(token, labels, gray, width, height, top + first);
+        // A sloping five-line group may disappear in the horizontal staff projection.
+        float gap = (bottom - top + 1) / 9.5f;
+        if (gap < 7 || gap > 36) return false;
+        float center = (token.left() + token.right()) * width * .5f;
+        var staff = PrintedDirectionStaff.printedRules(gray, width, height, center,
+                bottom - gap * 2.1f, gap);
+        return staff != null && countAboveRule(token, labels, gray, width, height,
+                Math.round(staff[0] - 4 * staff[1]));
     }
 
     static boolean countAboveRule(

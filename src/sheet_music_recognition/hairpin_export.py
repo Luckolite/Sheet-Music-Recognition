@@ -1,7 +1,36 @@
 # Copyright 2026 Luckolite
 # SPDX-License-Identifier: Apache-2.0
 """Export admitted wedges using owned written clocks and explicit bar boundaries."""
+import struct
+
 from .technique_export import position
+
+
+def _lexical_caption(score, measure, pos, staff, count, direction):
+    field = struct.unpack('>i', struct.pack('>f', pos))[0]
+    identity = f'lexical-dynamic:{measure}:{field}:{staff}:{count}:{direction}'
+    kind = 'CRESCENDO' if direction > 0 else 'DIMINUENDO'
+    permitted = (('crescendo', 'cresc') if direction > 0
+                 else ('diminuendo', 'dim', 'decrescendo', 'decresc'))
+
+    def valid(text):
+        if not isinstance(text, str):
+            return False
+        value = text.lower()
+        return (value[:-1] if value.endswith(('.', ',', ':', ';')) else value) in permitted
+
+    for event in score.get('expressiveEvents', ()):
+        if (event.get('eventId') != identity or event.get('kind') != kind
+                or event.get('staffIndex') != staff or event.get('staffCount') != count
+                or event.get('scope') != 'UNRESOLVED'
+                or any(event.get(k) is not None for k in ('start', 'end', 'targetEventId'))
+                or not valid(event.get('qualifierText'))):
+            continue
+        if any(row.get('sourceId') == 'dynamic-word-ocr' and row.get('staffIndex') == staff
+               and row.get('staffCount') == count and valid(row.get('printedText'))
+               for row in event.get('evidence', ())):
+            return event['qualifierText'].strip()
+    return None
 
 
 def _printed_alternatives(score):
@@ -36,7 +65,8 @@ def _printed_alternatives(score):
 
 
 def plan(page, rendered, bars, page_identity):
-    notes = page.get('score', {}).get('notes', [])
+    score = page.get('score', {})
+    notes = score.get('notes', [])
     events = page.get('events', [])
     if len(notes) != len(events) or len(rendered) != len(notes):
         return []
@@ -86,7 +116,7 @@ def plan(page, rendered, bars, page_identity):
         return bars[measure]['start']
 
     result, seen = [], set()
-    for index, change in enumerate(page.get('score', {}).get('dynamicChanges', [])):
+    for index, change in enumerate(score.get('dynamicChanges', [])):
         m, end, staff, count = (change.get(k) for k in
                                ('measureIndex', 'endMeasureIndex', 'staffIndex', 'staffCount'))
         start_pos, end_pos = position(change.get('positionInMeasure')), position(change.get('endPosition'))
@@ -117,6 +147,7 @@ def plan(page, rendered, bars, page_identity):
                 stop = bars[end]['start'] + int(bars[end]['length'] * end_pos + .5)
         if stop <= start:
             continue
+        lexical = _lexical_caption(score, m, start_pos, staff, count, direction)
         targets = sorted({n['staffIndex'] for n in notes
                           if type(n.get('staffIndex')) is int and 0 <= n['staffIndex'] < count
                           and type(n.get('staffCount')) is int and n['staffCount'] == count}) if shared else [staff]
@@ -128,7 +159,8 @@ def plan(page, rendered, bars, page_identity):
             result.append(dict(identity=f'{page_identity}/hairpin:{index}:{target}',
                 kind='CRESCENDO' if direction == 1 else 'DIMINUENDO', scope='PART',
                 staffIndex=target, staffCount=count, startTick=start, endTick=stop,
-                ownerIds=[], evidence=[], _hairpin='crescendo' if direction == 1 else 'diminuendo',
+                ownerIds=[], evidence=[], _lexicalHairpin=lexical,
+                _hairpin=None if lexical else ('crescendo' if direction == 1 else 'diminuendo'),
                 _hairpinStartBarStart=bars[m]['start'], _hairpinEndBarStart=bars[end]['start']))
     for (measure, first, last), pair in _printed_alternatives(page.get('score', {})):
         if measure >= len(bars):

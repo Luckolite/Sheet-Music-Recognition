@@ -87,6 +87,35 @@ public class RuleCrossingQuarterRestTest {
     }
 
     @Test
+    public void terminalQuarterRestNeedsItsOwnBodyInBothOpticalPlanes() {
+        var page = new Page(16, .4, 2, .7, 70, 5);
+        var labels = new byte[W * H];
+        var original = page.gray.clone();
+        for (int i = 0; i < original.length; i++) original[i] = (byte) ((original[i] & 255) * .55f);
+        for (int y = page.first; y <= page.last; y++)
+            for (int x = 130; x <= page.right; x++)
+                if ((page.gray[y * W + x] & 255) < 32)
+                    labels[y * W + x] = OmrMeasurePostProcessor.STEM_OR_REST;
+        var bar = new MeasureRegion(.045f, .735f, .22f, .65f);
+        var written = new java.util.ArrayList<ScoreNoteEvent>();
+        for (int x : new int[] {46, 73, 103}) {
+            float position = (x - bar.left() * W) / ((bar.right() - bar.left()) * W);
+            written.add(new ScoreNoteEvent(0, position, 0, 0, 1, 124f / H, false,
+                    0, 0, ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 1));
+        }
+        var rests = SixteenthRestDetector.recoverClosingQuarterRests(java.util.List.of(), written,
+                java.util.List.of(bar), java.util.List.of(page.staff), labels, page.gray, original, W, H);
+        assertEquals(1, rests.size());
+        assertEquals(1, rests.get(0).durationBeats(), 0);
+        assertSame(rests, SixteenthRestDetector.recoverClosingQuarterRests(rests, written,
+                java.util.List.of(bar), java.util.List.of(page.staff), labels, page.gray, original, W, H));
+        page.blankBody();
+        assertTrue(SixteenthRestDetector.recoverClosingQuarterRests(java.util.List.of(), written,
+                java.util.List.of(bar), java.util.List.of(page.staff), labels, page.gray, original, W, H)
+                .isEmpty());
+    }
+
+    @Test
     public void completeBodyCrossingTwoPixelRules() throws Exception {
         assertTrue(normal().quarter());
     }

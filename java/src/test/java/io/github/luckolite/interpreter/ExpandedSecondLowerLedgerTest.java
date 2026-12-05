@@ -39,6 +39,19 @@ public class ExpandedSecondLowerLedgerTest {
         assertFalse(proves(page, page));
     }
 
+    @Test
+    public void shortenedInnerWingNeedsTheSameCompleteRuleInOriginalInk() throws Exception {
+        byte[] source = page(104, CY);
+        byte[] shortened = source.clone();
+        for (int y = 103; y <= 105; y++)
+            Arrays.fill(shortened, y * WIDTH + 54, y * WIDTH + 64, (byte) 255);
+        assertTrue(proves(shortened, source));
+        assertFalse(proves(shortened, shortened));
+
+        byte[] displaced = page(109, CY);
+        assertFalse(proves(shortened, displaced));
+    }
+
     private static boolean proves(byte[] decoder, byte[] source) throws Exception {
         Class<?> component = Arrays.stream(OmrScoreInterpreter.class.getDeclaredClasses())
                 .filter(type -> type.getSimpleName().equals("Component")).findFirst().orElseThrow();

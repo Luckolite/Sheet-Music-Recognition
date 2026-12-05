@@ -76,6 +76,229 @@ final class RepeatedBeamedTriplets {
                         .withClockContextSource(score.clockContextSource());
     }
 
+    /**
+     * Carry a printed triplet into consecutive nine-attack bars only where the
+     * moving voice retains separate closed single beams, including crossed leads.
+     */
+    static ScorePageInterpretation carryAcrossStaffs(ScorePageInterpretation score, byte[] labels,
+            byte[] gray, byte[] original, int width, int height, ScoreMeterChange inherited) {
+        if (gray == null || original == null || gray == original
+                || gray.length != (long) width * height || original.length != gray.length
+                || labels == null || labels.length != gray.length
+                || score.measures().size() < 3) return score;
+        var notes = score.notes();
+        var bars = score.measures();
+        var byBar = new ArrayList<List<Integer>>(bars.size());
+        for (int i = 0; i < bars.size(); i++) byBar.add(new ArrayList<>());
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            if (n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
+                    && n.visualSize() == ScoreNoteEvent.VisualSize.FULL && n.beamCount() == 1
+                    && n.unbeamedDurationBeats() == 0 && (n.articulations() & NoteOrnament.GRACE) == 0)
+                byBar.get(n.measureIndex()).add(i);
+        }
+        List<ScoreNoteEvent> changed = null;
+        var beams = score.beamSource();
+        var meter = inherited;
+        int nextMeter = 0, nextKey = 0;
+        int remaining = 0;
+        for (int bar = 0; bar < bars.size(); bar++) {
+            while (nextMeter < score.meterChanges().size()
+                    && score.meterChanges().get(nextMeter).measureIndex() <= bar) {
+                meter = score.meterChanges().get(nextMeter++);
+                remaining = 0;
+            }
+            while (nextKey < score.keyChanges().size()
+                    && score.keyChanges().get(nextKey).measureIndex() <= bar) {
+                nextKey++;
+                remaining = 0;
+            }
+            var region = bars.get(bar);
+            float gap = (region.bottom() - region.top()) * height / 18f;
+            if (gap < 11 || gap > 26 || region.cadenceQuarterBeats() != 0
+                    || meter != null && meter.numerator() > 3 && meter.numerator() % 3 == 0
+                            && meter.denominator() >= 8) {
+                remaining = 0;
+                continue;
+            }
+            var columns = carryColumns(notes, byBar.get(bar), region, width, height, gap);
+            var groups = new ArrayList<CarryGroup>(3);
+            if (columns.size() == 9 && remaining > 0) {
+                for (int first = 0; first < 9; first += 3) {
+                    var group = carryGroup(columns, first, labels, gray, original, width, height, gap);
+                    if (group != null) groups.add(group);
+                }
+                if (groups.size() < 2 || groups.stream().noneMatch(CarryGroup::crosses)) remaining = 0;
+                else {
+                    if (changed == null) changed = new ArrayList<>(notes);
+                    for (var group : groups) {
+                        var owners = group.attacks().stream().map(CarryAttack::index).toList();
+                        if (owners.get(0) >= 0 && beams.noteOrigins().size() == notes.size())
+                            beams = ClosedArpeggioTriplets.replaceGroups(beams, owners,
+                                    List.of(List.of(1, 1)), 1);
+                        for (var owner : group.attacks()) {
+                            if (owner.index() < 0) continue;
+                            var n = notes.get(owner.index()).withTupletRatio(3, 2);
+                            boolean ending = owner == columns.get(columns.size() - 1)
+                                    && region.right() * width - owner.x() <= gap * .48f;
+                            if (ending && n.augmentationDots() == 1
+                                    && !WrappedTripletDotInk.hasIndependentCore(gray, width, height,
+                                            owner.x(), owner.y(), owner.x() + gap * 2.1f, gap)
+                                    && !WrappedTripletDotInk.hasIndependentCore(original, width, height,
+                                            owner.x(), owner.y(), owner.x() + gap * 2.1f, gap))
+                                n = n.withBeamDotsAndStem(n.beamCount(), 0, n.stemDirection());
+                            changed.set(owner.index(), n);
+                        }
+                    }
+                    remaining--;
+                }
+            } else {
+                remaining = 0;
+                int end = columns.size() - 3;
+                if (end >= 0) {
+                    var group = carryGroup(columns, end, labels, gray, original, width, height, gap);
+                    if (group != null && !group.crosses()
+                            && group.attacks().stream().allMatch(a -> {
+                                var n = notes.get(a.index());
+                                return n.staffIndex() == 0 && n.tupletDivisor() == 3
+                                        && n.tupletNormalNotes() == 2;
+                            })) remaining = 8;
+                }
+            }
+        }
+        return changed == null ? score : score.withBeamSource(beams).withNotes(changed,
+                IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource());
+    }
+
+    private record CarryAttack(int index, float x, float y, int staff) {}
+    private record CarryGroup(List<CarryAttack> attacks, boolean crosses) {}
+
+    private static List<CarryAttack> carryColumns(List<ScoreNoteEvent> notes, List<Integer> indices,
+            MeasureRegion region, int width, int height, float gap) {
+        if (indices.size() > 24) return List.of();
+        var ordered = indices.stream().map(i -> {
+            var n = notes.get(i);
+            return new CarryAttack(i, (region.left() + n.positionInMeasure()
+                    * (region.right() - region.left())) * width, n.pageY() * height, n.staffIndex());
+        }).sorted(Comparator.comparingDouble(CarryAttack::x)).toList();
+        var columns = new ArrayList<CarryAttack>(ordered.size());
+        float left = Float.NEGATIVE_INFINITY;
+        for (var n : ordered) {
+            if (n.x() - left > gap * .48f) {
+                columns.add(n);
+                left = n.x();
+            } else if (n.y() < columns.get(columns.size() - 1).y()) {
+                columns.set(columns.size() - 1, n);
+            }
+        }
+        return columns;
+    }
+
+    private static CarryGroup carryGroup(List<CarryAttack> columns, int start, byte[] labels,
+            byte[] gray, byte[] raw, int width, int height, float gap) {
+        var attacks = columns.subList(start, start + 3);
+        var lead = attacks.get(0);
+        boolean crosses = lead.staff() == 1;
+        if (attacks.get(1).staff() != 0 || attacks.get(2).staff() != 0
+                || attacks.get(1).x() - lead.x() < gap || attacks.get(2).x() - attacks.get(1).x() < gap
+                || attacks.get(2).x() - lead.x() > gap * 7.4f
+                || crosses && lead.y() - Math.max(attacks.get(1).y(), attacks.get(2).y()) < gap * 2)
+            return null;
+        for (int direction : new int[]{1, -1}) {
+            int left = crosses ? 1 : direction;
+            if (carryBeam(gray, width, height, attacks, gap, left, direction)
+                    && carryBeam(raw, width, height, attacks, gap, left, direction))
+                return new CarryGroup(List.copyOf(attacks), crosses);
+        }
+        if (crosses) {
+            for (boolean staggered : new boolean[]{false, true}) {
+                var printed = hiddenCarryHead(lead, labels, gray, raw, width, height, gap, staggered);
+                if (printed == null) continue;
+                var proved = List.of(printed, attacks.get(1), attacks.get(2));
+                for (int direction : new int[]{1, -1})
+                    if (carryBeam(gray, width, height, proved, gap, 1, direction)
+                            && carryBeam(raw, width, height, proved, gap, 1, direction))
+                        return new CarryGroup(proved, true);
+            }
+        }
+        return null;
+    }
+
+    /** The engraving may share one connected semantic component across opposing bass heads. */
+    private static CarryAttack hiddenCarryHead(CarryAttack lead, byte[] labels, byte[] gray,
+            byte[] raw, int width, int height, float gap, boolean staggered) {
+        float x = lead.x() - (staggered ? gap * .57f : 0);
+        float y = lead.y() - gap * (staggered ? .36f : 1f);
+        int left = Math.round(x - gap * .53f), right = Math.round(x + gap * .53f);
+        int top = Math.round(y - gap * .44f), bottom = Math.round(y + gap * .44f);
+        if (left < 0 || top < 0 || right >= width || bottom >= height) return null;
+        int support = 0, sumX = 0, sumY = 0;
+        for (int yy = top; yy <= bottom; yy++)
+            for (int xx = left, at = yy * width + left; xx <= right; xx++, at++) {
+                if (labels[at] != OmrMeasurePostProcessor.NOTEHEAD
+                        || (gray[at] & 255) >= 130 || (raw[at] & 255) >= 135) continue;
+                support++;
+                sumX += xx;
+                sumY += yy;
+            }
+        if (support < (right - left + 1) * (bottom - top + 1) * .56f) return null;
+        float headX = (float) sumX / support, headY = (float) sumY / support;
+        if (Math.abs(headX - x) > gap * .19f || Math.abs(headY - y) > gap * .19f) return null;
+        // The observed upper lobe can establish its rail. It is not a new score event.
+        return new CarryAttack(-1, headX, headY, 1);
+    }
+
+    private static boolean carryBeam(byte[] ink, int width, int height, List<CarryAttack> attacks,
+            float gap, int firstDirection, int direction) {
+        var left = attacks.get(0);
+        var middle = attacks.get(1);
+        var right = attacks.get(2);
+        var a = PairedTremoloInk.stem(ink, width, height, left.x(), left.y(),
+                left.index() < 0 ? gap * .84f : gap, firstDirection);
+        var b = PairedTremoloInk.stem(ink, width, height, middle.x(), middle.y(), gap, direction);
+        var c = PairedTremoloInk.stem(ink, width, height, right.x(), right.y(), gap, direction);
+        if (a == null || b == null || c == null || b.x() <= a.x() || c.x() <= b.x()) return false;
+        int search = Math.round(gap * .55f), margin = Math.round(gap * .80f);
+        int thickness = Math.max(2, Math.round(gap * .10f));
+        int yMin = Math.min(a.endY(), Math.min(b.endY(), c.endY())) - search - margin;
+        int yMax = Math.max(a.endY(), Math.max(b.endY(), c.endY())) + search + margin;
+        if (a.x() < margin || c.x() + margin >= width || yMin < thickness || yMax + thickness >= height)
+            return false;
+        int dx = c.x() - a.x();
+        for (int ya = a.endY() - search; ya <= a.endY() + search; ya++) {
+            if (!carryBeamCore(ink, width, a.x() + 2, ya, thickness)) continue;
+            for (int yc = c.endY() - search; yc <= c.endY() + search; yc++) {
+                float slope = (yc - ya) / (float) dx;
+                if (Math.abs(slope) > .56f
+                        || Math.abs(ya + slope * (b.x() - a.x()) - b.endY()) > search
+                        || !carryBeamCore(ink, width, c.x() - 2, yc, thickness))
+                    continue;
+                int hits = 0;
+                for (int x = a.x() + 2; x <= c.x() - 2; x++) {
+                    int y = Math.round(ya + slope * (x - a.x()));
+                    if (carryBeamCore(ink, width, x, y, thickness)) hits++;
+                }
+                if (hits < (dx - 3) * .91f) continue;
+                int outside = 0;
+                for (int offset = Math.round(gap * .32f); offset <= margin; offset++) {
+                    if (carryBeamCore(ink, width, a.x() - offset,
+                            Math.round(ya - slope * offset), thickness)) outside++;
+                    if (carryBeamCore(ink, width, c.x() + offset,
+                            Math.round(yc + slope * offset), thickness)) outside++;
+                }
+                if (outside <= Math.round(gap * .20f)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean carryBeamCore(byte[] ink, int width, int x, int y, int thickness) {
+        return (ink[(y - thickness) * width + x] & 255) < 172
+                && (ink[y * width + x] & 255) < 172
+                && (ink[(y + thickness) * width + x] & 255) < 172;
+    }
+
     private record CounterBar(List<List<Integer>> upper, List<List<Integer>> bass) {}
 
     /** A written quarter/rest/quarter bass can disambiguate the two upper eighth-note triples. */

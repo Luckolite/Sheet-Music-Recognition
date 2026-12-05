@@ -165,4 +165,50 @@ public class NoteArticulationDetectorTest {
                         H,
                         List.of(new NoteArticulationDetector.Anchor(300, 300, 12, 0)))[0]);
     }
+    @Test
+    public void fractionalGapPreservesAnIndependentlyPrintedStaccatoDot() {
+        int w = 320, h = 320;
+        byte[] labels = new byte[w * h], prepared = new byte[w * h];
+        java.util.Arrays.fill(prepared, (byte) 255);
+        for (int y = 27; y <= 30; y++) {
+            int margin = y == 27 || y == 30 ? 1 : 0;
+            for (int x = 53 + margin; x <= 57 - margin; x++) {
+                prepared[y * w + x] = 25;
+                labels[y * w + x] = OmrMeasurePostProcessor.SYMBOL;
+            }
+        }
+        var anchors = java.util.List.of(new NoteArticulationDetector.Anchor(55, 51, 15.75f, 0));
+        var source = prepared.clone();
+        assertEquals(NoteArticulation.STACCATO,
+                NoteArticulationDetector.detect(labels, prepared, w, h, anchors, source)[0]);
+        java.util.Arrays.fill(source, (byte) 255);
+        assertEquals(0, NoteArticulationDetector.detect(labels, prepared, w, h, anchors, source)[0]);
+    }
+
+
+
+    @Test
+    public void narrowPreparedStaccatoNeedsTheClosedOriginalBody() {
+        byte[] labels = new byte[W * H], prepared = new byte[W * H], original = new byte[W * H];
+        Arrays.fill(prepared, (byte) 240);
+        Arrays.fill(original, (byte) 153);
+        for (int y = 279; y <= 284; y++) {
+            for (int x = 298; x <= 301; x++) {
+                prepared[y * W + x] = 30;
+                original[y * W + x] = 30;
+                labels[y * W + x] = OmrMeasurePostProcessor.SYMBOL;
+            }
+        }
+        for (int y = 280; y <= 283; y++) {
+            original[y * W + 297] = 90;
+            original[y * W + 302] = 90;
+        }
+        var notes = List.of(new NoteArticulationDetector.Anchor(300, 300, 17, 0));
+        assertEquals(NoteArticulation.STACCATO,
+                NoteArticulationDetector.detect(labels, prepared, W, H, notes, original)[0]);
+        assertEquals(0, NoteArticulationDetector.detect(new byte[labels.length], prepared, W, H, notes, original)[0]);
+        for (int y = 279; y <= 284; y++)
+            Arrays.fill(original, y * W + 297, y * W + 303, (byte) 153);
+        assertEquals(0, NoteArticulationDetector.detect(labels, prepared, W, H, notes, original)[0]);
+    }
 }

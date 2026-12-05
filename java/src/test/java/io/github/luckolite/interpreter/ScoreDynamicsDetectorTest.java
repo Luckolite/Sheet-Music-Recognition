@@ -8,6 +8,40 @@ import static org.junit.Assert.*;
 
 public class ScoreDynamicsDetectorTest {
     @Test
+    public void fullDecrescendoSurvivesOcrAndEndsAtTheNextLevel() {
+        int width = 400, height = 200;
+        byte[] gray = new byte[width * height];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 100; y < 110; y++)
+            Arrays.fill(gray, y * width + 100, y * width + 180, (byte) 0);
+        var literal = new PlayingTechniqueDetector.Word("Decrescendo.", .25f, .5f, .45f, .55f);
+        var ocr = ScoreDynamicsDetector.ocrWords("mf Decrescendo.", literal, gray, width, height);
+        assertEquals(List.of(literal), ocr);
+        var joined = new PlayingTechniqueDetector.Word("mfdecrescendo.", .25f, .5f, .45f, .55f);
+        assertEquals(List.of("mf", "decrescendo"),
+                ScoreDynamicsDetector.ocrWords(joined.text(), joined, gray, width, height)
+                        .stream().map(PlayingTechniqueDetector.Word::text).toList());
+        var nextLevel = new PlayingTechniqueDetector.Word("p", .62f, .5f, .65f, .55f);
+        var staff = new PlayingTechniqueDetector.Staff(50, 90, 10, 0, 1);
+        var bars = List.of(new MeasureRegion(.1f, .5f, .2f, .47f),
+                new MeasureRegion(.5f, .9f, .2f, .47f));
+        var changes = ScoreDynamicsDetector.detect(
+                List.of(ocr.get(0), nextLevel), List.of(staff), bars, List.of(), null, width, height);
+        var ramp = changes.stream().filter(change -> change.direction() == -1)
+                .findFirst().orElseThrow();
+        var arrival = changes.stream().filter(change -> change.direction() == 0)
+                .findFirst().orElseThrow();
+        assertEquals(0, ramp.measureIndex());
+        assertEquals(1, ramp.endMeasureIndex());
+        assertEquals(arrival.positionInMeasure(), ramp.endPosition(), 0);
+        Arrays.fill(gray, (byte) 255);
+        assertTrue(ScoreDynamicsDetector.ocrWords("mf Decrescendo.", literal, gray, width, height)
+                .isEmpty());
+        assertEquals(0, ScoreDynamicsDetector.textDirection("decrescendoing"));
+    }
+
+
+    @Test
     public void clippedChordRootHasThreeRailsAndForteDoesNot() {
         int width = 160, height = 180;
         byte[] raster = new byte[width * height];

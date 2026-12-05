@@ -8,6 +8,30 @@ import static org.junit.Assert.*;
 import static io.github.luckolite.interpreter.ScoreExpressiveEvent.*;
 
 public final class ScoreExpressionDetectorTest {
+
+    @Test
+    public void compactAttackOwnsTheOnlyInkBackedColumnUnderItsPaddedBox() {
+        var staff = new PlayingTechniqueDetector.Staff(100, 164, 16, 0, 1);
+        var first = new ScoreNoteEvent(0, .24f, 0, 0, 1, 164f / H, false, 0, 0, 0, 1, 1, 0);
+        var second = new ScoreNoteEvent(0, .33f, 0, 0, 1, 164f / H, false, 0, 0, 0, 1, 1, 0);
+        var nearby = new ScoreNoteEvent(0, .31f, 0, 0, 1, 164f / H, false, 0, 0, 0, 1, 1, 0);
+        var word = new PlayingTechniqueDetector.Word("sf", .28f, 192f / H, .36f, 212f / H);
+        var gray = rails();
+        for (int y = 197; y < 208; y++) {
+            Arrays.fill(gray, y * W + 154, y * W + 157, (byte) 0);
+            Arrays.fill(gray, y * W + 162, y * W + 167, (byte) 0);
+        }
+        var base = score(true);
+        var unambiguous = base.withNotes(List.of(first, second), List.of(0, 1));
+        var owned = ScoreExpressionDetector.apply(unambiguous, List.of(word), List.of(staff), gray, W, H);
+        assertEquals(List.of(1), ScoreExpressionDetector.targetIndices(owned, owned.expressiveEvents().get(0)));
+        var unproved = ScoreExpressionDetector.apply(unambiguous, List.of(word), List.of(staff), rails(), W, H);
+        assertEquals(List.of(0), ScoreExpressionDetector.targetIndices(unproved, unproved.expressiveEvents().get(0)));
+        var ambiguous = ScoreExpressionDetector.apply(
+                base.withNotes(List.of(first, nearby, second), List.of(0, 1, 2)), List.of(word), List.of(staff), gray, W, H);
+        assertEquals(List.of(0), ScoreExpressionDetector.targetIndices(ambiguous, ambiguous.expressiveEvents().get(0)));
+    }
+
     @Test
     public void tempoReturnAtARepeatedSilentRectangleUsesItsFirstBarAndOwnPage() {
         var silent = new MeasureRegion(.20f, .62f, .25f, .65f);

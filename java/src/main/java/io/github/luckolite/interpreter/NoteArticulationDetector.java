@@ -301,7 +301,7 @@ final class NoteArticulationDetector {
                 if (above > 4.2f) {
                     if (above > 6.5f || frame.top() - n.y < gap * 2.5f
                             || Math.abs(g.x() - n.x) > gap * .45f
-                            || n.y - g.bottom < gap || n.y - g.bottom > gap * 2.2f
+                            || n.y - g.bottom < gap || n.y - g.bottom > gap * 2.9f
                             || glyphWidth > gap * 1.9f || glyphHeight > gap * 1.9f) continue;
                     // A high ledger attack has its own nearby open-bottom bow cap.
                     work += 12L * g.count + 64;
@@ -629,7 +629,7 @@ final class NoteArticulationDetector {
     }
 
     private static final java.util.regex.Pattern PROSE_WORD =
-            java.util.regex.Pattern.compile("[\\p{L}][\\p{L}'’]+");
+            java.util.regex.Pattern.compile("[\\p{L}][\\p{L}'â€™]+");
 
     private static int invertedLowerBowOwner(Glyph glyph, int width, List<Anchor> notes,
             List<ScoreNoteEvent> events, List<Integer> lowerAnchors) {
@@ -1461,6 +1461,14 @@ final class NoteArticulationDetector {
         if (raw)
             candidates.addAll(
                     closedDotFringes(originalGlyphs, joinedOwners, notes, gray, width, height));
+        if (raw && annotationGray != null && annotationGray != gray)
+            for (int index = 0; index < notes.size(); index++) {
+                Glyph dot = dotAboveInternalRule(notes.get(index), labels, gray, annotationGray, width, height);
+                if (dot != null) {
+                    candidates.add(dot);
+                    joinedOwners.put(dot, index);
+                }
+            }
         if (raw)
             for (int index = 0; index < notes.size(); index++) {
                 Glyph dot = dotAboveJoinedBottomRule(notes.get(index), notes, gray, width, height);
@@ -1623,10 +1631,19 @@ final class NoteArticulationDetector {
                                 && completeRawBody
                                 && glyphWidth <= note.gap * .62f
                                 && glyphHeight <= note.gap * .62f
-                                && rasterCoreMark(glyph, width, note.gap)
-                                        == NoteArticulation.STACCATO)
+                                && (rasterCoreMark(glyph, width, note.gap) == NoteArticulation.STACCATO
+                                        || dx <= .20f && dy <= 3f && annotationGray != gray
+                                                && roundedStaccatoBody(glyph, note.gap,
+                                                        annotationGray, width, height)))
                             candidate = NoteArticulation.STACCATO;
-                        if (closedDotFringe) candidate = NoteArticulation.STACCATO;
+                        if (candidate == 0 && completeRawBody && dx <= .18f && dy <= 1.65f
+                                && gray != annotationGray
+                                && pairedNarrowStaccato(glyph, note, labels, gray, annotationGray, width, height))
+                            candidate = NoteArticulation.STACCATO;
+                        boolean compactLedgerDot = (candidate == 0 || candidate == NoteArticulation.STACCATO)
+                                && completeRawBody && dy <= 1.55f && dx <= .42f
+                                && pairedCompactLedgerDot(glyph, note, labels, gray, annotationGray, width, height);
+                        if (compactLedgerDot || closedDotFringe) candidate = NoteArticulation.STACCATO;
                         // A blurred detached body must prove its existing shape again on dark ink.
                         // Keep all ownership, semantic notation, word, staff and dot guards below.
                         boolean recoveredCore = false;
@@ -1909,6 +1926,10 @@ final class NoteArticulationDetector {
                                         glyph.bottom,
                                         note.track)) continue;
                         if (candidate == NoteArticulation.TENUTO && ownedLedgerDash(note, glyph)) continue;
+                        if (raw && candidate == NoteArticulation.TENUTO
+                                && TrackedLedgerMarkOwnership.ownsInnerLedgerBelowStaff(gray, annotationGray, width, height,
+                                        note.x, note.y, note.gap, glyph.left, glyph.top, glyph.right, glyph.bottom,
+                                        note.track)) continue;
                         if (raw
                                 && candidate == NoteArticulation.TENUTO
                                 && (ledgerStackDash(glyph, note, gray, width, height)
@@ -1942,6 +1963,8 @@ final class NoteArticulationDetector {
                             continue;
                         if (candidate == NoteArticulation.STACCATO
                                 && (durationDot(glyph, notes)
+                                        || raw && augmentationDotAboveDifferentHead(
+                                                glyph, note, labels, gray, annotationGray, width, height)
                                         || (raw
                                                 && shelteredDot(
                                                         recoveredCore ? printedCore : glyph,
@@ -1955,10 +1978,10 @@ final class NoteArticulationDetector {
                                                                 || pairedTenuto(
                                                                         glyph, context, note,
                                                                         width),
-                                                        closedDotFringe)))) continue;
+                                                        closedDotFringe, compactLedgerDot)))) continue;
                         // A small off-axis dot beside a head is a duration dot, not staccato.
                         if (candidate == NoteArticulation.STACCATO
-                                && (dx > .35f
+                                && (dx > .35f && !compactLedgerDot
                                         || raw && separatedOuterLedgerDot(
                                                 glyph, note, gray, annotationGray, width, height)))
                             continue;
@@ -3259,6 +3282,96 @@ final class NoteArticulationDetector {
         return found;
     }
 
+    /** Read a dark in-staff dot whose faint fringe joins the rule below it. */
+    private static Glyph dotAboveInternalRule(
+            Anchor note, byte[] labels, byte[] gray, byte[] original, int width, int height) {
+        float gap = note.gap;
+        if (original == null || original == gray || original.length != gray.length
+                || !(gap >= 10 && gap <= 20)
+                || !(note.y - note.staffTop >= gap * 1.3f)
+                || !(note.staffBottom - note.y >= gap * .65f)) return null;
+        int x = Math.round(note.x), reach = Math.round(gap * .42f);
+        int left = x - reach, right = x + reach;
+        int top = Math.round(note.y - gap * 1.33f), bottom = Math.round(note.y - gap * .70f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return null;
+        boolean seed = false;
+        for (int y = top + 1; y < bottom && !seed; y++)
+            for (int xx = x - 2; xx <= x + 2; xx++) {
+                int p = y * width + xx;
+                if (labels[p] == OmrMeasurePostProcessor.SYMBOL
+                        && (gray[p] & 255) < 125 && (original[p] & 255) < 125) {
+                    seed = true;
+                    break;
+                }
+            }
+        if (!seed) return null;
+        Glyph prepared = internalDotCore(gray, labels, width, height, note, left, top, right, bottom);
+        if (prepared == null) return null;
+        Glyph source = internalDotCore(original, labels, width, height, note, left, top, right, bottom);
+        if (source == null || Math.abs(prepared.x() - source.x()) > 1
+                || Math.abs(prepared.y() - source.y()) > 1
+                || !internalDotRule(gray, width, height, prepared, gap)
+                || !internalDotRule(original, width, height, source, gap)
+                || PrintedStemDirection.detect(gray, width, height, note.x, note.y, gap) != -1
+                || PrintedStemDirection.detect(original, width, height, note.x, note.y, gap) != -1)
+            return null;
+        return prepared;
+    }
+
+    private static Glyph internalDotCore(
+            byte[] raster, byte[] labels, int width, int height, Anchor note,
+            int left, int top, int right, int bottom) {
+        var ink = RawNumeralComponents.capture(
+                raster, width, height, left, top, right, bottom, 125, () -> {}, () -> {});
+        Glyph found = null;
+        for (var part : ink.components()) {
+            if (part.left == left || part.right == right || part.top == top || part.bottom == bottom)
+                continue;
+            float x = (part.left + part.right) * .5f, y = (part.top + part.bottom) * .5f;
+            int w = part.right - part.left + 1, h = part.bottom - part.top + 1;
+            float gap = note.gap;
+            if (Math.abs(x - note.x) > gap * .18f || note.y - y < gap * .85f
+                    || note.y - y > gap * 1.16f || Math.min(w, h) < gap * .22f
+                    || Math.max(w, h) > gap * .48f || Math.max(w, h) > Math.min(w, h) * 1.6f
+                    || part.size() < w * h * .65f) continue;
+            int modeled = 0;
+            int[] pixels = new int[part.size()];
+            for (int i = 0; i < pixels.length; i++) {
+                pixels[i] = part.pixel(i);
+                if (labels[pixels[i]] == OmrMeasurePostProcessor.SYMBOL) modeled++;
+            }
+            if (modeled < part.size() * .70f) continue;
+            if (found != null) return null;
+            found = new Glyph(part.left, part.top, part.right, part.bottom, pixels.length, pixels);
+        }
+        return found;
+    }
+
+    private static boolean internalDotRule(byte[] plane, int width, int height, Glyph dot, float gap) {
+        int x = Math.round(dot.x()), center = Math.round(dot.y());
+        int near = Math.round(gap * .65f), far = Math.round(gap * 1.55f);
+        int begin = Math.round(gap * .25f), end = Math.round(gap * .66f);
+        if (x - far < 0 || x + far >= width || center - end < 1 || center + end >= height - 1)
+            return false;
+        int upper = -1;
+        for (int y = center - begin; y >= center - end; y--)
+            if (bilateralRuleInk(plane, width, height, x, y, near, far, 155, .90f)) {
+                upper = y;
+                break;
+            }
+        if (upper < 0) return false;
+        for (int y = center + begin; y <= center + end; y++) {
+            if (y - upper < gap * .75f || y - upper > gap * 1.17f
+                    || !bilateralRuleInk(plane, width, height, x, y, near, far, 155, .90f)) continue;
+            for (int xx = dot.left; xx <= dot.right; xx++) {
+                int bridge = dot.bottom + 1;
+                while (bridge <= y && (plane[bridge * width + xx] & 255) < 155) bridge++;
+                if (bridge > y) return true;
+            }
+        }
+        return false;
+    }
+
     /** Optional local acquisition; existing candidates and all later role guards retain priority. */
     private static List<Glyph> closedDotFringes(
             List<Glyph> originals,
@@ -3696,10 +3809,176 @@ final class NoteArticulationDetector {
         return false;
     }
 
+    /** Nearly axial dots on small upper ledger notes can have only a two-pixel source core. */
+    private static boolean pairedCompactLedgerDot(
+            Glyph glyph, Anchor note, byte[] labels, byte[] prepared, byte[] original,
+            int width, int height) {
+        float gap = note.gap;
+        int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
+        if (gap < 8 || gap > 18 || original == null || original == prepared
+                || original.length != labels.length || !(note.staffTop - note.y >= gap * .8f)
+                || note.y - glyph.y() < gap * .85f || glyph.x() > note.x
+                || w < 2 || h < 2 || w > gap * .53f || h > gap * .53f
+                || w > h + 2 || h > w + 2 || glyph.count < 4 || glyph.count * 7 < w * h * 4)
+            return false;
+        int modeled = 0, darkest = 255;
+        for (int pixel : glyph.pixels) {
+            if (labels[pixel] != OmrMeasurePostProcessor.SYMBOL) continue;
+            modeled++;
+            darkest = Math.min(darkest, original[pixel] & 255);
+        }
+        if (modeled < 3 || modeled < glyph.count * .55f) return false;
+        int left = glyph.left - 2, right = glyph.right + 2;
+        int top = glyph.top - 2, bottom = glyph.bottom + 2;
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        int[] paper = new int[2 * (right - left + bottom - top)];
+        int count = 0;
+        for (int x = left; x <= right; x++) {
+            paper[count++] = original[top * width + x] & 255;
+            paper[count++] = original[bottom * width + x] & 255;
+        }
+        for (int y = top + 1; y < bottom; y++) {
+            paper[count++] = original[y * width + left] & 255;
+            paper[count++] = original[y * width + right] & 255;
+        }
+        Arrays.sort(paper);
+        if (paper[paper.length / 2] - darkest < 26) return false;
+        int cutoff = Math.min(darkest + 18, paper[paper.length / 2] - 14);
+        var ink = RawNumeralComponents.capture(
+                original, width, height, left, top, right, bottom, cutoff, () -> {}, () -> {});
+        int tolerance = Math.max(1, Math.round(gap * .125f));
+        for (var body : ink.components()) {
+            if (body.left == left || body.right == right || body.top == top || body.bottom == bottom
+                    || Math.abs(body.left - glyph.left) > tolerance || Math.abs(body.right - glyph.right) > tolerance
+                    || Math.abs(body.top - glyph.top) > tolerance || Math.abs(body.bottom - glyph.bottom) > tolerance
+                    || body.bottom == body.top) continue;
+            int shared = 0;
+            for (int i = 0; i < body.size(); i++) {
+                int pixel = body.pixel(i);
+                if (labels[pixel] == OmrMeasurePostProcessor.SYMBOL && (prepared[pixel] & 255) < 155)
+                    shared++;
+            }
+            if (shared >= 2 && shared >= body.size() * .45f
+                    && PrintedStemDirection.detect(prepared, width, height, note.x, note.y, gap) == -1
+                    && PrintedStemDirection.detect(original, width, height, note.x, note.y, gap) == -1)
+                return true;
+        }
+        return false;
+    }
+
     private static boolean accentAboveDot(Glyph accent, Glyph dot, Anchor note) {
         float separation = dot.top - accent.bottom;
         return Math.abs(accent.x() - note.x) <= note.gap * .35f
                 && separation >= note.gap * .20f && separation <= note.gap * .75f;
+    }
+
+    /** Confirm a compact dot whose dark prepared core is one pixel under the width floor. */
+    private static boolean pairedNarrowStaccato(
+            Glyph core, Anchor note, byte[] labels, byte[] prepared, byte[] original,
+            int width, int height) {
+        float gap = note.gap;
+        int w = core.right - core.left + 1, h = core.bottom - core.top + 1;
+        if (original == null || original.length != labels.length || gap < 10 || gap > 25
+                || h < gap * .26f || h > gap * .55f || w < h * .64f
+                || core.count < gap * gap * .05f) return false;
+        boolean standard = w == (int) (gap * .26f) && w < gap * .26f
+                && core.count >= gap * gap * .055f && core.count >= w * h * .76f;
+        boolean ledgerCore = !standard && w >= gap * .20f && w <= gap * .34f
+                && w <= h && core.count >= w * h * .70f && core.y() < note.y
+                && Float.isFinite(note.staffTop) && note.staffTop - note.y >= gap * 2.25f;
+        if (!standard && !ledgerCore) return false;
+        int symbols = 0;
+        for (int pixel : core.pixels)
+            if (labels[pixel] == OmrMeasurePostProcessor.SYMBOL) symbols++;
+        if (symbols < core.count * .67f) return false;
+        int left = core.left - 2, right = core.right + 2, top = core.top - 2, bottom = core.bottom + 2;
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        int[] paper = new int[2 * (right - left + bottom - top)];
+        int count = 0;
+        for (int x = left; x <= right; x++) {
+            paper[count++] = original[top * width + x] & 255;
+            paper[count++] = original[bottom * width + x] & 255;
+        }
+        for (int y = top + 1; y < bottom; y++) {
+            paper[count++] = original[y * width + left] & 255;
+            paper[count++] = original[y * width + right] & 255;
+        }
+        Arrays.sort(paper);
+        int cutoff = Math.min(180, paper[paper.length / 2] - 25);
+        if (cutoff < 60) return false;
+        if (ledgerCore && (!ledgerDotShaft(note, prepared, width, height, 145)
+                || !ledgerDotShaft(note, original, width, height, Math.min(130, cutoff))))
+            return false;
+        var originalInk = RawNumeralComponents.capture(
+                original, width, height, left, top, right, bottom, cutoff, () -> {}, () -> {});
+        for (var body : originalInk.components()) {
+            if (body.left == left || body.right == right || body.top == top || body.bottom == bottom
+                    || body.left > core.left + 1 || body.right < core.right - 1
+                    || body.top > core.top + 1 || body.bottom < core.bottom - 1) continue;
+            int bw = body.right - body.left + 1, bh = body.bottom - body.top + 1;
+            if (bw >= gap * .26f && bh >= gap * .26f && bw <= gap * .62f && bh <= gap * .62f
+                    && bw >= bh * .62f && bh >= bw * .62f && body.size() >= bw * bh * .62f)
+                return true;
+        }
+        return false;
+    }
+
+    /** Underfilled dot cores are trusted only above a high note with intact ledger wings. */
+    private static boolean ledgerDotShaft(Anchor note, byte[] gray, int width, int height,
+            int cutoff) {
+        int first = Math.round(note.y + note.gap * .38f);
+        int last = Math.round(note.y + note.gap * 1.93f);
+        int left = Math.round(note.x - note.gap * .74f);
+        int right = Math.round(note.x - note.gap * .42f);
+        if (left < 0 || right >= width || first < 0 || last >= height) return false;
+        boolean shaft = false;
+        for (int x = left; x <= right; x++) {
+            int hits = 0;
+            for (int y = first; y <= last; y++)
+                if ((gray[y * width + x] & 255) < cutoff) hits++;
+            if (hits >= (last - first + 1) * .88f) {
+                shaft = true;
+                break;
+            }
+        }
+        if (!shaft) return false;
+        int x = Math.round(note.x), near = Math.round(note.gap * .48f);
+        int far = Math.round(note.gap * .66f), wiggle = Math.max(1, Math.round(note.gap * .15f));
+        for (int rail = 0; rail < 3; rail++) {
+            int row = Math.round(note.y + rail * note.gap);
+            if (row - wiggle < 1 || row + wiggle >= height - 1) return false;
+            boolean bilateral = false;
+            for (int y = row - wiggle; y <= row + wiggle; y++)
+                if (bilateralRuleInk(gray, width, height, x, y, near, far, cutoff, .75f)) {
+                    bilateral = true;
+                    break;
+                }
+            if (!bilateral) return false;
+        }
+        return true;
+    }
+
+    /** A fractional staff gap can put an otherwise complete dot below the size floor. */
+    private static boolean roundedStaccatoBody(
+            Glyph glyph, float gap, byte[] original, int width, int height) {
+        int wholeGap = (int) gap;
+        if (original == null || original.length != (long) width * height || gap == wholeGap
+                || rasterCoreMark(glyph, width, wholeGap) != NoteArticulation.STACCATO) return false;
+        int left = glyph.left - 2, right = glyph.right + 2, top = glyph.top - 2, bottom = glyph.bottom + 2;
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        var ink = RawNumeralComponents.capture(
+                original, width, height, left, top, right, bottom, 145, () -> {}, () -> {});
+        for (var part : ink.components()) {
+            if (part.left == left || part.right == right || part.top == top || part.bottom == bottom
+                    || Math.abs(part.left - glyph.left) > 1 || Math.abs(part.right - glyph.right) > 1
+                    || Math.abs(part.top - glyph.top) > 1 || Math.abs(part.bottom - glyph.bottom) > 1)
+                continue;
+            int[] pixels = new int[part.size()];
+            for (int j = 0; j < pixels.length; j++) pixels[j] = part.pixel(j);
+            Glyph source = new Glyph(part.left, part.top, part.right, part.bottom, pixels.length, pixels);
+            if (rasterCoreMark(source, width, wholeGap) == NoteArticulation.STACCATO) return true;
+        }
+        return false;
     }
 
     /** A detached printed core may lose one boundary pixel to antialiasing.
@@ -4333,6 +4612,75 @@ final class NoteArticulationDetector {
     }
 
 
+    /** A dot beside a separately printed upper note cannot shorten a distant lower note. */
+    private static boolean augmentationDotAboveDifferentHead(
+            Glyph dot, Anchor note, byte[] labels, byte[] prepared, byte[] original,
+            int width, int height) {
+        float gap = note.gap;
+        if (original == null || original == prepared || original.length != labels.length
+                || note.y - dot.y() < gap * 4.1f || gap < 10 || gap > 26)
+            return false;
+        int left = Math.round(dot.x() - gap * 2.20f), right = Math.round(dot.x() - gap * .50f);
+        int top = Math.round(dot.y() - gap * .44f), bottom = Math.round(dot.y() + gap * 1.35f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        int firstX = right, lastX = left, firstY = bottom, lastY = top;
+        int support = 0, darkness = 0, sumX = 0, sumY = 0;
+        for (int y = top; y <= bottom; y++) {
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if (labels[at] != OmrMeasurePostProcessor.NOTEHEAD) continue;
+                firstX = Math.min(firstX, x);
+                lastX = Math.max(lastX, x);
+                firstY = Math.min(firstY, y);
+                lastY = Math.max(lastY, y);
+                support++;
+                sumX += x;
+                sumY += y;
+                if ((prepared[at] & 255) < 145 && (original[at] & 255) < 145) darkness++;
+            }
+        }
+        if (support == 0 || darkness < support * .85f || firstX == left || lastX == right
+                || firstY == top || lastY == bottom) return false;
+        int w = lastX - firstX + 1, h = lastY - firstY + 1;
+        float x = (float) sumX / support, y = (float) sumY / support;
+        if (w < gap * .88f || w > gap * 1.56f || h < gap * .67f || h > gap * 1.45f
+                || support < w * h * .64f || dot.left - lastX < gap * .29f
+                || dot.left - lastX > gap * .72f || y - dot.y() < 0 || y - dot.y() > gap * .70f
+                || !augmentationHeadUpShaft(prepared, original, width, x, y, gap)) return false;
+        // Keep the dot detached from the head and any ledger fringe crossing the space.
+        int middle = Math.round(dot.y()), reach = Math.max(1, Math.round(gap * .10f));
+        for (int xx = lastX + 1; xx < dot.left; xx++) {
+            int ink = 0;
+            for (int yy = middle - reach; yy <= middle + reach; yy++)
+                if ((prepared[yy * width + xx] & 255) < 145 || (original[yy * width + xx] & 255) < 145)
+                    ink++;
+            if (ink == 0) return true;
+        }
+        return false;
+    }
+
+    /** Prove the upper shaft without hiding it when a second voice shares the head. */
+    private static boolean augmentationHeadUpShaft(
+            byte[] prepared, byte[] original, int width, float x, float y, float gap) {
+        int top = Math.round(y - gap * 1.86f), bottom = Math.round(y - gap * .43f);
+        int left = Math.round(x + gap * .30f), right = Math.round(x + gap * .70f);
+        if (top < 0 || left < 1 || right >= width - 1) return false;
+        for (int xx = left; xx <= right; xx++) {
+            int hits = 0;
+            for (int yy = top; yy <= bottom; yy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    int at = yy * width + xx + dx;
+                    if ((prepared[at] & 255) < 155 && (original[at] & 255) < 165) {
+                        hits++;
+                        break;
+                    }
+                }
+            }
+            if (hits >= (bottom - top + 1) * .91f) return true;
+        }
+        return false;
+    }
+
     private static boolean durationDot(Glyph glyph, List<Anchor> notes) {
         for (Anchor note : notes) {
             float dx = (glyph.x() - note.x) / note.gap,
@@ -4759,7 +5107,7 @@ final class NoteArticulationDetector {
             float distance,
             boolean independentlyOwned) {
         return shelteredDot(
-                glyph, labels, gray, width, height, gap, distance, independentlyOwned, false);
+                glyph, labels, gray, width, height, gap, distance, independentlyOwned, false, false);
     }
 
     private static boolean shelteredDot(
@@ -4771,7 +5119,8 @@ final class NoteArticulationDetector {
             float gap,
             float distance,
             boolean independentlyOwned,
-            boolean certifiedClosedFringe) {
+            boolean certifiedClosedFringe,
+            boolean compactLedgerDot) {
         int start = Math.max(1, Math.round(gap * .35f)), end = Math.round(gap * 1.45f);
         int centerY = Math.round(glyph.y());
         for (int direction = -1; direction <= 1; direction += 2) {
@@ -4810,7 +5159,7 @@ final class NoteArticulationDetector {
                 }
                 // Only certified closed fringe may use the median of the original dark core.
                 int medianIndex = (certifiedClosedFringe && core >= 3 ? core : glyph.pixels.length) / 2;
-                if (dark <= medianIndex
+                if (!compactLedgerDot && dark <= medianIndex
                         || connectedFermataRoof(glyph, labels, gray, width, height, gap, direction))
                     return true;
             }

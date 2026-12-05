@@ -153,6 +153,43 @@ final class PrintedSlurFrames {
                 && Math.abs(rules[1] - gap) <= gap * .05f ? rules : null;
     }
 
+    private static List<float[]> soundingHints(PlayingTechniqueDetector.Staff staff,
+            List<? extends PrintedSlurOwners.Location> heads, List<ScoreNoteEvent> notes,
+            List<MeasureRegion> measures, int height) {
+        if (staff.count() != 1 || measures.isEmpty()) return List.of();
+        var hints = new ArrayList<float[]>();
+        var terminal = lastMeasure(measures, staff, height);
+        float center = (staff.top() + staff.bottom()) * .5f / height;
+        for (var head : heads) {
+            if (head.staffIndex() != staff.index() || head.staffCount() != staff.count()
+                    || head.grace() || head.owner() >= notes.size()) continue;
+            var note = notes.get(head.owner());
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()
+                    || note.measureIndex() >= measures.size()) continue;
+            var bar = measures.get(note.measureIndex());
+            if (center < bar.top() || center > bar.bottom()) continue;
+            float floor = head.y() + note.staffStep() * staff.gap() * .5f;
+            // A terminal staff can curve away from the nominal row. These are only hints:
+            // the caller must still trace all five unique rules around the written heads.
+            float shift = Math.abs(floor - staff.bottom());
+            if (shift > staff.gap() * 1.5f
+                    && (bar != terminal || shift > staff.gap() * 2.1f)) continue;
+            hints.add(new float[] {head.x(), floor});
+        }
+        hints.sort(Comparator.comparingDouble(h -> h[0]));
+        var distinct = new ArrayList<float[]>();
+        for (var hint : hints) {
+            if (distinct.isEmpty() || hint[0] - distinct.get(distinct.size() - 1)[0] >= staff.gap() * .45f) {
+                distinct.add(hint);
+                continue;
+            }
+            var shared = distinct.get(distinct.size() - 1);
+            // A vertically aligned chord supplies one independent floor witness.
+            if (Math.abs(hint[1] - shared[1]) > staff.gap() * .29f) return List.of();
+        }
+        return distinct;
+    }
+
     static <T extends PrintedSlurOwners.Location> Result<T> prepareInternal(
             byte[] gray,
             int width,
@@ -170,6 +207,7 @@ final class PrintedSlurFrames {
             throw new IllegalArgumentException("Too many printed staff frames");
         var tracks = new ArrayList<StaffPitchTrack>();
         var groups = new ArrayList<List<T>>();
+        var soundingRegions = new ArrayList<WholeStaffSlurRules.SoundingRegion>();
         int unproved = 0;
         var unprovedSlots = new HashSet<Integer>();
         var optionalProof =
@@ -186,7 +224,16 @@ final class PrintedSlurFrames {
                             : supplementalSlots.contains(tracks.size())
                                     ? optionalProof.prove(gray, width, height, staff)
                                     : null;
+            WholeStaffSlurRules.SoundingRegion sounding = null;
+            if (track == null && optionalProof != null && supplementalSlots.contains(tracks.size())) {
+                var range = WholeStaffSlurRules.afterLeadingRest(staff, measures, width, height);
+                if (range != null) {
+                    track = optionalProof.proveSoundingRegion(staff, range);
+                    if (track != null) sounding = range;
+                }
+            }
             tracks.add(track);
+            soundingRegions.add(sounding);
             groups.add(new ArrayList<>());
             if (track == null) {
                 unproved++;
@@ -198,6 +245,29 @@ final class PrintedSlurFrames {
             Collections.fill(tracks, null);
             unproved = staffs.size();
             for (int i = 0; i < staffs.size(); i++) unprovedSlots.add(i);
+        }
+        // The note-guided fallback owns its budget. Its refusal cannot discard any
+        // of the existing whole-staff or leading-multirest proofs above.
+        if (optionalProof != null && !unprovedSlots.isEmpty()) {
+            var noteProof = new WholeStaffSlurRules.Page(gray, width, height);
+            var phases = new LinkedHashMap<Integer, WholeStaffSlurRules.LocalPhase>();
+            for (int slot : supplementalSlots.stream().sorted().toList()) {
+                if (!unprovedSlots.contains(slot)) continue;
+                var staff = staffs.get(slot);
+                var phase = noteProof.proveSoundingNotes(
+                        staff, soundingHints(staff, heads, notes, measures, height));
+                if (phase != null) phases.put(slot, phase);
+            }
+            if (!phases.isEmpty() && noteProof.finish()) {
+                for (var entry : phases.entrySet()) {
+                    int slot = entry.getKey();
+                    var phase = entry.getValue();
+                    tracks.set(slot, phase.track());
+                    soundingRegions.set(slot, phase.region());
+                    unprovedSlots.remove(slot);
+                    unproved--;
+                }
+            }
         }
         var seen = new HashSet<Integer>();
         var unbound = new HashSet<Integer>();
@@ -218,7 +288,8 @@ final class PrintedSlurFrames {
                 var track = tracks.get(i);
                 if (track == null
                         || staff.index() != head.staffIndex()
-                        || staff.count() != head.staffCount()) continue;
+                        || staff.count() != head.staffCount()
+                        || soundingRegions.get(i) != null && !track.verifiedAt(head.x())) continue;
                 float[] local = track.at(head.x());
                 float predicted = local[0] - note.staffStep() * local[1] * .5f;
                 float offset = head.y() - predicted;
@@ -263,9 +334,12 @@ final class PrintedSlurFrames {
             int first = Math.max(0, (int) Math.floor(top)),
                     last = Math.min(height - 1, (int) Math.ceil(bottom));
             if (last <= first) throw new IllegalArgumentException("Empty printed staff scan frame");
+            var sounding = soundingRegions.get(i);
+            int left = sounding == null ? 0 : sounding.left();
+            int right = sounding == null ? width - 1 : sounding.right() - 1;
             frames.add(
                     new PrintedSlurPageCapture.Frame<T>(
-                            0, first, width - 1, last, tracks.get(i), group));
+                            left, first, right, last, tracks.get(i), group));
         }
         return new Result<>(frames, unbound, unproved, unprovedSlots);
     }

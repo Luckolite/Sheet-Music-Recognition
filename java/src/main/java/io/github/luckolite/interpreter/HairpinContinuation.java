@@ -19,9 +19,10 @@ final class HairpinContinuation {
             int right,
             double startOpening,
             double endOpening,
-            int direction) {}
+            int direction,
+            boolean pairedOutgoing) {}
 
-    record Link(Wedge from, PlayingTechniqueDetector.Staff staff, int left, int right) {}
+    record Link(Wedge from, PlayingTechniqueDetector.Staff staff, int left, int right, int boundedMeasure) {}
 
     static PlayingTechniqueDetector.Staff distantOwner(
             List<PlayingTechniqueDetector.Staff> staffs, int top, int bottom) {
@@ -74,6 +75,8 @@ final class HairpinContinuation {
             List<Stroke> strokes,
             List<PlayingTechniqueDetector.Staff> staffs,
             List<MeasureRegion> measures,
+            List<ScoreNoteEvent> notes,
+            byte[] prepared, byte[] original,
             int width,
             int height) {
         var links = new ArrayList<Link>();
@@ -91,6 +94,10 @@ final class HairpinContinuation {
                         && (next == null || staff.top() < next.top())) next = staff;
             if (next == null) continue;
             double beginning = leftEdge(next, measures, height) * width;
+            int firstBar = wedge.pairedOutgoing()
+                    ? firstBarAfterBreak(owner, next, measures, width, height, wedge.right()) : -1;
+            float attack = firstBar < 0 ? Float.POSITIVE_INFINITY
+                    : firstAttack(notes, measures.get(firstBar), firstBar, next, width);
             var possible = new ArrayList<Link>();
             for (int i = 0; i < strokes.size(); i++)
                 for (int j = i + 1; j < strokes.size(); j++) {
@@ -106,20 +113,108 @@ final class HairpinContinuation {
                     if (Math.abs(a.left() - b.left()) > gap
                             || Math.abs(a.right() - b.right()) > gap) continue;
                     int left = Math.min(a.left(), b.left()), right = Math.max(a.right(), b.right());
-                    if (Math.abs(left - beginning) > gap * 2) continue;
                     double start = b.startY() - a.startY(), finish = b.endY() - a.endY();
                     if (start < gap * .4 || finish > gap * 3 || finish < start - gap * .1) continue;
                     // Both nearly parallel and gradually opening continuation arms are possible.
                     if (a.endY() - a.startY() > gap * .15 || b.endY() - b.startY() < -gap * .15)
                         continue;
                     double expected = wedge.endOpening() / owner.gap() * gap;
-                    if (Math.abs(start - expected) > gap * .7) continue;
-                    possible.add(new Link(wedge, next, left, right));
+                    if (Math.abs(left - beginning) <= gap * 2) {
+                        if (Math.abs(start - expected) <= gap * .7)
+                            possible.add(new Link(wedge, next, left, right, -1));
+                        continue;
+                    }
+                    // After a clef and key signature, the first played head owns the
+                    // incoming pair. Its engraving may open more slowly than the old row.
+                    if (firstBar >= 0 && attack - left >= gap * .35 && attack - left <= gap * 2.7
+                            && start <= gap * .85 && finish - start >= gap * .52
+                            && Math.abs(finish - expected) <= gap * .3
+                            && pairedStrokes(original, width, height, a, b, left, right, gap)
+                            && CurvedHairpinInk.provedTerminalSeparator(prepared, original, width, height,
+                                    next, measures, notes, firstBar, right))
+                        possible.add(new Link(wedge, next, left, right, firstBar));
                 }
             // Ambiguous paired rules must not choose an arbitrary continuation.
             if (possible.size() == 1) links.add(possible.get(0));
         }
         return List.copyOf(links);
+    }
+
+    static boolean pairedOutgoing(byte[] original, byte[] prepared, int width, int height,
+            PlayingTechniqueDetector.Staff owner, List<MeasureRegion> measures,
+            int left, int right, int[] upper, int[] lower) {
+        if (original == null || original == prepared || original.length != prepared.length
+                || upper.length != right - left + 1 || lower.length != upper.length
+                || owner.count() != 1 || Math.abs(rightEdge(owner, measures, height) * width - right)
+                        > owner.gap() * 1.25) return false;
+        int evidence = 0;
+        for (int i = 0; i < 15; i++) {
+            int x = (right - left) * (6 + i) / 21;
+            if (upper[x] != Integer.MAX_VALUE && lower[x] - upper[x] >= owner.gap() * .35
+                    && separatedArms(original, width, height, left + x, upper[x], lower[x], owner.gap()))
+                evidence++;
+        }
+        return evidence >= 13;
+    }
+
+    private static int firstBarAfterBreak(PlayingTechniqueDetector.Staff from,
+            PlayingTechniqueDetector.Staff to, List<MeasureRegion> measures,
+            int width, int height, int right) {
+        float a = (from.top() + from.bottom()) * .5f / height;
+        float b = (to.top() + to.bottom()) * .5f / height;
+        for (int i = 1; i < measures.size(); i++) {
+            var end = measures.get(i - 1);
+            var beginning = measures.get(i);
+            if (a >= end.top() && a <= end.bottom()
+                    && b >= beginning.top() && b <= beginning.bottom()
+                    && Math.abs(end.right() * width - right) <= from.gap() * 1.25
+                    && Math.abs(beginning.left() - leftEdge(to, measures, height)) < .001
+                    && beginning.cadenceQuarterBeats() == 0) return i;
+        }
+        return -1;
+    }
+
+    private static float firstAttack(List<ScoreNoteEvent> notes, MeasureRegion bar, int measure,
+            PlayingTechniqueDetector.Staff staff, int width) {
+        float first = Float.POSITIVE_INFINITY;
+        for (var note : notes) {
+            if (note.measureIndex() != measure || note.staffIndex() != staff.index()
+                    || note.staffCount() != staff.count() || note.kind() != ScoreNoteEvent.Kind.PITCHED)
+                continue;
+            float x = (bar.left() + (bar.right() - bar.left()) * note.positionInMeasure()) * width;
+            first = Math.min(first, x);
+        }
+        return first;
+    }
+
+    private static boolean pairedStrokes(byte[] original, int width, int height,
+            Stroke upper, Stroke lower, int left, int right, double gap) {
+        int evidence = 0;
+        for (int i = 1; i <= 15; i++) {
+            int x = left + (right - left) * i / 16;
+            double a = upper.startY() + (upper.endY() - upper.startY())
+                    * (x - upper.left()) / (upper.right() - upper.left());
+            double b = lower.startY() + (lower.endY() - lower.startY())
+                    * (x - lower.left()) / (lower.right() - lower.left());
+            if (separatedArms(original, width, height, x, a, b, gap)) evidence++;
+        }
+        return evidence >= 13;
+    }
+
+    private static boolean separatedArms(byte[] ink, int width, int height, int x,
+            double upper, double lower, double gap) {
+        int outer = Math.max(4, (int) Math.round(gap * .25));
+        int a = (int) Math.round(upper), b = (int) Math.round(lower);
+        if (a - outer < 0 || b + outer >= height || b - a < 5) return false;
+        int u = 255, l = 255;
+        for (int y = -2; y <= 2; y++) {
+            u = Math.min(u, ink[(a + y) * width + x] & 255);
+            l = Math.min(l, ink[(b + y) * width + x] & 255);
+        }
+        int middle = ink[((a + b) / 2) * width + x] & 255;
+        return u <= 145 && l <= 145 && middle >= Math.max(u, l) + 28
+                && (ink[(a - outer) * width + x] & 255) >= u + 28
+                && (ink[(b + outer) * width + x] & 255) >= l + 28;
     }
 
     static boolean matchingOpenEnds(

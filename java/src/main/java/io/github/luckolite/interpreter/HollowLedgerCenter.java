@@ -7,6 +7,16 @@ final class HollowLedgerCenter {
     private HollowLedgerCenter() {}
 
     static boolean straddles(byte[] gray, int width, int height, float x, float line, float gap) {
+        return straddles(gray, width, height, x, line, gap, 185, 160, 45, .025f);
+    }
+
+    static boolean straddlesShadedStaffRule(byte[] gray, int width, int height, float x, float line, float gap) {
+        return straddles(gray, width, height, x, line, gap, 170, 165, 42, .018f);
+    }
+
+    private static boolean straddles(
+            byte[] gray, int width, int height, float x, float line, float gap,
+            int minimumPaper, int maximumRim, int contrast, float minimumArea) {
         if (gray == null
                 || width < 1
                 || height < 1
@@ -29,7 +39,7 @@ final class HollowLedgerCenter {
                         xx <= cx + Math.round(gap * .38f);
                         xx++) {
                     int paper = gray[y * width + xx] & 255;
-                    if (paper < 185) continue;
+                    if (paper < minimumPaper) continue;
                     int left = 255, right = 255, above = 255, below = 255;
                     for (int a = cx - rx; a < xx; a++)
                         left = Math.min(left, gray[y * width + a] & 255);
@@ -40,7 +50,7 @@ final class HollowLedgerCenter {
                     for (int b = y + 1; b <= cy + ry; b++)
                         below = Math.min(below, gray[b * width + xx] & 255);
                     if (Math.max(Math.max(left, right), Math.max(above, below))
-                            <= Math.min(160, paper - 45)) {
+                            <= Math.min(maximumRim, paper - contrast)) {
                         count++;
                         sumX[side] += xx;
                     }
@@ -48,8 +58,8 @@ final class HollowLedgerCenter {
                 area[side] += count;
                 if (count >= 2) rows[side]++;
             }
-        return area[0] >= Math.max(4, Math.round(gap * gap * .025f))
-                && area[1] >= Math.max(4, Math.round(gap * gap * .025f))
+        return area[0] >= Math.max(4, Math.round(gap * gap * minimumArea))
+                && area[1] >= Math.max(4, Math.round(gap * gap * minimumArea))
                 && rows[0] >= 2
                 && rows[1] >= 2
                 && Math.abs(sumX[0] / (float) area[0] - sumX[1] / (float) area[1]) < gap * .55f;

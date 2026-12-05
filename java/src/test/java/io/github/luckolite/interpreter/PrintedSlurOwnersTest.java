@@ -49,6 +49,37 @@ public class PrintedSlurOwnersTest {
     }
 
     @Test
+    public void risingOpeningShoulderNeedsAnAlignedChordAndAnIndependentEnd() {
+        var gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y : new int[] {94, 109, 112})
+            for (int yy = y - 3; yy <= y + 3; yy++) {
+                int x = y == 112 ? 205 : 52;
+                Arrays.fill(gray, yy * W + x - 6, yy * W + x + 7, (byte) 35);
+            }
+        var opening = new PrintedSlurOwners.Head(0, 52, 94, 0, 1, 1, 0, 68);
+        var lower = new PrintedSlurOwners.Head(1, 52, 109, 0, 1, 1, 0, 60);
+        var ending = new PrintedSlurOwners.Head(2, 205, 112, 0, 1, 1, 100, 64);
+        var rise = new PrintedSlurContours.Bow(List.of(
+                new PrintedSlurContours.Point(26, 90), new PrintedSlurContours.Point(52, 79),
+                new PrintedSlurContours.Point(110, 63), new PrintedSlurContours.Point(205, 100)), true, 2, 0);
+        var bounded = PrintedSlurOwners.bind("opening", 0, rise, List.of(opening, lower, ending),
+                gray, W, H, track());
+        assertEquals(PrintedSlurOwners.Status.GEOMETRY_OWNED, bounded.status());
+        assertEquals(0, bounded.span().orElseThrow().start().noteIndex());
+        assertEquals(2, bounded.span().orElseThrow().end().noteIndex());
+
+        var solo = PrintedSlurOwners.bind("solo", 0, rise, List.of(opening, ending), gray, W, H, track());
+        assertEquals(PrintedSlurOwners.Status.NO_START_OWNER, solo.status());
+        var flat = new PrintedSlurContours.Bow(List.of(
+                new PrintedSlurContours.Point(26, 90), new PrintedSlurContours.Point(52, 87),
+                new PrintedSlurContours.Point(110, 63), new PrintedSlurContours.Point(205, 100)), true, 2, 0);
+        var noShoulder = PrintedSlurOwners.bind("flat", 0, flat, List.of(opening, lower, ending),
+                gray, W, H, track());
+        assertEquals(PrintedSlurOwners.Status.NO_START_OWNER, noShoulder.status());
+    }
+
+    @Test
     public void actualLongShaftBindsTheFirstHeadWithoutSamePitchRestriction() {
         var result = resolve(pixels(true), List.of(start(60, 0), end(72, 100, 1)), Set.of());
         assertEquals(PrintedSlurOwners.Status.RESOLVED, result.status());

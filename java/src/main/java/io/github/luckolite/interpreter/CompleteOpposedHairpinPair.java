@@ -8,6 +8,8 @@ import java.util.*;
 final class CompleteOpposedHairpinPair {
     record Shape(PlayingTechniqueDetector.Staff staff, int left, int right, int direction) {}
 
+    record Handoff(PlayingTechniqueDetector.Staff staff, int firstLeft, int firstRight, int secondLeft) {}
+
     static final class Work {
         long work, bytes;
         boolean failed;
@@ -43,11 +45,15 @@ final class CompleteOpposedHairpinPair {
             int direction,
             double axis) {}
 
+    private record TaperedOpening(PlayingTechniqueDetector.Staff staff, int left, int right,
+            int top, int bottom, int count, int[] upper, int[] lower) {}
+
     static final class Collector {
         private final byte[] raw;
         private final int width, height;
         private final Work budget;
         private final List<Body> shorts, acceptedLongs;
+        private final List<TaperedOpening> taperedOpenings = new ArrayList<>();
 
         Collector(byte[] raw, int width, int height) {
             this(raw, width, height, new Work(2_000_000, 1_000_000));
@@ -97,6 +103,11 @@ final class CompleteOpposedHairpinPair {
                 int[] lower) {
             Body body = capture(staff, left, right, top, bottom, count, upper, lower, true);
             if (body != null) acceptedLongs.add(body);
+            else if (!budget.failed && staff != null && upper != null && lower != null
+                    && top >= 0 && bottom < height && left >= 0 && right < width
+                    && taperedOpenings.size() < 16 && singleTaperedOpeningColumn(staff.gap(), upper, lower)) {
+                taperedOpenings.add(new TaperedOpening(staff, left, right, top, bottom, count, upper, lower));
+            }
         }
 
         private Body capture(
@@ -228,6 +239,109 @@ final class CompleteOpposedHairpinPair {
             }
             // Optional funding failure never exposes a partially proved new set.
             return budget.failed ? List.of() : List.copyOf(proposed);
+        }
+
+        /** A matched open-to-open boundary can share the following wedge's written attack. */
+        List<Handoff> handoffs(byte[] original) {
+            if (budget.failed || original == null || original == raw || original.length != raw.length)
+                return List.of();
+            var possible = new ArrayList<>(acceptedLongs);
+            for (var tip : taperedOpenings) {
+                var wedge = withoutTaperedOpeningColumn(tip);
+                if (wedge != null) possible.add(wedge);
+            }
+            var result = new ArrayList<Handoff>();
+            int checks = 32;
+            for (Body first : acceptedLongs) {
+                if (first.direction != 1 || first.staff.count() != 1) continue;
+                Body partner = null;
+                for (Body second : possible) {
+                    if (second.direction != -1 || !first.staff.equals(second.staff)) continue;
+                    float gap = first.staff.gap();
+                    float separation = second.left - first.right - 1;
+                    if (separation < gap * .38f || separation > gap * 1.12f
+                            || !matchingOpenEnds(first, second, gap)) continue;
+                    if (partner != null) {
+                        partner = null;
+                        break;
+                    }
+                    partner = second;
+                }
+                if (partner == null) continue;
+                if (checks-- == 0) break;
+                int fringe = Math.max(2, Math.round(first.staff.gap() * .13f));
+                if (gapProof(first, partner, fringe) && sourceArms(first, original)
+                        && sourceArms(partner, original) && sourceGap(first, partner, original, fringe))
+                    result.add(new Handoff(first.staff, first.left, first.right, partner.left));
+            }
+            return budget.failed ? List.of() : List.copyOf(result);
+        }
+
+        private Body withoutTaperedOpeningColumn(TaperedOpening tip) {
+            int count = tip.count();
+            for (int y = tip.top(); y <= tip.bottom(); y++)
+                if ((raw[y * width + tip.left()] & 255) < 145) count--;
+            return capture(tip.staff(), tip.left() + 1, tip.right(), tip.top(), tip.bottom(), count,
+                    Arrays.copyOfRange(tip.upper(), 1, tip.upper().length),
+                    Arrays.copyOfRange(tip.lower(), 1, tip.lower().length), true);
+        }
+
+        static boolean singleTaperedOpeningColumn(float gap, int[] upper, int[] lower) {
+            if (upper.length < 2 || upper.length != lower.length
+                    || upper[0] == Integer.MAX_VALUE || upper[1] == Integer.MAX_VALUE
+                    || lower[0] == Integer.MIN_VALUE || lower[1] == Integer.MIN_VALUE) return false;
+            int a = lower[1] - upper[1];
+            if (a < gap * .78f || a > gap * 1.8f || lower[0] - upper[0] > 2) return false;
+            // A printed open arm can start one column before its partner.
+            return Math.abs(lower[0] - lower[1]) <= 2 || Math.abs(upper[0] - upper[1]) <= 2;
+        }
+
+        private static boolean matchingOpenEnds(Body first, Body second, float gap) {
+            int a = first.upper.length - 1 - Math.round(gap * .19f);
+            int b = Math.round(gap * .19f);
+            if (a < 0 || b >= second.upper.length) return false;
+            int aperture = first.lower[a] - first.upper[a];
+            return aperture >= gap * .78f && aperture <= gap * 1.8f
+                    && Math.abs(first.upper[a] - second.upper[b]) <= gap * .20f
+                    && Math.abs(first.lower[a] - second.lower[b]) <= gap * .20f;
+        }
+
+        private boolean sourceArms(Body wedge, byte[] original) {
+            return sourceArms(original, width, height, wedge.left, wedge.right, wedge.top,
+                    wedge.bottom, wedge.upper, wedge.lower);
+        }
+
+        static boolean sourceArms(byte[] original, int width, int height, int left, int right,
+                int top, int bottom, int[] upper, int[] lower) {
+            int limit = ShadedInkWindow.limit(original, width, height, left, top, right, bottom, 145);
+            int consecutive = 0, supported = 0;
+            for (int x = left; x <= right; x++) {
+                int i = x - left;
+                boolean both = upper[i] != Integer.MAX_VALUE && lower[i] != Integer.MIN_VALUE
+                        && sourceInk(original, width, height, x, upper[i], limit)
+                        && sourceInk(original, width, height, x, lower[i], limit);
+                if (both) {
+                    supported++;
+                    consecutive = 0;
+                } else if (++consecutive > 2) return false;
+            }
+            return supported >= upper.length * .94f;
+        }
+
+        private static boolean sourceInk(byte[] original, int width, int height, int x, int y, int limit) {
+            for (int row = Math.max(0, y - 2); row <= Math.min(height - 1, y + 2); row++)
+                if ((original[row * width + x] & 255) < limit) return true;
+            return false;
+        }
+
+        private boolean sourceGap(Body first, Body second, byte[] original, int fringe) {
+            int top = Math.min(first.top, second.top), bottom = Math.max(first.bottom, second.bottom);
+            int limit = ShadedInkWindow.limit(original, width, height,
+                    first.left, top, second.right, bottom, 145);
+            for (int x = first.right + fringe; x <= second.left - fringe; x++)
+                for (int y = top; y <= bottom; y++)
+                    if ((original[y * width + x] & 255) < limit) return false;
+            return true;
         }
 
         private boolean gapProof(Body a, Body b, int fringe) {

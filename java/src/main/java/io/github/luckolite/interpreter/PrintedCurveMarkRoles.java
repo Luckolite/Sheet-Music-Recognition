@@ -80,6 +80,10 @@ final class PrintedCurveMarkRoles {
                 return original.closes(cap, x, y, first);
             }
 
+            public boolean ownsInteriorUpstem(int left, int right, float bowY) {
+                return original.ownsInteriorUpstem(left, right, bowY);
+            }
+
             public long returningOwnerCost() {
                 return original.returningOwnerCost();
             }

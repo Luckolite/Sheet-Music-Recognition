@@ -77,6 +77,37 @@ public class HairpinContinuationTest {
     }
 
     @Test
+    public void connectsAfterTheHeaderAndStopsAtThePrintedBarline() {
+        var prepared = page();
+        wedge(prepared, 120);
+        for (int y = 260; y <= 300; y += 10) line(prepared, 60, 540, y, y);
+        for (int y = 260; y <= 300; y++) prepared[y * W + 300] = 0;
+        line(prepared, 116, 290, 332, 332);
+        line(prepared, 116, 290, 337, 346);
+        var original = prepared.clone();
+        for (int i = 312 * W; i < original.length; i++)
+            if ((original[i] & 255) == 255) original[i] = (byte) 157;
+        var first = new ScoreNoteEvent(1, .31f, 5, 0, 1, .55f, false, 0, 0);
+        var second = new ScoreNoteEvent(1, .63f, 5, 0, 1, .55f, false, 0, 0);
+        var notes = List.of(first, second);
+        var ramp = detectAfterHeader(notes, prepared, original);
+        assertEquals(1, ramp.endMeasureIndex());
+        assertEquals(1f, ramp.endPosition(), .0001f);
+        assertEquals(0, detectAfterHeader(List.of(second), prepared, original).endMeasureIndex());
+        for (int y = 337; y <= 346; y++)
+            Arrays.fill(original, y * W + 153, y * W + 245, (byte) 157);
+        assertEquals(0, detectAfterHeader(notes, prepared, original).endMeasureIndex());
+    }
+
+    private static ScoreDynamicChange detectAfterHeader(List<ScoreNoteEvent> notes,
+            byte[] prepared, byte[] original) {
+        return ScoreDynamicsDetector.detectWithEvidence(List.of(), staffs(0), bars(), notes,
+                prepared, W, H, original).changes().stream()
+                .filter(change -> change.direction() == 1 && change.measureIndex() == 0)
+                .findFirst().orElseThrow();
+    }
+
+    @Test
     public void doesNotConnectWrongLane() {
         var p = page();
         wedge(p, 140);

@@ -338,7 +338,7 @@ public final class SheetInterpreter {
         var rawMeasures = measures;
         // Unnumbered systems still need the same bounded geometry repair as the native reader.
         measures =
-                MeasureNumberReconciler.reconcile(measures, numbers, rests, labels, gray, width, height);
+                MeasureNumberReconciler.reconcile(measures, numbers, rests, labels, gray, annotationGray, width, height);
         recognizedRests.expanded(rawMeasures, measures);
         var rejectedAnchorTops = new HashSet<Float>();
         var words = annotations.words.stream().map(Word::internal).toList();
@@ -539,9 +539,7 @@ public final class SheetInterpreter {
                     ocr.techniques(annotationGray, width, height, staffs, measures, notes));
         }
         var articulationWords = new java.util.ArrayList<>(techniqueWords);
-        for (var word : dynamicWords)
-            if (!ExpressiveDirectionText.parse(word.text()).isEmpty()
-                    && !articulationWords.contains(word)) articulationWords.add(word);
+        ExpressiveDirectionText.appendStaffStripWords(articulationWords, dynamicWords);
         notes =
                 PrintedWordArticulations.apply(
                         articulationWords, staffs, measures, notes, labels, gray, width, height);
@@ -604,9 +602,17 @@ public final class SheetInterpreter {
                 notes, measures, meters, inheritedMeter, gray, annotationGray, width, height);
         notes = SixteenthBeamRailAlias.removeBeforeHalfAliases(
                 notes, measures, meters, inheritedMeter, gray, annotationGray, width, height);
+        if (ocr != null) {
+            var withContinuations = new java.util.ArrayList<>(dynamicWords);
+            PrintedCrescendoDashes.supplementLinked(withContinuations,
+                    gray, annotationGray, width, height, staffs, measures,
+                    (crop, scale) -> ocr.contextualCrop(annotationGray, width, height,
+                            crop.left(), crop.top(), crop.right(), crop.bottom(), scale));
+            dynamicWords = withContinuations;
+        }
         var dynamicDetection =
                 ScoreDynamicsDetector.detectWithEvidence(
-                        dynamicWords, staffs, measures, notes, gray, width, height);
+                        dynamicWords, staffs, measures, notes, gray, width, height, annotationGray);
         List<PlayingTechniqueDetector.Word> tempoWords = words;
         if (ocr != null) {
             tempoWords = new java.util.ArrayList<>(words);
@@ -796,11 +802,19 @@ public final class SheetInterpreter {
                         clockAnalysis);
         var expressionWords =
                 ocr == null
-                        ? techniqueWords
+                        ? articulationWords
                         : ocr.expressionWords(
-                                techniqueWords, dynamicAcquisition, annotationGray, width, height);
+                                articulationWords, dynamicAcquisition, annotationGray, width, height);
         expressionWords = SegueAccidentalOverlap.correct(
                 expressionWords, finalScore, annotationGray, gray, width, height);
+        if (ocr != null)
+            expressionWords = ocr.forzandoWords(expressionWords, finalScore, staffs,
+                    gray, annotationGray, width, height);
+        else
+            expressionWords = PrintedForzando.recover(expressionWords, finalScore, staffs,
+                    gray, annotationGray, width, height, null);
+        expressionWords = RepeatedSforzandoPiano.recover(
+                expressionWords, finalScore, staffs, gray, annotationGray, width, height);
         var withExpressions =
                 ScoreExpressionDetector.apply(
                         ScoreFermataDetector.withFermatas(
@@ -1084,6 +1098,18 @@ public final class SheetInterpreter {
                 ClosedDottedSixteenths.restoreUnclaimedOctaveBeamGroups(
                         finalInterpretation, inheritedMeter, gray, annotationGray, width, height,
                         physicalPage);
+        finalInterpretation = RepeatedTripleRailBass.capture(
+                finalInterpretation, gray, annotationGray, width, height, physicalPage);
+        finalInterpretation = OpposedDottedEighthVoices.capture(
+                finalInterpretation, gray, annotationGray, width, height, physicalPage);
+        finalInterpretation = OpposedOpeningChordVoices.capture(
+                finalInterpretation, gray, annotationGray, width, height, physicalPage);
+        finalInterpretation = RestLedMixedBeamRun.capture(
+                finalInterpretation, gray, annotationGray, width, height, physicalPage);
+        finalInterpretation = RestLedEighthChords.capture(
+                finalInterpretation, gray, annotationGray, width, height, physicalPage);
+        finalInterpretation = DottedOpeningLedgerRun.capture(
+                finalInterpretation, gray, annotationGray, width, height, physicalPage);
         finalInterpretation = PenultimateHarmonicQuarterAlias.capture(
                 finalInterpretation, labels, annotationGray, gray, width, height);
         var harmonicTail =
@@ -1294,9 +1320,12 @@ public final class SheetInterpreter {
                 terminalCadence, physicalPage, labels, gray, annotationGray, width, height);
         var finalPage = OpeningPortatoSixteenths.restore(phrasing, gray, annotationGray, width, height);
         finalPage = ShortSixteenthMeasure.restoreMixedDupleRails(finalPage, gray, annotationGray, width, height, physicalPage);
+        finalPage = ShortSixteenthMeasure.restoreUpwardBassQuartets(finalPage, gray, annotationGray, width, height);
         var continued = RepeatedBeamedTriplets.apply(finalPage, labels, annotationGray, width, height, inheritedMeter);
+        continued = RepeatedBeamedTriplets.carryAcrossStaffs(
+                continued, labels, gray, annotationGray, width, height, inheritedMeter);
         continued = PrintedTabCapo.capture(continued, tabs, tabWords, width, height, physicalPage);
-        continued = CenteredWholeMeasureRest.recover(continued, gray, annotationGray, width, height);
+        continued = CenteredWholeMeasureRest.recover(continued, labels, gray, annotationGray, width, height);
         var complete = PrintedCadenceDurations.restoreCompoundAfterCadenza(
                 TerminalCutTime.apply(continued, gray, width, height), words);
         complete = OverlappingTripletChordClock.restore(

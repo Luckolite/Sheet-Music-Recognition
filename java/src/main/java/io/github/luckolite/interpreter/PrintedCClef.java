@@ -30,7 +30,7 @@ final class PrintedCClef {
             for (float stretch : new float[] {.9f, 1f, 1.1f}) {
                 float horizontal = gap * stretch;
                 for (float x = Math.round(minX - gap * .9f); x <= minX + gap * .3f; x += .5f) {
-                    if (matches(gray, width, height, x, center, horizontal, gap))
+                    if (matches(gray, width, height, x, center, horizontal, gap, 165))
                         return line == 2 ? ScoreNoteEvent.CLEF_ALTO : ScoreNoteEvent.CLEF_TENOR;
                 }
             }
@@ -42,6 +42,27 @@ final class PrintedCClef {
     static int detectCompressed(
             byte[] gray, int width, int height, int minX, int maxX, int minY, int maxY,
             float trackedBottom, float trackedGap) {
+        return detectCompressed(gray, width, height, minX, maxX, minY, maxY, trackedBottom, trackedGap, 165);
+    }
+
+    /** Confirm the compressed clef in both the prepared and original shaded header. */
+    static int detectShadedOpening(byte[] source, byte[] gray, int width, int height,
+            int minX, int maxX, int minY, int maxY, float bottom, float gap) {
+        if (source == gray) return ScoreNoteEvent.CLEF_UNKNOWN;
+        int margin = Math.round(gap);
+        int limit = ShadedInkWindow.limit(source, width, height,
+                minX - margin, minY, maxX + margin, maxY, 165);
+        if (limit >= 165) return ScoreNoteEvent.CLEF_UNKNOWN;
+        int prepared = detectCompressed(gray, width, height, minX, maxX, minY, maxY, bottom, gap);
+        if (prepared == ScoreNoteEvent.CLEF_UNKNOWN) return prepared;
+        // Recover the shaded paper gaps while allowing lighter strokes near the shoulders.
+        int original = detectCompressed(source, width, height, minX, maxX, minY, maxY,
+                bottom, gap, (limit + 165) / 2);
+        return original == prepared ? original : ScoreNoteEvent.CLEF_UNKNOWN;
+    }
+
+    private static int detectCompressed(byte[] gray, int width, int height, int minX, int maxX,
+            int minY, int maxY, float trackedBottom, float trackedGap, int inkLimit) {
         float boxWidth = maxX - minX + 1, boxHeight = maxY - minY + 1;
         if (!Float.isFinite(trackedBottom) || !Float.isFinite(trackedGap) || trackedGap < 4
                 || boxWidth < trackedGap * 1.1f || boxWidth > trackedGap * 2.05f
@@ -59,7 +80,7 @@ final class PrintedCClef {
             for (float stretch : Probes.COMPRESSED_WIDTHS)
                 for (float phase : Probes.COMPRESSED_PHASES)
                     for (float x = Math.round(minX - gap * .9f); x <= minX + gap * .2f; x += .5f)
-                        if (matches(gray, width, height, x, center + phase * gap, gap * stretch, gap))
+                        if (matches(gray, width, height, x, center + phase * gap, gap * stretch, gap, inkLimit))
                             return line == 2 ? ScoreNoteEvent.CLEF_ALTO : ScoreNoteEvent.CLEF_TENOR;
         }
         return ScoreNoteEvent.CLEF_UNKNOWN;
@@ -109,24 +130,24 @@ final class PrintedCClef {
     }
 
     private static boolean matches(
-            byte[] gray, int w, int h, float x, float y, float sx, float sy) {
+            byte[] gray, int w, int h, float x, float y, float sx, float sy, int inkLimit) {
         if (x - sx * .2f < 0 || x + sx * 2.6f >= w || y - sy * 2.1f < 0 || y + sy * 2.1f >= h)
             return false;
         // Sample between the staff rules: horizontal staff ink cannot supply a spine.
         int first = 0, second = 0, separation = 0;
         for (int i = -7; i <= 7; i += 2) {
             float dy = i * .25f;
-            if (ink(gray, w, h, x, y + dy * sy, sx * .08f)) first++;
-            if (ink(gray, w, h, x + sx * .55f, y + dy * sy, sx * .09f)) second++;
-            if (!ink(gray, w, h, x + sx * .38f, y + dy * sy, 0)) separation++;
+            if (ink(gray, w, h, x, y + dy * sy, sx * .08f, inkLimit)) first++;
+            if (ink(gray, w, h, x + sx * .55f, y + dy * sy, sx * .09f, inkLimit)) second++;
+            if (!ink(gray, w, h, x + sx * .38f, y + dy * sy, 0, inkLimit)) separation++;
         }
         if (first < 7 || second < 7 || separation < 6) return false;
         int strokes = 0, holes = 0;
         for (int sign : Probes.SIGNS) {
             for (float[] p : Probes.BOWLS)
-                if (ink(gray, w, h, x + p[0] * sx, y + sign * p[1] * sy, sx * .12f)) strokes++;
+                if (ink(gray, w, h, x + p[0] * sx, y + sign * p[1] * sy, sx * .12f, inkLimit)) strokes++;
             for (float dy : Probes.HOLE_ROWS)
-                if (!ink(gray, w, h, x + sx * 1.6f, y + sign * dy * sy, sx * .10f)) holes++;
+                if (!ink(gray, w, h, x + sx * 1.6f, y + sign * dy * sy, sx * .10f, inkLimit)) holes++;
         }
         return strokes >= 11 && holes >= 7;
     }
@@ -151,6 +172,10 @@ final class PrintedCClef {
     }
 
     private static boolean ink(byte[] gray, int w, int h, float x, float y, float radius) {
+        return ink(gray, w, h, x, y, radius, 165);
+    }
+
+    private static boolean ink(byte[] gray, int w, int h, float x, float y, float radius, int inkLimit) {
         int left = Math.max(0, Math.round(x - radius)),
                 right = Math.min(w - 1, Math.round(x + radius));
         int top = Math.max(0, Math.round(y - radius)),
@@ -159,7 +184,7 @@ final class PrintedCClef {
         for (int yy = top; yy <= bottom; yy++)
             for (int xx = left; xx <= right; xx++) {
                 total++;
-                if ((gray[yy * w + xx] & 255) < 165) dark++;
+                if ((gray[yy * w + xx] & 255) < inkLimit) dark++;
             }
         return total > 0 && dark >= total * .5f;
     }

@@ -98,6 +98,149 @@ final class CommonTimeMeter {
         return List.copyOf(found);
     }
 
+    /**
+     * The dark core of an opening cut-C can keep its channel when a broad
+     * grayscale threshold joins the cut to the blurred bowl.
+     */
+    static MeterChangeDetector.Crop darkOpeningCut(
+            byte[] labels, byte[] gray, int width, int height, int top, float gap,
+            int from, int to) {
+        return darkOpeningSign(labels, gray, width, height, top, gap, from, to, 2);
+    }
+
+    static MeterChangeDetector.Crop darkOpeningSign(
+            byte[] labels, byte[] gray, int width, int height, int top, float gap,
+            int from, int to, int expected) {
+        int coreLimit = 115;
+        int mid = Math.round(top + 2 * gap);
+        int rail = Math.max(1, Math.round(gap * .12f));
+        int[] columns = new int[to - from];
+        for (int y = Math.max(0, Math.round(mid - gap * 1.65f));
+                y <= Math.min(height - 1, Math.round(mid + gap * 1.65f)); y++) {
+            if (rule(y, top, gap, rail)) continue;
+            for (int x = from; x < to; x++) {
+                int pos = y * width + x;
+                if (labels[pos] == OmrMeasurePostProcessor.SYMBOL && (gray[pos] & 255) < coreLimit)
+                    columns[x - from]++;
+            }
+        }
+        int maxBlank = Math.max(1, Math.round(gap * (expected == 4 ? .47f : .22f)));
+        int minInk = Math.max(3, Math.round(gap * .18f));
+        MeterChangeDetector.Crop found = null;
+        for (int x = from; x < to; x++) {
+            if (columns[x - from] < minInk) continue;
+            int left = x, right = x;
+            while (++x < to && x - right <= maxBlank + 1)
+                if (columns[x - from] >= minInk) right = x;
+            if (x < to && columns[x - from] >= minInk) x--;
+            int span = right - left + 1;
+            if (left <= from || right >= to - 1 || span < gap * 1.1f || span > gap * 2.1f
+                    || !precedingClef(labels, width, height, left, top, gap, null)) continue;
+            var crop = darkCutCrop(gray, width, height, left, right, top, gap, coreLimit, expected);
+            if (crop == null) continue;
+            if (found != null) return null;
+            found = crop;
+        }
+        if (found == null || expected == 2 && cutSharesRepeatInk(
+                PrintedRepeatGlyphs.provedColumns(gray, width, height, top, top + 4 * gap, gap),
+                found.left(), found.right() - 1, gap)) return null;
+        return found;
+    }
+
+    private static MeterChangeDetector.Crop darkCutCrop(
+            byte[] gray, int width, int height, int left, int right, int top, float gap, int limit, int expected) {
+        int border = Math.round(gap) + 2;
+        int x0 = Math.max(0, left - border), x1 = Math.min(width, right + border + 1);
+        int y0 = Math.max(0, top - border), y1 = Math.min(height, Math.round(top + 5 * gap) + border);
+        int w = x1 - x0, h = y1 - y0;
+        var core = new byte[w * h];
+        for (int y = y0; y < y1; y++)
+            for (int x = x0; x < x1; x++)
+                core[(y - y0) * w + x - x0] = (byte) ((gray[y * width + x] & 255) < limit ? 0 : 255);
+        int fit = Math.max(1, Math.round(gap * .18f));
+        int pad = Math.max(2, Math.round(gap * .20f));
+        for (int dy = -fit; dy <= fit; dy++)
+            for (int l = left - 1; l <= left; l++)
+                for (int r = right; r >= right - pad; r--)
+                    if (read(core, w, h, l - x0, r - x0, top + dy - y0, gap, 0) == expected
+                            && (expected == 2 || openChannel(core, w, h, l - x0, right - x0,
+                                    top + dy - y0 + 2 * gap, gap, top + dy - y0, 0))) {
+                        var crop = new MeterChangeDetector.Crop(
+                                Math.max(0, left - pad), Math.max(0, top + dy - pad),
+                                Math.min(width, right + pad + 1),
+                                Math.min(height, Math.round(top + dy + gap * 4) + pad + 1),
+                                top + dy, gap);
+                        return expected == 2 && hasCenteredSharp(gray, width, height, crop) ? null : crop;
+                    }
+        return null;
+    }
+
+
+
+    /** A dark, sloping cut-C may crowd its channel immediately before an opening count bar. */
+    static boolean countedOpeningCut(byte[] labels, byte[] gray, byte[] source, int width, int height,
+            MeasureRegion opening, ScoreRestEvent rest) {
+        if (labels == null || gray == null || source == null || gray == source
+                || labels.length != (long) width * height || gray.length != labels.length
+                || source.length != labels.length) return false;
+        float scale = rest.pageHeight() * height;
+        if (!Float.isFinite(scale) || scale < 7 || scale > 24) return false;
+        int edge = Math.round(opening.left() * width);
+        int anchor = Math.round(edge + scale * .25f), far = Math.round(edge + scale * 3.7f);
+        float restX = (opening.left() + (opening.right() - opening.left()) * rest.positionInMeasure()) * width;
+        if (far >= restX - scale || edge < scale * 6 || far + 3 * scale >= width) return false;
+        float restY = rest.pageY() * height;
+        var a = PrintedDirectionStaff.printedRules(gray, width, height, anchor, restY + scale * 1.7f, scale);
+        var b = PrintedDirectionStaff.printedRules(source, width, height, anchor, restY + scale * 1.7f, scale);
+        var c = PrintedDirectionStaff.printedRules(gray, width, height, far, restY + scale * 1.85f, scale);
+        var d = PrintedDirectionStaff.printedRules(source, width, height, far, restY + scale * 1.85f, scale);
+        if (!sameCutRails(a, b, scale) || !sameCutRails(c, d, scale)
+                || Math.abs(a[1] - c[1]) > scale * .10f || Math.abs(b[1] - d[1]) > scale * .10f)
+            return false;
+        float slope = (c[0] + d[0] - a[0] - b[0]) / (2 * (far - anchor));
+        if (Math.abs(slope) < .025f || Math.abs(slope) > .15f
+                || Math.abs(c[0] - a[0] - d[0] + b[0]) > scale * .15f) return false;
+        float gap = Math.round(a[1] + b[1] + c[1] + d[1]) * .25f;
+        int firstLine = Math.round((a[0] + b[0]) * .5f - 4 * gap);
+        if (!precedingClef(labels, width, height, edge, firstLine, gap, null)) return false;
+        int left = Math.round(edge - 1.75f * gap), top = Math.round(firstLine - 2.5f * gap);
+        int w = Math.round(gap * 6.6f), h = Math.round(gap * 8);
+        if (left < 2 || top < 2 || left + w + 2 >= width || top + h + 2 >= height) return false;
+        int fromY = Math.round(firstLine + .4f * gap), toY = Math.round(firstLine + 3.9f * gap);
+        int normalLimit = ShadedInkWindow.limit(gray, width, height, edge, fromY, far, toY, 145) - 40;
+        int sourceLimit = ShadedInkWindow.limit(source, width, height, edge, fromY, far, toY, 145) - 40;
+        int mid = Math.round(firstLine + 2 * gap);
+        for (float lean : new float[]{0, -slope, -2 * slope, -3 * slope}) {
+            byte[] normal = cutCore(gray, width, height, left, top, w, h, slope, lean, anchor, mid, normalLimit);
+            byte[] original = cutCore(source, width, height, left, top, w, h, slope, lean, anchor, mid, sourceLimit);
+            for (int first = firstLine - top - 1; first <= firstLine - top + 1; first++)
+                for (int l = edge - left; l <= edge - left + .95f * gap; l++)
+                    for (int r = Math.round(edge - left + 2 * gap); r <= edge - left + 2.85f * gap; r++)
+                        if (readTerminalCut(normal, w, h, l, r, first, gap)
+                                && readTerminalCut(original, w, h, l, r, first, gap)) return true;
+        }
+        return false;
+    }
+
+    private static boolean sameCutRails(float[] a, float[] b, float scale) {
+        return a != null && b != null && Math.abs(a[0] - b[0]) <= scale * .18f
+                && Math.abs(a[1] - b[1]) <= scale * .10f;
+    }
+
+    private static byte[] cutCore(byte[] gray, int width, int height, int left, int top,
+            int w, int h, float slope, float lean, int anchor, int mid, int limit) {
+        var core = new byte[w * h];
+        for (int y = 0; y < h; y++) {
+            int sway = Math.round(lean * (top + y - mid));
+            for (int x = 0; x < w; x++) {
+                int xx = left + x + sway, yy = top + y + Math.round(slope * (xx - anchor));
+                core[y * w + x] = (byte) (xx >= 0 && xx < width && yy >= 0 && yy < height
+                        && (gray[yy * width + xx] & 255) < limit ? 0 : 255);
+            }
+        }
+        return core;
+    }
+
     /** Distinguish model-owned key ink from a separate printed meter sign. */
     static boolean keyOwnsCut(byte[] labels, byte[] gray, int width, int height,
             MeterChangeDetector.Crop crop) {
@@ -115,6 +258,35 @@ final class CommonTimeMeter {
             }
         }
         return key >= gap * gap * .5f && key >= dark * .90f;
+    }
+
+    /** A key flat's upper spine and lower bowl can supply both shoulders of an apparent C. */
+    static boolean keyFlatOwnsCommon(byte[] labels, byte[] gray, int width, int height,
+            MeterChangeDetector.Crop crop) {
+        float gap = crop.gap();
+        int firstLine = crop.firstLine();
+        int radius = Math.max(1, Math.round(gap * .20f));
+        int start = Math.max(crop.top(), Math.round(firstLine + 1.4f * gap));
+        int left = crop.right(), right = crop.left() - 1, top = crop.bottom(), bottom = start - 1;
+        int key = 0, other = 0;
+        for (int y = start; y < crop.bottom(); y++) {
+            boolean staffRule = rule(y, firstLine, gap, radius);
+            for (int x = crop.left(); x < crop.right(); x++) {
+                int pixel = y * width + x;
+                if ((gray[pixel] & 255) >= 155) continue;
+                if (labels[pixel] == OmrMeasurePostProcessor.CLEF_OR_KEY) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y);
+                    key++;
+                } else if (!staffRule && labels[pixel] != OmrMeasurePostProcessor.STAFF) {
+                    other++;
+                }
+            }
+        }
+        return key >= gap * gap * .5f && other <= key * .2f && right - left + 1 <= gap * 1.2f
+                && PrintedFlatGlyph.matches(gray, width, height, left, top, right, bottom, gap);
     }
 
     /** Prove the two shafts and crossbars of a sharp inside the cut-time crop. */

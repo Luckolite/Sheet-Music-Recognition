@@ -113,6 +113,43 @@ final class CompactTrebleClef {
         return clefCounterEyes(seen, w, h, top, staffBottom, gap, true) == 7;
     }
 
+    /** A printed rule can close the left eye while the clef mask leaves it open. */
+    static boolean matchesRuleClosedReduced(byte[] labels, byte[] gray, int width, int height,
+            int left, int top, int right, int bottom, float staffBottom, float gap) {
+        int w = right - left + 1, h = bottom - top + 1;
+        if (gap < 12 || gap > 28 || left < 0 || right >= width || top < 0 || bottom >= height
+                || w < gap * 1.65f || w > gap * 2.15f || h < gap * 4.9f || h > gap * 5.65f
+                || Math.abs(top - (staffBottom - gap * 4)) > gap * .32f
+                || bottom - staffBottom < gap || bottom - staffBottom > gap * 1.45f) return false;
+        var before = reducedClefRules(gray, width, height, left, -1, staffBottom, gap);
+        var after = reducedClefRules(gray, width, height, right, 1, staffBottom, gap);
+        if (before == null || after == null || Math.abs(before[0] - after[0]) > gap * .22f
+                || Math.abs(before[1] - after[1]) > gap * .08f) return false;
+        float localBottom = (before[0] + after[0]) * .5f;
+        float localGap = (before[1] + after[1]) * .5f;
+        for (int threshold : new int[] {175, 190}) {
+            boolean[] clefInk = new boolean[w * h], paperInk = new boolean[w * h];
+            int mask = 0;
+            for (int y = 0; y < h; y++) {
+                for (int x = 0; x < w; x++) {
+                    int at = (top + y) * width + left + x;
+                    if ((gray[at] & 255) >= threshold) continue;
+                    byte label = labels[at];
+                    if (label == OmrMeasurePostProcessor.NOTEHEAD) return false;
+                    boolean isClef = label == OmrMeasurePostProcessor.CLEF_OR_KEY;
+                    if (isClef) mask++;
+                    clefInk[y * w + x] = isClef || label == OmrMeasurePostProcessor.SYMBOL;
+                    paperInk[y * w + x] = true;
+                }
+            }
+            if (mask >= localGap * localGap * 2.4f
+                    && (clefCounterEyes(clefInk, w, h, top, localBottom, localGap, true) & 5) == 5
+                    && (clefCounterEyes(paperInk, w, h, top, localBottom, localGap, true) & 2) != 0)
+                return true;
+        }
+        return false;
+    }
+
     static boolean matchesFragmentedReturn(byte[] labels, byte[] gray, int width, int height,
             int left, int bodyTop, int right, int bottom, int capTop, int capRight,
             float staffBottom, float gap) {

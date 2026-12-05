@@ -3,6 +3,8 @@
 package io.github.luckolite.interpreter;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertSame;
 
@@ -32,6 +34,25 @@ public class OpeningBassInkTest {
     public void refusesTheCurlAndRuleWithoutBothBassDots() {
         byte[] labels = labels();
         assertSame(labels, read(labels, page(false)));
+    }
+
+    @Test
+    public void ownsOnlyTheBulbPhysicallyJoinedToTheClefShoulder() {
+        var head = new OpeningTrebleInk.Box(140, 424, 157, 440);
+        var actual = page(true);
+        var labels = new byte[actual.length];
+        for (int y = 397; y <= 424; y++)
+            for (int x = 137; x <= 190; x++)
+                if ((actual[y * WIDTH + x] & 255) < 80 && y != LOWER)
+                    labels[y * WIDTH + x] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+        assertTrue(OpeningBassInk.linkedBulb(labels, actual, WIDTH, HEIGHT, head, 208, GAP, 130));
+
+        var separated = actual.clone();
+        for (int y = 417; y <= 423; y++)
+            Arrays.fill(separated, y * WIDTH + 134, y * WIDTH + 165, (byte) 245);
+        assertFalse(OpeningBassInk.linkedBulb(labels, separated, WIDTH, HEIGHT, head, 208, GAP, 130));
+        assertFalse(OpeningBassInk.linkedBulb(labels, actual, WIDTH, HEIGHT,
+                new OpeningTrebleInk.Box(176, 424, 193, 440), 208, GAP, 130));
     }
 
     private static byte[] read(byte[] labels, byte[] gray) {

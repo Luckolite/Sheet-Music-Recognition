@@ -239,7 +239,7 @@ def tempo_mark(tempo):
     return 'quarter', 0, bpm
 
 
-def expression_direction(measure, mark, offset):
+def expression_direction(measure, mark, offset, *, playback_bpm=None):
     kind = mark['kind']
     caption = mark.get('_neutralRestCaption', False)
     below_bow_caption = kind == 'UNRESOLVED_DIRECTION' and any(
@@ -255,6 +255,9 @@ def expression_direction(measure, mark, offset):
         direction.set('placement', 'below')
         element(type_node, 'wedge', type=mark['_hairpin'], number=mark['_hairpinNumber'],
                 **mark.get('_hairpinGeometry', {}))
+    elif mark.get('_lexicalHairpin'):
+        direction.set('placement', 'below')
+        element(type_node, 'words', mark['_lexicalHairpin'])
     elif mark.get('_absoluteDynamic'):
         direction.set('placement', 'below')
         caption = mark.get('_suddenDynamic')
@@ -287,6 +290,9 @@ def expression_direction(measure, mark, offset):
                 element(metronome, 'beat-unit-dot')
     elif kind in ('SFORZANDO', 'SFORZATO', 'SFORZANDO_PIANO'):
         name = {'SFORZANDO': 'sf', 'SFORZATO': 'sfz', 'SFORZANDO_PIANO': 'sfp'}[kind]
+        if kind == 'SFORZATO' and any(
+                evidence.get('printedText', '').strip().casefold() == 'fz' for evidence in mark.get('evidence', ())):
+            name = 'fz'
         element(element(type_node, 'dynamics'), name)
     else:
         fallback = {'RITARDANDO': 'rit.', 'RALLENTANDO': 'rall.', 'RITENUTO': 'ritenuto',
@@ -297,7 +303,10 @@ def expression_direction(measure, mark, offset):
             measure.remove(direction)
             return
         element(type_node, 'words', printed)
-    element(direction, 'offset', offset)
+    offset_node = element(direction, 'offset', offset)
+    if playback_bpm is not None:
+        offset_node.set('sound', 'yes')
+        element(direction, 'sound', tempo=str(playback_bpm))
 
 
 def _pitch_element(note, spelling):
@@ -1445,6 +1454,46 @@ def _write_inferred_tuplets(elements, eligible):
             elapsed = 0
 
 
+def _printed_repeat_barlines(score, measure_count):
+    """Keep written repeat glyphs independently of playback route resolution."""
+    forward, backward = set(), {}
+    directions = score.get('playbackDirections', ())
+    ending_groups = {(d.get('details') or {}).get('repeatGroupId')
+                     for d in directions if d.get('kind') == 6}
+    for direction in directions:
+        details = direction.get('details') or {}
+        boundary, event_id = direction.get('measureBoundary'), details.get('eventId', '')
+        kind = direction.get('kind')
+        if (kind not in (4, 5) or type(boundary) is not int or details.get('quarterBeatOffset', 0) != 0
+                or not isinstance(event_id, str)):
+            continue
+        prefix = 'printed-repeat-start:v1:' if kind == 4 else 'printed-repeat-end:v1:'
+        sources = {e.get('sourceId', '') for e in details.get('evidence', ())}
+        local = event_id.startswith('printed-repeat:') and event_id in sources
+        joined = event_id.startswith('document:printed-repeat:') and any(s.startswith(prefix) for s in sources)
+        if not (local or joined):
+            continue
+        if kind == 4 and 0 <= boundary < measure_count:
+            forward.add(boundary)
+        if kind == 5 and 0 < boundary <= measure_count:
+            plays = details.get('totalPlays', 2)
+            backward[boundary] = 2 if details.get('repeatGroupId') in ending_groups else plays
+    for event in score.get('expressiveEvents', ()):
+        event_id, anchor = event.get('eventId', ''), event.get('start') or {}
+        boundary = anchor.get('measureIndex')
+        if (not isinstance(event_id, str) or not event_id.startswith('unresolved-printed-repeat:')
+                or event.get('kind') != 'UNRESOLVED_DIRECTION' or event.get('scope') != 'UNRESOLVED'
+                or event.get('end') is not None or anchor.get('quarterBeatOffset') != 0
+                or type(boundary) is not int):
+            continue
+        sources = {e.get('sourceId') for e in event.get('evidence', ())}
+        if 0 <= boundary < measure_count and 'printed-repeat-start:v1:' + event_id in sources:
+            forward.add(boundary)
+        if 0 < boundary <= measure_count and 'printed-repeat-end:v1:' + event_id in sources:
+            backward.setdefault(boundary, 2)
+    return forward, backward
+
+
 def _join_printed_measures(bars, continuations, full_rests, rest_groups):
     """Project verified system fragments after resolving their physical source anchors."""
     full = {rest['barIndex'] for rest in full_rests}
@@ -1471,7 +1520,8 @@ def _join_printed_measures(bars, continuations, full_rests, rest_groups):
                          else round(physical['length'] * tempo['positionInMeasure']))
                 return dict(tempo, _writtenBarOffset=physical['start'] - first['start'] + onset)
 
-            projected[-1] = dict(first, length=length, rightBarline=bar.get('rightBarline'), tempos=[
+            projected[-1] = dict(first, length=length, rightBarline=bar.get('rightBarline'),
+                                 rightRepeat=bar['rightRepeat'], tempos=[
                 *(tempo_at(tempo, first) for tempo in first['tempos']),
                 *(tempo_at(tempo, bar) for tempo in bar['tempos']),
             ])
@@ -1567,6 +1617,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
         tempos_by_measure = defaultdict(list)
         for change in score.get('tempoChanges', []):
             tempos_by_measure[change['measureIndex']].append(change)
+        forward_repeats, backward_repeats = _printed_repeat_barlines(score, len(page['measureBeats']))
         barline_rows = page.get('printedBarlineStyles', [])
         barline_styles = {}
         if not isinstance(barline_rows, list):
@@ -1594,6 +1645,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 current_meter = (change['numerator'], change['denominator'])
             bar = dict(start=offset+local_start, length=length, meter=current_meter, key=current_key,
                        sourcePageIndex=page_index,
+                       leftRepeat=index in forward_repeats, rightRepeat=backward_repeats.get(index + 1),
                        resetTempo=index == 0 and page_index in tempo_restarts,
                        tempos=[dict(c, _sourceTempoOnset=source_tempo_clock.onset(page, c))
                                for c in tempos_by_measure.get(index, ())])
@@ -2217,7 +2269,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
         for mark in marks:
             if mark['identity'] not in rendered:
                 tick = mark['startTick']
-                if mark.get('_hairpin'):
+                if mark.get('_hairpin') or mark.get('_lexicalHairpin'):
                     index = written_direction_bar(mark['_hairpinStartBarStart'], tick)
                 elif mark.get('_absoluteDynamic'):
                     index = written_direction_bar(mark['_absoluteDynamicBarStart'], tick)
@@ -2347,10 +2399,22 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 emitted_clefs.add(bar['start'])
             for group in rest_groups_by_bar.get(index, ()):
                 element(element(attributes, 'measure-style'), 'multiple-rest', group['measureCount'])
+            if bar['leftRepeat']:
+                repeat_barline = element(measure, 'barline', location='left')
+                element(repeat_barline, 'bar-style', 'heavy-light')
+                element(repeat_barline, 'repeat', direction='forward')
             tempos = list(bar['tempos'])
+            bar_directions = directions_by_bar.get(index, ())
+            opening_tempo_word = None
             if (index == 0 or bar['resetTempo']) and not any(
                     t.get('_writtenBarOffset', t['positionInMeasure']) == 0 for t in tempos):
-                tempos.insert(0, dict(bpm=bpm, positionInMeasure=0))
+                opening_tempo_word = next((mark for action, mark in bar_directions
+                    if action == 'start' and mark['kind'] == 'TEMPO_MARKING'
+                    and mark['startTick'] == bar['start'] and any(
+                        e['sourceId'] == 'printed-expression-word' and e.get('printedText', '').strip()
+                        for e in mark.get('evidence', ()))), None)
+                if opening_tempo_word is None:
+                    tempos.insert(0, dict(bpm=bpm, positionInMeasure=0))
             for tempo in tempos:
                 unit, dots, marked_bpm = tempo_mark(tempo)
                 direction = element(measure, 'direction', placement='above')
@@ -2371,9 +2435,10 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 printed_string_export.write_continuation(measure, continuation, continuation['start'] - a)
             for bow_position in bow_positions_by_bar.get(index, ()):
                 bow_position_export.write(measure, bow_position, bow_position['start'] - a)
-            for action, mark in directions_by_bar.get(index, ()):
+            for action, mark in bar_directions:
                 if action == 'start':
-                    expression_direction(measure, mark, mark['startTick']-a)
+                    expression_direction(measure, mark, mark['startTick']-a,
+                                         playback_bpm=bpm if mark is opening_tempo_word else None)
                     if mark['identity'] in dash_numbers:
                         dash = element(measure, 'direction', placement='above')
                         element(element(dash, 'direction-type'), 'dashes', type='start', number=str(dash_numbers[mark['identity']]))
@@ -2528,7 +2593,13 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                         emit_rest_gap(measure, cursor, b, voice, rest_symbols, literal_edges)
                 if eligible_tuplets:
                     _write_inferred_tuplets(measure[first_voice_element:], eligible_tuplets)
-            if bar.get('rightBarline'):
+            if bar['rightRepeat'] is not None:
+                repeat_barline = element(measure, 'barline', location='right')
+                element(repeat_barline, 'bar-style', 'light-heavy')
+                repeat = element(repeat_barline, 'repeat', direction='backward')
+                if bar['rightRepeat'] != 2:
+                    repeat.set('times', str(bar['rightRepeat']))
+            elif bar.get('rightBarline'):
                 element(element(measure, 'barline', location='right'), 'bar-style', bar['rightBarline'])
         if staff_spans:
             emitted_measures = part.findall('measure')

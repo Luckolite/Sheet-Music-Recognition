@@ -395,7 +395,15 @@ public record ScoreNoteEvent(
         return withBeamAndStem(beams, direction, unbeamedDurationBeats);
     }
 
-    ScoreNoteEvent withBeamAndStem(int beams, int direction, float unbeamedDuration) {
+    ScoreNoteEvent withBeamAndStem(int beams, int direction, float duration) {
+        return withBeamDotsAndStem(beams, augmentationDots, direction, duration);
+    }
+
+    ScoreNoteEvent withBeamDotsAndStem(int beams, int dots, int direction) {
+        return withBeamDotsAndStem(beams, dots, direction, unbeamedDurationBeats);
+    }
+
+    ScoreNoteEvent withBeamDotsAndStem(int beams, int dots, int direction, float duration) {
         return new ScoreNoteEvent(
                 measureIndex,
                 positionInMeasure,
@@ -404,10 +412,10 @@ public record ScoreNoteEvent(
                 staffCount,
                 pageY,
                 tiedFromPrevious,
-                augmentationDots,
+                dots,
                 beams,
                 writtenAccidental,
-                unbeamedDuration,
+                duration,
                 tupletDivisor,
                 followingRestBeats,
                 articulations,
@@ -937,6 +945,15 @@ public record ScoreNoteEvent(
                 articulations,
                 clefBottomDiatonic,
                 false);
+    }
+
+    ScoreNoteEvent withoutCrossStaffBeam() {
+        return new ScoreNoteEvent(
+                measureIndex, positionInMeasure, staffStep, staffIndex, staffCount, pageY, tiedFromPrevious,
+                augmentationDots, beamCount, writtenAccidental, unbeamedDurationBeats, tupletDivisor,
+                followingRestBeats, articulations, clefBottomDiatonic, false, leadingRestBeats, compactOpening,
+                octaveShift, boundaryTies, tupletNormalNotes, stemDirection, kind, visualSize, harmonicSemitones,
+                openStringTouch);
     }
 
     public ScoreNoteEvent withCrossStaffBeam() {

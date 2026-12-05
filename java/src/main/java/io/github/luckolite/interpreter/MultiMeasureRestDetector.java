@@ -358,9 +358,17 @@ final class MultiMeasureRestDetector {
                             - MultiRestCountPlacement.countGlyphHeads(
                                     countGlyph, labels, width, height, noteRegions.get(index))
                     > noteFreeLimit) {
-                if (index > 0 && index == measures.size() - 1 && countGlyph != null) {
-                    var clef = terminalRestClef(labels, gray, width, height, parent,
+                if (index > 0 && index == measures.size() - 1) {
+                    var clef = countGlyph == null ? null : terminalRestClef(labels, gray, width, height, parent,
                             noteRegions.get(index), noteheadPixels[index], countGlyph);
+                    // The short window can land on the clef strokes and exclude the true digit.
+                    // Retry the complete bar only with independent proof of the capped rest and clef.
+                    if (clef == null && hasThickHorizontalBar(gray, width, height, parent)) {
+                        var fullCount = standaloneCountInWindow(gray, width, height, parent, true);
+                        if (fullCount != null && !fullCount.equals(countGlyph))
+                            clef = terminalRestClef(labels, gray, width, height, parent,
+                                    noteRegions.get(index), noteheadPixels[index], fullCount);
+                    }
                     if (clef != null) {
                         result.add(new RestBarCandidate(index, parent, 0, clef));
                         continue;
@@ -594,8 +602,15 @@ final class MultiMeasureRestDetector {
             byte[] gray, int width, int height, RestBarCandidate candidate, boolean contrastRetry) {
         if (gray == null || gray.length != width * height || candidate == null) return null;
         MeasureRegion region = candidate.region;
-        MeasureRegion capped = MultiRestBarGeometry.cappedRestWindow(gray, width, height, region);
-        if (capped != null) region = capped;
+        if (candidate.courtesyClef() == null) {
+            MeasureRegion capped = MultiRestBarGeometry.cappedRestWindow(gray, width, height, region);
+            if (capped != null) region = capped;
+        }
+        return standaloneCountInWindow(gray, width, height, region, contrastRetry);
+    }
+
+    private static MeasureNumberReconciler.NumberToken standaloneCountInWindow(
+            byte[] gray, int width, int height, MeasureRegion region, boolean contrastRetry) {
         int regionTop = MultiRestBarGeometry.clamp(Math.round(region.top() * height), 0, height - 1);
         int regionBottom = MultiRestBarGeometry.clamp(Math.round(region.bottom() * height), regionTop, height - 1);
         int regionHeight = regionBottom - regionTop + 1;

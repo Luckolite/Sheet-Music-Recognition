@@ -59,6 +59,10 @@ public final class ScoreExpressionDetector {
 
     record HighVibratoOwner(ScoreNoteEvent note, PlayingTechniqueDetector.Staff staff) {}
 
+    static boolean isAttackAccent(Kind kind) {
+        return kind == Kind.SFORZANDO || kind == Kind.SFORZATO || kind == Kind.SFORZANDO_PIANO;
+    }
+
     static boolean directBarlineDirection(ScoreExpressiveEvent event) {
         return event.scope() == Scope.SCORE && event.start().isPresent()
                 && (event.eventId().startsWith("printed-tempo-restoration:")
@@ -186,10 +190,7 @@ public final class ScoreExpressionDetector {
                         }
                     }
                 }
-                boolean attack =
-                        event.kind() == Kind.SFORZANDO
-                                || event.kind() == Kind.SFORZATO
-                                || event.kind() == Kind.SFORZANDO_PIANO;
+                boolean attack = isAttackAccent(event.kind());
                 Optional<ScoreAnchor> anchor = proved
                         ? Optional.of(new ScoreAnchor(target.measure(), breath ? release : start)
                                 .canonical(meter, score.measures().size()))

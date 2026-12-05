@@ -17,6 +17,71 @@ public class CommonTimeMeterTest {
     }
 
     @Test
+    public void darkOpeningCNeedsAnOpenRightSideAcrossTheWholeSign() {
+        var p = page(false);
+        for (int y = 88; y <= 136; y++)
+            for (int x = 110; x <= 142; x++) {
+                int index = y * p.w + x;
+                if (p.gray[index] == 0 && p.labels[index] != OmrMeasurePostProcessor.STAFF)
+                    p.labels[index] = OmrMeasurePostProcessor.SYMBOL;
+            }
+        assertNotNull(CommonTimeMeter.darkOpeningSign(p.labels, p.gray, p.w, p.h, 80, 16, 94, 161, 4));
+        for (int y = 101; y <= 123; y++)
+            for (int x = 137; x <= 142; x++) {
+                int index = y * p.w + x;
+                p.gray[index] = 0;
+                if (p.labels[index] != OmrMeasurePostProcessor.STAFF)
+                    p.labels[index] = OmrMeasurePostProcessor.SYMBOL;
+            }
+        assertNull(CommonTimeMeter.darkOpeningSign(p.labels, p.gray, p.w, p.h, 80, 16, 94, 161, 4));
+    }
+
+
+    @Test
+    public void darkCoreRecoversBlurredOpeningCut() {
+        var p = blurredOpeningCut();
+        assertTrue(CommonTimeMeter.candidates(p.labels, p.gray, p.w, p.h, 80, 16, 0).isEmpty());
+        assertEquals(List.of(new ScoreMeterChange(0, 2, 2)),
+                MeterChangeDetector.commonTimeReadings(
+                        p.labels, p.gray, p.w, p.h, opening(p), List.of()));
+    }
+
+    @Test
+    public void openingCutNeedsItsStrokeAndIndependentSymbolOwnership() {
+        var p = blurredOpeningCut();
+        for (int y = 84; y <= 140; y++)
+            for (int x = 125; x <= 127; x++)
+                if (p.labels[y * p.w + x] != OmrMeasurePostProcessor.STAFF)
+                    p.gray[y * p.w + x] = (byte) 255;
+        assertTrue(MeterChangeDetector.commonTimeReadings(
+                p.labels, p.gray, p.w, p.h, opening(p), List.of()).isEmpty());
+
+        p = blurredOpeningCut();
+        for (int i = 0; i < p.labels.length; i++)
+            if (p.labels[i] == OmrMeasurePostProcessor.SYMBOL)
+                p.labels[i] = OmrMeasurePostProcessor.CLEF_OR_KEY;
+        assertTrue(MeterChangeDetector.commonTimeReadings(
+                p.labels, p.gray, p.w, p.h, opening(p), List.of()).isEmpty());
+    }
+
+    private static List<MeasureRegion> opening(HeaderSymbolNormalizationTest.Page p) {
+        return List.of(new MeasureRegion(150f / p.w, 450f / p.w, 68f / p.h, 155f / p.h));
+    }
+
+    private HeaderSymbolNormalizationTest.Page blurredOpeningCut() {
+        var p = page(true);
+        for (int y = 88; y <= 136; y++)
+            for (int x = 110; x <= 142; x++) {
+                int pos = y * p.w + x;
+                if (p.labels[pos] == OmrMeasurePostProcessor.STAFF) continue;
+                if (p.gray[pos] == 0) p.labels[pos] = OmrMeasurePostProcessor.SYMBOL;
+                else if (x < 129 && y >= 103 && y <= 121) p.gray[pos] = (byte) 142;
+            }
+        return p;
+    }
+
+
+    @Test
     public void openCIsFourFour() {
         assertEquals(4, read(page(false)));
     }

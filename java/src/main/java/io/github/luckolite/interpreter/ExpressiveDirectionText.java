@@ -67,7 +67,7 @@ public final class ExpressiveDirectionText {
                     rule(Kind.CRESCENDO, "crescendo|cresc\\.?"),
                     rule(Kind.DIMINUENDO, "diminuendo|dim\\.?|decrescendo|decresc\\.?"),
                     rule(Kind.SFORZANDO_PIANO, "sfp"),
-                    rule(Kind.SFORZATO, "sfz|sforzato"),
+                    rule(Kind.SFORZATO, "sfz|sforzato|^\\s*fz\\s*$"),
                     rule(Kind.SFORZANDO, "sf|sforzando"),
                     rule(Kind.BREATH, "breath(?:\\s+mark)?"),
                     rule(Kind.CAESURA, "caesura"),
@@ -75,6 +75,7 @@ public final class ExpressiveDirectionText {
                     PEDAL_RELEASE,
                     PEDAL_RING,
                     rule(Kind.UNRESOLVED_DIRECTION, BOW_CAPTION),
+                    rule(Kind.UNRESOLVED_DIRECTION, "^\\s*espress[.!]?\\s*$"),
                     rule(Kind.UNRESOLVED_DIRECTION,
                             "^\\s*(?:" + EnglishCharacterOcrContext.INTENSITY + ")[.!]?\\s*$"),
                     rule(
@@ -93,6 +94,18 @@ public final class ExpressiveDirectionText {
                                     + "|giocoso|maestoso|appassionato|leggiero|free\\s+time|^\\s*(?:freely|gently)(?:\\s*(?:,|and)\\s*(?:freely|gently))*[.!]?\\s*$"));
 
     private ExpressiveDirectionText() {}
+
+    /** Keep staff-strip direction reads for expressive binding as well as articulation. */
+    static void appendStaffStripWords(List<PlayingTechniqueDetector.Word> words,
+            List<PlayingTechniqueDetector.Word> acquired) {
+        for (var word : acquired)
+            if (staffStripDirection(word) && !words.contains(word)) words.add(word);
+    }
+
+    static boolean staffStripDirection(PlayingTechniqueDetector.Word word) {
+        return EnglishCharacterOcrContext.admitted(word) && !parse(word.text()).isEmpty();
+    }
+
 
     static boolean isBowCaption(String text) {
         return text != null && BOW_CAPTION_PATTERN.matcher(normalized(text)).matches();

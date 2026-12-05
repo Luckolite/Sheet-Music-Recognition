@@ -34,6 +34,66 @@ public final class NearHeadBeamedTripletsTest {
         assertSame(score, NearHeadBeamedTriplets.recover(score, page(true, false), full, WIDTH, HEIGHT));
     }
 
+    @Test
+    public void assignsTheLargeThreeToTheClosedSixteenthTriplet() throws Exception {
+        var score = shortTripletScore();
+        var raster = shortTripletPage(true, true, 3);
+        var result = NearHeadBeamedTriplets.recover(score, raster, raster.clone(), WIDTH, HEIGHT);
+        assertEquals(List.of(3, 3, 3, 1, 1, 1, 1),
+                result.notes().stream().map(ScoreNoteEvent::tupletDivisor).toList());
+        assertEquals(score.rests(), result.rests());
+    }
+
+    @Test
+    public void preparedOnlyThreeWrongNumeralOrContinuousGroupRetainsOrdinarySixteenths() throws Exception {
+        var score = shortTripletScore();
+        var full = shortTripletPage(true, true, 3);
+        assertSame(score, NearHeadBeamedTriplets.recover(
+                score, shortTripletPage(false, true, 3), full, WIDTH, HEIGHT));
+        assertSame(score, NearHeadBeamedTriplets.recover(
+                score, shortTripletPage(true, true, 2), full, WIDTH, HEIGHT));
+        assertSame(score, NearHeadBeamedTriplets.recover(
+                score, shortTripletPage(true, false, 3), full, WIDTH, HEIGHT));
+    }
+
+    private static ScorePageInterpretation shortTripletScore() {
+        var bar = new MeasureRegion(0, 1, 42f / HEIGHT, 331f / HEIGHT);
+        var notes = new ArrayList<ScoreNoteEvent>();
+        for (int i = 0; i < 7; i++) {
+            int x = 145 + 25 * i, y = 287 - 8 * Math.min(i, 4);
+            notes.add(new ScoreNoteEvent(0, x / (float) WIDTH, 4 + i, 1, 2, y / (float) HEIGHT,
+                    false, 0, 2, ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 0).withStemDirection(-1));
+        }
+        return new ScorePageInterpretation(List.of(bar), notes).withRests(
+                List.of(new ScoreRestEvent(0, .22f, 280f / HEIGHT, .035f, 1, 2, .5)));
+    }
+
+    private static byte[] shortTripletPage(boolean printNumeral, boolean cut, int digit) throws Exception {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 255);
+        for (int i = 0; i < 7; i++) {
+            int x = 145 + 25 * i, y = 287 - 8 * Math.min(i, 4);
+            fill(gray, x - 8, x + 8, y - 4, y + 4, (byte) 0);
+            int tip = i < 3 ? 357 - 9 * i : 330;
+            fill(gray, x - 9, x - 7, y, tip, (byte) 95);
+        }
+        for (int x = 136; x <= (cut ? 188 : 213); x++) {
+            int tip = Math.round(357 - (x - 136) * .36f);
+            fill(gray, x, x, tip - 7, tip, (byte) 0);
+            fill(gray, x, x, tip - 21, tip - 14, (byte) 0);
+        }
+        fill(gray, 211, 288, 323, 330, (byte) 0);
+        fill(gray, 211, 288, 309, 316, (byte) 0);
+        if (printNumeral) {
+            var glyph = CurledTupletThreeTest.glyph(digit, 24, 0, .15f, .8f);
+            for (int y = 0; y < glyph.height(); y++)
+                for (int x = 0; x < glyph.width(); x++)
+                    gray[(230 + y) * WIDTH + 170 - glyph.width() / 2 + x] =
+                            glyph.gray()[(glyph.top() + y) * 100 + glyph.left() + x];
+        }
+        return gray;
+    }
+
     private static ScorePageInterpretation score() {
         var notes = new ArrayList<ScoreNoteEvent>();
         for (int first : STARTS) {

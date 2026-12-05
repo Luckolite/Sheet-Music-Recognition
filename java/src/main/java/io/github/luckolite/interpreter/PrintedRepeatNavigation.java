@@ -7,6 +7,7 @@ import java.util.*;
 /** Converts proved local optical marks only when repeat ownership and pass coverage agree. */
 final class PrintedRepeatNavigation {
     record Result(List<ScorePlaybackDirection> directions, List<String> unresolved) {}
+    record WrittenBarlines(Set<Integer> forward, Map<Integer, Integer> backward) {}
 
     private record Region(int start, int end, String id) {}
 
@@ -14,9 +15,64 @@ final class PrintedRepeatNavigation {
 
     static final String CAPTION_ID = "unresolved-repeat-caption:";
     static final String CAPTION_SOURCE = "printed-repeat-caption:v1:";
+    static final String UNCLOSED_VOLTA_REPEAT_SOURCE = "printed-repeat-end-unclosed-volta:v1:";
+    private static final String UNCLOSED_VOLTA_START_SOURCE = "printed-repeat-start-unclosed-volta:v1:";
     private static final java.util.regex.Pattern CAPTION_SPACES = java.util.regex.Pattern.compile("\\s+");
     private static final java.util.regex.Pattern PLAY_COUNT = java.util.regex.Pattern.compile(
             "play\\s*([1-9][0-9]{0,2})\\s*(?:x|times)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** A repeat glyph is part of the written score even when its traversal is unresolved. */
+    static WrittenBarlines writtenBarlines(ScorePageInterpretation score) {
+        Set<Integer> forward = new HashSet<>();
+        Map<Integer, Integer> backward = new HashMap<>();
+        Set<String> endingGroups = new HashSet<>();
+        for (var direction : score.playbackDirections())
+            if (direction.kind() == ScorePlaybackDirection.Kind.ENDING)
+                endingGroups.add(direction.details().repeatGroupId());
+        int count = score.measures().size();
+        for (var direction : score.playbackDirections()) {
+            var details = direction.details();
+            int boundary = direction.measureBoundary();
+            boolean opening = direction.kind() == ScorePlaybackDirection.Kind.REPEAT_START;
+            if ((!opening && direction.kind() != ScorePlaybackDirection.Kind.REPEAT_END)
+                    || details.quarterBeatOffset() != 0 || !hasWrittenRepeatEvidence(details, opening)) continue;
+            if (opening && boundary < count)
+                forward.add(boundary);
+            if (!opening && boundary > 0 && boundary <= count)
+                backward.put(boundary, endingGroups.contains(details.repeatGroupId()) ? 2 : details.totalPlays());
+        }
+        for (var event : score.expressiveEvents()) {
+            String id = event.eventId();
+            if (!isRepeatBarlineWitness(event)) continue;
+            int boundary = event.start().orElseThrow().measureIndex();
+            for (var evidence : event.evidence()) {
+                if (boundary < count && evidence.sourceId().equals("printed-repeat-start:v1:" + id))
+                    forward.add(boundary);
+                if (boundary > 0 && boundary <= count && evidence.sourceId().equals("printed-repeat-end:v1:" + id))
+                    backward.putIfAbsent(boundary, 2);
+            }
+        }
+        return new WrittenBarlines(Set.copyOf(forward), Map.copyOf(backward));
+    }
+
+    static boolean isRepeatBarlineWitness(ScoreExpressiveEvent event) {
+        String id = event.eventId();
+        return id.startsWith("unresolved-printed-repeat:")
+                && event.kind() == ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
+                && event.scope() == ScoreExpressiveEvent.Scope.UNRESOLVED && event.end().isEmpty()
+                && event.start().filter(a -> a.quarterBeatOffset() == 0).isPresent()
+                && event.evidence().stream().anyMatch(e -> e.sourceId().equals("printed-repeat-start:v1:" + id)
+                        || e.sourceId().equals("printed-repeat-end:v1:" + id));
+    }
+
+    private static boolean hasWrittenRepeatEvidence(ScorePlaybackDirection.Details details, boolean opening) {
+        String id = details.eventId();
+        if (id.startsWith("printed-repeat:"))
+            return details.evidence().stream().anyMatch(e -> e.sourceId().equals(id));
+        if (!id.startsWith("document:printed-repeat:")) return false;
+        String witness = opening ? "printed-repeat-start:v1:" : "printed-repeat-end:v1:";
+        return details.evidence().stream().anyMatch(e -> e.sourceId().startsWith(witness));
+    }
 
     static ScorePlaybackDirection.Kind captionKind(String text) {
         if (text == null) return null;
@@ -178,7 +234,8 @@ final class PrintedRepeatNavigation {
             int physicalPage,
             CaptionedRepeatRecovery.Ocr repeatOcr,
             TieShoulder tieShoulder) {
-        var repeats = PrintedRepeatGlyphs.detect(gray, width, height, staffs, score.measures());
+        score = RepeatBarlineNoteAliases.remove(score, staffs, gray, annotationGray, width, height);
+        var repeats = new ArrayList<>(PrintedRepeatGlyphs.detect(gray, width, height, staffs, score.measures()));
         if (score.firstMeasureNumber() <= 1 && score.playbackDirections().isEmpty()) {
             var loops = PrintedNumberedRowLoops.resolve(repeats, words, staffs, score.measures(),
                     annotationGray, width, height, Math.max(0, physicalPage));
@@ -188,25 +245,54 @@ final class PrintedRepeatNavigation {
         }
         var endings = new ArrayList<>(PrintedEndingBrackets.detect(
                 gray, width, height, staffs, score.measures(), words, repeats));
+        var pendingEndings = new ArrayList<PrintedRepeatGlyphs.Mark>();
+        var recovered = RepeatBarlineNoteAliases.recoverOutgoing(
+                score.measures(), staffs, repeats, gray, annotationGray, width, height);
+        for (var closure : recovered) {
+            var mark = closure.mark();
+            if (!closure.endingRoof() || mark.staffIndex() != 0 || endsAtBoundary(endings, mark)) continue;
+            var first = ClosedVoltaFirstEnding.recover(mark, score.measures(), staffs,
+                    gray, annotationGray, width, height);
+            if (first != null) endings.add(first);
+        }
+        for (var closure : recovered) {
+            var mark = closure.mark();
+            if (closure.endingRoof() && !endsAtBoundary(endings, mark)) pendingEndings.add(mark);
+            else repeats.add(mark);
+        }
         int pageIndex = Math.max(0, physicalPage);
         // Unnumbered first bars use zero. A known continuation still needs its printed repeat start.
         boolean scoreBeginning = physicalPage == 0 && score.firstMeasureNumber() <= 1;
         var found = assemble(repeats, endings, pageIndex, scoreBeginning);
         // Normalization can interrupt a thin roof. Use the source raster to fill gaps in the
         // evidence while keeping already proved selector positions and their span.
-        if (annotationGray != gray && !found.unresolved().isEmpty()) {
+        if (annotationGray != null && annotationGray != gray
+                && (!found.unresolved().isEmpty() || !pendingEndings.isEmpty())) {
             int before = endings.size();
             for (var alternate : PrintedEndingBrackets.detect(
-                    annotationGray, width, height, staffs, score.measures(), words))
+                    annotationGray, width, height, staffs, score.measures(), words, repeats))
                 if (endings.stream().noneMatch(e -> e.start() < alternate.end() && alternate.start() < e.end()
                         && e.staffIndex() == alternate.staffIndex()
                         && e.staffCount() == alternate.staffCount())) endings.add(alternate);
-            if (endings.size() != before) found = assemble(repeats, endings, pageIndex, scoreBeginning);
+            if (endings.size() != before) {
+                pendingEndings.removeIf(mark -> {
+                    if (!endsAtBoundary(endings, mark)) return false;
+                    repeats.add(mark);
+                    return true;
+                });
+                found = assemble(repeats, endings, pageIndex, scoreBeginning);
+            }
+        }
+        if (!pendingEndings.isEmpty()) {
+            int firstPending = pendingEndings.stream().mapToInt(PrintedRepeatGlyphs.Mark::boundary).min().orElseThrow();
+            pendingEndings.addAll(isolatePendingRepeatStarts(repeats, pendingEndings));
+            found = assemble(repeats, endings, pageIndex, scoreBeginning, firstPending);
         }
         score = captionedOpening(score, words, staffs, repeats, endings, annotationGray,
                 width, height, pageIndex, repeatOcr);
         var captions = captions(words, staffs, score.measures(), width, height, pageIndex);
-        if (found.directions().isEmpty() && found.unresolved().isEmpty() && captions.isEmpty()) return score;
+        if (found.directions().isEmpty() && found.unresolved().isEmpty() && captions.isEmpty()
+                && pendingEndings.isEmpty()) return score;
         var postReturn = afterDsCaptions(score, words, staffs, repeats, width, height, pageIndex);
         var directions = new ArrayList<>(score.playbackDirections());
         for (var direction : withPrintedPlayCounts(
@@ -217,6 +303,16 @@ final class PrintedRepeatNavigation {
         }
         var expressions = new ArrayList<>(score.expressiveEvents());
         for (var caption : captions) addUnresolved(expressions, caption);
+        for (var mark : pendingEndings) {
+            String old = "unresolved-printed-repeat:" + physicalPage + ":" + mark.boundary() + ":" + mark.outgoing();
+            expressions.removeIf(event -> event.eventId().equals(old));
+            String id = "observed-repeat-unclosed-volta:" + pageIndex + ":" + mark.boundary() + ":" + mark.outgoing();
+            // Document assembly must not pair an observed repeat until the missing volta is resolved.
+            String source = mark.outgoing() ? UNCLOSED_VOLTA_REPEAT_SOURCE : UNCLOSED_VOLTA_START_SOURCE;
+            addUnresolved(expressions, unresolved(id, "Printed repeat needs verified ending coverage",
+                    mark.boundary(), -1, source,
+                    evidence(id, pageIndex, mark.x(), mark.staffIndex(), mark.staffCount(), "")));
+        }
         for (var mark : repeats) {
             var kind =
                     mark.outgoing()
@@ -492,6 +588,34 @@ final class PrintedRepeatNavigation {
                         printedText, proofs));
     }
 
+    private static boolean endsAtBoundary(List<PrintedEndingBrackets.Mark> endings, PrintedRepeatGlyphs.Mark repeat) {
+        return endings.stream().anyMatch(ending -> ending.end() == repeat.boundary()
+                && ending.staffCount() == repeat.staffCount() && ending.staffIndex() == 0);
+    }
+
+    private static List<PrintedRepeatGlyphs.Mark> isolatePendingRepeatStarts(
+            List<PrintedRepeatGlyphs.Mark> repeatMarks, List<PrintedRepeatGlyphs.Mark> heldEnds) {
+        var ordered = new ArrayList<>(repeatMarks);
+        ordered.addAll(heldEnds);
+        ordered.sort(Comparator.comparingInt(PrintedRepeatGlyphs.Mark::boundary).thenComparing(m -> !m.outgoing()));
+        var heldBoundaries = new BitSet();
+        heldEnds.forEach(mark -> heldBoundaries.set(mark.boundary()));
+        var suspended = new BitSet();
+        var starts = new ArrayDeque<Integer>();
+        var seen = new HashSet<String>();
+        for (var mark : ordered) {
+            if (!seen.add(mark.boundary() + ":" + mark.outgoing())) continue;
+            if (!mark.outgoing()) starts.push(mark.boundary());
+            else if (!starts.isEmpty()) {
+                int start = starts.pop();
+                if (heldBoundaries.get(mark.boundary())) suspended.set(start);
+            }
+        }
+        var result = repeatMarks.stream().filter(mark -> !mark.outgoing() && suspended.get(mark.boundary())).toList();
+        repeatMarks.removeAll(result);
+        return result;
+    }
+
     /** Repeated staff witnesses describe one unresolved logical sign; retain every witness. */
     static void addUnresolved(List<ScoreExpressiveEvent> events, ScoreExpressiveEvent event) {
         for (int i = 0; i < events.size(); i++) {
@@ -597,6 +721,12 @@ final class PrintedRepeatNavigation {
             List<PrintedEndingBrackets.Mark> endings,
             int pageIndex,
             boolean scoreBeginning) {
+        return assemble(repeats, endings, pageIndex, scoreBeginning, Integer.MAX_VALUE);
+    }
+
+    private static Result assemble(
+            List<PrintedRepeatGlyphs.Mark> repeats, List<PrintedEndingBrackets.Mark> endings,
+            int pageIndex, boolean scoreBeginning, int implicitOpeningLimit) {
         var directions = new ArrayList<ScorePlaybackDirection>();
         var unresolved = new ArrayList<String>();
         var ordered = new ArrayList<>(repeats);
@@ -641,7 +771,8 @@ final class PrintedRepeatNavigation {
                 continue;
             }
             if (starts.isEmpty()) {
-                if (scoreBeginning && regions.isEmpty() && mark.boundary() > 0) {
+                if (scoreBeginning && regions.isEmpty() && mark.boundary() > 0
+                        && mark.boundary() < implicitOpeningLimit) {
                     var region =
                             new Region(
                                     0,

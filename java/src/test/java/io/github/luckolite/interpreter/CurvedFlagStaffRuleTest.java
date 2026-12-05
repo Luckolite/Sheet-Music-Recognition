@@ -31,6 +31,38 @@ public class CurvedFlagStaffRuleTest {
         return (boolean) method.invoke(null, labels, gray, w, h, head, 16f, 100, up ? 80 : 120, up);
     }
 
+    @Test
+    public void aBorrowedStaffRuleDoesNotHideAFlagBelowItsPaperGap() throws Exception {
+        hook(true);
+        staffAboveLongUpstem();
+        assertEquals(80, tipBelowRule());
+
+        Arrays.fill(gray, (byte) 255);
+        staffAboveLongUpstem();
+        assertEquals(-1, tipBelowRule());
+
+        hook(true);
+        staffAboveLongUpstem();
+        for (int y = 77; y < 80; y++) Arrays.fill(gray, y * w + 99, y * w + 102, (byte) 0);
+        assertEquals(-1, tipBelowRule());
+    }
+
+    private void staffAboveLongUpstem() {
+        for (int y = 74; y <= 76; y++) Arrays.fill(gray, y * w + 20, y * w + 260, (byte) 0);
+        for (int y = 80; y <= 140; y++) Arrays.fill(gray, y * w + 99, y * w + 102, (byte) 0);
+    }
+
+    private int tipBelowRule() throws Exception {
+        var type = Class.forName(OmrScoreInterpreter.class.getName() + "$Component");
+        var ctor = type.getDeclaredConstructors()[0];
+        ctor.setAccessible(true);
+        var head = ctor.newInstance(100, 82, 101, 131, 149, 92f, 140f);
+        var method = OmrScoreInterpreter.class.getDeclaredMethod("upFlagTipBelowStaffRule",
+                byte[].class, byte[].class, int.class, int.class, type, float.class, int.class, int.class);
+        method.setAccessible(true);
+        return (int) method.invoke(null, labels, gray, w, h, head, 16f, 100, 73);
+    }
+
     private void hook(boolean up) {
         Arrays.fill(gray, (byte) 255);
         for (int d = 0; d <= 34; d++) {

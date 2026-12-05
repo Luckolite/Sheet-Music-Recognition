@@ -57,6 +57,10 @@ def resolve_boundary_ties(document):
                         or previous["staffCount"] != current["staffCount"]
                         or abs(previous["startBeat"] + previous["durationBeats"] - before["totalBeats"]) > .04):
                     continue
+                previous_offset = previous["midi"] - previous.get("writtenMidi", previous["midi"])
+                current_offset = current["midi"] - current.get("writtenMidi", current["midi"])
+                if not tab_typed and previous_offset != current_offset:
+                    continue
                 # An unmarked continuation keeps the tied pitch across a bar/key change.
                 capo_pitch = current.get("_printedCapoSounding") or previous.get("_printedCapoSounding")
                 if (tab_typed or capo_pitch or current.get("boundaryAccidental") != 2) and previous["midi"] != current["midi"]:
@@ -78,14 +82,17 @@ def resolve_boundary_ties(document):
         for number, previous_index in matches:
             current = events[number]
             previous = before["events"][previous_index]
+            written = previous.get("writtenMidi", previous["midi"])
             events[number] = dict(current, tiedFromPrevious=True, midi=previous["midi"])
+            if "writtenMidi" in current and not current.get("boundaryTies", 0) & 16:
+                events[number]["writtenMidi"] = written
             note_index = current.get("sourceNoteIndex", -1)
             if 0 <= note_index < len(score_notes):
                 score_notes[note_index] = dict(score_notes[note_index], tiedFromPrevious=True)
                 if not current.get("boundaryTies", 0) & 16 and not current.get("_printedCapoSounding"):
                     pitch = previous["boundaryPitch"]
                     natural = (pitch // 7 + 1) * 12 + (0, 2, 4, 5, 7, 9, 11)[pitch % 7]
-                    accidental = previous["midi"] - natural
+                    accidental = written - natural
                     score_notes[note_index]["writtenAccidental"] = 3 if accidental == 2 else accidental
         if "notes" in score:
             score["notes"] = score_notes

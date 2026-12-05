@@ -64,6 +64,13 @@ public final class ScoreExpressionNotation {
         return List.copyOf(result);
     }
 
+    public static String attack(ScoreExpressiveEvent event) {
+        if (event.kind() == ScoreExpressiveEvent.Kind.SFORZATO
+                && event.evidence().stream().anyMatch(e -> e.printedText().strip().equalsIgnoreCase("fz")))
+            return "fz";
+        return attack(event.kind());
+    }
+
     public static String attack(ScoreExpressiveEvent.Kind kind) {
         return switch (kind) {
             case SFORZANDO -> "sf";

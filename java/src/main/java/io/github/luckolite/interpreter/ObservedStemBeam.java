@@ -333,6 +333,7 @@ final class ObservedStemBeam {
                 return false;
         }
         if (!connectedShaft(sa, direction) || !connectedShaft(sb, direction)) return false;
+        if (count == 2 && direction == 1 && ownsJoinedLowerRails(bow, sa, sb, gap)) return true;
         int first = sa.right + 1, last = sb.left - 1, n = last - first + 1;
         if (n < Math.ceil(gap) || n > 256 || Math.abs(sa.end - sb.end) > gap * 1.5) return false;
         if (!take(
@@ -452,6 +453,60 @@ final class ObservedStemBeam {
             if (all) return true;
         }
         return false;
+    }
+
+    /** A bottom staff rule can merge with the upper rail before both rails meet a soft shaft edge. */
+    private boolean ownsJoinedLowerRails(PrintedSlurContours.Bow bow, Stem a, Stem b, float gap) {
+        int first = a.right + 1, last = b.left - 2, columns = last - first + 1;
+        if (bow.asymmetric() || gap < 10 || gap > 22 || columns < gap * 2.8f || columns > gap * 4.6f) return false;
+        int skirt = b.left - 1, junction = b.end - Math.round(gap * .9f);
+        if (junction < 0) return false;
+        for (int y = junction; y < b.end; y++)
+            if (raw(skirt, y, 1) >= 165 || raw(b.left, y, 1) >= 165) return false;
+        if (!take(columns * columns * 64L + columns * 70L)) return false;
+        int[] low = new int[columns], high = new int[columns], upper = new int[columns];
+        for (int x = first; x <= last; x++) {
+            int i = x - first;
+            float floor = a.end + (b.end - a.end) * (x - a.right) / (float) (b.left - a.right);
+            int center = Math.round(floor - gap * .25f);
+            if (center < gap || center + gap >= h || raw(x, center, 1) >= 150) return false;
+            int top = center, bottom = center;
+            while (top > 0 && center - top <= gap && raw(x, top - 1, 1) < 165) top--;
+            while (bottom + 1 < h && bottom - center <= gap && raw(x, bottom + 1, 1) < 165) bottom++;
+            if (bottom - top + 1 < gap * .39f || bottom - top + 1 > gap * .72f
+                    || Math.abs(bottom - floor) > gap * .23f) return false;
+            low[i] = top;
+            high[i] = bottom;
+            int ridge = top - Math.round(gap * .33f);
+            if (raw(x, top - 1, 1) < 165 && raw(x, top - 2, 1) < 165) return false;
+            int core = 0;
+            for (int y = ridge - 1; y <= ridge + 1; y++) if (raw(x, y, 1) < 150) core++;
+            if (core < 2) return false;
+            upper[i] = ridge;
+        }
+        int thick = thickness(low, high);
+        if (!regular(low, high, thick) || FiniteParallelBeamBand.prove(low, high, thick) == null
+                || !contact(a, low[0], high[0], true, 1) || !contact(a, upper[0] - 1, upper[0] + 1, true, 1))
+            return false;
+        for (int y = upper[columns - 1]; y <= high[columns - 1]; y++)
+            if (raw(skirt, y, 1) >= 165 || raw(b.left, y, 1) >= 165) return false;
+
+        int seenInRail = 0, atRightShaft = 0;
+        for (var point : bow.points()) {
+            int x = point.x(), y = Math.round(point.y());
+            if (y < 0 || y >= h) return false;
+            if (x >= b.left && x <= b.right && y >= b.start && y <= b.end && raw(x, y, 1) < 150) {
+                atRightShaft++;
+                continue;
+            }
+            if (x < first || x > skirt) return false;
+            int ridge = upper[Math.min(x - first, columns - 1)];
+            if (Math.abs(y - ridge) > gap * .55f) return false;
+            for (int yy = Math.min(y, ridge); yy <= Math.max(y, ridge); yy++)
+                if (raw(x, yy, 1) > 205) return false;
+            seenInRail++;
+        }
+        return atRightShaft > 0 && seenInRail >= bow.points().size() * .88f;
     }
 
     private static int thickness(int[] top, int[] bottom) {

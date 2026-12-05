@@ -249,11 +249,11 @@ final class PrintedRepeatGlyphs {
         int bottom = Math.min(height - 1, Math.round(staffBottom + gap));
         if (top >= bottom) return List.of();
         return sharedRepeatCenters(gray, width, height, (staffTop + staffBottom) * .5f, gap,
-                dotsWithDarkCores(gray, width, top, bottom, gap, new DotScratch()));
+                dotsWithDarkCores(gray, width, top, bottom, gap, new DotScratch()), false);
     }
 
     private static List<Float> sharedRepeatCenters(byte[] gray, int width, int height,
-            float middle, float gap, List<Dot> dots) {
+            float middle, float gap, List<Dot> dots, boolean sharedMiddle) {
         var pairs = new ArrayList<DotPair>();
         for (var a : dots) {
             if (Math.abs(a.y - middle) > gap * 1.4f) continue;
@@ -268,11 +268,22 @@ final class PrintedRepeatGlyphs {
         for (var left : pairs) {
             for (var right : pairs) {
                 float spread = right.x - left.x;
-                if (spread < gap * 1.8f || spread > gap * 3.4f
+                if (spread < gap * 1.8f || spread > gap * (sharedMiddle ? 4.75f : 3.4f)
                         || Math.abs(right.y - left.y) > gap * .22f
                         || Math.abs(right.spacing - left.spacing) > gap * .22f) continue;
                 var leftRails = bars(gray, width, height, left.x, left.y, left.spacing, gap, 1);
                 var rightRails = bars(gray, width, height, right.x, right.y, right.spacing, gap, -1);
+                if (spread > gap * 3.4f) {
+                    var middleBar = sharedThinHeavyThin(leftRails, rightRails, left, right, gap);
+                    if (middleBar != null
+                            && repeatDotStaff(gray, width, height, left, gap, false)
+                            && repeatDotStaff(gray, width, height, right, gap, false)) {
+                        float x = middleBar.center();
+                        if (centers.stream().noneMatch(old -> Math.abs(old - x) < gap * .4f))
+                            centers.add(x);
+                    }
+                    continue;
+                }
                 // A gray seam can fuse two black repeat rails in the ordinary mask.
                 // Retry only when both dot pairs see the same broad connected band.
                 boolean fused = fusedRepeatRails(leftRails, rightRails, gap);
@@ -301,6 +312,25 @@ final class PrintedRepeatGlyphs {
         return centers;
     }
 
+    /** Thin/heavy/thin engraving uses the same heavy bar for both repeat directions. */
+    private static Bar sharedThinHeavyThin(List<Bar> fromLeft, List<Bar> fromRight,
+            DotPair left, DotPair right, float gap) {
+        var first = repeatInner(fromLeft, left.x, gap);
+        var last = repeatInner(fromRight, right.x, gap);
+        if (first == null || last == null || first.center() >= last.center()) return null;
+        var middle = fromLeft.get(1);
+        var opposite = fromRight.get(0);
+        if (Math.abs(middle.center() - opposite.center()) > gap * .14f
+                || middle.width() < gap * .43f || opposite.width() < gap * .43f
+                || middle.left - first.right < gap * .45f
+                || middle.left - first.right > gap * .95f
+                || last.left - opposite.right < gap * .45f
+                || last.left - opposite.right > gap * .95f
+                || first.left - left.x < gap * .55f || first.left - left.x > gap * 1.3f
+                || right.x - last.right < gap * .55f || right.x - last.right > gap * 1.3f)
+            return null;
+        return middle;
+    }
     private static boolean repeatDotStaff(
             byte[] gray, int width, int height, DotPair pair, float gap, boolean fused) {
         return staffRails(gray, width, height, pair.x, pair.y, pair.spacing, 1)
@@ -343,7 +373,7 @@ final class PrintedRepeatGlyphs {
             boolean checkedTrack = false;
             var dots = dotsWithDarkCores(gray, width, top, bottom, gap, scratch);
             for (float x : sharedRepeatCenters(gray, width, height,
-                    (staff.top() + staff.bottom()) * .5f, gap, dots)) {
+                    (staff.top() + staff.bottom()) * .5f, gap, dots, true)) {
                 int outgoing = boundary(measures, staff, x, true, width, height);
                 int incoming = boundary(measures, staff, x, false, width, height);
                 if (outgoing == incoming && outgoing > 0 && outgoing < measures.size()) {
@@ -682,7 +712,33 @@ final class PrintedRepeatGlyphs {
             }
         }
         if (dark == 170) joinFadedOuterBar(gray, width, top, bottom, gap, side, result);
+        // Touching chord heads and their stem can each fill 80% of a staff.
+        // At least one repeat rail must also be present in both outer spaces.
+        if (result.size() == 2
+                && !reachesBothSpaces(gray, width, result.get(0), top, bottom, measuredGap)
+                && !reachesBothSpaces(gray, width, result.get(1), top, bottom, measuredGap))
+            result.clear();
         return result;
+    }
+
+    private static boolean reachesBothSpaces(
+            byte[] gray, int width, Bar bar, int top, int bottom, float measuredGap) {
+        int near = Math.max(1, (int) Math.ceil(measuredGap * .24f));
+        int far = Math.max(near + 1, (int) Math.floor(measuredGap * .47f));
+        return reachesSpace(gray, width, bar, top + near, top + far)
+                && reachesSpace(gray, width, bar, bottom - far, bottom - near);
+    }
+
+    private static boolean reachesSpace(byte[] gray, int width, Bar bar, int first, int last) {
+        int rows = 0;
+        for (int y = first; y <= last; y++) {
+            for (int x = bar.left(); x <= bar.right(); x++) {
+                if ((gray[y * width + x] & 255) >= 196) continue;
+                if (++rows == 2) return true;
+                break;
+            }
+        }
+        return false;
     }
 
     /** A washed stripe inside the thick bar can split its dark core into two thin bands. */

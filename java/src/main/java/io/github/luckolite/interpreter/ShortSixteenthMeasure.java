@@ -45,6 +45,61 @@ final class ShortSixteenthMeasure {
         return source == score.beamSource() ? score : score.withBeamSource(source);
     }
 
+    /** Two owned upper quartets can disprove a third beam borrowed from adjacent staff ink. */
+    static List<ScoreNoteEvent> trimOvercountedUpperQuartets(
+            List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, List<MeasureRegion> bars,
+            byte[] prepared, byte[] original, int width, int height) {
+        if (original == null || prepared == null || prepared.length != (long) width * height
+                || original.length != prepared.length) return notes;
+        var candidates = new java.util.LinkedHashMap<Integer, List<Integer>>();
+        for (var n : notes) {
+            if (n.staffCount() == 2 && n.staffIndex() == 0 && n.beamCount() == 3 && n.stemDirection() > 0
+                    && n.measureIndex() > 0 && n.measureIndex() < bars.size()
+                    && bars.get(n.measureIndex()).cadenceQuarterBeats() == 0)
+                candidates.computeIfAbsent(n.measureIndex(), unused -> new ArrayList<>());
+        }
+        if (candidates.isEmpty()) return notes;
+        for (var r : rests)
+            if (r.staffCount() == 2 && r.staffIndex() == 0) candidates.remove(r.measureIndex());
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            var owners = candidates.get(n.measureIndex());
+            if (owners != null && n.staffIndex() == 0) owners.add(i);
+        }
+        List<ScoreNoteEvent> edited = null;
+        for (var entry : candidates.entrySet()) {
+            var owners = entry.getValue();
+            if (owners.size() != 8) continue;
+            owners.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            if (!regularSixteenths(notes, null, owners, false, false, true)) continue;
+            var lane = owners.stream().map(notes::get).toList();
+            if (lane.stream().anyMatch(n -> n.stemDirection() < 0 || n.tupletNormalNotes() != 1
+                    || n.unbeamedDurationBeats() != 0 || NoteOrnament.tremoloBeams(n.articulations()) != 0))
+                continue;
+            int measure = entry.getKey();
+            var bar = bars.get(measure);
+            var leftBar = bars.get(measure - 1);
+            if (!WrittenThreeBeatSpans.sameRow(leftBar, bar)) continue;
+            float left = (leftBar.right() + bar.left()) * .5f;
+            float right = measure + 1 < bars.size() && WrittenThreeBeatSpans.sameRow(bar, bars.get(measure + 1))
+                    ? (bar.right() + bars.get(measure + 1).left()) * .5f : bar.right();
+            if (!WrittenThreeBeatSpans.separator(bar, left, prepared, original, width, height)
+                    || !WrittenThreeBeatSpans.separator(bar, right, prepared, original, width, height))
+                continue;
+            float gap = sourceQuartets(lane, bar, original, width, height, QuartetShafts.UP, .57f, true);
+            if (gap == 0 || !WrittenTwoBeatSpans.contrastedDivider(bar, left, original, width, height, gap)
+                    || !WrittenTwoBeatSpans.contrastedDivider(bar, right, original, width, height, gap)
+                    || sourceQuartets(lane, bar, prepared, width, height, QuartetShafts.UP, .57f, true) == 0)
+                continue;
+            if (edited == null) edited = new ArrayList<>(notes);
+            for (int owner : owners) {
+                var n = notes.get(owner);
+                if (n.beamCount() == 3) edited.set(owner, n.withBeamAndStem(2, n.stemDirection()));
+            }
+        }
+        return edited == null ? notes : List.copyOf(edited);
+    }
+
     /** Repeated lower-staff quartets can retain a faint secondary rail missed by segmentation. */
     private static ScorePageInterpretation restoreSteepBassQuartets(
             ScorePageInterpretation score, byte[] source, int width, int height) {
@@ -116,6 +171,76 @@ final class ShortSixteenthMeasure {
                 .withBeamSource(beams)
                 .withClockContextSource(score.clockContextSource().withoutNoteObservations(changed));
     }
+
+    /** Neighboring lower-staff bars can retain complete upstem quartets after beam capture misses them. */
+    static ScorePageInterpretation restoreUpwardBassQuartets(
+            ScorePageInterpretation score, byte[] prepared, byte[] raw, int width, int height) {
+        if (width <= 0 || height <= 0 || prepared == null || raw == null
+                || raw.length != (long) width * height || prepared.length != raw.length) return score;
+        var candidates = lanes(score, true);
+        if (candidates.size() < 2) return score;
+        var regions = score.measures();
+        var notes = score.notes();
+        var source = score.beamSource();
+        var groups = groupsByAnchor(source);
+        var proved = new HashMap<Integer, BassQuartets>();
+        for (var entry : candidates.entrySet()) {
+            int m = entry.getKey().measure();
+            var owners = entry.getValue();
+            if (contradictedByMeter(score, m) || hasConflictingGroups(source, groups, owners)
+                    || owners.stream().anyMatch(i -> notes.get(i).stemDirection() < 0)) continue;
+            var bar = regions.get(m);
+            boolean previous = candidates.containsKey(new Lane(m - 1, 1))
+                    && WrittenThreeBeatSpans.sameRow(regions.get(m - 1), bar);
+            boolean next = candidates.containsKey(new Lane(m + 1, 1))
+                    && WrittenThreeBeatSpans.sameRow(bar, regions.get(m + 1));
+            if (!previous && !next) continue;
+            var lane = owners.stream().map(notes::get).toList();
+            float gap = sourceQuartets(lane, bar, raw, width, height, QuartetShafts.UP, .30f, true);
+            if (gap == 0 || prepared != raw
+                    && sourceQuartets(lane, bar, prepared, width, height, QuartetShafts.UP, .30f, true) == 0)
+                continue;
+            float right = m + 1 < regions.size() && WrittenThreeBeatSpans.sameRow(bar, regions.get(m + 1))
+                    ? (bar.right() + regions.get(m + 1).left()) * .5f : bar.right();
+            if (WrittenTwoBeatSpans.contrastedDivider(bar, right, raw, width, height, gap))
+                proved.put(m, new BassQuartets(owners, gap));
+        }
+
+        List<ScoreNoteEvent> edited = null;
+        var rhythmChanges = new java.util.HashSet<Integer>();
+        for (var entry : proved.entrySet()) {
+            int m = entry.getKey();
+            var bar = regions.get(m);
+            var evidence = entry.getValue();
+            boolean reinforced = proved.containsKey(m - 1) && WrittenThreeBeatSpans.sameRow(regions.get(m - 1), bar)
+                    && Math.abs(proved.get(m - 1).gap() - evidence.gap()) <= .12f * evidence.gap()
+                    || proved.containsKey(m + 1) && WrittenThreeBeatSpans.sameRow(bar, regions.get(m + 1))
+                    && Math.abs(proved.get(m + 1).gap() - evidence.gap()) <= .12f * evidence.gap();
+            if (!reinforced) continue;
+            var owners = evidence.owners();
+            var handles = new ArrayList<ClosedSixteenthDyads.Head>(8);
+            for (int i : owners) {
+                var n = notes.get(i).withBeamAndStem(2, 1);
+                float x = (bar.left() + (bar.right() - bar.left()) * n.positionInMeasure()) * width;
+                handles.add(new ClosedSixteenthDyads.Head(i, n, x, n.pageY() * height));
+            }
+            var page = source.noteOrigins().get(owners.get(0)).orElseThrow().pageIndex();
+            var rebuilt = ClosedSixteenthDyads.replaceMonophonicDoubleRails(source, page, handles);
+            if (rebuilt == source) continue;
+            source = rebuilt;
+            if (edited == null) edited = new ArrayList<>(notes);
+            for (var head : handles) {
+                if (head.note().beamCount() != notes.get(head.owner()).beamCount()) rhythmChanges.add(head.owner());
+                edited.set(head.owner(), head.note());
+            }
+        }
+        if (edited == null) return score;
+        return score.withNotes(edited, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                .withBeamSource(source)
+                .withClockContextSource(score.clockContextSource().withoutNoteObservations(rhythmChanges));
+    }
+
+    private record BassQuartets(List<Integer> owners, float gap) {}
 
     /** Use complete neighboring evidence without substituting an inferred page-wide meter. */
     static Map<ScoreNoteEvent, Double> onsets(ScorePageInterpretation score) {
@@ -389,6 +514,10 @@ final class ShortSixteenthMeasure {
     }
 
     private static Map<Lane, List<Integer>> lanes(ScorePageInterpretation score) {
+        return lanes(score, false);
+    }
+
+    private static Map<Lane, List<Integer>> lanes(ScorePageInterpretation score, boolean restoreUpwardBass) {
         var rows = new HashMap<Lane, List<Integer>>();
         var notes = score.notes();
         var source = score.beamSource();
@@ -397,7 +526,8 @@ final class ShortSixteenthMeasure {
             var note = notes.get(i);
             int measure = note.measureIndex();
             if (measure <= 0 || measure >= score.measures().size() || note.staffCount() != 2
-                    || note.staffIndex() < 0 || note.staffIndex() > 1) continue;
+                    || note.staffIndex() < 0 || note.staffIndex() > 1
+                    || restoreUpwardBass && note.staffIndex() != 1) continue;
             rows.computeIfAbsent(new Lane(measure, note.staffIndex()), unused -> new ArrayList<>()).add(i);
         }
         for (var rest : score.rests()) rows.remove(new Lane(rest.measureIndex(), rest.staffIndex()));
@@ -409,7 +539,7 @@ final class ShortSixteenthMeasure {
                 continue;
             }
             owners.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
-            if (!uniformLane(notes, source, owners)) it.remove();
+            if (!regularSixteenths(notes, source, owners, false, false, restoreUpwardBass)) it.remove();
         }
         return rows;
     }
@@ -425,6 +555,11 @@ final class ShortSixteenthMeasure {
 
     private static boolean regularSixteenths(List<ScoreNoteEvent> notes, ScoreBeamSource source,
             List<Integer> owners, boolean crossed, boolean allowFaintRail) {
+        return regularSixteenths(notes, source, owners, crossed, allowFaintRail, false);
+    }
+
+    private static boolean regularSixteenths(List<ScoreNoteEvent> notes, ScoreBeamSource source,
+            List<Integer> owners, boolean crossed, boolean allowFaintRail, boolean allowOvercountedRail) {
         float first = notes.get(owners.get(0)).positionInMeasure(), last = notes.get(owners.get(7)).positionInMeasure();
         if (first > .20f || last < .86f) return false;
         float pulse = (last - first) / 7, previous = first;
@@ -434,12 +569,14 @@ final class ShortSixteenthMeasure {
             var note = notes.get(owner);
             float x = note.positionInMeasure();
             float maxStep = note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY ? 1.54f : 1.72f;
-            if (source.noteOrigins().get(owner).isEmpty() || note.kind() != ScoreNoteEvent.Kind.PITCHED
+            if (source != null && source.noteOrigins().get(owner).isEmpty()
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
                     || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
                     || !crossed && note.clefBottomDiatonic() != clef
                     || note.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
                     || note.staffCount() != 2 || note.tupletDivisor() != 1
                     || note.beamCount() != 2 && (!allowFaintRail || note.beamCount() != 1)
+                            && (!allowOvercountedRail || note.beamCount() != 3)
                     || allowFaintRail && note.stemDirection() > 0
                     || note.augmentationDots() != 0 || note.leadingRestBeats() != 0
                     || note.followingRestBeats() != 0 && !(crossed && i == 2 && note.followingRestBeats() == 4)
@@ -571,11 +708,35 @@ final class ShortSixteenthMeasure {
 
     private record Rail(int leftX, int leftY, int rightX, int rightY, int spacing) {}
 
-    private enum QuartetShafts { UP, DOWN, CROSSED }
+    private enum QuartetShafts { UP, DOWN, CROSSED, CROSSING_UP }
+
+    /** Two upper quartets each borrow their second head from the lower staff. */
+    static float sourceMixedStaffQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] ink, int width, int height, boolean upper) {
+        return sourceQuartets(notes, bar, ink, width, height,
+                upper ? QuartetShafts.CROSSING_UP : QuartetShafts.DOWN,
+                upper ? QuartetShafts.CROSSING_UP : QuartetShafts.DOWN, .45f, true, true);
+    }
 
     static float sourceUpwardQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
             byte[] source, int width, int height) {
         return sourceQuartets(notes, bar, source, width, height, QuartetShafts.UP, .30f);
+    }
+
+    static float sourceUpwardQuartetsBesideStaffRule(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height) {
+        return sourceQuartets(notes, bar, source, width, height, QuartetShafts.UP, QuartetShafts.UP,
+                .30f, false, true);
+    }
+
+    static float sourceSteepUpwardQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height) {
+        return sourceQuartets(notes, bar, source, width, height, QuartetShafts.UP, .57f);
+    }
+
+    static float sourceSteepDownwardQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height) {
+        return sourceQuartets(notes, bar, source, width, height, QuartetShafts.DOWN, .67f);
     }
 
     static float sourceDownwardQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
@@ -583,8 +744,43 @@ final class ShortSixteenthMeasure {
         return sourceQuartets(notes, bar, source, width, height, QuartetShafts.DOWN, .46f);
     }
 
+    static float sourceExactUpwardQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height) {
+        return sourceQuartets(notes, bar, source, width, height, QuartetShafts.UP, .30f, true);
+    }
+
+    static float sourceUpThenDownQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height) {
+        return sourceQuartets(notes, bar, source, width, height, QuartetShafts.UP, QuartetShafts.DOWN,
+                .46f, true);
+    }
+
+    static float sourceDownThenUpQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height) {
+        return sourceQuartets(notes, bar, source, width, height, QuartetShafts.DOWN, QuartetShafts.UP,
+                .46f, true);
+    }
+
     private static float sourceQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
             byte[] source, int width, int height, QuartetShafts shafts, float slopeLimit) {
+        return sourceQuartets(notes, bar, source, width, height, shafts, slopeLimit, false);
+    }
+
+    private static float sourceQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height, QuartetShafts shafts, float slopeLimit, boolean literalTwoRails) {
+        return sourceQuartets(notes, bar, source, width, height, shafts, shafts, slopeLimit, literalTwoRails);
+    }
+
+    private static float sourceQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height, QuartetShafts firstShafts, QuartetShafts lastShafts,
+            float slopeLimit, boolean literalTwoRails) {
+        return sourceQuartets(notes, bar, source, width, height, firstShafts, lastShafts,
+                slopeLimit, literalTwoRails, false);
+    }
+
+    private static float sourceQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] source, int width, int height, QuartetShafts firstShafts, QuartetShafts lastShafts,
+            float slopeLimit, boolean literalTwoRails, boolean ruleCanCrossSeam) {
         if (notes.size() != 8) return 0;
         var heads = new ArrayList<ClosedSixteenthDyads.Head>(8);
         for (int i = 0; i < notes.size(); i++) {
@@ -594,16 +790,62 @@ final class ShortSixteenthMeasure {
         }
         float gap = noteStepGap(heads);
         if (gap == 0) return 0;
-        var first = quartetRails(source, width, height, heads.subList(0, 4), gap, shafts, slopeLimit);
+        var first = quartetRails(source, width, height, heads.subList(0, 4), gap, firstShafts, slopeLimit);
         if (first == null) return 0;
-        var last = quartetRails(source, width, height, heads.subList(4, 8), gap, shafts, slopeLimit);
+        var last = quartetRails(source, width, height, heads.subList(4, 8), gap, lastShafts, slopeLimit);
         if (last == null || last.leftX() - first.rightX() < .65f * gap) return 0;
+        if (literalTwoRails && (extraUpwardRail(source, width, height, first, gap)
+                || extraUpwardRail(source, width, height, last, gap))) return 0;
         // Refuse a continuous outer rail through the seam between the two groups.
         int inset = Math.round(gap * .20f);
-        int firstOuter = first.rightY() + (shafts == QuartetShafts.DOWN ? first.spacing() - inset : inset);
-        int lastOuter = last.leftY() + (shafts == QuartetShafts.DOWN ? last.spacing() - inset : inset);
-        return BeamInkConnectivity.connected(source, width, height, first.rightX(), firstOuter,
-                last.leftX(), lastOuter, gap) ? 0 : gap;
+        int firstOuter = first.rightY() + (firstShafts == QuartetShafts.DOWN ? first.spacing() - inset : inset);
+        int lastOuter = last.leftY() + (lastShafts == QuartetShafts.DOWN ? last.spacing() - inset : inset);
+        if (!BeamInkConnectivity.connected(source, width, height, first.rightX(), firstOuter,
+                last.leftX(), lastOuter, gap)) return gap;
+        if (!ruleCanCrossSeam) return 0;
+        var left = seamShaft(first.rightX(), first.rightY(), heads.get(3));
+        var right = seamShaft(last.leftX(), last.leftY(), heads.get(4));
+        var bottoms = heads.stream().map(h -> h.y() + gap * h.note().staffStep() * .5f).sorted().toList();
+        float staffBottom = (bottoms.get(3) + bottoms.get(4)) * .5f;
+        return WrappedEighthTriplets.separatedOctaveQuartets(
+                source, width, height, left, right, gap, staffBottom) ? gap : 0;
+    }
+
+    private static PrintedBeamShafts.Shaft seamShaft(int x, int rail, ClosedSixteenthDyads.Head h) {
+        return new PrintedBeamShafts.Shaft(x, x, Math.round(h.y()), rail, -1,
+                List.of(new PrintedBeamShafts.Column(x, rail)));
+    }
+
+    /** An attached third beam or hook cannot supply a sixteenth-note clock. */
+    private static boolean extraUpwardRail(byte[] ink, int width, int height, Rail rail, float gap) {
+        int halfThickness = Math.max(2, Math.round(.12f * gap));
+        int extraTolerance = Math.max(1, Math.round(.12f * gap));
+        int required = Math.round(.73f * gap);
+        int spacing = rail.spacing();
+        for (int side : new int[] {-1, 1}) {
+            int columns = 0;
+            for (int x = rail.leftX() + 2; x + 2 <= rail.rightX(); x++) {
+                float u = (x - rail.leftX()) / (float) (rail.rightX() - rail.leftX());
+                int first = Math.round(rail.leftY() + u * (rail.rightY() - rail.leftY()));
+                int expected = first + (side < 0 ? -spacing : 2 * spacing);
+                int seam = first + (side < 0 ? -spacing / 2 : 3 * spacing / 2);
+                if (expected - extraTolerance - halfThickness < 0
+                        || expected + extraTolerance + halfThickness >= height) return true;
+                boolean thick = false;
+                for (int y = expected - extraTolerance; y <= expected + extraTolerance; y++) {
+                    int dark = 0;
+                    for (int row = y - halfThickness; row <= y + halfThickness; row++)
+                        dark = Math.max(dark, ink[row * width + x] & 255);
+                    if (dark < 139 && (ink[seam * width + x] & 255) - dark >= 24) {
+                        thick = true;
+                        break;
+                    }
+                }
+                columns = thick ? columns + 1 : 0;
+                if (columns >= required) return true;
+            }
+        }
+        return false;
     }
 
     /** Follow the bright seam between two rails, then require a literal shaft at each head. */
@@ -615,32 +857,36 @@ final class ShortSixteenthMeasure {
     private static Rail quartetRails(byte[] ink, int width, int height,
             List<ClosedSixteenthDyads.Head> heads, float gap, QuartetShafts shafts, float slopeLimit) {
         boolean reachesUp = shafts != QuartetShafts.DOWN;
+        boolean uniformlyUp = shafts == QuartetShafts.UP || shafts == QuartetShafts.CROSSING_UP;
         var axes = new int[4];
         for (int i = 0; i < axes.length; i++) {
             var head = heads.get(i);
             if (!Float.isFinite(head.x() + head.y()) || head.y() < 0 || head.y() >= height) return null;
-            axes[i] = Math.round(head.x() + (shafts == QuartetShafts.UP || shafts == QuartetShafts.CROSSED && i < 3 ? .5f : -.5f) * gap);
+            axes[i] = Math.round(head.x() + (uniformlyUp || shafts == QuartetShafts.CROSSED && i < 3 ? .5f : -.5f) * gap);
         }
         int x0 = axes[0], x1 = axes[3], margin = Math.round(gap * .45f) + 2;
         if (x0 < margin || x1 >= width - margin || x1 - x0 < 4 * gap || x1 - x0 > 9 * gap) return null;
         for (int i = 1; i < axes.length; i++) if (axes[i] - axes[i - 1] < .75f * gap) return null;
         int pad = Math.round(gap * .8f);
-        int low = Math.round(heads.get(0).y() + (shafts == QuartetShafts.UP ? -5.7f : reachesUp ? -4.1f : 1.35f) * gap);
+        int low = Math.round(heads.get(0).y() + (uniformlyUp ? -5.7f : reachesUp ? -4.1f : 1.35f) * gap);
         int high = Math.round(heads.get(0).y() + (reachesUp ? -2.0f : 5.0f) * gap);
         int maxRise = Math.round((x1 - x0) * slopeLimit);
         for (int y = low; y <= high; y++) {
-            if (y <= maxRise + pad || y + maxRise + 2 * gap >= height) continue;
-            if ((ink[y * width + x0 + pad] & 255) >= 170) continue;
+            if (y < pad || y + pad >= height || (ink[y * width + x0 + pad] & 255) >= 170) continue;
             for (int rise = -maxRise; rise <= maxRise; rise++) {
+                // Bound the candidate slope itself, including both rail bands.
+                if (y + Math.min(0, rise) < pad) continue;
+                int maxRow = y + Math.max(0, rise);
                 for (int separation = Math.round(.65f * gap); separation <= Math.round(.98f * gap); separation += 2) {
-                    if (!coversDoubleRail(ink, width, x0, x1, y, rise, separation, gap)) continue;
+                    if (maxRow + separation + pad >= height
+                            || !coversDoubleRail(ink, width, x0, x1, y, rise, separation, gap)) continue;
                     boolean connected = true;
                     for (int i = 0; i < axes.length; i++) {
                         int rail = y + Math.round(rise * (axes[i] - x0) / (float) (x1 - x0));
-                        boolean up = shafts == QuartetShafts.UP || shafts == QuartetShafts.CROSSED && i < 3;
+                        boolean up = uniformlyUp || shafts == QuartetShafts.CROSSED && i < 3;
                         if (up) rail += separation;
                         if (!joinsRail(ink, width, axes[i], Math.round(heads.get(i).y()),
-                                rail, up ? -1 : 1, gap)) {
+                                rail, up ? -1 : 1, gap, shafts == QuartetShafts.CROSSING_UP && i == 1)) {
                             connected = false;
                             break;
                         }
@@ -672,10 +918,10 @@ final class ShortSixteenthMeasure {
         return witnessed >= finished * .78f;
     }
 
-    private static boolean joinsRail(byte[] ink, int width, int axis, int head, int rail, int direction, float gap) {
+    private static boolean joinsRail(byte[] ink, int width, int axis, int head, int rail, int direction, float gap, boolean crossing) {
         int margin = Math.max(2, Math.round(.17f * gap));
         int span = (rail - head) * direction - 2 * margin;
-        if (span < gap || span > 6 * gap) return false;
+        if (span < gap || span > (crossing ? 12 : 6) * gap) return false;
         int flank = Math.round(gap * .27f);
         for (int x = axis - margin; x <= axis + margin; x++) {
             int hits = 0, hole = 0;
@@ -687,7 +933,7 @@ final class ShortSixteenthMeasure {
                 if (dark < 170 || background - dark >= 12) {
                     hits++;
                     hole = 0;
-                } else if (++hole > 2 * margin) break;
+                } else if (++hole > (crossing ? Math.max(2 * margin, Math.round(.45f * gap)) : 2 * margin)) break;
             }
             if (hits >= .80f * span) return true;
         }

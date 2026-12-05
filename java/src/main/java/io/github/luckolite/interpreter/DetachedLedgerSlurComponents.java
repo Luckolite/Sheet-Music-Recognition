@@ -7,6 +7,8 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.LinkedHashMap;
 
 /** Separates compact ledger slurs from nearby disconnected ink using original pixel adjacency. */
@@ -229,6 +231,224 @@ final class DetachedLedgerSlurComponents {
             }
         }
         return recovered;
+    }
+
+    /** Recover a disconnected upper arc when whole-staff run suppression divides its crown. */
+    static ScoreSlurSource recoverSingleBeamedTrios(
+            ScoreSlurSource source, List<ScoreNoteEvent> notes, int page,
+            byte[] prepared, byte[] original, int width, int height,
+            List<PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head>> frames,
+            Set<PrintedSlurOwners.Tie> ties) {
+        if (original == null || original == prepared || original.length != prepared.length)
+            return source;
+        var spans = new ArrayList<>(source.spans());
+        var occupied = new HashSet<Integer>();
+        for (var span : spans)
+            if (span.placement() == ScoreSlurSpan.Placement.ABOVE && span.start().pageIndex() == page)
+                occupied.add(span.start().noteIndex());
+        long pixels = 300_000L;
+        for (var frame : frames) {
+            var lane = frame.heads().stream()
+                    .sorted(Comparator.comparingDouble(PrintedSlurOwners.Head::x)).toList();
+            for (int i = 1; i + 1 < lane.size(); i++) {
+                var a = lane.get(i - 1);
+                var middle = lane.get(i);
+                var b = lane.get(i + 1);
+                var first = notes.get(a.owner());
+                if (occupied.contains(a.owner()) || !singleDownBeam(first, a, first.measureIndex())
+                        || !singleDownBeam(notes.get(middle.owner()), middle, first.measureIndex())
+                        || !singleDownBeam(notes.get(b.owner()), b, first.measureIndex())
+                        || a.voice() != middle.voice() || middle.voice() != b.voice()
+                        || a.attack() >= middle.attack() || middle.attack() >= b.attack()
+                        || a.soundingPitch() == b.soundingPitch()) continue;
+                float gap = frame.track().at(middle.x())[1];
+                float before = middle.x() - a.x(), after = b.x() - middle.x();
+                if (gap < 11 || gap > 22 || Math.min(before, after) < gap * 3.1f
+                        || Math.max(before, after) > gap * 5.45f
+                        || Math.abs(before - after) > gap * .55f) continue;
+                int left = Math.max(frame.left(), Math.round(a.x() - gap * .55f));
+                int right = Math.min(frame.right(), Math.round(b.x() + gap * .55f));
+                int top = Math.max(frame.top(), Math.round(Math.min(a.y(), b.y()) - gap * 3.65f));
+                int bottom = Math.min(frame.bottom(), Math.round(Math.max(a.y(), b.y())));
+                if (left >= right || top >= bottom) continue;
+                pixels -= 2L * (right - left + 1) * (bottom - top + 1);
+                if (pixels < 0) return source;
+                var ink = detachedUpperBow(prepared, width, height, frame.track(), a, b, gap,
+                        left, top, right, bottom, .85f, 1.65f);
+                if (ink == null) continue;
+                var paper = detachedUpperBow(original, width, height, frame.track(), a, b, gap,
+                        left, top, right, bottom, .85f, 1.65f);
+                if (paper == null || !sameTips(ink, paper)
+                        || Math.abs(ink.bendInGaps() - paper.bendInGaps()) > .21f) continue;
+                String id = "printed-page-" + page + "-detached-beamed-trio-" + a.owner();
+                var resolved = PrintedSlurOwners.resolve(id, page, ink, lane, ties, prepared, width, height,
+                        frame.track());
+                var corroborated = PrintedSlurOwners.resolve(id, page, paper, lane, ties, original, width, height,
+                        frame.track());
+                if (!ownsEndpoints(resolved, a, b) || !ownsEndpoints(corroborated, a, b)) continue;
+                spans.add(resolved.span().orElseThrow());
+                occupied.add(a.owner());
+            }
+        }
+        if (spans.size() == source.spans().size()) return source;
+        return ScoreSlurSource.capture(spans, source.candidates(),
+                List.of(new ScoreSlurPages.Page(page, notes.size())));
+    }
+
+    /** Detached arcs between adjacent ledger heads can retain a clean dark core on both rasters. */
+    static ScoreSlurSource recoverLedgerPairs(
+            ScoreSlurSource source, List<ScoreNoteEvent> notes, int page,
+            byte[] prepared, byte[] original, int width, int height,
+            List<PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head>> frames,
+            Set<PrintedSlurOwners.Tie> ties) {
+        if (original == null || original == prepared || original.length != prepared.length)
+            return source;
+        var spans = new ArrayList<>(source.spans());
+        var occupied = new HashSet<Integer>();
+        for (var span : spans)
+            if (span.placement() == ScoreSlurSpan.Placement.ABOVE && span.start().pageIndex() == page)
+                occupied.add(span.start().noteIndex());
+        long pixels = 160_000L, dottedPixels = 80_000L;
+        for (var frame : frames) {
+            var lane = frame.heads().stream()
+                    .sorted(Comparator.comparingDouble(PrintedSlurOwners.Head::x)).toList();
+            for (int i = 1; i < lane.size(); i++) {
+                var a = lane.get(i - 1);
+                var b = lane.get(i);
+                var first = notes.get(a.owner());
+                var last = notes.get(b.owner());
+                int descent = first.staffStep() - last.staffStep();
+                int stepChange = Math.abs(descent);
+                boolean dottedDescent = descent == 2 && last.staffStep() >= 12
+                        && first.augmentationDots() == 1 && first.unbeamedDurationBeats() == 1
+                        && last.augmentationDots() == 0;
+                if (occupied.contains(a.owner()) || first.measureIndex() != last.measureIndex()
+                        || !ledgerPairHead(first, a) || !ledgerPairHead(last, b) || first.beamCount() != 0
+                        || (!dottedDescent && (stepChange < 3 || stepChange > 5))
+                        || a.voice() != b.voice()
+                        || a.attack() >= b.attack() || a.soundingPitch() == b.soundingPitch()
+                        || !frame.track().verifiedAt(a.x()) || !frame.track().verifiedAt(b.x()))
+                    continue;
+                float gap = frame.track().at(a.x())[1], spacing = b.x() - a.x();
+                float minSpacing = dottedDescent ? 3.2f : 3.5f;
+                float maxSpacing = dottedDescent ? 10.6f : 5.25f;
+                if (gap < 10 || gap > 24 || spacing < minSpacing * gap || spacing > maxSpacing * gap
+                        || i > 1 && a.x() - lane.get(i - 2).x() < .8f * gap
+                        || i + 1 < lane.size() && lane.get(i + 1).x() - b.x() < .8f * gap)
+                    continue;
+                int left = Math.max(frame.left(), Math.round(a.x() - gap * .5f));
+                int right = Math.min(frame.right(), Math.round(b.x() + gap * .5f));
+                int top = Math.max(frame.top(), Math.round(Math.min(a.y(), b.y()) - gap * 3.7f));
+                int bottom = Math.min(frame.bottom(), Math.round(Math.max(a.y(), b.y())));
+                if (left >= right || top >= bottom) continue;
+                long cost = 2L * (right - left + 1) * (bottom - top + 1);
+                if (dottedDescent) {
+                    if ((dottedPixels -= cost) < 0) continue;
+                } else if ((pixels -= cost) < 0) {
+                    return source;
+                }
+                var ink = ledgerPairBow(prepared, width, height, frame.track(), a, b, gap,
+                        left, top, right, bottom, dottedDescent);
+                if (ink == null) continue;
+                var paper = ledgerPairBow(original, width, height, frame.track(), a, b, gap,
+                        left, top, right, bottom, dottedDescent);
+                if (paper == null || !sameTips(ink, paper)
+                        || (dottedDescent ? !sameDetachedTrace(ink, paper)
+                                : Math.abs(ink.bendInGaps() - paper.bendInGaps()) > .15f)
+                        || !whollyAboveRules(ink, frame.track()) || !whollyAboveRules(paper, frame.track()))
+                    continue;
+                String id = "printed-page-" + page + "-detached-ledger-pair-" + a.owner();
+                var resolved = PrintedSlurOwners.resolve(id, page, ink, lane, ties, prepared, width, height,
+                        frame.track());
+                var corroborated = PrintedSlurOwners.resolve(id, page, paper, lane, ties, original, width, height,
+                        frame.track());
+                if (!ownsEndpoints(resolved, a, b) || !ownsEndpoints(corroborated, a, b)) continue;
+                spans.add(resolved.span().orElseThrow());
+                occupied.add(a.owner());
+            }
+        }
+        if (spans.size() == source.spans().size()) return source;
+        return ScoreSlurSource.capture(spans, source.candidates(),
+                List.of(new ScoreSlurPages.Page(page, notes.size())));
+    }
+
+    private static PrintedSlurContours.Bow ledgerPairBow(byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedSlurOwners.Head a, PrintedSlurOwners.Head b, float gap,
+            int left, int top, int right, int bottom, boolean dottedDescent) {
+        if (!dottedDescent)
+            return detachedUpperBow(gray, width, height, track, a, b, gap, left, top, right, bottom, .6f, 1.10f);
+        // The shallow dark core can end before the graduated tips. A separately
+        // connected edge at this contrast still excludes attached ledger lines.
+        var graph = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 141);
+        return detachedUpperBow(graph, width, track, a, b, gap, left, top, right, bottom, .52f, 1.75f);
+    }
+
+    private static boolean sameDetachedTrace(PrintedSlurContours.Bow ink, PrintedSlurContours.Bow paper) {
+        if (ink.points().size() != ink.end().x() - ink.start().x() + 1
+                || paper.points().size() != paper.end().x() - paper.start().x() + 1) return false;
+        int left = Math.max(ink.start().x(), paper.start().x());
+        int right = Math.min(ink.end().x(), paper.end().x());
+        for (int x = left; x <= right; x++) {
+            // Component fitting has already required a continuous column at every x.
+            if (Math.abs(ink.points().get(x - ink.start().x()).y()
+                    - paper.points().get(x - paper.start().x()).y()) > 2.5f) return false;
+        }
+        return true;
+    }
+
+    private static boolean ledgerPairHead(ScoreNoteEvent note, PrintedSlurOwners.Head head) {
+        return !head.grace() && head.soundingPitch() >= 0 && !note.tiedFromPrevious()
+                && note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.staffCount() == 1 && note.staffStep() >= 10 && note.stemDirection() == -1
+                && !note.crossStaffBeam();
+    }
+
+    private static boolean whollyAboveRules(PrintedSlurContours.Bow bow, StaffPitchTrack track) {
+        for (var point : bow.points()) {
+            var rules = track.at(point.x());
+            if (point.y() >= rules[0] - 4.45f * rules[1]) return false;
+        }
+        return true;
+    }
+
+
+    private static boolean singleDownBeam(ScoreNoteEvent note, PrintedSlurOwners.Head head, int measure) {
+        return aboveBeamed(note, head) && note.beamCount() == 1 && note.measureIndex() == measure
+                && !note.tiedFromPrevious() && head.soundingPitch() >= 0;
+    }
+
+    private static boolean ownsEndpoints(PrintedSlurOwners.Result result,
+            PrintedSlurOwners.Head start, PrintedSlurOwners.Head end) {
+        var span = result.span().orElse(null);
+        return span != null && span.start().noteIndex() == start.owner() && span.end().noteIndex() == end.owner();
+    }
+
+    private static PrintedSlurContours.Bow detachedUpperBow(byte[] gray, int width, int height,
+            StaffPitchTrack track, PrintedSlurOwners.Location a, PrintedSlurOwners.Location b, float gap,
+            int left, int top, int right, int bottom, float minimumBend, float maximumBend) {
+        var graph = RawNumeralComponents.capture(
+                gray, width, height, left, top, right, bottom, DARK_CORE, () -> {}, () -> {});
+        return detachedUpperBow(graph, width, track, a, b, gap, left, top, right, bottom, minimumBend, maximumBend);
+    }
+
+    private static PrintedSlurContours.Bow detachedUpperBow(RawNumeralComponents graph, int width,
+            StaffPitchTrack track, PrintedSlurOwners.Location a, PrintedSlurOwners.Location b, float gap,
+            int left, int top, int right, int bottom, float minimumBend, float maximumBend) {
+        PrintedSlurContours.Bow result = null;
+        for (var part : graph.components()) {
+            if (part.left <= left + 1 || part.right >= right - 1 || part.top <= top + 1
+                    || part.bottom >= bottom - 1 || Math.abs(part.left - a.x()) > gap * .42f
+                    || Math.abs(part.right - b.x()) > gap * .42f) continue;
+            var bow = PrintedSlurContours.fitPixelCells(columns(part, width, gap), track);
+            if (bow == null || !bow.above() || bow.asymmetric() || bow.rmsInGaps() > .055f
+                    || bow.bendInGaps() < minimumBend || bow.bendInGaps() > maximumBend
+                    || a.y() - bow.start().y() < gap * .64f || a.y() - bow.start().y() > gap * 1.85f
+                    || b.y() - bow.end().y() < gap * .64f || b.y() - bow.end().y() > gap * 1.85f)
+                continue;
+            if (result != null) return null;
+            result = bow;
+        }
+        return result;
     }
 
     private static boolean weakTrailingTip(

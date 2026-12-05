@@ -201,7 +201,11 @@ final class PortableNoteOrnaments {
             // The raw detector already proved this isolated curve and its destination.
             int retainedShape = retained & (NoteOrnament.TYPE_MASK | NoteOrnament.STRAIGHT_APPROACH
                     | NoteOrnament.FROM_ABOVE | NoteOrnament.FROM_PREVIOUS);
-            int added = retainedShape == NoteOrnament.SLIDE ? marks[i] & ~NoteOrnament.ALL : marks[i];
+            int retainedKind = NoteOrnament.type(retained);
+            boolean differentOrnament = NoteOrnament.longMordent(marks[i])
+                    && retainedKind != NoteOrnament.NONE && retainedKind != NoteOrnament.MORDENT;
+            int added = retainedShape == NoteOrnament.SLIDE || differentOrnament
+                    ? marks[i] & ~NoteOrnament.ALL : marks[i];
             result.add(note.withArticulations(retained | added));
         }
         return List.copyOf(result);
@@ -439,6 +443,8 @@ final class PortableNoteOrnaments {
                 owner = upperTrillUnison(notes, owner, box);
             var anchor = notes.get(owner);
             int marks = match.kind() | (delayed ? NoteOrnament.DELAYED : 0);
+            if (match.kind() == NoteOrnament.MORDENT && MordentContour.longMatches(gray, width, box))
+                marks |= NoteOrnament.LONG_MORDENT;
             if (ConnectedTrillPolicy.RETAIN_PEER_PREFIX_AND_WAVE
                     && NoteOrnament.type(marks) == NoteOrnament.TRILL && box.trillWaveRight > 0)
                 marks |= NoteOrnament.TRILL_WAVE;
@@ -613,7 +619,9 @@ final class PortableNoteOrnaments {
         Set<Bounds> completeMordents = new HashSet<>();
         if (recognizer != null)
             for (var part : parts)
-                if (MordentContour.matches(gray, w, part)) {
+                if (MordentContour.longMatches(gray, w, part)) {
+                    completeMordents.add(part);
+                } else if (MordentContour.matches(gray, w, part)) {
                     var match = recognizer.matchWithMordentContour(gray, w, part);
                     if (match.kind() == NoteOrnament.MORDENT && match.accepted())
                         completeMordents.add(part);

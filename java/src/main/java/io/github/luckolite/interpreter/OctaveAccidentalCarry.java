@@ -41,9 +41,20 @@ record OctaveAccidentalCarry(ScoreNoteEvent owner, ScoreNoteEvent carried) {
         }
         // The repeated written octave retains two independent accidental carries of the same
         // alteration. Their origins need not share an attack if a later sign renewed only one.
+        var paired = new BitSet(before.size());
         for (int i = clear.nextSetBit(0); i >= 0; i = clear.nextSetBit(i + 1)) {
-            if (hasOctaveCarry(before, clear, i, i - 1) || hasOctaveCarry(before, clear, i, i + 1))
-                continue;
+            var note = before.get(i);
+            for (int j = clear.nextSetBit(i + 1); j >= 0; j = clear.nextSetBit(j + 1)) {
+                var other = before.get(j);
+                if (other.measureIndex() != note.measureIndex()) break;
+                if (matchesWrittenOctave(note, other)) {
+                    paired.set(i);
+                    paired.set(j);
+                }
+            }
+        }
+        clear.andNot(paired);
+        for (int i = clear.nextSetBit(0); i >= 0; i = clear.nextSetBit(i + 1)) {
             var note = assigned.get(i);
             assigned.set(i, note.withWrittenAccidental(priorLocalAccidental(assigned, inherited, i)));
         }
@@ -122,13 +133,8 @@ record OctaveAccidentalCarry(ScoreNoteEvent owner, ScoreNoteEvent carried) {
         return positions;
     }
 
-    private static boolean hasOctaveCarry(
-            List<ScoreNoteEvent> notes, BitSet clear, int index, int otherIndex) {
-        if (otherIndex < 0 || !clear.get(otherIndex)) return false;
-        var note = notes.get(index);
-        var other = notes.get(otherIndex);
-        return note.measureIndex() == other.measureIndex()
-                && note.staffIndex() == other.staffIndex()
+    private static boolean matchesWrittenOctave(ScoreNoteEvent note, ScoreNoteEvent other) {
+        return note.staffIndex() == other.staffIndex()
                 && note.staffCount() == other.staffCount()
                 && note.clefBottomDiatonic() == other.clefBottomDiatonic()
                 && Math.abs(note.staffStep() - other.staffStep()) == 7

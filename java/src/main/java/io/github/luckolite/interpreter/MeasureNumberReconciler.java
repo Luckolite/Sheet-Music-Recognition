@@ -84,7 +84,13 @@ final class MeasureNumberReconciler {
             byte[] gray,
             int width,
             int height) {
-        var fitted = fitMeasures(detected, tokens, multiMeasureRests, labels, gray, width, height);
+        return reconcile(detected, tokens, multiMeasureRests, labels, gray, null, width, height);
+    }
+
+    static List<MeasureRegion> reconcile(List<MeasureRegion> detected, List<NumberToken> tokens,
+            List<NumberToken> multiMeasureRests, byte[] labels, byte[] gray, byte[] source,
+            int width, int height) {
+        var fitted = fitMeasures(detected, tokens, multiMeasureRests, labels, gray, source, width, height);
         var rawRows = rows(detected);
         var fittedRows = rows(fitted);
         if (rawRows.isEmpty()
@@ -126,7 +132,7 @@ final class MeasureNumberReconciler {
             List<MeasureRegion> detected,
             List<NumberToken> tokens,
             List<NumberToken> multiMeasureRests) {
-        return fitMeasures(detected, tokens, multiMeasureRests, null, null, 0, 0);
+        return fitMeasures(detected, tokens, multiMeasureRests, null, null, null, 0, 0);
     }
 
     private static List<MeasureRegion> fitMeasures(
@@ -135,6 +141,7 @@ final class MeasureNumberReconciler {
             List<NumberToken> multiMeasureRests,
             byte[] labels,
             byte[] gray,
+            byte[] source,
             int width,
             int height) {
         List<MeasureRegion> safeDetected = detected == null ? List.of() : detected;
@@ -201,6 +208,8 @@ final class MeasureNumberReconciler {
             if (expectedFromTypicalFinalRow && row.measures.size() == 1 && rowRests.isEmpty()) {
                 var terminal = row.measures.get(0);
                 if (CenteredWholeMeasureRest.provesTerminalBar(terminal, labels, gray, width, height)
+                        || CenteredWholeMeasureRest.provesSlopedTerminalBar(
+                                terminal, labels, gray, source, width, height)
                         || expected == 3 && PrintedCompoundMeasureEvidence.completeTerminalNumberedGrandStaffBar(
                                 terminal, labels, gray, width, height)) {
                     expected = 1;
@@ -604,9 +613,10 @@ final class MeasureNumberReconciler {
                 stabilizeSystemCounts(detected, multiMeasureRests, gray, width, height);
         if (multiMeasureRests == null || multiMeasureRests.isEmpty()) return stabilized;
         List<MeasureRegion> result = new ArrayList<>();
-        for (Row row : rows(stabilized))
+        List<Row> layout = rows(stabilized);
+        for (Row row : layout)
             result.addAll(
-                    expandMultiMeasureRests(row.measures, tokensInside(row, multiMeasureRests)));
+                    expandMultiMeasureRests(row.measures, assignedRestTokens(row, layout, multiMeasureRests)));
         return List.copyOf(result);
     }
 

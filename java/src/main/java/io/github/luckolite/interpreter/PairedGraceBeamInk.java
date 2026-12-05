@@ -140,6 +140,52 @@ final class PairedGraceBeamInk {
         return null;
     }
 
+    /** One descending ribbon and attached heads independently printed in both source planes. */
+    static boolean provesSlopedDownstemPair(byte[] ink, byte[] original, int width, int height,
+            float[] xs, float[] ys, float gap) {
+        int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[1] - gap * .54f);
+        if (right - left < gap * 2.5f || right - left > gap * 4.2f
+                || left < gap || right + gap >= width) return false;
+        float axis = (left + right) * .5f;
+        int depth = Math.max(2, Math.round(gap * .16f));
+        int padding = Math.round(gap * 2.8f);
+        for (int angle = 7; angle <= 13; angle++) {
+            float slope = angle * .04f;
+            float low = 0, high = height;
+            for (int i = 0; i < 2; i++) {
+                float headY = i == 1 && ys.length == 3 ? Math.max(ys[1], ys[2]) : ys[i];
+                float head = headY - (xs[i] - gap * .54f - axis) * slope;
+                low = Math.max(low, head + gap * 1.6f);
+                high = Math.min(high, head + gap * 6.0f);
+            }
+            if (low < padding || high + padding >= height) continue;
+            for (int y = Math.round(low); y <= high; y++) {
+                if (slopedDownstemRail(ink, width, left, right, xs, ys, gap, axis, slope, y, depth)
+                        && slopedDownstemRail(original, width, left, right, xs, ys, gap, axis, slope, y, depth))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean slopedDownstemRail(byte[] ink, int width, int left, int right,
+            float[] xs, float[] ys, float gap, float axis, float slope, int y, int depth) {
+        if (!closedQuartetRails(ink, width, left, right, gap, axis, slope, y - depth, y + depth, 145)
+                || !quartetShaftsReach(ink, width, xs, ys, gap, axis, slope, y, 2)) return false;
+        // Reject a second parallel ribbon toward the heads. Thin staff rules cross this slope only briefly.
+        int from = left + depth * 2, to = right - depth * 2;
+        for (int offset = Math.round(gap * .65f); offset <= Math.round(gap * 1.32f); offset++) {
+            int dark = 0;
+            for (int x = from; x <= to; x++) {
+                int row = Math.round(y - offset + (x - axis) * slope);
+                if (Math.max(ink[(row - depth) * width + x] & 255,
+                        ink[(row + depth) * width + x] & 255) < 150) dark++;
+            }
+            if (dark >= .74f * (to - from + 1)) return false;
+        }
+        return true;
+    }
+
     /** A grace-shaped model island inside a full rail has no independent oval or shaft contour. */
     static boolean ownsGraceAlias(byte[] ink, int width, float x, float y, float gap, ClosedSingleBeam beam) {
         if (!Float.isFinite(x + y) || x - beam.left() < gap * .80f || beam.right() - x < gap * .47f

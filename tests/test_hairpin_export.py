@@ -51,6 +51,27 @@ class HairpinExportTests(unittest.TestCase):
         page['events'][1]['durationBeats'] = 5
         self.assertEqual(self.expected(), self.xml(doc))
 
+    def test_exact_lexical_evidence_preserves_words_without_a_synthetic_wedge(self):
+        import struct
+        doc = document()
+        score = doc['pages'][0]['score']
+        position = struct.unpack('>i', struct.pack('>f', .17))[0]
+        word = dict(eventId=f'lexical-dynamic:0:{position}:0:1:1', kind='CRESCENDO',
+                    scope='UNRESOLVED', qualifierText='cresc.', staffIndex=0, staffCount=1,
+                    evidence=[dict(sourceId='dynamic-word-ocr', pageIndex=0, staffIndex=0,
+                                   staffCount=1, visualX=.17, printedText='cresc.')])
+        score['expressiveEvents'] = [word]
+        with tempfile.TemporaryDirectory(prefix='original-lexical-direction-') as folder:
+            xml = Path(folder)/'score.musicxml'
+            write_musicxml(doc, xml)
+            marks = [d for d in ET.parse(xml).findall('./part/measure/direction')
+                     if d.find('direction-type/words') is not None or d.find('direction-type/wedge') is not None]
+        self.assertEqual(['cresc.'], [d.findtext('direction-type/words') for d in marks])
+        self.assertEqual('below', marks[0].get('placement'))
+        self.assertEqual('0', marks[0].findtext('offset'))
+        word['eventId'] = f'lexical-dynamic:1:{position}:0:1:1'
+        self.assertEqual(self.expected(), self.xml(doc))
+
     def test_diminuendo_shape_is_preserved(self):
         doc = document(); doc['pages'][0]['score']['dynamicChanges'][0]['direction'] = -1
         self.assertEqual(self.expected(shape='diminuendo'), self.xml(doc))

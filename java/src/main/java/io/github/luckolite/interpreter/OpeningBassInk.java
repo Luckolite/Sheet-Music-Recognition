@@ -72,6 +72,42 @@ final class OpeningBassInk {
         return result;
     }
 
+    /** The upper outline of a split bass clef still connects to its filled bulb. */
+    static boolean linkedBulb(byte[] labels, byte[] gray, int width, int height,
+            OpeningTrebleInk.Box head, int shoulderRight, float gap, int darkness) {
+        int left = head.left() - Math.round(gap * .20f);
+        int top = head.top() - Math.round(gap * 1.22f);
+        int right = Math.min(shoulderRight, head.right() + Math.round(gap * 1.15f));
+        int bottom = head.bottom();
+        if (left < 0 || top < 0 || right >= width || bottom >= height) return false;
+        int w = right - left + 1, h = bottom - top + 1;
+        if (w < 1 || h < 1) return false;
+        boolean[] ink = new boolean[w * h], seen = new boolean[ink.length];
+        int[] queue = new int[ink.length];
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                boolean inHead = y >= head.top() && x >= head.left() && x <= head.right();
+                ink[(y - top) * w + x - left] = (gray[at] & 255) < darkness
+                        && (inHead || labels[at] == OmrMeasurePostProcessor.CLEF_OR_KEY);
+            }
+        for (int y = head.top(); y <= bottom; y++)
+            for (int x = head.left(); x <= head.right() && x <= right; x++) {
+                int at = (y - top) * w + x - left;
+                if (!ink[at] || seen[at]) continue;
+                int size = OpeningTrebleInk.flood(ink, seen, queue, at, w, h, true);
+                int shoulder = 0, rise = 0;
+                for (int i = 0; i < size; i++) {
+                    int dy = head.top() - (top + queue[i] / w);
+                    if (dy <= 0) continue;
+                    shoulder++;
+                    rise = Math.max(rise, dy);
+                }
+                if (shoulder >= gap * gap * .10f && rise >= gap * .22f) return true;
+            }
+        return false;
+    }
+
     private static boolean bendsLeft(Piece curl, int w, int top, float first, float gap) {
         int middle = 0, tail = 0, middleX = 0, tailX = 0;
         for (int i : curl.pixels()) {

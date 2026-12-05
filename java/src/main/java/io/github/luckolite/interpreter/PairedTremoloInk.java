@@ -1684,6 +1684,10 @@ final class PairedTremoloInk {
 
     /** direction is the note's stem direction: +1 up, -1 down. */
     static Stem stem(byte[] gray, int w, int h, double cx, double cy, double gap, int direction) {
+        return stem(gray, w, h, cx, cy, gap, direction, 185);
+    }
+
+    static Stem stem(byte[] gray, int w, int h, double cx, double cy, double gap, int direction, int inkLimit) {
         if (!valid(gray, w, h, gap)
                 || !Double.isFinite(cx)
                 || !Double.isFinite(cy)
@@ -1707,7 +1711,7 @@ final class PairedTremoloInk {
             if (x < 1 || x >= w - 1) continue;
             boolean attached = false;
             for (int y = attachTop; y <= attachBottom; y++) {
-                if (dark(gray, w, x, y)) {
+                if ((gray[y * w + x] & 255) < inkLimit) {
                     attached = true;
                     break;
                 }
@@ -1717,7 +1721,7 @@ final class PairedTremoloInk {
             for (int distance = 0; distance < maxDistance; distance++) {
                 int y = start - direction * distance;
                 if (y < 0 || y >= h) break;
-                if (dark(gray, w, x, y)) {
+                if ((gray[y * w + x] & 255) < inkLimit) {
                     ink++;
                     end = y;
                     misses = 0;

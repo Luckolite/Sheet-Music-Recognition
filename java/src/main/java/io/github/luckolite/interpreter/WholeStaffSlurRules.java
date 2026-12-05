@@ -77,6 +77,28 @@ final class WholeStaffSlurRules {
             }
         }
 
+        StaffPitchTrack proveSoundingRegion(PlayingTechniqueDetector.Staff staff, SoundingRegion range) {
+            if (failed || digest == null || thread != Thread.currentThread()) return null;
+            try {
+                return scan(this, staff, range.left(), range.right());
+            } catch (Refusal e) {
+                cache.clear();
+                return null;
+            }
+        }
+
+        LocalPhase proveSoundingNotes(PlayingTechniqueDetector.Staff staff, List<float[]> hints) {
+            if (failed || thread != Thread.currentThread() || hints.size() < 8)
+                return null;
+            try {
+                if (digest == null) digest = hash();
+                return soundingTrack(this, staff, hints);
+            } catch (Refusal e) {
+                cache.clear();
+                return null;
+            }
+        }
+
         StaffPitchTrack prove(byte[] gray, int w, int h, PlayingTechniqueDetector.Staff staff) {
             if (failed) return null;
             try {
@@ -96,7 +118,7 @@ final class WholeStaffSlurRules {
                                 Float.floatToIntBits(staff.gap()));
                 var prior = cache.get(key);
                 if (prior != null) return prior.orElse(null);
-                var result = scan(this, staff);
+                var result = scan(this, staff, 0, width);
                 if (result == null) result = sampledTrack(this, staff);
                 take(1, 128);
                 cache.put(key, Optional.ofNullable(result));
@@ -106,6 +128,30 @@ final class WholeStaffSlurRules {
                 return null;
             }
         }
+    }
+
+    /** A staff opened by a compressed multirest can be proved over its separate sounding region. */
+    record SoundingRegion(int left, int right) {}
+
+    record LocalPhase(StaffPitchTrack track, SoundingRegion region) {}
+
+    static SoundingRegion afterLeadingRest(PlayingTechniqueDetector.Staff staff,
+            List<MeasureRegion> measures, int width, int height) {
+        if (staff.count() != 1) return null;
+        MeasureRegion rest = null;
+        int copies = 0, left = -1, right = -1;
+        for (var measure : measures) {
+            if (measure.top() * height > staff.top() || measure.bottom() * height < staff.bottom()) continue;
+            if (rest == null) rest = measure;
+            if (left < 0 && rest.equals(measure)) {
+                copies++;
+                continue;
+            }
+            if (copies < 2 || measure.left() < rest.right()) return null;
+            if (left < 0) left = Math.max(0, (int) Math.floor(measure.left() * width));
+            right = Math.max(right, Math.min(width, (int) Math.ceil(measure.right() * width)));
+        }
+        return left >= 0 && right - left >= staff.gap() * 16 ? new SoundingRegion(left, right) : null;
     }
 
     private static final class Refusal extends RuntimeException {}
@@ -281,14 +327,65 @@ final class WholeStaffSlurRules {
         return sampledRulesAreUnique(page, track, gap) ? track : null;
     }
 
+    /** A bowed or shadowed row can lose its page-wide frame while retaining five local rules. */
+    private static LocalPhase soundingTrack(Page page, PlayingTechniqueDetector.Staff staff,
+            List<float[]> hints) {
+        float gap = staff.gap();
+        if (staff.count() != 1 || gap < 10 || gap > 24) return null;
+        float first = hints.get(0)[0], last = hints.get(hints.size() - 1)[0];
+        int left = Math.max(0, Math.round(first - gap * .8f));
+        int right = Math.min(page.width, Math.round(last + gap * .8f) + 1);
+        if (right - left < gap * 24) return null;
+        var samples = new ArrayList<float[]>();
+        int witness = 0;
+        for (int i = 0; i <= 6; i++) {
+            float x = left + (right - 1 - left) * i / 6f;
+            while (witness + 1 < hints.size()
+                    && Math.abs(hints.get(witness + 1)[0] - x) < Math.abs(hints.get(witness)[0] - x))
+                witness++;
+            var evidence = hints.get(witness);
+            if (Math.abs(evidence[0] - x) > gap * 7) return null;
+            long pixels = (long) Math.ceil((gap * 11 + 3) * (gap * 8 + 3));
+            page.take(160 * pixels, 4 * pixels + 512);
+            float[] rule = PrintedDirectionStaff.printedRules(
+                    page.raw, page.width, page.height, x, evidence[1], gap);
+            if (rule == null && i == 6 && evidence[0] == last) {
+                page.take(160 * pixels, 4 * pixels + 512);
+                // The regular proof window may extend past the final printed rule.
+                // Keep the scan inside the last independently observed column.
+                x = Math.min(right - 1, last + .12f * gap);
+                right = (int) Math.floor(x) + 1;
+                rule = PrintedDirectionStaff.printedRules(
+                        page.raw, page.width, page.height, x, evidence[1], gap);
+            }
+            if (rule == null || Math.abs(rule[0] - evidence[1]) > gap * .35f
+                    || Math.abs(rule[1] - gap) > gap * .10f) return null;
+            if (!samples.isEmpty()) {
+                float[] previous = samples.get(samples.size() - 1);
+                if (Math.abs(rule[0] - previous[1]) > (x - previous[0]) * .04f + gap * .2f
+                        || Math.abs(rule[1] - previous[2]) > gap * .085f) return null;
+            }
+            samples.add(new float[] {x, rule[0], rule[1]});
+        }
+        var track = StaffPitchTrack.fromVerifiedSamples(samples);
+        return sampledRulesAreUnique(page, track, gap, left, right)
+                ? new LocalPhase(track, new SoundingRegion(left, right)) : null;
+    }
+
     /** Confirm all five curved rails and veto a sixth using the original contrast law. */
     private static boolean sampledRulesAreUnique(Page page, StaffPitchTrack track, float gap) {
+        return sampledRulesAreUnique(page, track, gap, 0, page.width);
+    }
+
+    private static boolean sampledRulesAreUnique(Page page, StaffPitchTrack track, float gap,
+            int left, int right) {
+        int columns = right - left;
         int radius = Math.max(1, Math.round(gap * .20f));
         int flank = Math.max(2, Math.round(gap * .32f));
-        page.take(7L * page.width * (2L * radius + 1) * 4 + page.width * 24L,
-                32L * page.width + 128);
+        page.take(7L * columns * (2L * radius + 1) * 4 + columns * 24L,
+                32L * columns + 128);
         int[] hits = new int[7];
-        for (int x = 0; x < page.width; x++) {
+        for (int x = left; x < right; x++) {
             if (!track.verifiedAt(x)) continue;
             float[] frame = track.at(x);
             for (int i = 0; i < hits.length; i++) {
@@ -305,12 +402,12 @@ final class WholeStaffSlurRules {
                 }
             }
         }
-        if (hits[0] >= page.width * .60f || hits[6] >= page.width * .60f) return false;
-        for (int i = 1; i <= 5; i++) if (hits[i] < page.width * .60f) return false;
+        if (hits[0] >= columns * .60f || hits[6] >= columns * .60f) return false;
+        for (int i = 1; i <= 5; i++) if (hits[i] < columns * .60f) return false;
         return true;
     }
 
-    private static StaffPitchTrack scan(Page p, PlayingTechniqueDetector.Staff seed) {
+    private static StaffPitchTrack scan(Page p, PlayingTechniqueDetector.Staff seed, int left, int right) {
         int first = Math.max(0, Math.round(seed.top() - seed.gap() * 6)),
                 last = Math.min(p.height, Math.round(seed.bottom() + seed.gap() * 6));
         int flank = Math.max(2, Math.round(seed.gap() * .32f)), height = last - first;
@@ -319,15 +416,15 @@ final class WholeStaffSlurRules {
         int[] strength = new int[height];
         p.projections++;
         // Same contrasted pixels and projection admission used by the existing subtle-track route.
-        p.take((long) (height - 2 * flank) * p.width * 3, 0);
+        p.take((long) (height - 2 * flank) * (right - left) * 3, 0);
         for (int y = first + flank; y < last - flank; y++)
-            for (int x = 0; x < p.width; x++) {
+            for (int x = left; x < right; x++) {
                 int at = y * p.width + x, ink = p.raw[at] & 255;
                 if (ink <= 225
                         && (p.raw[at - flank * p.width] & 255) >= ink + 12
                         && (p.raw[at + flank * p.width] & 255) >= ink + 12) strength[y - first]++;
             }
-        int minimum = Math.max(24, Math.round(p.width * .25f));
+        int minimum = Math.max(24, Math.round((right - left) * .25f));
         var peaks = new ArrayList<Peak>();
         p.take(1, 64);
         for (int row = 0; row < height; row++) {
@@ -400,9 +497,9 @@ final class WholeStaffSlurRules {
                 }
                 if (!regular) continue;
                 int radius = Math.max(1, Math.round(gap * .2f));
-                p.take(7L * p.width * (2L * radius + 1) * 3, 64);
-                if (!StaffPitchTrack.completePrintedSlurRules(
-                        p.raw, p.width, p.height, new RawStaffLineDetector.StaffLines(rows, gap)))
+                p.take(7L * (right - left) * (2L * radius + 1) * 3, 64);
+                if (!StaffPitchTrack.completePrintedSlurRulesInRange(
+                        p.raw, p.width, p.height, new RawStaffLineDetector.StaffLines(rows, gap), left, right))
                     continue;
                 if (unique != null && !Arrays.equals(unique, rows)) return null;
                 unique = rows;
@@ -412,8 +509,8 @@ final class WholeStaffSlurRules {
         p.take(16, 256);
         return StaffPitchTrack.fromVerifiedSamples(
                 List.of(
-                        new float[] {0, unique[4], uniqueGap},
-                        new float[] {p.width - 1, unique[4], uniqueGap}));
+                        new float[] {left, unique[4], uniqueGap},
+                        new float[] {right - 1, unique[4], uniqueGap}));
     }
 
     private static List<ScoreExpressiveEvent> mergePageEdges(

@@ -94,6 +94,65 @@ public class RawBeamedTwoBulbRestTest {
     }
 
     @Test
+    public void detachedQuarterProposalRecoversAnUndottedTwoBulbRest() {
+        var scene = afterLastAttack();
+        var source = scene.g.clone();
+        // Thick staff ink has a dot-sized interior on the raw scan.
+        scene.box(12, 107, 427, 109);
+        var q = quarterProposal();
+        var actual = refine(scene, q, scene.g, source);
+        assertEquals(List.of(new ScoreRestEvent(0, q.positionInMeasure(), q.pageY(), q.pageHeight(),
+                0, 1, .25)), actual);
+    }
+
+    @Test
+    public void detachedRestRequiresTheSecondBulbAndTailOnBothRasters() {
+        var scene = afterLastAttack();
+        var complete = scene.g.clone();
+        var q = quarterProposal();
+        scene.erase(195, 95, 210, 103);
+        assertEquals(List.of(q), refine(scene, q, complete, scene.g));
+        scene.g = complete.clone();
+        scene.erase(197, 124, 211, 134);
+        assertEquals(List.of(q), refine(scene, q, scene.g, complete));
+    }
+
+    @Test
+    public void detachedRestRefinementPreservesASeparateDotOrAnExistingHead() {
+        var scene = afterLastAttack();
+        var q = quarterProposal();
+        var plain = scene.g.clone();
+        scene.oval(227, 101, 3, 3);
+        assertEquals(List.of(q), refine(scene, q, plain, scene.g));
+        scene.notes.add(new ScoreNoteEvent(0, 204f / 440, 2, 0, 1, 111f / 300, false, 0, 1));
+        assertEquals(List.of(q), refine(scene, q, plain, plain));
+    }
+
+    @Test
+    public void detachedRestRefinementLeavesTheOpeningAndInteriorClocksAlone() {
+        var scene = new Scene(1, -21, false);
+        var q = quarterProposal();
+        assertEquals(List.of(q), refine(scene, q, scene.g, scene.g));
+        scene.notes.remove(0);
+        assertEquals(List.of(q), refine(scene, q, scene.g, scene.g));
+    }
+
+    private static Scene afterLastAttack() {
+        var scene = new Scene(1, -21, false);
+        scene.notes.remove(1);
+        return scene;
+    }
+
+    private static ScoreRestEvent quarterProposal() {
+        return new ScoreRestEvent(0, 207f / 440, 115f / 300, 43f / 300, 0, 1, 1);
+    }
+
+    private static List<ScoreRestEvent> refine(Scene scene, ScoreRestEvent rest, byte[] prepared, byte[] raw) {
+        return RawBeamedTwoBulbRests.refineClosingQuarterProposals(List.of(rest), scene.notes, scene.bars, scene.staffs,
+                prepared, raw, scene.w, scene.h);
+    }
+
+    @Test
     public void openingSixteenthRestNeedsBothOriginalBulbs() {
         var scene = new Scene();
         assertNotNull(RawBeamedTwoBulbRests.openingRest(scene.g, scene.w, scene.h, 236, 122, 14));

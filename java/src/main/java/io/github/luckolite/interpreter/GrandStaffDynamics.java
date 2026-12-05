@@ -129,19 +129,27 @@ final class GrandStaffDynamics {
      */
     static boolean braceBesideOpeningRule(byte[] gray, int width, int height,
             int beforeX, float top, float bottom, float gap) {
+        return braceBesideOpeningRule(gray, width, height, beforeX, top, bottom, gap, false);
+    }
+
+    static boolean braceBesideOpeningRule(byte[] gray, int width, int height,
+            int beforeX, float top, float bottom, float gap, boolean allowSmallRuleGaps) {
         float span = bottom - top;
         if (!Float.isFinite(gap + top + bottom) || gap < 6 || gap > 36
                 || span < gap * 8 || span > gap * 27) return false;
         int inkThreshold = 145;
-        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 0, inkThreshold, gap);
+        int rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 0, inkThreshold, gap, 0);
         // A thin scanned rule can drift into the neighboring column.
-        if (rule < 0) rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 1, inkThreshold, gap);
+        if (rule < 0) rule = openingRule(gray, width, height, beforeX, top, bottom, gap, 1, inkThreshold, gap, 0);
+        if (rule < 0 && allowSmallRuleGaps)
+            rule = openingRule(gray, width, height, beforeX, top, bottom, gap,
+                    1, inkThreshold, gap, Math.round(.22f * gap));
         if (rule < 0) {
             // A washed-out opening rule can sit within the quantized first-bar boundary.
             // It still needs the long rule and a separate verified brace contour.
             inkThreshold = 161;
             rule = openingRule(gray, width, height, beforeX, top, bottom, gap,
-                    1, inkThreshold, 0);
+                    1, inkThreshold, 0, 0);
         }
         if (rule < 0) return false;
         int left = Math.max(0, Math.round(rule - gap * 4));
@@ -211,7 +219,7 @@ final class GrandStaffDynamics {
     }
 
     private static int openingRule(byte[] gray, int width, int height, int beforeX,
-            float top, float bottom, float gap, int tolerance, int inkThreshold, float clearance) {
+            float top, float bottom, float gap, int tolerance, int inkThreshold, float clearance, int gapLimit) {
         int a = Math.max(0, Math.round(top + gap * .4f));
         int b = Math.min(height - 1, Math.round(bottom - gap * .4f));
         float reach = clearance == 0 ? gap : gap * 13;
@@ -219,7 +227,7 @@ final class GrandStaffDynamics {
         int end = Math.min(width - 1 - tolerance, Math.round(beforeX - clearance));
         int best = -1, support = 0;
         for (int x = start; x <= end; x++) {
-            int ink = 0, run = 0, longest = 0;
+            int ink = 0, run = 0, longest = 0, blank = 0, longestBlank = 0;
             for (int y = a; y <= b; y++) {
                 int pixel = y * width + x;
                 boolean dark = (gray[pixel] & 255) < inkThreshold;
@@ -228,10 +236,16 @@ final class GrandStaffDynamics {
                 if (dark) {
                     ink++;
                     longest = Math.max(longest, ++run);
-                } else run = 0;
+                    blank = 0;
+                } else {
+                    run = 0;
+                    longestBlank = Math.max(longestBlank, ++blank);
+                }
             }
-            if (ink >= support && ink >= (b - a + 1) * .94f
-                    && longest >= (b - a + 1) * .68f) {
+            int span = b - a + 1;
+            boolean continuous = gapLimit > 0 ? longestBlank <= gapLimit && ink >= span * .96f
+                    : longest >= span * .68f;
+            if (continuous && ink >= support && ink >= span * .94f) {
                 best = x;
                 support = ink;
             }

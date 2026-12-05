@@ -141,8 +141,95 @@ public final class MeterChangeDetector {
             int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
             List<ScoreRestEvent> rests) {
         var compound = captureOpeningRestMeter(labels, gray, source, width, height, measures, notes, rests);
-        return compound.meter() != null ? compound
-                : captureOpeningDupleAlias(labels, gray, source, width, height, measures, notes);
+        if (compound.meter() != null) return compound;
+        var duple = captureOpeningDupleAlias(labels, gray, source, width, height, measures, notes);
+        if (duple.meter() != null) return duple;
+        var common = captureCompactOpeningCommonTime(labels, gray, source, width, height, measures, notes, rests);
+        if (common.meter() != null || measures.size() < 2 || measures.get(0) != measures.get(1)
+                || notes.stream().anyMatch(note -> note.measureIndex() < 2)) return common;
+        var first = rests.stream().filter(rest -> rest.measureIndex() == 0 && rest.isFullMeasure()
+                && rest.staffIndex() == 0 && rest.staffCount() == 1).findFirst().orElse(null);
+        if (first == null || rests.stream().noneMatch(rest -> rest.measureIndex() == 1
+                && rest.isFullMeasure() && rest.staffCount() == 1 && rest.staffIndex() == 0)) return common;
+        return CommonTimeMeter.countedOpeningCut(labels, gray, source, width, height, measures.get(0), first)
+                ? new OpeningMeterOwnership(notes, new ScoreMeterChange(0, 2, 2)) : common;
+    }
+
+    /**
+     * A compact open C can masquerade as a stemless half note when staff-line
+     * exclusion separates its arc from its terminals. Keep the following
+     * independently printed rest and the first actual attack. Note decoding
+     * can already have removed the head alias before meter recognition runs.
+     */
+    private static OpeningMeterOwnership captureCompactOpeningCommonTime(
+            byte[] labels, byte[] gray, byte[] source, int width, int height,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests) {
+        var unchanged = new OpeningMeterOwnership(notes, null);
+        if (measures.isEmpty() || gray == null || source == null || gray == source
+                || labels == null || labels.length != (long) width * height
+                || gray.length != labels.length || source.length != labels.length) return unchanged;
+        var first = notes.stream().filter(n -> n.measureIndex() == 0)
+                .sorted(java.util.Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure))
+                .limit(2).toList();
+        if (first.isEmpty()) return unchanged;
+        var openingHead = first.get(0);
+        boolean hasAlias = first.size() == 2 && compactCommonTimeHeadAlias(openingHead, first.get(1));
+        var attack = hasAlias ? first.get(1) : openingHead;
+        if (attack.staffCount() != 1 || attack.staffIndex() != 0
+                || attack.kind() != ScoreNoteEvent.Kind.PITCHED
+                || attack.clefBottomDiatonic() == ScoreNoteEvent.CLEF_UNKNOWN
+                || !hasAlias && attack.leadingRestBeats() != 1) return unchanged;
+        var opening = measures.get(0);
+        float span = (opening.right() - opening.left()) * width, left = opening.left() * width;
+        float attackX = left + attack.positionInMeasure() * span;
+        var silence = rests.stream().filter(r -> r.measureIndex() == 0 && r.staffIndex() == 0
+                && r.staffCount() == 1 && (!hasAlias || r.positionInMeasure() > openingHead.positionInMeasure())
+                && r.positionInMeasure() < attack.positionInMeasure()
+                && r.durationBeats() == 1 && !r.isFullMeasure()).limit(2).toList();
+        if (silence.size() != 1) return unchanged;
+        float restX = left + silence.get(0).positionInMeasure() * span;
+        var music = hasAlias ? notes.stream().filter(n -> n != openingHead).toList() : notes;
+        var rawStaffs = RawStaffLineDetector.detect(gray, width, height);
+        for (var geometry : MeterSignatureGeometry.signatureStaffs(labels, gray, width, height, rawStaffs)) {
+            var staff = geometry.lines();
+            float center = staff.center() / height, gap = staff.gap();
+            float x = hasAlias ? left + openingHead.positionInMeasure() * span : left + gap * .8f;
+            if (center < opening.top() || center > opening.bottom()
+                    || gap < 9 || gap > 29 || restX - x < gap * 1.65f
+                    || restX - x > gap * 4 || attackX - restX < gap * 1.35f) continue;
+            var normalRules = PrintedDirectionStaff.printedRules(gray, width, height, x, staff.bottom(), gap);
+            var rawRules = PrintedDirectionStaff.printedRules(source, width, height, x, staff.bottom(), gap);
+            if (normalRules == null || rawRules == null || Math.abs(normalRules[0] - rawRules[0]) > gap * .20f
+                    || Math.abs(normalRules[1] - rawRules[1]) > gap * .10f) continue;
+            gap = Math.round((normalRules[1] + rawRules[1]) * .5f);
+            int top = Math.round((normalRules[0] + rawRules[0]) * .5f - 4 * gap);
+            int from = Math.max(0, Math.round(hasAlias ? x - gap * 5 : left - gap * .4f));
+            int to = Math.min(width, Math.round(restX - gap * .55f));
+            var prepared = CommonTimeMeter.darkOpeningSign(labels, gray, width, height, top, gap, from, to, 4);
+            var original = CommonTimeMeter.darkOpeningSign(labels, source, width, height, top, gap, from, to, 4);
+            if (prepared == null || original == null || Math.abs(prepared.left() - original.left()) > gap * .20f
+                    || Math.abs(prepared.right() - original.right()) > gap * .20f
+                    || Math.abs(prepared.firstLine() - original.firstLine()) > gap * .20f
+                    || Math.abs(x - (original.left() + original.right()) * .5f) > gap * .40f
+                    || hasAlias && (Math.abs((openingHead.pageY() * height - top) / gap - 2.85f) > .4f)
+                    || followingMeasure(prepared, width, height, measures) != 0
+                    || !precedesNotes(prepared, labels, gray, width, height, 0, measures, music)
+                    || !PrintedQuarterRestBoundary.owns(gray, width, height, restX, top, top + 4 * gap, gap)
+                    || !PrintedQuarterRestBoundary.owns(source, width, height, restX, top, top + 4 * gap, gap))
+                continue;
+            return new OpeningMeterOwnership(music, new ScoreMeterChange(0, 4, 4));
+        }
+        return unchanged;
+    }
+
+
+    private static boolean compactCommonTimeHeadAlias(ScoreNoteEvent head, ScoreNoteEvent next) {
+        return head.staffIndex() == 0 && head.staffCount() == 1 && head.kind() == ScoreNoteEvent.Kind.PITCHED
+                && head.clefBottomDiatonic() == next.clefBottomDiatonic()
+                && head.positionInMeasure() <= .20f && head.unbeamedDurationBeats() == 2
+                && head.stemDirection() == 0 && head.beamCount() == 0 && head.augmentationDots() == 0
+                && head.followingRestBeats() == 1 && !head.tiedFromPrevious() && !head.crossStaffBeam()
+                && head.articulations() == 0 && head.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY;
     }
 
     /** Recover an open-crown compound signature before a paired rest-only pickup. */
@@ -728,6 +815,8 @@ public final class MeterChangeDetector {
                         // A repeated key sharp can imitate the shoulders and cut of a C.
                         continue;
                     }
+                } else if (CommonTimeMeter.keyFlatOwnsCommon(labels, gray, width, height, crop)) {
+                    continue;
                 }
                 readings.computeIfAbsent(measure, ignored -> new java.util.HashSet<>())
                         .add(new ScoreMeterChange(measure, reading.numerator(), reading.numerator()));
@@ -815,6 +904,26 @@ public final class MeterChangeDetector {
                 && MeterSignatureGeometry.openingCutAtAdjacentRailPhase(
                         labels, gray, width, height, measures, notes, staffs))
             readings.put(0, java.util.Set.of(new ScoreMeterChange(0, 2, 2)));
+        if (!readings.containsKey(0) && !measures.isEmpty()) {
+            var opening = measures.get(0);
+            int start = Math.round(opening.left() * width);
+            for (var geometry : staffs) {
+                float gap = geometry.lines().gap();
+                int top = geometry.lines().top();
+                float center = (top + gap * 2) / height;
+                if (geometry.slope() != 0 || gap < 8 || gap > 40
+                        || center < opening.top() || center > opening.bottom()) continue;
+                int from = Math.max(0, start - Math.round(gap * 5));
+                int to = Math.min(width, start + Math.round(gap * 1.3f));
+                var cut = CommonTimeMeter.darkOpeningCut(labels, gray, width, height, top, gap, from, to);
+                if (cut != null && followingMeasure(cut, width, height, measures) == 0
+                        && precedesNotes(cut, labels, gray, width, height, 0, measures, notes)) {
+                    readings.put(0, java.util.Set.of(openingCut));
+                    break;
+                }
+            }
+        }
+
         var result = new ArrayList<ScoreMeterChange>();
         var meterOrder = java.util.Comparator.comparingInt(ScoreMeterChange::numerator)
                 .thenComparingInt(ScoreMeterChange::denominator);

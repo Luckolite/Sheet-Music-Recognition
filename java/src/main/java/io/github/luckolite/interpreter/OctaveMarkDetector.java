@@ -79,6 +79,20 @@ final class OctaveMarkDetector {
         };
     }
 
+    /** A two-loop letter can supply the apparent eight within a printed tempo word. */
+    private static boolean tempoOwnsIsolatedMark(
+            PlayingTechniqueDetector.Word mark, List<PlayingTechniqueDetector.Word> words) {
+        if (words == null) return false;
+        float span = mark.right() - mark.left();
+        for (var word : words) {
+            if (word == null || word.left() > mark.left() || word.right() < mark.right()
+                    || word.top() > mark.top() || word.bottom() < mark.bottom()
+                    || word.right() - word.left() < 1.5f * span) continue;
+            if (TempoChangeDetector.isNamedTempoHeading(word.text())) return true;
+        }
+        return false;
+    }
+
     private record Span(
             PlayingTechniqueDetector.Staff staff,
             float left,
@@ -397,6 +411,8 @@ final class OctaveMarkDetector {
                                 gap);
             boolean isolated = right < 0;
             if (isolated) {
+                if (tempoOwnsIsolatedMark(word, words)
+                        && printed.stream().anyMatch(mark -> mark == sourceWord)) continue;
                 // An isolated octave direction applies to the nearest attack or chord only.
                 float first = Float.POSITIVE_INFINITY;
                 for (var note : notes)
@@ -457,6 +473,16 @@ final class OctaveMarkDetector {
             spans.add(outgoing);
             spans.add(incoming);
             repeats.add(new WrappedRepeat(outgoing, incoming));
+        }
+        for (var ribbon : barlineOctaves(gray, normalized, width, height, staffs, measures)) {
+            float gap = ribbon.staff().gap();
+            var overlaps = spans.stream().filter(span -> span.staff.equals(ribbon.staff())
+                    && span.left < ribbon.to() && ribbon.from() < span.right).toList();
+            if (overlaps.stream().anyMatch(span -> span.shift != 1 || span.left < ribbon.from() - gap
+                    || span.right > ribbon.to() + .65f * gap)) continue;
+            spans.removeAll(overlaps);
+            spans.add(new Span(ribbon.staff(), ribbon.from(), ribbon.to(), 1, false,
+                    new SystemRibbonEnd(ribbon.to(), false, true), true));
         }
         if (spans.isEmpty()) return notes;
         var legacyRepeats = shortWrappedRepeats(gray, width, height, staffs, measures, notes, spans);
@@ -3186,6 +3212,135 @@ final class OctaveMarkDetector {
         float y = OctaveDottedRibbonInk.dotY(dot);
         return OctaveDottedRibbonInk.dotX(dot) <= eight.right + gap * 1.45f
                 && y >= eight.top + gap * .10f && y <= eight.top + gap * .85f;
+    }
+
+    private record DottedRailTile(int row, float slope, int last, int regularSteps, int dots) {}
+
+    /** Recognize a closed ottava whose numeral touches a piano barline and whose rail changes slope. */
+    private static List<CrossedDyadOctaveRibbon.Ribbon> barlineOctaves(byte[] raw, byte[] prepared,
+            int width, int height, List<PlayingTechniqueDetector.Staff> staffs, List<MeasureRegion> measures) {
+        if (raw == null || prepared == null || raw.length != (long) width * height
+                || prepared.length != raw.length) return List.of();
+        var result = new ArrayList<CrossedDyadOctaveRibbon.Ribbon>();
+        for (var staff : staffs) {
+            float gap = staff.gap();
+            if (staff.count() != 2 || staff.index() != 1 || gap < 10 || gap > 24) continue;
+            for (var measure : measures) {
+                float center = (staff.top() + staff.bottom()) * .5f / height;
+                if (measure.top() > center || measure.bottom() < center)
+                    continue;
+                int left = Math.round(measure.left() * width);
+                int start = barlineOctaveStart(raw, width, height, left, staff);
+                if (start < 0) continue;
+                int preparedStart = barlineOctaveStart(prepared, width, height, left, staff);
+                if (preparedStart < 0 || Math.abs(start - preparedStart) > .30f * gap) continue;
+                int end = closedSlopingRail(raw, width, height, start, staff);
+                if (end < 0) continue;
+                int preparedEnd = closedSlopingRail(prepared, width, height, preparedStart, staff);
+                if (preparedEnd < 0 || Math.abs(end - preparedEnd) > .24f * gap) continue;
+                result.add(new CrossedDyadOctaveRibbon.Ribbon(staff, start - gap, (end + preparedEnd) * .5f,
+                        true));
+            }
+        }
+        return result;
+    }
+
+    private static int barlineOctaveStart(byte[] ink, int width, int height, int boundary,
+            PlayingTechniqueDetector.Staff staff) {
+        float gap = staff.gap();
+        int radius = Math.round(.40f * gap);
+        int top = Math.round(staff.top() - 4.2f * gap), bottom = Math.round(staff.top() - 1.6f * gap);
+        if (top < 1 || bottom >= height || boundary - radius < 0 || boundary + 7 * gap >= width)
+            return -1;
+        int barline = -1, mostInk = 0;
+        for (int x = boundary - radius; x <= boundary + radius; x++) {
+            int count = 0;
+            for (int y = top; y <= bottom; y++) if ((ink[y * width + x] & 255) < 165) count++;
+            if (count > mostInk) {
+                mostInk = count;
+                barline = x;
+            }
+        }
+        if (mostInk < .87f * (bottom - top + 1)) return -1;
+        int start = barline + Math.round(1.45f * gap), expectedRow = Math.round(staff.top() - 2.8f * gap);
+        var opening = slopingDottedTile(ink, width, start, expectedRow, 0, gap);
+        if (opening == null) return -1;
+        for (int left = barline; left <= barline + Math.round(.20f * gap); left++) {
+            for (int right = start - Math.round(.25f * gap); right <= start + Math.round(.15f * gap); right++) {
+                for (int y = opening.row - Math.round(.30f * gap); y <= opening.row; y++) {
+                    int foot = opening.row + Math.round(1.15f * gap);
+                    var box = new InkBox(left, y, right, foot, 0);
+                    if (canRepairEight(ink, width, box, gap) && brokenEightShape(ink, width, box, gap)) return start;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private static int closedSlopingRail(byte[] ink, int width, int height, int first,
+            PlayingTechniqueDetector.Staff staff) {
+        float gap = staff.gap();
+        int row = Math.round(staff.top() - 2.8f * gap), initialRow = row;
+        int step = Math.round(2.65f * gap), last = -1, lastRow = row;
+        float slope = 0;
+        for (int x = first; x < first + 49 * gap && x + 4.25f * gap < width; x += step) {
+            var tile = slopingDottedTile(ink, width, x, row, slope, gap);
+            if (tile == null || Math.abs(tile.row - initialRow) > 1.65f * gap) break;
+            slope = tile.slope;
+            row = Math.round(tile.row + slope * step);
+            if (tile.last > last) {
+                last = tile.last;
+                lastRow = Math.round(tile.row + slope * (last - x));
+            }
+        }
+        if (last - first < 29 * gap || last - first > 47 * gap) return -1;
+        int reach = Math.round(.40f * gap), depth = Math.round(.51f * gap);
+        for (int x = Math.max(0, last - reach); x <= Math.min(width - 2, last + reach); x++) {
+            for (int y = Math.max(0, lastRow - depth); y <= Math.min(height - 1, lastRow + depth); y++) {
+                if ((ink[y * width + x] & 255) < 165 && OctaveDottedRibbonInk.dottedDownTurn(ink, width, height, x, y, gap))
+                    return x;
+            }
+        }
+        return -1;
+    }
+
+    private static DottedRailTile slopingDottedTile(byte[] ink, int width, int left, int row,
+            float previousSlope, float gap) {
+        int radius = Math.round(.30f * gap), right = left + Math.round(4.25f * gap);
+        int projectedRadius = radius + Math.round(.15f * (right - left)) + 1;
+        if (left < 0 || right >= width || row - projectedRadius < 0
+                || row + projectedRadius >= ink.length / width) return null;
+        DottedRailTile best = null;
+        for (int tilt = -3; tilt <= 3; tilt++) {
+            float slope = tilt * .05f;
+            for (int y = row - radius; y <= row + radius; y++) {
+                int first = -1, previous = -1, last = -1, dots = 0, regular = 0;
+                for (int x = left; x <= right; x++) {
+                    boolean dark = x < right && (ink[Math.round(y + (x - left) * slope) * width + x] & 255) < 165;
+                    if (dark) {
+                        if (first < 0) first = x;
+                    } else if (first >= 0) {
+                        int length = x - first;
+                        if (first > left && x < right && length >= .16f * gap && length <= .57f * gap) {
+                            int advance = first - previous;
+                            if (previous >= 0 && advance >= .32f * gap && advance <= .78f * gap) regular++;
+                            previous = first;
+                            last = x - 1;
+                            dots++;
+                        }
+                        first = -1;
+                    }
+                }
+                if (dots < 4 || regular < 2) continue;
+                if (best == null || regular > best.regularSteps || regular == best.regularSteps
+                        && (dots > best.dots || dots == best.dots
+                        && (Math.abs(y - row) < Math.abs(best.row - row) || Math.abs(y - row) == Math.abs(best.row - row)
+                        && Math.abs(slope - previousSlope) < Math.abs(best.slope - previousSlope)))) {
+                    best = new DottedRailTile(y, slope, last, regular, dots);
+                }
+            }
+        }
+        return best;
     }
 
     /** A complete dotted line can outlast the row-based trace after a small scan skew. */

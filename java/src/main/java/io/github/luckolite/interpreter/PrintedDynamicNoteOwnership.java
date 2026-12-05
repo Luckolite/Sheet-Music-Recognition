@@ -28,7 +28,7 @@ final class PrintedDynamicNoteOwnership {
         return false;
     }
 
-    /** A raw two-cycle symbol already owned as this note's mordent is not a second dynamic. */
+    /** A printed mordent already owned by a note cannot double as a dynamic. */
     static boolean containsOwnedMordent(
             PlayingTechniqueDetector.Word word,
             List<PlayingTechniqueDetector.Staff> staffs,
@@ -37,6 +37,18 @@ final class PrintedDynamicNoteOwnership {
             byte[] gray,
             int width,
             int height) {
+        return containsOwnedMordent(word, staffs, measures, notes, gray, width, height, null);
+    }
+
+    static boolean containsOwnedMordent(
+            PlayingTechniqueDetector.Word word,
+            List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures,
+            List<ScoreNoteEvent> notes,
+            byte[] gray,
+            int width,
+            int height,
+            byte[] original) {
         if (!word.text().trim().equalsIgnoreCase("m")
                 || gray == null
                 || width < 1
@@ -53,46 +65,72 @@ final class PrintedDynamicNoteOwnership {
                 right = Math.round(word.right() * width),
                 top = Math.round(word.top() * height),
                 bottom = Math.round(word.bottom() * height);
-        int il = right, it = bottom, ir = left, ib = top;
-        for (int y = top; y < bottom; y++)
-            for (int x = left; x < right; x++)
-                if ((gray[y * width + x] & 255) < 180) {
-                    il = Math.min(il, x);
-                    ir = Math.max(ir, x + 1);
-                    it = Math.min(it, y);
-                    ib = Math.max(ib, y + 1);
-                }
-        if (il >= ir
-                || it >= ib
-                || !(MordentContour.matches(
-                                gray,
-                                width,
-                                new PortableNoteOrnaments.Bounds(left, top, right, bottom))
-                        || MordentContour.matches(
-                                gray, width, new PortableNoteOrnaments.Bounds(il, it, ir, ib))))
+        var wordBounds = new PortableNoteOrnaments.Bounds(left, top, right, bottom);
+        var ink = inkBounds(gray, width, wordBounds, 180);
+        if (ink == null) return false;
+        boolean shortContour = MordentContour.matches(gray, width, wordBounds)
+                || MordentContour.matches(gray, width, ink);
+        boolean longContour = original != null && original != gray && original.length == gray.length
+                && MordentContour.longMatches(gray, width, inkBounds(gray, width, wordBounds, 165));
+        if (!shortContour && !longContour)
             return false;
         for (var note : notes) {
             if (NoteOrnament.type(note.articulations()) != NoteOrnament.MORDENT
                     || note.measureIndex() < 0
                     || note.measureIndex() >= measures.size()) continue;
+            boolean longMordent = NoteOrnament.longMordent(note.articulations());
+            if (!shortContour && !(longMordent && longContour)) continue;
             var measure = measures.get(note.measureIndex());
             float x =
                     (measure.left() + (measure.right() - measure.left()) * note.positionInMeasure())
                             * width;
-            if (x < il || x >= ir) continue;
+            if (x < ink.left || x >= ink.right) continue;
             for (var staff : staffs) {
                 if (staff.index() != note.staffIndex()
                         || !Float.isFinite(staff.gap())
                         || staff.gap() <= 0) continue;
-                float gap = staff.gap(), dy = (note.pageY() * height - (it + ib) * .5f) / gap;
-                if (ib <= staff.top() + gap * .1f
-                        && ib >= staff.top() - gap * 5.5f
+                float gap = staff.gap(), dy = (note.pageY() * height - (ink.top + ink.bottom) * .5f) / gap;
+                if (ink.bottom <= staff.top() + gap * .1f
+                        && ink.bottom >= staff.top() - gap * 5.5f
                         && dy >= .65f
                         && dy <= 10
                         && note.pageY() * height >= staff.top() - gap * 2.5f
-                        && note.pageY() * height <= staff.bottom() + gap * 2.5f) return true;
+                        && note.pageY() * height <= staff.bottom() + gap * 2.5f
+                        && (shortContour || originalLongContour(original, width, height, wordBounds, gap)))
+                    return true;
             }
         }
         return false;
+    }
+
+    private static PortableNoteOrnaments.Bounds inkBounds(
+            byte[] gray, int width, PortableNoteOrnaments.Bounds box, int threshold) {
+        int left = box.right, right = box.left, top = box.bottom, bottom = box.top;
+        for (int y = box.top; y < box.bottom; y++)
+            for (int x = box.left; x < box.right; x++)
+                if ((gray[y * width + x] & 255) < threshold) {
+                    left = Math.min(left, x);
+                    right = Math.max(right, x + 1);
+                    top = Math.min(top, y);
+                    bottom = Math.max(bottom, y + 1);
+                }
+        return left < right && top < bottom
+                ? new PortableNoteOrnaments.Bounds(left, top, right, bottom) : null;
+    }
+
+    private static boolean originalLongContour(
+            byte[] original, int width, int height, PortableNoteOrnaments.Bounds box, float gap) {
+        if (box.width() > gap * 4 || box.height() > gap * 2.5f) return false;
+        int pad = Math.round(gap * .6f);
+        int left = Math.max(0, box.left - pad), top = Math.max(0, box.top - pad);
+        int right = Math.min(width, box.right + pad), bottom = Math.min(height, box.bottom + pad);
+        int cropWidth = right - left, cropHeight = bottom - top;
+        byte[] crop = new byte[cropWidth * cropHeight];
+        for (int y = 0; y < cropHeight; y++)
+            System.arraycopy(original, (top + y) * width + left, crop, y * cropWidth, cropWidth);
+        var normalized = RestPaperTone.normalizeOrdinaryRestInk(crop, cropWidth, cropHeight, gap);
+        var word = new PortableNoteOrnaments.Bounds(
+                box.left - left, box.top - top, box.right - left, box.bottom - top);
+        return MordentContour.longMatches(normalized, cropWidth, inkBounds(normalized, cropWidth, word, 165));
     }
 }

@@ -140,7 +140,16 @@ final class NativeDynamicGlyphs {
                                                             match.margin(),
                                                             ScoreDynamicsDetector.glyphLevelText(
                                                                     word.text())));
-            if (!accepted && !corroborated) continue;
+            if (!accepted && !corroborated) {
+                var isolated = DynamicGlyphEvidence.separatedMezzoForte(
+                        gray, width, height, left, top, right, bottom, (expected, part, w, h) -> {
+                            var piece = match(part, w, 0, 0, w, h);
+                            return DynamicGlyphEvidence.mezzoPart(
+                                    expected, piece.text(), piece.score(), piece.margin());
+                        });
+                if (isolated != null) DynamicGlyphEvidence.retainSeparatedMezzoForte(isolated, result);
+                continue;
+            }
             boolean clipped =
                     cleanedWords.stream()
                             .anyMatch(

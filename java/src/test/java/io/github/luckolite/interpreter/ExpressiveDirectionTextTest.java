@@ -8,6 +8,30 @@ import static org.junit.Assert.*;
 import static io.github.luckolite.interpreter.ScoreExpressiveEvent.*;
 
 public class ExpressiveDirectionTextTest {
+
+    @Test
+    public void staffStripDirectionsSurviveWithoutDuplicatingAlreadyReadWords() {
+        var word = new PlayingTechniqueDetector.Word("sf", .2f, .5f, .24f, .57f);
+        var already = new PlayingTechniqueDetector.Word("fz", .4f, .5f, .44f, .57f);
+        var plain = new PlayingTechniqueDetector.Word("f", .5f, .5f, .54f, .57f);
+        var prose = new PlayingTechniqueDetector.Word("ethereal", .7f, .5f, .84f, .57f);
+        var output = new ArrayList<>(List.of(already));
+        ExpressiveDirectionText.appendStaffStripWords(output, List.of(word, already, plain, prose));
+        assertEquals(List.of(already, word), output);
+    }
+
+
+    @Test
+    public void retainsStandalonePrintedEspressAbbreviation() {
+        for (String caption : List.of("espress", "Espress.", "ESPRESS")) {
+            var direction = one(caption, Kind.UNRESOLVED_DIRECTION);
+            assertEquals(caption, direction.printedText());
+        }
+        assertTrue(ExpressiveDirectionText.parse("espress coffee").isEmpty());
+        assertTrue(ExpressiveDirectionText.parse("espressing").isEmpty());
+        assertTrue(ExpressiveDirectionText.parse("espresso").isEmpty());
+    }
+
     @Test
     public void acceptsWholeSlowerAndThePrintedRallantandoSpelling() {
         assertEquals("slower", one("Slower", Kind.RITENUTO).qualifierText());
@@ -244,5 +268,14 @@ public class ExpressiveDirectionTextTest {
         assertEquals("largo", one("D Largo Interlude", Kind.TEMPO_MARKING).qualifierText());
         assertTrue(ExpressiveDirectionText.parse("the Allegro solo follows").isEmpty());
         assertTrue(ExpressiveDirectionText.parse("Orrido Vento Al Mare").isEmpty());
+    }
+
+    @Test
+    public void distinguishesAnIsolatedForzandoFromProse() {
+        var marks = ExpressiveDirectionText.parse("fz");
+        assertEquals(1, marks.size());
+        assertEquals(ScoreExpressiveEvent.Kind.SFORZATO, marks.get(0).kind());
+        assertEquals("fz", marks.get(0).printedText());
+        assertTrue(ExpressiveDirectionText.parse("sample fz label").isEmpty());
     }
 }

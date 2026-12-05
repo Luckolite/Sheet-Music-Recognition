@@ -74,6 +74,61 @@ public final class PrintedQuarterTripletsTest {
         assertSame(bars, BracketedGraceBarlines.recover(bars, labels, image, missingShaft, WIDTH, HEIGHT));
     }
 
+    @Test
+    public void twoSlopedTripletBracketsAfterATiedHalfRequireBothOriginalNumeralsAndHooks() {
+        byte[] prepared = paper(), original = paper();
+        Arrays.fill(original, (byte) 142);
+        for (byte[] image : List.of(prepared, original)) {
+            curvedBracket(image, 200);
+            curvedBracket(image, 680);
+        }
+        var source = tiedHalfAndQuarters();
+        var recovered = PrintedQuarterTriplets.recover(
+                source, List.of(), prepared, original, WIDTH, HEIGHT);
+        assertEquals(1, recovered.notes().get(0).tupletDivisor());
+        assertTrue(recovered.notes().get(1).tiedFromPrevious());
+        assertTrue(recovered.notes().subList(1, 7).stream().allMatch(n -> n.tupletDivisor() == 3
+                && n.tupletNormalNotes() == 2));
+        var noNumber = original.clone();
+        for (int y = 57; y <= 80; y++)
+            horizontal(noNumber, y, 674, 688, (byte) 142);
+        assertSame(source, PrintedQuarterTriplets.recover(source, List.of(), prepared, noNumber, WIDTH, HEIGHT));
+        var noHook = original.clone();
+        for (int y = 75; y < 86; y++)
+            horizontal(noHook, y, 782, 786, (byte) 142);
+        assertSame(source, PrintedQuarterTriplets.recover(source, List.of(), prepared, noHook, WIDTH, HEIGHT));
+    }
+
+    private static ScorePageInterpretation tiedHalfAndQuarters() {
+        int[] x = {68, 104, 200, 296, 584, 680, 776};
+        var notes = java.util.stream.IntStream.range(0, x.length)
+                .mapToObj(i -> new ScoreNoteEvent(0, (x[i] - 50f) / 924, i == 1 ? 4 : Math.max(4, i + 3), 0, 1,
+                        130f / HEIGHT, i == 1, 0, 0, ScoreNoteEvent.ACCIDENTAL_FROM_KEY, i == 0 ? 2 : 1)
+                        .withStemDirection(-1)).toList();
+        return new ScorePageInterpretation(List.of(BAR), notes, 1,
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of());
+    }
+
+    private static void curvedBracket(byte[] gray, int center) {
+        int left = center - 100, right = center + 104;
+        for (int x = left; x <= right; x++) {
+            if (Math.abs(x - center) < 17) continue;
+            int y = 69 + Math.round((x - center) * .05f);
+            gray[y * WIDTH + x] = 31;
+            gray[(y + 1) * WIDTH + x] = 31;
+        }
+        for (int y = 65; y <= 75; y++) gray[y * WIDTH + left] = 31;
+        for (int y = 74; y <= 84; y++) gray[y * WIDTH + right] = 31;
+        String[] three = {"  ##### ", " ##   ##", "  #   ##", "      ##", "    ### ",
+                          "   #### ", "      ##", "      ##", " ##   ##", " ##  ###", "  ##### "};
+        for (int y = 0; y < three.length; y++)
+            for (int x = 0; x < three[y].length(); x++) {
+                if (three[y].charAt(x) != '#') continue;
+                horizontal(gray, 58 + y * 2, center - 6 + x * 2, center - 5 + x * 2, (byte) 31);
+                horizontal(gray, 59 + y * 2, center - 6 + x * 2, center - 5 + x * 2, (byte) 31);
+            }
+    }
+
     private static ScorePageInterpretation score() {
         var notes = java.util.stream.IntStream.of(104, 200, 296, 584, 680, 776)
                 .mapToObj(x -> new ScoreNoteEvent(0, (x - 50f) / 924, 4, 0, 1,

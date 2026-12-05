@@ -73,6 +73,10 @@ final class PrintedSlurContours {
 
         boolean closes(Point cap, int x, int y, boolean first);
 
+        default boolean ownsInteriorUpstem(int left, int right, float bowY) {
+            return false;
+        }
+
         default long returningOwnerCost() {
             return Long.MAX_VALUE;
         }
@@ -157,7 +161,7 @@ final class PrintedSlurContours {
         }
     }
 
-    private record Frames(float[] bottoms, float[] gaps, boolean shaded, boolean railApex) {}
+    private record Frames(float[] bottoms, float[] gaps, boolean shaded, boolean railApex, boolean outerCrossing) {}
 
     private PrintedSlurContours() {}
 
@@ -219,7 +223,7 @@ final class PrintedSlurContours {
                 || right <= left || bottom <= top || gray.length != (long) width * height
                 || !shadedPaper(gray, width, left, top, right, bottom)) return ordinary;
         Result apex = findRawScoped(gray, labels, width, height, left, top, right, bottom, track,
-                null, heads, null, 0, false, true);
+                null, heads, null, 0, false, true, false);
         if (apex.limitReached()) return ordinary;
         var merged = new ArrayList<>(ordinary.bows());
         for (var bow : apex.bows()) {
@@ -240,7 +244,15 @@ final class PrintedSlurContours {
             byte[] gray, int w, int h, int left, int top, int right, int bottom,
             StaffPitchTrack track) {
         return findRawScoped(gray, null, w, h, left, top, right, bottom, track,
-                null, null, null, 8_000_000L, true, false);
+                null, null, null, 8_000_000L, true, false, false);
+    }
+
+    /** Trace an above-staff bow through a locally proved outer rule in a bounded window. */
+    static Result findOuterRuleCrossing(
+            byte[] gray, byte[] labels, int w, int h, int left, int top, int right, int bottom,
+            StaffPitchTrack track, HeadEvidence heads) {
+        return findRawScoped(gray, labels, w, h, left, top, right, bottom, track,
+                null, heads, null, 0, false, false, true);
     }
 
     static RawResult findWithRawEvidence(
@@ -283,7 +295,7 @@ final class PrintedSlurContours {
             int right, int bottom, StaffPitchTrack track, Consumer<Rejection> audit,
             HeadEvidence heads, RawSink rawSink, long shortRailAllowance) {
         return findRawScoped(gray, labels, width, height, left, top, right, bottom,
-                track, audit, heads, rawSink, shortRailAllowance, false, false);
+                track, audit, heads, rawSink, shortRailAllowance, false, false, false);
     }
 
     private static Result findRawScoped(
@@ -301,7 +313,7 @@ final class PrintedSlurContours {
             RawSink rawSink,
             long shortRailAllowance,
             boolean compactStemWindow,
-            boolean railApex) {
+            boolean railApex, boolean outerCrossing) {
         if (gray == null
                 || width <= 0
                 || height <= 0
@@ -323,7 +335,7 @@ final class PrintedSlurContours {
             gaps[x] = at[1];
         }
         var frames = new Frames(bottoms, gaps, shadedPaper(gray, width, left, top, right, bottom),
-                railApex);
+                railApex, outerCrossing);
         var inkBands = new ColumnInkBands();
         var unowned = new HashMap<Integer, List<RawBand>>();
         int unownedCount = 0;
@@ -467,6 +479,8 @@ final class PrintedSlurContours {
         var fittedSelections = rawSink == null ? null : new IdentityHashMap<Bow, List<Run>>();
         for (var component : components.values()) {
             Bow bow = fit(component, audit, fittedSelections, false, compactStemWindow);
+            if (bow == null && !compactStemWindow && !railApex)
+                bow = singleUpstemCrossing(component, heads, fittedSelections);
             List<Run> selected = fittedSelections == null ? null : fittedSelections.remove(bow);
             if (bow == null) continue;
             if (frames.shaded() && (terminalRailStep(bow.points(), component.get(0).gap(), true)
@@ -474,7 +488,8 @@ final class PrintedSlurContours {
                 reject(component, "terminal-rail-step", audit);
                 continue;
             }
-            if (!capped(gray, labels, width, height, bow, track, true, heads, frames))
+            if (!capped(gray, labels, width, height, bow, track, true, heads, frames)
+                    && !shortUpperRuleTip(gray, labels, width, bow, frames))
                 reject(component, "uncapped-start", audit);
             else if (!capped(gray, labels, width, height, bow, track, false, heads, frames))
                 reject(component, "uncapped-end", audit);
@@ -1232,11 +1247,47 @@ final class PrintedSlurContours {
                             frames,
                             Math.abs(y - (base - rule * gap)) <= Math.max(2, gap * .13f + .5f))
                     && !(frames.railApex() && (rule == 0 || rule == 4)
-                            && outerRailInk(gray, width, height, x, y, shade, rule, frames)))
+                            && outerRailInk(gray, width, height, x, y, shade, rule, frames))
+                    && !(frames.outerCrossing() && rule == 4 && labels != null
+                            && labels[at] == OmrMeasurePostProcessor.SYMBOL
+                            && diagonalSlurAtRail(gray, labels, width, height, x, y, frames)))
                 return false;
         return contrastingInk(gray, width, height, x, y, shade, gap, frames.shaded());
     }
 
+    private static boolean diagonalSlurAtRail(byte[] gray, byte[] labels, int w, int h,
+            int x, int y, Frames frames) {
+        float gap = frames.gaps()[x], crossing = frames.bottoms()[x] - 4 * gap;
+        if (Math.abs(y - crossing) > gap * .25f || (gray[y * w + x] & 255) > 120) return false;
+        int dx = Math.round(gap * .46f);
+        if (x - dx < 0 || x + dx >= w) return false;
+        for (int slope = -1; slope <= 1; slope += 2) {
+            for (int rise = Math.round(gap * .28f); rise <= Math.round(gap * .52f); rise++) {
+                boolean supported = true;
+                for (int side = -1; side <= 1; side += 2) {
+                    int xx = x + side * dx, yy = y + side * slope * rise;
+                    float rail = frames.bottoms()[xx] - 4 * frames.gaps()[xx];
+                    if (slope * side * (yy - rail) < gap * .09f
+                            || yy < 1 || yy >= h - 1) {
+                        supported = false;
+                        break;
+                    }
+                    boolean ink = false;
+                    for (int row = yy - 1; row <= yy + 1; row++) {
+                        int p = row * w + xx;
+                        if ((gray[p] & 255) <= 120 && labels[p] == OmrMeasurePostProcessor.SYMBOL
+                                && slope * side * (row - rail) >= gap * .08f) ink = true;
+                    }
+                    if (!ink) {
+                        supported = false;
+                        break;
+                    }
+                }
+                if (supported) return true;
+            }
+        }
+        return false;
+    }
     private static boolean shadedPaper(
             byte[] gray, int width, int left, int top, int right, int bottom) {
         int shaded = 0, total = 0;
@@ -1432,7 +1483,7 @@ final class PrintedSlurContours {
             bottoms[x] = frame[0];
             gaps[x] = frame[1];
         }
-        var frames = new Frames(bottoms, gaps, false, false);
+        var frames = new Frames(bottoms, gaps, false, false, false);
         return (capped(gray, labels, width, height, bow, track, true, hints, frames)
                         || clearAboveHead(gray, width, height, bow.start(), first, gaps[bow.start().x()]))
                 && (capped(gray, labels, width, height, bow, track, false, hints, frames)
@@ -1527,6 +1578,65 @@ final class PrintedSlurContours {
             } else if (++blank >= Math.max(2, Math.round(gap * .18f))) return true;
         }
         return false;
+    }
+
+    /**
+     * A long-enough, narrow start can lie just outside the fitted returning runs.
+     * Continue only a descending bow with independently inked arms across the upper rule.
+     */
+    private static boolean shortUpperRuleTip(
+            byte[] gray, byte[] labels, int width, Bow bow, Frames frames) {
+        if (labels == null || !bow.above() || bow.asymmetric() || bow.rmsInGaps() > .11f)
+            return false;
+        Point start = bow.start(), end = bow.end();
+        float gap = frames.gaps()[start.x()];
+        float startDepth = upperRuleDepth(frames, start), endDepth = upperRuleDepth(frames, end);
+        if (gap < 7 || end.x() - start.x() < gap * 2.5f || end.x() - start.x() > gap * 5.2f
+                || startDepth > -gap * .30f || startDepth < -gap
+                || endDepth < gap * .45f || endDepth > gap * .97f) return false;
+        int before = 0, after = 0;
+        int minArmColumns = Math.max(4, Math.round(gap * .32f));
+        for (Point point : bow.points()) {
+            float depth = upperRuleDepth(frames, point);
+            if (Math.abs(depth) < gap * .22f) continue;
+            int at = Math.round(point.y()) * width + point.x();
+            if (labels[at] != OmrMeasurePostProcessor.SYMBOL || (gray[at] & 255) > 155)
+                continue;
+            if (depth < 0) before++;
+            else after++;
+        }
+        if (before < minArmColumns || after < minArmColumns) return false;
+
+        Point inner = bow.points().get(7);
+        float slope = (inner.y() - start.y()) / (inner.x() - start.x());
+        if (slope < -.35f || slope > .10f) return false;
+        int radius = Math.max(1, Math.round(gap * .13f));
+        int dark = 0, blank = 0;
+        for (int d = 1; d <= Math.round(gap * .93f); d++) {
+            int x = start.x() - d, y = Math.round(start.y() - slope * d);
+            if (x < 0 || y - radius < 0 || y + radius >= gray.length / width
+                    || y + radius >= frames.bottoms()[x] - 4 * frames.gaps()[x] - gap * .12f)
+                return false;
+            int ink = 0;
+            for (int yy = y - radius; yy <= y + radius; yy++) {
+                int at = yy * width + x;
+                byte role = labels[at];
+                if (role == OmrMeasurePostProcessor.NOTEHEAD
+                        || role == OmrMeasurePostProcessor.CLEF_OR_KEY) return false;
+                if ((gray[at] & 255) <= 155) ink++;
+            }
+            if (ink >= radius * 2 + 1) return false;
+            if (ink > 0) {
+                if (blank != 0 || ++dark > Math.round(gap * .60f)) return false;
+            } else if (++blank >= Math.max(2, Math.round(gap * .18f))) {
+                return dark >= 3;
+            }
+        }
+        return false;
+    }
+
+    private static float upperRuleDepth(Frames frames, Point point) {
+        return point.y() - frames.bottoms()[point.x()] + 4 * frames.gaps()[point.x()];
     }
 
     private record RailEnd(int root, List<Run> runs, boolean simple) {
@@ -1883,6 +1993,64 @@ final class PrintedSlurContours {
         }
         return fit(runs, null, null, true, false);
     }
+
+    /**
+     * A single interior upstem may touch the underside of an otherwise open bow.
+     * Fit only unbranched source columns and demand that the omitted branch belongs to that shaft.
+     */
+    private static Bow singleUpstemCrossing(List<Run> component, HeadEvidence heads,
+            IdentityHashMap<Bow, List<Run>> fittedSelections) {
+        if (heads == null || component.size() < 24 || component.size() > 1000) return null;
+        int left = component.get(0).x(), right = component.get(component.size() - 1).x();
+        float gap = component.get(0).gap();
+        if (gap < 10 || gap > 30 || right - left < gap * 5 || right - left > gap * 9)
+            return null;
+        int first = right, last = left;
+        var unique = new ArrayList<Run>(component.size());
+        var joined = new ArrayList<Run>();
+        for (int i = 0; i < component.size();) {
+            int begin = i++, x = component.get(begin).x();
+            while (i < component.size() && component.get(i).x() == x) i++;
+            if (i == begin + 1) {
+                unique.add(component.get(begin));
+            } else {
+                if (i != begin + 2 || x < left + (right - left) * .28f
+                        || x > right - (right - left) * .28f) return null;
+                first = Math.min(first, x);
+                last = x;
+                joined.addAll(component.subList(begin, i));
+                if (last - first + 1 > Math.round(gap * .3f)) return null;
+            }
+        }
+        if (joined.size() < 4 || unique.size() < (right - left + 1) * .9f) return null;
+        var bow = fit(unique, null, null, false, false);
+        if (bow == null || !bow.above() || bow.asymmetric() || bow.bendInGaps() < .6f
+                || bow.rmsInGaps() > .075f) return null;
+        Point before = null, after = null;
+        for (Point point : bow.points()) {
+            if (point.x() < first) before = point;
+            if (point.x() > last) {
+                after = point;
+                break;
+            }
+        }
+        if (before == null || after == null || first - before.x() > 3 || after.x() - last > 3
+                || Math.abs(before.y() - after.y()) > gap * .2f) return null;
+        float bowY = (before.y() + after.y()) * .5f;
+        // There must be ink in the bow on both sides and at the crossing. A stem alone
+        // supplies only its narrow lower band and cannot bridge a missing middle.
+        for (int i = 0; i < joined.size(); i += 2) {
+            var upper = joined.get(i);
+            var lower = joined.get(i + 1);
+            if (Math.abs(upper.y() - bowY) > gap * .28f || lower.y() < upper.y()
+                    || lower.y() - bowY > gap * .95f) return null;
+        }
+        if (!heads.ownsInteriorUpstem(first, last, bowY)) return null;
+        if (fittedSelections != null) fittedSelections.put(bow, unique);
+        return bow;
+    }
+
+
 
     private static Bow fit(
             List<Run> component,

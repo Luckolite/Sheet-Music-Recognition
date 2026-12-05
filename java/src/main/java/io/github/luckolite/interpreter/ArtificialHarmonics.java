@@ -407,7 +407,9 @@ final class ArtificialHarmonics {
                     pairedTouch == null
                             && n.beamCount() >= 2
                             && n.unbeamedDurationBeats() < ScoreNoteEvent.DURATION_HALF
-                            && symbolDiamond(labels, gray, w, h, x, y - 1.5f * gap, gap);
+                            && symbolDiamond(labels, gray, w, h, x, y - 1.5f * gap, gap)
+                            && !(original != null && original.length == gray.length
+                                && pairedRailOwnsFalseTouch(gray, original, w, h, x, y - 1.5f * gap, gap));
             boolean joinedQuarterTouch =
                     pairedTouch == null
                             && n.beamCount() == 0
@@ -1507,6 +1509,30 @@ final class ArtificialHarmonics {
             if (attachedRows >= 3) return false;
         }
         return connected >= Math.round(gap * .5f);
+    }
+
+    /** A symbol mask can claim part of an ordinary beam where a touch head would sit. */
+    static boolean pairedRailOwnsFalseTouch(byte[] gray, byte[] raw, int width, int height,
+            float x, float y, float gap) {
+        return railOwnsFalseTouch(gray, width, height, x, y, gap)
+                && railOwnsFalseTouch(raw, width, height, x, y, gap);
+    }
+
+    private static boolean railOwnsFalseTouch(byte[] ink, int width, int height,
+            float x, float y, float gap) {
+        int left = Math.round(x - gap * 1.55f), right = Math.round(x + gap * 1.55f);
+        int top = Math.round(y - gap * .35f), bottom = Math.round(y + gap * .35f);
+        if (left < 0 || right >= width || top < 1 || bottom >= height - 1
+                || enclosedCounter(ink, width, height, x, y, .8f * gap, .24f * gap)) return false;
+        int continuous = 0;
+        for (int row = top; row <= bottom; row++) {
+            int dark = 0;
+            for (int xx = left; xx <= right; xx++)
+                if ((ink[row * width + xx] & 255) < 150) dark++;
+            continuous = dark >= .94f * (right - left + 1) ? continuous + 1 : 0;
+            if (continuous >= Math.max(2, Math.round(.18f * gap))) return true;
+        }
+        return false;
     }
 
     static boolean symbolDiamond(

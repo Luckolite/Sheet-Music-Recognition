@@ -220,4 +220,54 @@ public class DynamicGlyphEvidenceTest {
         for (int i = 0; i < 43; i++) values.add(0x7fc00425 + i * 579733);
         return java.util.List.copyOf(values);
     }
+
+    @Test
+    public void isolatedOverlappingBodiesRetainOnlyTheirOwnInk() {
+        var gray = mezzoBodies();
+        var mark = DynamicGlyphEvidence.separatedMezzoForte(gray, 64, 60, 9, 7, 45, 47,
+                (text, pixels, width, height) -> {
+                    if (text.equals("m")) {
+                        assertEquals(18, width);
+                        assertEquals(15, height);
+                    } else {
+                        assertEquals("f", text);
+                        assertEquals(17, width);
+                        assertEquals(40, height);
+                        assertEquals(255, pixels[15 * width] & 255);
+                    }
+                    return true;
+                });
+        assertNotNull(mark);
+        assertEquals("mf", mark.text());
+        assertEquals(10f / 64, mark.left(), 0);
+        assertEquals(42f / 64, mark.right(), 0);
+    }
+
+    @Test
+    public void thirdBodyAndAmbiguousLetterRefuseMezzoForte() {
+        var gray = mezzoBodies();
+        assertNull(DynamicGlyphEvidence.separatedMezzoForte(gray, 64, 60, 9, 7, 45, 47,
+                (text, pixels, width, height) ->
+                        DynamicGlyphEvidence.mezzoPart(text, text, .68f, .08f)));
+        paint(gray, 12, 38, 16, 43);
+        assertNull(DynamicGlyphEvidence.separatedMezzoForte(gray, 64, 60, 9, 7, 45, 47,
+                (text, pixels, width, height) -> true));
+    }
+
+    private static byte[] mezzoBodies() {
+        var gray = new byte[64 * 60];
+        java.util.Arrays.fill(gray, (byte) 255);
+        paint(gray, 10, 20, 27, 35);
+        paint(gray, 26, 22, 28, 24);
+        paint(gray, 31, 7, 42, 12);
+        paint(gray, 31, 10, 35, 43);
+        paint(gray, 25, 41, 35, 47);
+        return gray;
+    }
+
+    private static void paint(byte[] gray, int left, int top, int right, int bottom) {
+        for (int y = top; y < bottom; y++)
+            for (int x = left; x < right; x++) gray[y * 64 + x] = 0;
+    }
+
 }

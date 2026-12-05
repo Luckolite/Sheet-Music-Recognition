@@ -11,6 +11,7 @@ MASK = (7 << 5) | (1 << 8) | (3 << 9) | (3 << 11) | (1 << 13) | (1 << 14) | (7 <
 TYPE_MASK = 7 << 5
 TRILL = 1 << 5
 TRILL_WAVE = 1 << 8
+LONG_MORDENT = 1 << 8
 
 
 def bind_trill_waves(notes, tie_links):
@@ -85,6 +86,8 @@ def write(notation, flags, wave_start=None, wave_stop=None):
         if flags & (1 << 8) and kind in (2, 3):
             glyph = 'delayed-turn' if kind == 2 else 'delayed-inverted-turn'
         attributes = {'start-note': 'main'} if kind == 1 else {}
+        if glyph == 'inverted-mordent' and flags & LONG_MORDENT:
+            attributes['long'] = 'yes'
         ET.SubElement(ornaments, glyph, attributes)
     if glyph is not None:
         for shift, side in ((9, 'above'), (11, 'below')):

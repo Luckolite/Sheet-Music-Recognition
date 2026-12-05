@@ -63,6 +63,28 @@ class BoundaryTieTests(unittest.TestCase):
         self.assertEqual(1, result['pages'][1]['score']['notes'][0]['writtenAccidental'])
         self.assertEqual(result, resolve_boundary_ties(result))
 
+
+    def test_harmonic_tie_carries_the_written_accidental_instead_of_the_partial(self):
+        doc = document()
+        before, after = [p['events'][0] for p in doc['pages']]
+        before.update(midi=85, writtenMidi=61, boundaryAccidental=1)
+        after.update(midi=84, writtenMidi=60)
+        for page in doc['pages']:
+            page['score']['notes'][0]['harmonicSemitones'] = 24
+        result = resolve_boundary_ties(doc)
+        current = result['pages'][1]
+        self.assertEqual(85, current['events'][0]['midi'])
+        self.assertEqual(61, current['events'][0]['writtenMidi'])
+        self.assertEqual(1, current['score']['notes'][0]['writtenAccidental'])
+        self.assertEqual(24, current['score']['notes'][0]['harmonicSemitones'])
+        self.assertEqual(result, resolve_boundary_ties(result))
+
+    def test_harmonic_and_ordinary_notes_cannot_share_the_boundary_tie(self):
+        doc = document()
+        after = doc['pages'][1]['events'][0]
+        after.update(midi=84, writtenMidi=60)
+        self.assertEqual(doc, resolve_boundary_ties(doc))
+
     def test_midi_and_musicxml_exports_use_resolved_ties(self):
         with tempfile.TemporaryDirectory() as folder:
             midi, xml = Path(folder)/'test.mid', Path(folder)/'test.musicxml'

@@ -2627,6 +2627,8 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
     }
 
 
+
+
     /**
      * A numeral on the side opposite the stems can align with the two central heads even
      * when a distant high head rises into its row. Require the complete engraved beam.

@@ -206,4 +206,41 @@ public final class ScoreBoundaryTiesTest {
                 NullPointerException.class,
                 () -> ScoreBoundaryTies.resolve(List.of(inferred, current), null, List.of(1)));
     }
+
+    @Test
+    public void provedHarmonicTiePreservesTheContinuationTouchAndSoundingOffset() {
+        var previous = note(0, 2, 8, -1).withHarmonicSemitones(28)
+                .withOpenStringTouch(new ScoreNoteEvent.OpenStringTouch(4, .76f, 0));
+        var touch = new ScoreNoteEvent.OpenStringTouch(4, .18f, 0);
+        var following = note(1, 2, 2, ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
+                .withHarmonicSemitones(28).withOpenStringTouch(touch);
+        var actual = resolve(previous, following).get(1);
+        assertTrue(actual.tiedFromPrevious());
+        assertEquals(-1, actual.writtenAccidental());
+        assertEquals(28, actual.harmonicSemitones());
+        assertEquals(touch, actual.openStringTouch());
+    }
+
+    @Test
+    public void harmonicAndOrdinaryNotesCannotShareTheBoundaryTie() {
+        var ordinary = note(0, 2, 8, 0);
+        var harmonic = note(1, 2, 2, 0).withHarmonicSemitones(24);
+        assertEquals(harmonic, resolve(ordinary, harmonic).get(1));
+    }
+
+    @Test
+    public void writtenOctaveCanMoveAcrossThePageWhileSoundingRegisterStaysFixed() {
+        for (int incomingShift : new int[] {0, 1}) {
+            int outgoingShift = 1 - incomingShift;
+            var before = note(0, 2 + 7 * incomingShift, 8, ScoreNoteEvent.ACCIDENTAL_FLAT)
+                    .withOctaveShift(outgoingShift);
+            var after = note(1, 2 + 7 * outgoingShift, 2, ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
+                    .withOctaveShift(incomingShift);
+            var tied = resolve(before, after).get(1);
+            assertTrue(tied.tiedFromPrevious());
+            assertEquals(ScoreNoteEvent.ACCIDENTAL_FLAT, tied.writtenAccidental());
+            assertEquals(after.staffStep(), tied.staffStep());
+            assertEquals(incomingShift, tied.octaveShift());
+        }
+    }
 }

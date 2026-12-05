@@ -148,6 +148,56 @@ final class PrintedSlurPageCapture {
         return captureInternal(page, count, gray, labels, width, height, frames,
                 Set.of(), true, notes, measures);
     }
+    private static PrintedSlurOwners.Binding detachedUpstemStart(
+            String id, int page, PrintedSlurContours.Bow bow,
+            Frame<? extends PrintedSlurOwners.Location> frame,
+            byte[] gray, int width, int height, List<ScoreNoteEvent> notes) {
+        var missing = new PrintedSlurOwners.Binding(
+                PrintedSlurOwners.Status.NO_START_OWNER, Optional.empty());
+        var start = bow.start();
+        var end = bow.end();
+        float gap = frame.track().at(start.x())[1];
+        float span = end.x() - start.x();
+        if (!bow.above() || bow.asymmetric() || gap < 8 || gap > 32
+                || bow.bendInGaps() < .6f || bow.bendInGaps() > 3
+                || bow.rmsInGaps() > .09f || span < gap * 5 || span > gap * 20)
+            return missing;
+        var heads = frame.heads();
+        var tail = PrintedSlurOwners.rawCapEvidence(
+                end, true, false, heads, gray, width, height, frame.track()).owner().orElse(null);
+        if (tail == null || tail.grace() || notes.get(tail.owner()).stemDirection() != -1
+                || Math.abs(tail.x() - end.x()) > gap * .5f
+                || tail.y() - end.y() < gap * .6f || tail.y() - end.y() > gap * 2
+                || !PrintedSlurOwners.headBody(gray, width, height, tail, gap))
+            return missing;
+        var last = notes.get(tail.owner());
+        PrintedSlurOwners.Location opening = null;
+        for (var head : heads) {
+            float dx = start.x() - head.x(), dy = head.y() - start.y();
+            if (head.grace() || dx < gap * .8f || dx > gap * 1.5f || dy < gap * 2.7f
+                    || dy > gap * 4.5f || head.y() - tail.y() < gap * 1.35f
+                    || head.staffIndex() != tail.staffIndex() || head.staffCount() != tail.staffCount())
+                continue;
+            var first = notes.get(head.owner());
+            if (first.measureIndex() != last.measureIndex() || first.stemDirection() != 1
+                    || first.staffStep() + 3 > last.staffStep()
+                    || !PrintedSlurOwners.headBody(gray, width, height, head, gap))
+                continue;
+            var stem = PairedTremoloInk.stem(gray, width, height, head.x(), head.y(), gap, 1, 130);
+            if (stem == null || start.x() - stem.x() < gap * .27f
+                    || start.x() - stem.x() > gap * .85f
+                    || Math.abs(start.y() - stem.endY()) > gap * .88f)
+                continue;
+            if (opening != null) return missing;
+            opening = head;
+        }
+        if (opening == null || PrintedSlurOwners.followsParallelBeam(bow, gray, width, height, gap))
+            return missing;
+        return PrintedSlurOwners.geometryBinding(id, page, bow, opening, tail, width, height);
+    }
+
+
+
     private static Result captureInternal(
             int physicalPage,
             int noteCount,
@@ -251,6 +301,9 @@ final class PrintedSlurPageCapture {
             if (raw.requiredLimitReached())
                 return new Result(ScoreSlurSource.empty(noteCount), statuses, true);
             var frameBows = new ArrayList<>(raw.bows());
+            if (sourceNotes != null && labels != null && !raw.optionalLimitReached())
+                frameBows.addAll(locallyReframedRuleSlurs(
+                        gray, labels, width, height, frame, sourceNotes, frameBows, localWindowPixels));
             if (sourceNotes != null)
                 frameBows.addAll(octaveSlursInLocalWindows(
                         gray, labels, width, height, frame, sourceNotes, hints, raw.bows(),
@@ -316,6 +369,13 @@ final class PrintedSlurPageCapture {
                                 width,
                                 height,
                                 frame.track());
+                // The first tip can open to the right of a printed upstem. Bind it to the shaft
+                // before treating the arc as unowned, while keeping the end's own head proof.
+                if (sourceNotes != null && bound.status() == PrintedSlurOwners.Status.NO_START_OWNER) {
+                    var shaft = detachedUpstemStart(id, physicalPage, bow, frame,
+                            gray, width, height, sourceNotes);
+                    if (shaft.span().isPresent()) bound = shaft;
+                }
                 var provedOwners = bow.above() ? above.get(bow) : below.get(bow);
                 if (provedOwners != null && bound.span().isEmpty())
                     bound = PrintedSlurOwners.geometryBinding(
@@ -680,6 +740,97 @@ final class PrintedSlurPageCapture {
                 rescued.add(bow);
         }
         return rescued;
+    }
+
+    /** Restore direct cap evidence when the distant staff fit misses a short curved segment. */
+    private static List<PrintedSlurContours.Bow> locallyReframedRuleSlurs(
+            byte[] gray, byte[] labels, int width, int height,
+            Frame<? extends PrintedSlurOwners.Location> frame, List<ScoreNoteEvent> notes,
+            List<PrintedSlurContours.Bow> retained, long[] pagePixels) {
+        if (frame.heads().size() < 3 || frame.heads().size() > 512) return List.of();
+        var heads = frame.heads().stream()
+                .sorted(Comparator.comparingDouble(PrintedSlurOwners.Location::x)).toList();
+        var rescued = new ArrayList<PrintedSlurContours.Bow>();
+        for (int i = 2; i < heads.size(); i++) {
+            var a = heads.get(i - 2);
+            var middle = heads.get(i - 1);
+            var b = heads.get(i);
+            var first = notes.get(a.owner());
+            var center = notes.get(middle.owner());
+            var last = notes.get(b.owner());
+            if (a.grace() || middle.grace() || b.grace() || a.staffCount() != 1
+                    || first.measureIndex() != last.measureIndex()
+                    || center.measureIndex() != first.measureIndex()
+                    || first.staffStep() < 7 || first.staffStep() > 9
+                    || first.staffStep() <= center.staffStep()
+                    || center.staffStep() <= last.staffStep()
+                    || last.staffStep() < 4 || !unbeamedDownstem(first)
+                    || !unbeamedDownstem(center) || !unbeamedDownstem(last)) continue;
+            float gap = frame.track().at(middle.x())[1];
+            if (b.x() - a.x() < gap * 4 || b.x() - a.x() > gap * 10
+                    || middle.x() - a.x() < gap * 1.35f || b.x() - middle.x() < gap * 1.35f
+                    || b.y() - a.y() < gap * 1.2f
+                    || retained.stream().anyMatch(old -> old.above()
+                            && Math.abs(old.start().x() - a.x()) <= gap * .6f
+                            && Math.abs(old.end().x() - b.x()) <= gap * .6f)) continue;
+            int left = Math.max(frame.left(), Math.round(a.x() - gap * .8f));
+            int right = Math.min(frame.right(), Math.round(b.x() + gap * .8f));
+            int top = Math.max(frame.top(), Math.round(a.y() - gap * 2.8f));
+            int bottom = Math.min(frame.bottom(), Math.round(b.y() - gap * .3f));
+            if (left >= right || top >= bottom
+                    || !inkAboveMidpoint(gray, width, a, b, gap, top, bottom)) continue;
+            // Charge the seven independent rule windows and the local contour scan.
+            pagePixels[0] -= (long) (right - left + 1) * (bottom - top + 1)
+                    + 7L * Math.round(49 * gap * gap);
+            if (pagePixels[0] < 0) break;
+            var samples = new ArrayList<float[]>();
+
+            for (int j = 0; j <= 6; j++) {
+                int x = left + (right - left) * j / 6;
+                float[] nominal = frame.track().at(x);
+                var local = PrintedDirectionStaff.printedRules(
+                        gray, width, height, x, nominal[0], nominal[1]);
+                if (local == null || Math.abs(local[0] - nominal[0]) > gap * .68f
+                        || Math.abs(local[1] - gap) > gap * .095f) continue;
+
+                samples.add(new float[] {x, local[0], local[1]});
+            }
+            if (samples.size() < 6) continue;
+            var track = StaffPitchTrack.fromVerifiedSamples(samples);
+            var hints = PrintedSlurOwners.headEvidence(frame.heads(), gray, width, height, track);
+            var local = PrintedSlurContours.findOuterRuleCrossing(
+                    gray, labels, width, height, left, top, right, bottom, track, hints);
+            if (local.limitReached()) continue;
+            PrintedSlurContours.Bow accepted = null;
+            for (var bow : local.bows()) {
+                if (!bow.above() || bow.rmsInGaps() > .075f || bow.bendInGaps() < .6f
+                        || Math.abs(bow.start().x() - a.x()) > gap * .45f
+                        || Math.abs(bow.end().x() - b.x()) > gap * .45f
+                        || ruleOffset(bow.start(), track) > -gap * .35f
+                        || ruleOffset(bow.end(), track) < gap * .25f) continue;
+                var binding = PrintedSlurOwners.bind(
+                        "local-outer-rule-slur", 0, bow, frame.heads(), gray, width, height, track);
+                var span = binding.span().orElse(null);
+                if (span == null || span.start().noteIndex() != a.owner()
+                        || span.end().noteIndex() != b.owner()) continue;
+                if (accepted != null) {
+                    accepted = null;
+                    break;
+                }
+                accepted = bow;
+            }
+            if (accepted != null) rescued.add(accepted);
+        }
+        return rescued;
+    }
+
+    private static boolean unbeamedDownstem(ScoreNoteEvent note) {
+        return note.stemDirection() == -1 && note.beamCount() == 0;
+    }
+
+    private static float ruleOffset(PrintedSlurContours.Point point, StaffPitchTrack track) {
+        float[] frame = track.at(point.x());
+        return point.y() - (frame[0] - 4 * frame[1]);
     }
 
     /** A detached bow cap occupies the full ink pixel beyond an adjacent written dyad. */

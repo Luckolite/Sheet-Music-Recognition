@@ -90,6 +90,63 @@ public final class ScoreArpeggioExtentTest {
     }
 
     @Test
+    public void finiteRollBesideProvedSharpPreservesItsWrittenPitch() {
+        var heads = new ArrayList<ScoreNoteEvent>();
+        for (int step : new int[] {2, 4, 6, 8})
+            heads.add(new ScoreNoteEvent(
+                    0, 122f / f.W, step, 0, 2, (152 - step * 8f) / f.H,
+                    false, 0, 0, step == 2 ? ScoreNoteEvent.ACCIDENTAL_SHARP
+                            : ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 2));
+        var score = new ScorePageInterpretation(f.page().measures(), heads, 1);
+        var staff = new PlayingTechniqueDetector.Staff(88, 152, 16, 0, 2);
+        var ink = f.paper();
+        for (int y = 75; y <= 149; y++) {
+            int phase = (y - 75) % 16;
+            int x = 82 + Math.min(phase, 16 - phase);
+            f.line(ink, x, y, x, y + 1);
+        }
+        for (int row = 88; row <= 152; row += 16) f.line(ink, 12, row, 220, row);
+        f.line(ink, 96, 115, 96, 157);
+        f.line(ink, 104, 111, 104, 154);
+        f.line(ink, 93, 132, 108, 125);
+        var incomplete = ink.clone();
+        f.line(ink, 93, 150, 108, 143);
+        var merged = ink.clone();
+        f.line(merged, 86, 131, 96, 131);
+
+        var result = ScoreArpeggioDetector.apply(score, ink, f.W, f.H, List.of(staff), 0);
+        assertEquals(heads, result.notes());
+        assertEquals(1, result.expressiveEvents().size());
+        for (var rejected : List.of(incomplete, merged)) {
+            var output = ScoreArpeggioDetector.apply(score, rejected, f.W, f.H, List.of(staff), 0);
+            assertEquals(heads, output.notes());
+            assertTrue(output.expressiveEvents().isEmpty());
+        }
+    }
+
+    @Test
+    public void finiteRollBesideBarlineEndingOnTheBottomRule() {
+        var original = f.page();
+        var region = new MeasureRegion(55f / f.W, 1, 0, 1);
+        float position = (91f - 55) / (f.W - 55);
+        var heads = original.notes().stream().map(note -> new ScoreNoteEvent(
+                0, position, note.staffStep(), note.staffIndex(), note.staffCount(), note.pageY(),
+                false, 0, 0, 0, 2)).toList();
+        var score = new ScorePageInterpretation(List.of(region), heads, 1);
+        var staff = new PlayingTechniqueDetector.Staff(52, 100, 12, 0, 2);
+        var ink = wave(50, 109);
+        for (int row = 52; row <= 100; row += 12) f.line(ink, 10, row, 220, row);
+        var incomplete = ink.clone();
+        f.line(ink, 55, 52, 55, 100);
+        f.line(incomplete, 55, 56, 55, 88);
+        var result = ScoreArpeggioDetector.apply(score, ink, f.W, f.H, List.of(staff), 0);
+        assertEquals(heads, result.notes());
+        assertEquals(1, result.expressiveEvents().size());
+        assertTrue(ScoreArpeggioDetector.apply(score, incomplete, f.W, f.H, List.of(staff), 0)
+                .expressiveEvents().isEmpty());
+    }
+
+    @Test
     public void quietGapToIndependentSameColumnWaveIsNotBridged() {
         var b = wave(50, 109);
         for (int y = 125; y <= 160; y++) {
@@ -135,6 +192,20 @@ public final class ScoreArpeggioExtentTest {
                             0);
             assertEquals(first == 3 ? 1 : 0, out.expressiveEvents().size());
         }
+    }
+
+    @Test
+    public void finiteRollCanEndBesideAnAnchoredStaffRule() {
+        var notes = new ArrayList<ScoreNoteEvent>();
+        for (int step : new int[] {2, 3, 7})
+            notes.add(new ScoreNoteEvent(
+                    0, .35f, step, 0, 2, (100 - step * 6f) / f.H, false, 0, 0, 0, 2));
+        var score = new ScorePageInterpretation(f.page().measures(), notes, 1);
+        var staff = new PlayingTechniqueDetector.Staff(52, 100, 12, 0, 2);
+        var ink = wave(50, 97);
+        for (int row = 52; row <= 100; row += 12) f.line(ink, 10, row, 220, row);
+        assertEquals(1, ScoreArpeggioDetector.apply(score, ink, f.W, f.H, List.of(staff), 0)
+                .expressiveEvents().size());
     }
 
     @Test

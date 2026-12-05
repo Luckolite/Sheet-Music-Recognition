@@ -793,6 +793,112 @@ final class BeamedHeadQuarterRests {
                 && lastLeft - firstLeft + .5 >= g * .16f;
     }
 
+    /** A quarter-rest proposal can consist entirely of a downstem and its two outgoing beams. */
+    static List<ScoreRestEvent> removeBeamedShaftAliases(
+            List<ScoreRestEvent> rests, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original
+                || prepared.length != (long) width * height || original.length != prepared.length)
+            return rests;
+        var rivalBars = new java.util.HashMap<Integer, List<ScoreRestEvent>>();
+        for (var rest : rests)
+            if (rest.durationBeats() == .5 && rest.staffCount() == 1
+                    && rest.kind() == ScoreRestEvent.Kind.LITERAL)
+                rivalBars.computeIfAbsent(rest.measureIndex(), unused -> new ArrayList<>()).add(rest);
+        if (rivalBars.isEmpty()) return rests;
+        var byBar = new java.util.HashMap<Integer, List<ScoreNoteEvent>>();
+        for (var note : notes)
+            if (rivalBars.containsKey(note.measureIndex()))
+                byBar.computeIfAbsent(note.measureIndex(), unused -> new ArrayList<>()).add(note);
+        var kept = new ArrayList<ScoreRestEvent>(rests.size());
+        for (var rest : rests) {
+            int m = rest.measureIndex();
+            if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != 1
+                    || rest.staffCount() != 1 || !rivalBars.containsKey(m) || !byBar.containsKey(m)
+                    || !beamedShaftOwnsQuarter(rest, rivalBars.get(m), byBar.get(m), bars.get(m),
+                            prepared, original, width, height))
+                kept.add(rest);
+        }
+        return kept.size() == rests.size() ? rests : List.copyOf(kept);
+    }
+
+    private static boolean beamedShaftOwnsQuarter(
+            ScoreRestEvent rest, List<ScoreRestEvent> eighths, List<ScoreNoteEvent> notes,
+            MeasureRegion bar, byte[] prepared, byte[] original, int width, int height) {
+        float rx = noteX(bar, rest.positionInMeasure(), width);
+        float ry = rest.pageY() * height, extent = rest.pageHeight() * height;
+        float gap = (bar.bottom() - bar.top()) * height / 8.2f;
+        if (gap < 10 || gap > 26 || extent < 2.8f * gap || extent > 3.45f * gap
+                || notes.stream().anyMatch(n -> n.staffCount() != 1 || n.crossStaffBeam())) return false;
+        if (eighths.stream().noneMatch(eighth -> {
+            float distance = rx - noteX(bar, eighth.positionInMeasure(), width);
+            return distance >= gap * 2.9f && distance <= gap * 5.5f;
+        })) return false;
+        var ordered = notes.stream().sorted(java.util.Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        for (int i = 0; i + 1 < ordered.size(); i++) {
+            var head = ordered.get(i);
+            var next = ordered.get(i + 1);
+            float hx = noteX(bar, head.positionInMeasure(), width), hy = head.pageY() * height;
+            float nextX = noteX(bar, next.positionInMeasure(), width);
+            if (!doubleDownstem(head) || !doubleDownstem(next) || Math.abs(rx - hx) > gap * .28f
+                    || nextX - hx < gap * 3 || nextX - hx > gap * 5.5f
+                    || ry - hy < gap * 1.85f || ry - hy > gap * 2.6f) continue;
+            var a = beamedShaftPaper(prepared, width, height, hx, hy, ry, extent, gap, head.staffStep());
+            var b = beamedShaftPaper(original, width, height, hx, hy, ry, extent, gap, head.staffStep());
+            if (a != null && b != null && Math.abs(a.x() - b.x()) <= 1
+                    && Math.abs(a.endY() - b.endY()) <= 2) return true;
+        }
+        return false;
+    }
+
+    private static boolean doubleDownstem(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.beamCount() == 2 && note.stemDirection() <= 0;
+    }
+
+    private static PairedTremoloInk.Stem beamedShaftPaper(
+            byte[] gray, int width, int height, float hx, float hy, float restY, float extent, float gap, int step) {
+        var stem = PairedTremoloInk.stem(gray, width, height, hx, hy, gap, -1, 150);
+        if (stem == null || Math.abs(restY + extent * .5f - stem.endY()) > gap * .32f) return null;
+        var rules = PrintedDirectionStaff.printedRules(
+                gray, width, height, stem.x() - gap * 1.25f, hy + step * gap * .5f, gap);
+        if (rules == null || Math.abs(rules[1] - gap) > gap * .15f) return null;
+        gap = rules[1];
+        int start = Math.round(restY - extent * .5f);
+        int railStart = Math.round(stem.endY() - gap * 1.38f);
+        int left = Math.round(stem.x() - gap * 1.2f), right = Math.round(stem.x() + gap * 1.3f);
+        int wing = Math.round(gap * .27f);
+        if (left < 0 || right >= width || start < 0 || railStart <= start) return null;
+        int paperRows = 0;
+        for (int y = start; y < railStart; y++) {
+            float phase = (y - rules[0]) / gap;
+            if (Math.abs(phase - Math.round(phase)) < .20f) continue;
+            for (int x = left; x <= right; x++)
+                if (Math.abs(x - stem.x()) > wing && (gray[y * width + x] & 255) < 145) return null;
+            paperRows++;
+        }
+        if (paperRows < gap * .68f) return null;
+        int rightWing = stem.x() + wing + 1;
+        int rails = 0, exposedRows = 0;
+        for (int y = railStart; y <= stem.endY(); y++) {
+            int rightInk = 0, leftInk = 0;
+            for (int x = rightWing; x <= right; x++) if ((gray[y * width + x] & 255) < 135) rightInk++;
+            for (int x = left; x < stem.x() - wing; x++) if ((gray[y * width + x] & 255) < 135) leftInk++;
+            if (rightInk >= (right - rightWing + 1) * .8f) {
+                if (leftInk <= (stem.x() - wing - left) * .2f) exposedRows++;
+            } else {
+                if (exposedRows >= 2) rails++;
+                exposedRows = 0;
+            }
+        }
+        if (exposedRows >= 2) rails++;
+        return rails == 2 ? stem : null;
+    }
+
+    private static float noteX(MeasureRegion bar, float position, int width) {
+        return (bar.left() + position * (bar.right() - bar.left())) * width;
+    }
+
     static boolean validMeasure(MeasureRegion m) {
         return m != null
                 && Float.isFinite(m.left())

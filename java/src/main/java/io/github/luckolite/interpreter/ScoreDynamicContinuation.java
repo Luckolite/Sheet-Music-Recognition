@@ -7,11 +7,12 @@ import java.util.*;
 /** Assemble proven lexical dynamics without treating a physical page edge as their arrival. */
 public final class ScoreDynamicContinuation {
     private static final String WORD_SOURCE = "dynamic-word-ocr";
+    private static final String WORD_ID = "lexical-dynamic:";
 
     private ScoreDynamicContinuation() {}
 
     private static String identity(ScoreDynamicChange change) {
-        return "lexical-dynamic:"
+        return WORD_ID
                 + change.measureIndex()
                 + ":"
                 + Float.floatToIntBits(change.positionInMeasure())
@@ -49,31 +50,39 @@ public final class ScoreDynamicContinuation {
                                 text)));
     }
 
+    private static boolean lexicalBinding(ScoreDynamicChange change, ScoreExpressiveEvent event) {
+        return event.eventId().replaceFirst("^page:[0-9]+/", "").equals(identity(change))
+                && event.kind() == (change.direction() > 0
+                        ? ScoreExpressiveEvent.Kind.CRESCENDO : ScoreExpressiveEvent.Kind.DIMINUENDO)
+                && event.staffIndex() == change.staffIndex()
+                && event.staffCount() == change.staffCount()
+                && event.scope() == ScoreExpressiveEvent.Scope.UNRESOLVED
+                && event.start().isEmpty()
+                && event.end().isEmpty()
+                && event.targetEventId().isEmpty()
+                && ScoreDynamicsDetector.textDirection(event.qualifierText()) == change.direction()
+                && event.evidence().stream().anyMatch(e -> e.sourceId().equals(WORD_SOURCE)
+                        && e.staffIndex() == change.staffIndex()
+                        && e.staffCount() == change.staffCount()
+                        && ScoreDynamicsDetector.textDirection(e.printedText()) == change.direction());
+    }
+
+    static Optional<String> lexicalCaption(ScoreDynamicChange change, List<ScoreExpressiveEvent> events) {
+        if (change.direction() == 0) return Optional.empty();
+        return events.stream().filter(event -> lexicalBinding(change, event))
+                .map(event -> event.qualifierText().strip()).findFirst();
+    }
+
     private static boolean lexical(ScoreDynamicChange change, List<ScoreExpressiveEvent> events) {
-        for (var event : events)
-            if (event.eventId().equals(identity(change))
-                    && event.kind()
-                            == (change.direction() > 0
-                                    ? ScoreExpressiveEvent.Kind.CRESCENDO
-                                    : ScoreExpressiveEvent.Kind.DIMINUENDO)
-                    && event.staffIndex() == change.staffIndex()
-                    && event.staffCount() == change.staffCount()
-                    && event.scope() == ScoreExpressiveEvent.Scope.UNRESOLVED
-                    && event.start().isEmpty()
-                    && event.end().isEmpty()
-                    && event.targetEventId().isEmpty()
-                    && ScoreDynamicsDetector.textDirection(event.qualifierText())
-                            == change.direction()
-                    && event.evidence().stream()
-                            .anyMatch(
-                                    e ->
-                                            e.sourceId().equals(WORD_SOURCE)
-                                                    && e.staffIndex() == change.staffIndex()
-                                                    && e.staffCount() == change.staffCount()
-                                                    && ScoreDynamicsDetector.textDirection(
-                                                                    e.printedText())
-                                                            == change.direction())) return true;
-        return false;
+        return events.stream().anyMatch(event -> lexicalBinding(change, event));
+    }
+
+    static String remapLexicalId(ScoreExpressiveEvent event, List<ScoreDynamicChange> before,
+            List<ScoreDynamicChange> after) {
+        if (!event.eventId().startsWith(WORD_ID)) return event.eventId();
+        for (int i = 0; i < before.size(); i++)
+            if (lexicalBinding(before.get(i), event)) return identity(after.get(i));
+        return event.eventId();
     }
 
     private static final String COMPOUND_SOURCE = "printed-fortepiano";
@@ -357,6 +366,20 @@ public final class ScoreDynamicContinuation {
     }
 
     /** Namespace generated page-local evidence while preserving independently authored semantics. */
+    private static String offsetLexicalId(ScoreExpressiveEvent event, int offset) {
+        String id = event.eventId();
+        if (!id.startsWith(WORD_ID) || event.evidence().stream().noneMatch(e -> e.sourceId().equals(WORD_SOURCE)))
+            return id;
+        String[] fields = id.split(":", -1);
+        if (fields.length != 6) return id;
+        try {
+            fields[1] = Integer.toString(Math.addExact(Integer.parseInt(fields[1]), offset));
+            return String.join(":", fields);
+        } catch (NumberFormatException invalid) {
+            return id;
+        }
+    }
+
     public static ScoreExpressiveEvent offsetEvidence(
             ScoreExpressiveEvent event, int offset, int page) {
         if ((event.kind() == ScoreExpressiveEvent.Kind.FALL_OFF
@@ -407,11 +430,11 @@ public final class ScoreDynamicContinuation {
             return ScoreFermataDetector.offsetEvidence(event, offset, page);
         boolean compound = ownsCompound(event);
         if (!compound && !event.eventId().startsWith(HAIRPIN_EDGE)
-                && (!event.eventId().startsWith("lexical-dynamic:")
+                && (!event.eventId().startsWith(WORD_ID)
                 || event.evidence().stream().noneMatch(e -> e.sourceId().equals(WORD_SOURCE))))
             return event.offset(offset);
         return new ScoreExpressiveEvent(
-                "page:" + page + "/" + event.eventId(),
+                "page:" + page + "/" + offsetLexicalId(event, offset),
                 event.kind(),
                 event.start().map(a -> a.offset(offset)),
                 event.end().map(a -> a.offset(offset)),

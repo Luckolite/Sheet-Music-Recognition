@@ -406,6 +406,28 @@ public final class TempoChangeDetectorTest {
         assertEquals(List.of(new ScoreTempoChange(1, 0, 145)), marks);
     }
 
+    @Test public void splitNamedCaptionOwnsTheEquationAcrossTheFirstBarline() {
+        var first = new MeasureRegion(120f / 600, 300f / 600, 90f / 240, 153f / 240);
+        var second = new MeasureRegion(318f / 600, 540f / 600, 90f / 240, 153f / 240);
+        var digit = new MeasureNumberReconciler.NumberToken(
+                145, 396f / 600, 41f / 240, 425f / 600, 64f / 240, 331f / 600);
+        var gray = independentEquation();
+        String[] tokens = {"Allegro", "ma", "non", "troppo"};
+        int[] left = {122, 208, 238, 270}, right = {201, 231, 263, 326};
+        var words = new java.util.ArrayList<PlayingTechniqueDetector.Word>();
+        for (int i = 0; i < tokens.length; i++) {
+            words.add(new PlayingTechniqueDetector.Word(tokens[i], left[i] / 600f, 39f / 240,
+                    right[i] / 600f, 66f / 240));
+            for (int x = left[i] + 1; x < right[i] - 3; x += 6)
+                for (int y = 44; y < 62; y++) Arrays.fill(gray, y * 600 + x, y * 600 + x + 3, (byte) 0);
+        }
+        assertEquals(List.of(new ScoreTempoChange(0, 0, 145)), TempoChangeDetector.detectWithWords(
+                List.of(digit), words, gray, 600, 240, List.of(first, second)));
+        words.remove(2);
+        assertEquals(List.of(new ScoreTempoChange(1, 0, 145)), TempoChangeDetector.detectWithWords(
+                List.of(digit), words, gray, 600, 240, List.of(first, second)));
+    }
+
     @Test public void countedRestCarriesTheAccelerationToTheSeparateNextEquation() {
         var rest = new MeasureRegion(120f / 600, 300f / 600, 90f / 240, 153f / 240);
         var next = new MeasureRegion(318f / 600, 540f / 600, 90f / 240, 153f / 240);

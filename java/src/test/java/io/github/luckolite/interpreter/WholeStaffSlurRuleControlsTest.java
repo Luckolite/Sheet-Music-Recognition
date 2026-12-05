@@ -8,6 +8,39 @@ import static org.junit.Assert.*;
 
 /** Source-root, raw-family rivals and optional-resource controls on original rasters. */
 public final class WholeStaffSlurRuleControlsTest {
+
+    @org.junit.Test
+    public void ruledSoundingRegionKeepsCurvedNoteHintsHonest() {
+        int width = 1650, height = 350, gap = 16;
+        var raster = new byte[width * height];
+        java.util.Arrays.fill(raster, (byte) 247);
+        for (int x = 130; x < 1510; x++) {
+            int floor = Math.round(144 + (x - 250) * .04f);
+            for (int rail = 0; rail < 5; rail++) {
+                raster[(floor - rail * gap) * width + x] = 25;
+                raster[(floor - rail * gap + 1) * width + x] = 85;
+            }
+        }
+        var staff = new PlayingTechniqueDetector.Staff(100, 164, gap, 0, 1);
+        var hints = new java.util.ArrayList<float[]>();
+        for (int x = 250; x <= 1410; x += 80)
+            hints.add(new float[] {x, 144 + (x - 250) * .04f});
+        var page = new WholeStaffSlurRules.Page(raster, width, height);
+        page.prove(raster, width, height, staff);
+        var regional = page.proveSoundingNotes(staff, hints);
+        org.junit.Assert.assertNotNull(regional);
+        org.junit.Assert.assertTrue(regional.track().at(1380)[0] - regional.track().at(260)[0] > gap);
+        for (int x = 700; x < 1000; x++) {
+            int floor = Math.round(144 + (x - 250) * .04f);
+            raster[(floor - 2 * gap) * width + x] = (byte) 247;
+            raster[(floor - 2 * gap + 1) * width + x] = (byte) 247;
+        }
+        var broken = new WholeStaffSlurRules.Page(raster, width, height);
+        broken.prove(raster, width, height, staff);
+        org.junit.Assert.assertNull(broken.proveSoundingNotes(staff, hints));
+    }
+
+
     @Test
     public void validLegacyLargePageKeepsItsOriginalScoreAndStatus() {
         int width = 5000, height = 4001;
@@ -138,6 +171,41 @@ public final class WholeStaffSlurRuleControlsTest {
         var g = raw();
         var p = new WholeStaffSlurRules.Page(g, W, H);
         assertNull(p.prove(g, W, H, new PlayingTechniqueDetector.Staff(76, 124, 12, 0, 1)));
+    }
+
+    @Test
+    public void separatesFiveSoundingRulesFromTheLeadingMultiRest() {
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 60; y <= 124; y += 16)
+            Arrays.fill(gray, y * W + 105, y * W + 665, (byte) 80);
+        // The wide, thick multirest covers the middle rule in the first graphic.
+        for (int y = 83; y <= 101; y++)
+            Arrays.fill(gray, y * W + 105, y * W + 360, (byte) 80);
+        var rest = new MeasureRegion(.15f, .50f, .20f, .58f);
+        var music = new MeasureRegion(.51f, .92f, .20f, .58f);
+        var range = WholeStaffSlurRules.afterLeadingRest(staff(), List.of(rest, rest, music), W, H);
+        assertNotNull(range);
+        assertNull(WholeStaffSlurRules.afterLeadingRest(staff(), List.of(rest, music), W, H));
+        var page = new WholeStaffSlurRules.Page(gray, W, H);
+        assertNull(page.prove(gray, W, H, staff()));
+        var recovered = page.proveSoundingRegion(staff(), range);
+        assertNotNull(recovered);
+        assertTrue(recovered.verifiedAt(W * .65f));
+        assertFalse(recovered.verifiedAt(W * .35f));
+        assertTrue(page.finish());
+    }
+
+    @Test
+    public void aSixthRuleInTheSoundingRegionRemainsAmbiguous() {
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = 60; y <= 140; y += 16)
+            Arrays.fill(gray, y * W + 360, y * W + 665, (byte) 80);
+        var page = new WholeStaffSlurRules.Page(gray, W, H);
+        page.prove(gray, W, H, staff());
+        assertNull(page.proveSoundingRegion(staff(), new WholeStaffSlurRules.SoundingRegion(365, 663)));
+        assertTrue(page.finish());
     }
 
     @Test

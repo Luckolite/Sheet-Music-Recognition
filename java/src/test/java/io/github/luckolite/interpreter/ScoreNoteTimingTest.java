@@ -11,6 +11,27 @@ import static org.junit.Assert.assertEquals;
 
 public final class ScoreNoteTimingTest {
     @Test
+    public void closedGraceLedBarRetainsTheRestBeforeItsPrincipal() {
+        var grace = new ScoreNoteEvent(0, .28f, 5, 0, 1, .3f, false, 0, 2)
+                .withArticulations(NoteOrnament.GRACE).withLeadingRest(1.5f);
+        var graceTail = new ScoreNoteEvent(0, .4f, 4, 0, 1, .3f, false, 0, 2)
+                .withArticulations(NoteOrnament.GRACE);
+        var principal = new ScoreNoteEvent(0, .525f, 3, 0, 1, .3f, false, 0, 1).withStemDirection(-1);
+        var middle = new ScoreNoteEvent(0, .70f, 4, 0, 1, .3f, false, 0, 1).withStemDirection(-1);
+        var last = new ScoreNoteEvent(0, .877f, 5, 0, 1, .3f, false, 0, 1).withStemDirection(-1);
+        var notes = List.of(grace, graceTail, principal, middle, last);
+
+        var small = ScoreNoteTiming.writtenPlacement(grace, notes, 3).orElseThrow();
+        assertEquals(2, small.principalIndex());
+        assertEquals(1.5, small.onsetBeats(), .0001);
+        assertEquals(1.625, ScoreNoteTiming.beatInMeasure(principal, notes, 3), .0001);
+        assertEquals(2.5, ScoreNoteTiming.beatInMeasure(last, notes, 3), .0001);
+        assertEquals(2.5, ScoreNoteTiming.writtenPlacement(last, notes, 3).orElseThrow().onsetBeats(), .0001);
+        var unclosed = List.of(grace.withLeadingRest(1), graceTail, principal, middle, last);
+        assertEquals(2.75, ScoreNoteTiming.beatInMeasure(last, unclosed, 3), .0001);
+    }
+
+    @Test
     public void opposedSixteenthsKeepTheDottedVoiceAcrossTheMovingAttacks() {
         var notes = new ArrayList<ScoreNoteEvent>();
         for (int i = 0; i < 15; i++) {

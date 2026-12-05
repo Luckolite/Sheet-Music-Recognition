@@ -65,9 +65,9 @@ final class PrintedSlurRecognition {
         return captureObserved(score, physicalPage, gray, labels, width, height, staffs, null);
     }
 
-    static Optional<Result> captureObserved(ScorePageInterpretation score, int physicalPage,
-            byte[] gray, byte[] labels, int width, int height,
-            List<PlayingTechniqueDetector.Staff> staffs, byte[] raw) {
+    static Optional<Result> captureObserved(
+            ScorePageInterpretation score, int physicalPage, byte[] gray, byte[] labels,
+            int width, int height, List<PlayingTechniqueDetector.Staff> staffs, byte[] originalInk) {
         Objects.requireNonNull(score);
         if (physicalPage < 0) throw new IllegalArgumentException("Missing physical source page");
         ScoreMeterChange opening = null;
@@ -110,7 +110,7 @@ final class PrintedSlurRecognition {
             captured = CompactClosingSlur.append(physicalPage, score, gray, width, height,
                     staffs, heads, supplemented.unboundOwners(), supplemented.captured(),
                     Set.of(), true);
-            captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, raw, gray, width, height);
+            captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, originalInk, gray, width, height);
             var result =
                     captured.limitReached() || captured.source().candidates().isEmpty() && captured.pageEdges().isEmpty()
                             ? score
@@ -137,8 +137,7 @@ final class PrintedSlurRecognition {
                         height,
                         staffs,
                         new ScoreMeterMap(opening.quarterBeats(), score.meterChanges()),
-                        score.keyChanges(),
-                        raw));
+                        score.keyChanges(), originalInk));
     }
 
     static Result capture(
@@ -154,9 +153,10 @@ final class PrintedSlurRecognition {
         return capture(score, physicalPage, gray, labels, width, height, staffs, meter, keys, null);
     }
 
-    private static Result capture(ScorePageInterpretation score, int physicalPage, byte[] gray,
-            byte[] labels, int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
-            ScoreMeterMap meter, List<ScoreKeyChange> keys, byte[] raw) {
+    private static Result capture(
+            ScorePageInterpretation score, int physicalPage, byte[] gray, byte[] labels,
+            int width, int height, List<PlayingTechniqueDetector.Staff> staffs,
+            ScoreMeterMap meter, List<ScoreKeyChange> keys, byte[] originalInk) {
         Objects.requireNonNull(score);
         Objects.requireNonNull(meter);
         Objects.requireNonNull(keys);
@@ -230,8 +230,38 @@ final class PrintedSlurRecognition {
                         false);
         captured = CompactClosingSlur.append(physicalPage, score, gray, width, height,
                 staffs, heads, supplemented.unboundOwners(), supplemented.captured(), ties, false);
-        captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, raw, gray, width, height);
-        var result = recoverDynamicContact(score, captured.source(), physicalPage, gray,
+        captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, originalInk, gray, width, height);
+        var source = recoverShortRuleCrossings(captured.source(), score.notes(), physicalPage,
+                gray, originalInk, labels, width, height, prepared.frames());
+        source = ShortLowerSlurs.append(source, physicalPage, score, heads, originalInk,
+                gray, labels, width, height);
+        source = CalibratedGraceSlurs.appendLowerGraceTrios(source, score, physicalPage, heads, staffs,
+                originalInk, gray, labels, width, height, ties);
+        source = DetachedLedgerSlurComponents.recoverSingleBeamedTrios(source, score.notes(), physicalPage,
+                gray, originalInk, width, height, prepared.frames(), ties);
+        source = DetachedLedgerSlurComponents.recoverLedgerPairs(source, score.notes(), physicalPage,
+                gray, originalInk, width, height, prepared.frames(), ties);
+        source = LocalBeamSlurs.append(source, physicalPage, score, heads, originalInk, gray, labels,
+                width, height, ties);
+        source = StaffCrossingPhraseSlurs.append(source, score, physicalPage, heads,
+                originalInk, gray, labels, width, height, ties);
+        source = OuterRuleSlurInk.append(source, score, physicalPage, originalInk, gray, labels,
+                width, height, prepared.frames(), ties);
+        source = InclinedStaffSlurs.append(source, score, physicalPage, heads, staffs,
+                originalInk, gray, labels, width, height, ties);
+        source = ShortInclinedStaffSlurs.append(source, score, physicalPage, heads, staffs,
+                originalInk, gray, labels, width, height, ties);
+        source = ShortRisingSlurs.append(source, score, physicalPage, heads, staffs,
+                originalInk, gray, labels, width, height, ties);
+        source = CalibratedGraceSlurs.appendUpperGraceTrios(source, score, physicalPage, heads, staffs,
+                originalInk, gray, labels, width, height, ties);
+        var ownedPhrases = promoteEqualPitchPhrases(
+                source, score.notes(), physicalPage, written, pitches, ties);
+        ownedPhrases = BeamedPairSlurs.append(ownedPhrases, score, physicalPage, heads, prepared.frames(),
+                originalInk, gray, labels, width, height, ties);
+        ownedPhrases = ShortStaffCapSlurs.append(ownedPhrases, score, physicalPage, prepared.frames(),
+                originalInk, gray, labels, width, height, ties);
+        var result = recoverDynamicContact(score, ownedPhrases, physicalPage, gray,
                 width, height, prepared.frames());
         return new Result(
                         withPageEdges(result, captured.pageEdges(), physicalPage),
@@ -261,6 +291,194 @@ final class PrintedSlurRecognition {
         var withDetached = DetachedPhraseBows.add(
                 captured, page, frames, score.notes(), raw, gray, width, height, score.measures());
         return PrintedTripletBracket.exclude(withDetached, page, frames, raw, gray, width, height);
+    }
+
+    /** Trace a short descending bow in the source when the prepared rail splits its contour. */
+    private static ScoreSlurSource recoverShortRuleCrossings(
+            ScoreSlurSource slurs, List<ScoreNoteEvent> notes, int page,
+            byte[] preparedInk, byte[] originalInk, byte[] labels, int width, int height,
+            List<PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head>> frames) {
+        if (originalInk == null || originalInk == preparedInk
+                || originalInk.length != (long) width * height || labels == null) return slurs;
+        var additions = new ArrayList<ScoreSlurPages.Span>();
+        var recoveredStarts = new HashSet<Integer>();
+        long remaining = 1_000_000L;
+        for (var frame : frames) {
+            var lane = frame.heads().stream().sorted(Comparator.comparingDouble(PrintedSlurOwners.Head::x)).toList();
+            for (int i = 1; i < lane.size(); i++) {
+                var a = lane.get(i - 1);
+                var b = lane.get(i);
+                var first = notes.get(a.owner());
+                var last = notes.get(b.owner());
+                if (recoveredStarts.contains(a.owner()) || a.grace() || b.grace() || a.staffCount() != 1 || b.staffCount() != 1
+                        || a.soundingPitch() < 0 || b.soundingPitch() < 0 || a.soundingPitch() <= b.soundingPitch()
+                        || first.measureIndex() != last.measureIndex() || last.tiedFromPrevious()
+                        || first.stemDirection() != -1 || last.stemDirection() != 1
+                        || first.beamCount() != 0 || last.beamCount() != 0
+                        || first.unbeamedDurationBeats() != 2 || last.unbeamedDurationBeats() != 1
+                        || first.augmentationDots() != 0 || last.augmentationDots() != 0
+                        || first.staffStep() < 6 || first.staffStep() > 9
+                        || last.staffStep() < 1 || last.staffStep() > 4) continue;
+                float gap = frame.track().at((a.x() + b.x()) * .5f)[1];
+                if (b.x() - a.x() < gap * 3 || b.x() - a.x() > gap * 5.75f
+                        || b.y() - a.y() < gap * 1.4f || b.y() - a.y() > gap * 3.25f
+                        || slurs.spans().stream().anyMatch(span -> span.start().pageIndex() == page
+                                && span.start().noteIndex() == a.owner() && span.end().noteIndex() == b.owner()))
+                    continue;
+                int left = Math.max(frame.left(), Math.round(a.x() - gap * .45f));
+                int right = Math.min(frame.right(), Math.round(b.x() + gap * .6f));
+                int top = Math.max(frame.top(), Math.round(a.y() - gap * 2.8f));
+                int bottom = Math.min(frame.bottom(), Math.round(b.y() - gap * 1.1f));
+                if (left >= right || top >= bottom) continue;
+                remaining -= (long) (right - left + 1) * (bottom - top + 1);
+                if (remaining < 0) return slurs;
+                remaining -= 7L * Math.round(49 * gap * gap);
+                if (remaining < 0) return slurs;
+                var samples = new ArrayList<float[]>();
+                int stride = Math.max(1, (right - left) / 6);
+                for (int x = left; x <= right; x += stride) {
+                    var nominal = frame.track().at(x);
+                    var rules = PrintedDirectionStaff.printedRules(
+                            preparedInk, width, height, x, nominal[0], nominal[1]);
+                    if (rules != null && Math.abs(rules[0] - nominal[0]) <= gap * .35f
+                            && Math.abs(rules[1] - gap) <= gap * .095f)
+                        samples.add(new float[] {x, rules[0], rules[1]});
+                }
+                if (samples.size() < 6) continue;
+                var track = StaffPitchTrack.fromVerifiedSamples(samples);
+                var heads = PrintedSlurOwners.headEvidence(lane, originalInk, width, height, track);
+                var scan = PrintedSlurContours.findOuterRuleCrossing(
+                        originalInk, labels, width, height, left, top, right, bottom, track, heads);
+                if (scan.limitReached()) continue;
+                ScoreSlurPages.Span confirmed = null;
+                for (var bow : scan.bows()) {
+                    if (!bow.above() || bow.asymmetric() || bow.rmsInGaps() > .065f || bow.bendInGaps() < .48f
+                            || Math.abs(bow.start().x() - a.x()) > gap * .4f
+                            || Math.abs(bow.end().x() - b.x()) > gap * .4f
+                            || topRuleOffset(bow.start(), track) > -gap * .25f
+                            || topRuleOffset(bow.end(), track) < gap * .25f
+                            || !corroborateShortCrossing(bow, preparedInk, width, height, track))
+                        continue;
+                    var binding = PrintedSlurOwners.bind("printed-page-" + page + "-source-rail-" + a.owner(),
+                            page, bow, lane, originalInk, width, height, track);
+                    var span = binding.span().orElse(null);
+                    if (span == null || span.start().noteIndex() != a.owner() || span.end().noteIndex() != b.owner())
+                        continue;
+                    if (confirmed != null) {
+                        confirmed = null;
+                        break;
+                    }
+                    confirmed = span;
+                }
+                if (confirmed != null) {
+                    additions.add(confirmed);
+                    recoveredStarts.add(a.owner());
+                }
+            }
+        }
+        if (additions.isEmpty()) return slurs;
+        var spans = new ArrayList<>(slurs.spans());
+        spans.addAll(additions);
+        return ScoreSlurSource.capture(spans, slurs.candidates(),
+                List.of(new ScoreSlurPages.Page(page, notes.size())));
+    }
+
+    private static float topRuleOffset(PrintedSlurContours.Point point, StaffPitchTrack track) {
+        var rule = track.at(point.x());
+        return point.y() - (rule[0] - 4 * rule[1]);
+    }
+
+    private static boolean corroborateShortCrossing(PrintedSlurContours.Bow bow,
+            byte[] prepared, int width, int height, StaffPitchTrack track) {
+        int[] count = new int[2], supported = new int[2];
+        for (var point : bow.points()) {
+            float offset = topRuleOffset(point, track);
+            if (Math.abs(offset) < track.at(point.x())[1] * .16f) continue;
+            int side = offset < 0 ? 0 : 1;
+            count[side]++;
+            int y = Math.round(point.y()), x = point.x();
+            for (int yy = Math.max(0, y - 1); yy <= Math.min(height - 1, y + 1); yy++)
+                if ((prepared[yy * width + x] & 255) <= 145) {
+                    supported[side]++;
+                    break;
+                }
+        }
+        return count[0] >= 12 && count[1] >= 4
+                && supported[0] >= count[0] * .88f && supported[1] >= count[1] * .88f;
+    }
+
+    /** Two distinct, intervening attacks in one proved lane distinguish an arc from a tie. */
+    static ScoreSlurSource promoteEqualPitchPhrases(
+            ScoreSlurSource source, List<ScoreNoteEvent> notes, int page,
+            Map<Integer, ScoreNoteTiming.WrittenPlacement> written, Map<Integer, Integer> pitches,
+            Set<PrintedSlurOwners.Tie> ties) {
+        List<ScoreSlurPages.Span> promoted = null;
+        Map<Integer, List<Integer>> measures = null;
+        for (var span : source.candidates()) {
+            if (span.start().pageIndex() != page || span.end().pageIndex() != page
+                    || span.evidence().isEmpty()) continue;
+            int a = span.start().noteIndex(), b = span.end().noteIndex();
+            if (a >= notes.size() || b >= notes.size() || a == b
+                    || ties.contains(new PrintedSlurOwners.Tie(a, b))) continue;
+            int pitch = pitches.getOrDefault(a, -1);
+            if (pitch < 0 || pitch != pitches.getOrDefault(b, -1)) continue;
+            var first = notes.get(a);
+            var last = notes.get(b);
+            if (first.staffCount() != 1 || last.staffCount() != 1
+                    || first.measureIndex() != last.measureIndex() || last.tiedFromPrevious()
+                    || first.clefBottomDiatonic() != last.clefBottomDiatonic()
+                    || first.staffStep() != last.staffStep()
+                    || first.positionInMeasure() >= last.positionInMeasure()) continue;
+            if (measures == null) {
+                measures = new HashMap<>();
+                for (int i = 0; i < notes.size(); i++)
+                    measures.computeIfAbsent(notes.get(i).measureIndex(), ignored -> new ArrayList<>()).add(i);
+                for (var indices : measures.values())
+                    indices.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            }
+            if (!provesSingleLanePhrase(
+                    notes, measures.get(first.measureIndex()), written, pitches, a, b, pitch))
+                continue;
+            if (promoted == null) promoted = new ArrayList<>();
+            promoted.add(span);
+        }
+        if (promoted == null) return source;
+        var spans = new ArrayList<>(source.spans());
+        spans.addAll(promoted);
+        var candidates = new ArrayList<>(source.candidates());
+        candidates.removeAll(promoted);
+        return new ScoreSlurSource(spans, source.noteOrigins(), candidates);
+    }
+
+    private static boolean provesSingleLanePhrase(
+            List<ScoreNoteEvent> notes, List<Integer> lane,
+            Map<Integer, ScoreNoteTiming.WrittenPlacement> written, Map<Integer, Integer> pitches,
+            int a, int b, int pitch) {
+        double previousEnd = Double.NEGATIVE_INFINITY;
+        float previousX = Float.NEGATIVE_INFINITY;
+        boolean within = false;
+        int firstInterior = -1, secondInterior = -1;
+        for (int i : lane) {
+            var note = notes.get(i);
+            var at = written.get(i);
+            int sounding = pitches.getOrDefault(i, -1);
+            if (at == null || at.grace() || sounding < 0 || note.crossStaffBeam()
+                    || note.staffCount() != 1 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || !(at.durationBeats() > 0)
+                    || at.onsetBeats() < previousEnd - 1e-6
+                    || note.positionInMeasure() <= previousX) return false;
+            if (within) {
+                if (Math.abs(at.onsetBeats() - previousEnd) > 1e-6) return false;
+                if (i == b) within = false;
+                else if (sounding == pitch) return false;
+                else if (firstInterior < 0) firstInterior = sounding;
+                else if (sounding != firstInterior) secondInterior = sounding;
+            } else if (i == a) within = true;
+            else if (i == b) return false;
+            previousEnd = at.onsetBeats() + at.durationBeats();
+            previousX = note.positionInMeasure();
+        }
+        return !within && secondInterior >= 0;
     }
 
     private static ScorePageInterpretation withPageEdges(

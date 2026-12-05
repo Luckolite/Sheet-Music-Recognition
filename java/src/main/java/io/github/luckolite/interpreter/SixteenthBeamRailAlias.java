@@ -9,7 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 
-/** Thin sloped beam bands can be segmented as a detached head below a complete row of dyads. */
+/** Discard false heads whose ink belongs to an independently witnessed beam or shaft. */
 final class SixteenthBeamRailAlias {
     private SixteenthBeamRailAlias() {}
 
@@ -19,7 +19,7 @@ final class SixteenthBeamRailAlias {
         return removeRailAliases(notes, measures, gray, raw, width, height, true);
     }
 
-    /** Remove monophonic false heads that borrow the next printed shaft in reverse. */
+    /** Remove aliases with their own shaft or lower chord rail witnesses. */
     static List<ScoreNoteEvent> removeSharedShaftAliases(
             List<ScoreNoteEvent> notes, List<MeasureRegion> measures, byte[] gray, byte[] raw,
             int width, int height) {
@@ -40,17 +40,119 @@ final class SixteenthBeamRailAlias {
             var row = entry.getValue();
             if (measure < 0 || measure >= measures.size()) continue;
             var bar = measures.get(measure);
-            ScoreNoteEvent alias;
+            ScoreNoteEvent alias = null;
             if (row.size() == 15) {
                 alias = sharedShaftAlias(row, bar, gray, raw, width, height);
             } else if (includeDyads && row.size() == 25) {
                 alias = ownedAlias(row, bar, gray, raw, width, height);
-            } else {
-                continue;
             }
+            if (alias == null) alias = lowerChordRailAlias(row, bar, gray, raw, width, height);
             if (alias != null) removed.add(alias);
         }
         return removed.isEmpty() ? notes : notes.stream().filter(note -> !removed.contains(note)).toList();
+    }
+
+    /** A broad lower beam can masquerade as a bar-adjacent ledger head. */
+    private static ScoreNoteEvent lowerChordRailAlias(List<ScoreNoteEvent> row, MeasureRegion bar,
+            byte[] gray, byte[] raw, int width, int height) {
+        var bass = row.stream().filter(n -> n.staffCount() == 2 && n.staffIndex() == 1).toList();
+        if (bass.size() != 7 && bass.size() != 8) return null;
+        int clef = bass.get(0).clefBottomDiatonic();
+        var heads = new ArrayList<ScoreNoteEvent>(6);
+        ScoreNoteEvent alias = null;
+        for (var note : bass) {
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || note.clefBottomDiatonic() != clef || note.crossStaffBeam() || note.tupletDivisor() != 1
+                    || note.tupletNormalNotes() != 1 || note.augmentationDots() != 0
+                    || note.tiedFromPrevious() || note.boundaryTies() != 0
+                    || (note.articulations() & NoteOrnament.GRACE) != 0) return null;
+            if (note.staffStep() >= 0) {
+                heads.add(note);
+            } else if (note.positionInMeasure() >= .22f) {
+                if (alias != null || note.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                        || note.articulations() != 0 || note.octaveShift() != 0 || note.harmonicSemitones() != 0
+                        || note.openStringTouch() != null || note.leadingRestBeats() != 0
+                        || note.followingRestBeats() != 0 || note.stemDirection() < 0) return null;
+                alias = note;
+            }
+        }
+        if (alias == null || heads.size() != 6) return null;
+        heads.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+        float barLeft = bar.left() * width, span = (bar.right() - bar.left()) * width;
+        float[] x = new float[3], y = new float[3];
+        float gap = 0;
+        for (int col = 0; col < 3; col++) {
+            var a = heads.get(2 * col);
+            var b = heads.get(2 * col + 1);
+            var low = lower(a, b);
+            var high = low == a ? b : a;
+            int steps = high.staffStep() - low.staffStep();
+            if (steps < 3 || steps > 7 || b.positionInMeasure() - a.positionInMeasure() > .016f
+                    || a.beamCount() != 1 && b.beamCount() != 1) return null;
+            x[col] = barLeft + low.positionInMeasure() * span;
+            y[col] = low.pageY() * height;
+            gap += 2 * (low.pageY() - high.pageY()) * height / steps;
+        }
+        gap /= 3;
+        float ax = barLeft + alias.positionInMeasure() * span, ay = alias.pageY() * height;
+        float advance = x[1] - x[0], tail = x[2] - x[1];
+        if (gap < 11 || gap > 28 || advance < 1.55f * gap || advance > 4.7f * gap
+                || tail < 1.55f * gap || tail > 4.7f * gap || ax < x[0] - .12f * gap
+                || ax > x[2] - .75f * gap || ay - Math.max(y[0], y[2]) < 1.7f * gap
+                || ay - Math.min(y[0], y[2]) > 3.35f * gap) return null;
+        return ownsLowerChordRail(gray, width, height, x, y, ax, ay, gap)
+                        && (gray == raw || ownsLowerChordRail(raw, width, height, x, y, ax, ay, gap))
+                ? alias : null;
+    }
+
+    private static boolean ownsLowerChordRail(byte[] ink, int width, int height, float[] x, float[] y,
+            float ax, float ay, float gap) {
+        int first = Math.round(x[0] - .26f * gap), last = Math.round(x[2] - .78f * gap);
+        int cx = Math.round(ax), cy = Math.round(ay);
+        if (x[0] < gap || first < 0 || last >= width || cx < first || cx >= last
+                || cy < 4 * gap || cy + 2.5f * gap >= height) return false;
+        // The outer downstems bound the rail. A staff line under an isolated head cannot supply them.
+        for (int side = 0; side < 3; side += 2) {
+            int from = Math.round(y[side] + .33f * gap), through = Math.round(ay - .29f * gap);
+            boolean attached = false;
+            for (int px = Math.round(x[side] - .72f * gap); px <= Math.round(x[side] - .34f * gap); px++) {
+                int dark = 0;
+                for (int py = from; py <= through; py++) if ((ink[py * width + px] & 255) < 205) dark++;
+                if (dark >= (through - from + 1) * .77f) {
+                    attached = true;
+                    break;
+                }
+            }
+            if (!attached) return false;
+        }
+        int edge = Math.round(.16f * gap), stride = Math.max(1, Math.round(.10f * gap));
+        for (int tilt = -7; tilt <= 7; tilt++) {
+            float slope = tilt * .02f;
+            if (beamRow(ink, width, first, last, cx, cy - edge, slope) < .90f
+                    || beamRow(ink, width, first, last, cx, cy, slope) < .90f
+                    || beamRow(ink, width, first, last, cx, cy + edge, slope) < .90f) continue;
+            // Require white paper directly below the band and below the alleged head,
+            // so independent ink descending from its bottom edge preserves the note.
+            for (int depth = Math.round(.39f * gap); depth <= Math.round(.84f * gap); depth += stride) {
+                if (beamRow(ink, width, first, last, cx, cy + depth, slope) > .12f) continue;
+                int clearLeft = Math.max(first, cx - Math.round(.62f * gap));
+                int clearRight = Math.min(last, cx + Math.round(.62f * gap));
+                if (beamRow(ink, width, clearLeft, clearRight, cx, cy + depth, slope) == 0
+                        && beamRow(ink, width, clearLeft, clearRight, cx, cy + depth + stride, slope) == 0)
+                    return true;
+                break;
+            }
+        }
+        return false;
+    }
+
+    private static float beamRow(byte[] gray, int width, int first, int last, int cx, int y, float slope) {
+        int dark = 0;
+        for (int x = first; x <= last; x++) {
+            int py = y + Math.round(slope * (x - cx));
+            if ((gray[py * width + x] & 255) < 200) dark++;
+        }
+        return dark / (float) (last - first + 1);
     }
 
     private static ScoreNoteEvent sharedShaftAlias(List<ScoreNoteEvent> row, MeasureRegion bar,

@@ -415,9 +415,11 @@ public final class NaturalHarmonicRingProof {
         long headArea = 0;
         for (NoteIdentity note : notes) {
             if (note == null) continue;
+            // Reserve space for the widest accepted oval and a paper pixel.
+            int horizontal = (int) Math.ceil(note.staffGap * .85f) + 1;
             int margin = Math.max(2, (int) Math.ceil(note.staffGap * .6f));
-            int l = Math.max(0, (int) Math.floor(note.centerX - note.xError) - margin);
-            int r = Math.min(width - 1, (int) Math.ceil(note.centerX + note.xError) + margin);
+            int l = Math.max(0, (int) Math.floor(note.centerX - note.xError) - horizontal);
+            int r = Math.min(width - 1, (int) Math.ceil(note.centerX + note.xError) + horizontal);
             int t = Math.max(0, (int) Math.floor(note.centerY - note.yError) - margin);
             int b = Math.min(height - 1, (int) Math.ceil(note.centerY + note.yError) + margin);
             long local = (long) (r - l + 1) * (b - t + 1);
@@ -774,9 +776,11 @@ public final class NaturalHarmonicRingProof {
                 || note == null)
             return new HeadAssessment(
                     HeadDecision.INVALID_INPUT, null, 0, 0, 0, 0, 0, -1, -1, -1, -1);
+        // Reserve space for the widest accepted oval and a paper pixel.
+        int horizontal = (int) Math.ceil(note.staffGap * .85f) + 1;
         int margin = Math.max(2, (int) Math.ceil(note.staffGap * .6f));
-        int left = Math.max(0, (int) Math.floor(note.centerX - note.xError) - margin);
-        int right = Math.min(width - 1, (int) Math.ceil(note.centerX + note.xError) + margin);
+        int left = Math.max(0, (int) Math.floor(note.centerX - note.xError) - horizontal);
+        int right = Math.min(width - 1, (int) Math.ceil(note.centerX + note.xError) + horizontal);
         int top = Math.max(0, (int) Math.floor(note.centerY - note.yError) - margin);
         int bottom = Math.min(height - 1, (int) Math.ceil(note.centerY + note.yError) + margin);
         Box roi = new Box(left, top, right, bottom);

@@ -81,13 +81,118 @@ final class TrackedLedgerMarkOwnership {
         return false;
     }
 
+    /** The first ledger and the note's own outer ledger can look like two different marks.
+     * Retain a dash unless both planes register both stripes against a complete staff. */
+    static boolean ownsInnerLedgerBelowStaff(byte[] prepared, byte[] original, int width, int height,
+            float x, float y, float gap, int left, int top, int right, int bottom, StaffPitchTrack track) {
+        if (prepared == null || original == null || original == prepared || original.length != prepared.length
+                || prepared.length != (long) width * height || track == null || !track.verifiedAt(x)
+                || !Float.isFinite(x + y + gap) || gap < 8 || gap > 64) return false;
+        float[] frame = track.at(x);
+        float depth = (y - frame[0]) / frame[1];
+        float center = (top + bottom) * .5f;
+        if (depth < 1.84f || depth > 2.92f || Math.abs(frame[1] - gap) > gap * .15f
+                || Math.abs(center - frame[0] - frame[1]) > gap * .24f
+                || right - left + 1 < gap * 1.30f || right - left + 1 > gap * 2f
+                || bottom - top + 1 > gap * .46f || Math.abs((left + right) * .5f - x) > gap * .35f)
+            return false;
+        // The lower ledger can follow the directly observed head below the extrapolated staff grid.
+        float offset = depth >= 2.35f && depth <= 2.82f
+                        && y - center >= gap * 1.22f && y - center <= gap * 1.56f
+                        && right - left + 1 >= gap * 1.48f
+                ? y - frame[0] - frame[1] * 2f : 0;
+        float innerOffset = center - frame[0] - frame[1];
+        float innerX = (left + right) * .5f;
+        return ownsInnerLedger(prepared, width, height, x, y, frame[1], track, offset, innerOffset)
+                && ownsInnerLedger(original, width, height, x, y, frame[1], track, offset, innerOffset)
+                || ownsLedgerAtHead(prepared, width, height, x, y, frame[1], track, innerX, center)
+                        && ownsLedgerAtHead(original, width, height, x, y, frame[1], track, innerX, center);
+    }
+
+    // Crossing stems can interrupt the lowest rule. A wider ledger spacing or an
+    // interrupted bottom rule requires corroboration from all four higher rules.
+    private static boolean ownsLedgerAtHead(byte[] image, int width, int height, float x, float y,
+            float gap, StaffPitchTrack track, float innerX, float innerCenter) {
+        float[] frame = track.at(x);
+        float separation = y - innerCenter;
+        if (separation < gap * .96f || separation > gap * 1.30f
+                || Math.abs(y - frame[0] - 2f * gap) > gap * .45f
+                || !shortRule(image, width, height, innerX, gap, -2, track,
+                        innerCenter - track.at(innerX)[0] - gap)
+                || !noteLedgerWings(image, width, height, x, gap, -4, track, y - frame[0] - 2f * gap))
+            return false;
+
+        float bottomCoverage = localRuleCoverage(image, width, height, x, gap, track, 0);
+        if (bottomCoverage < .50f || localRuleCoverage(image, width, height, x, gap, track, 2) < .56f)
+            return false;
+        if (separation <= gap * 1.24f && bottomCoverage >= .56f) return true;
+        for (int step = 4; step <= 8; step += 2) {
+            if (localRuleCoverage(image, width, height, x, gap, track, step) < .56f) return false;
+        }
+        return true;
+    }
+
+    private static float localRuleCoverage(byte[] image, int width, int height,
+            float x, float gap, StaffPitchTrack track, int step) {
+        int near = Math.round(gap * 1.25f), far = Math.round(gap * 3.25f);
+        int hits = 0;
+        for (int side : new int[] {-1, 1}) {
+            for (int d = near; d <= far; d++) {
+                int at = Math.round(x) + side * d;
+                float[] frame = track.at(at);
+                if (Float.isFinite(narrowAt(image, width, height, at,
+                        frame[0] - step * frame[1] * .5f, frame[1]))) hits++;
+            }
+        }
+        return hits / (2f * (far - near + 1));
+    }
+
+    private static boolean ownsInnerLedger(byte[] plane, int width, int height,
+            float x, float y, float gap, StaffPitchTrack track, float offset, float innerOffset) {
+        boolean onGrid = noteLedgerWings(plane, width, height, x, gap, -4, track, 0);
+        boolean displaced = !onGrid && offset != 0
+                && noteLedgerWings(plane, width, height, x, gap, -4, track, offset)
+                && PrintedStemDirection.detect(plane, width, height, x, y, gap) == -1;
+        if (!onGrid && !displaced) return false;
+        if (!shortRule(plane, width, height, x, gap, -2, track, displaced ? innerOffset : 0))
+            return false;
+        int interrupted = 0;
+        for (int rule = 0; rule <= 8; rule += 2)
+            if (!longRule(plane, width, height, x, gap, 4, rule, track)
+                    && (!displaced || rule < 4 || rule == 8 || ++interrupted > 1)) return false;
+        return true;
+    }
+
+    private static boolean noteLedgerWings(byte[] image, int width, int height,
+            float x, float gap, int step, StaffPitchTrack track, float verticalOffset) {
+        int near = Math.round(gap * (verticalOffset == 0 ? .52f : .58f));
+        int far = Math.round(gap * (verticalOffset == 0 ? .86f : .98f));
+        float minimum = verticalOffset == 0 ? (far - near + 1) * .55f : gap * .12f;
+        for (int side : new int[] {-1, 1}) {
+            int hits = 0;
+            for (int offset = near; offset <= far; offset++) {
+                int at = Math.round(x) + side * offset;
+                float[] frame = track.at(at);
+                if (Float.isFinite(narrowAt(image, width, height, at,
+                        frame[0] - step * frame[1] * .5f + verticalOffset, frame[1]))) hits++;
+            }
+            if (hits < minimum) return false;
+        }
+        return true;
+    }
+
     static boolean shortRule(
             byte[] gray, int w, int h, float nx, float gap, int step, StaffPitchTrack track) {
+        return shortRule(gray, w, h, nx, gap, step, track, 0);
+    }
+
+    private static boolean shortRule(byte[] gray, int w, int h, float nx, float gap, int step,
+            StaffPitchTrack track, float verticalOffset) {
         int x = Math.round(nx), span = Math.round(gap * .75f), hits = 0;
         if (x - span < 1 || x + span >= w - 1) return false;
         for (int xx = x - span; xx <= x + span; xx++) {
             float[] f = track.at(xx);
-            if (Float.isFinite(narrowAt(gray, w, h, xx, f[0] - step * f[1] * .5f, f[1]))) hits++;
+            if (Float.isFinite(narrowAt(gray, w, h, xx, f[0] - step * f[1] * .5f + verticalOffset, f[1]))) hits++;
         }
         return hits >= (span * 2 + 1) * .8f;
     }

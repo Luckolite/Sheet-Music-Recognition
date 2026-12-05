@@ -143,6 +143,15 @@ final class PortableMusicalOcr {
         return List.copyOf(words);
     }
 
+    static List<PlayingTechniqueDetector.Word> forzandoWords(
+            PortableOcr reader, List<PlayingTechniqueDetector.Word> words,
+            ScorePageInterpretation score, List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] prepared, byte[] original, int width, int height) {
+        return PrintedForzando.recover(words, score, staffs, prepared, original, width, height,
+                (crop, scale) -> readCrop(reader, prepared, width, height,
+                        crop.left(), crop.top(), crop.right(), crop.bottom(), scale));
+    }
+
     /** Verify complete playing words across two local scales. */
     static List<PlayingTechniqueDetector.Word> techniques(
             PortableOcr reader,

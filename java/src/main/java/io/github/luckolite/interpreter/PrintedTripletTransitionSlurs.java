@@ -13,6 +13,8 @@ final class PrintedTripletTransitionSlurs {
 
     static ScorePageInterpretation apply(ScorePageInterpretation score, int page, byte[] raw, byte[] gray,
             byte[] labels, int width, int height) {
+        score = TupletBracketSlurs.recover(score, page, raw, gray, labels, width, height);
+        score = BracketCrossingPhrase.append(score, page, raw, gray, labels, width, height);
         long area = (long) width * height;
         if (page < 0 || raw == null || gray == null || labels == null
                 || raw.length != area || gray.length != area || labels.length != area

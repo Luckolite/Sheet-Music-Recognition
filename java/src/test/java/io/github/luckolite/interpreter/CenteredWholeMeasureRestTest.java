@@ -58,6 +58,89 @@ public final class CenteredWholeMeasureRestTest {
         assertSame(notes, reconcile(notes, raster, raster).notes());
     }
 
+    @Test public void readsCenteredSilenceWhileTheOtherStaffPlays() {
+        byte[] printed = raster(200, true, true);
+        var result = reconcileGrand(List.of(ALIAS), List.of(), printed.clone(), printed);
+        assertEquals(List.of(ALIAS), result.notes());
+        assertEquals(1, result.rests().size());
+        var rest = result.rests().get(0);
+        assertTrue(rest.isFullMeasure());
+        assertEquals(1, rest.staffIndex());
+        assertEquals(2, rest.staffCount());
+        assertEquals(2.0, rest.resolvedDurationBeats(2), 0);
+    }
+
+    @Test public void silentBassRequiresBothPlanesAndAnEmptyLane() {
+        byte[] printed = raster(200, true, true);
+        assertTrue(reconcileGrand(List.of(), List.of(), printed, printed).rests().isEmpty());
+        assertTrue(reconcileGrand(List.of(ALIAS, LOWER), List.of(), printed, printed).rests().isEmpty());
+        assertTrue(reconcileGrand(List.of(ALIAS), List.of(), raster(200, true, false), printed).rests().isEmpty());
+        assertTrue(reconcileGrand(List.of(ALIAS), List.of(), printed, raster(200, false, true)).rests().isEmpty());
+        var quarter = new ScoreRestEvent(0, .3f, .65f, .01f, 1, 2, 1);
+        assertEquals(List.of(quarter), reconcileGrand(List.of(ALIAS), List.of(quarter), printed, printed).rests());
+    }
+
+    @Test public void provesNarrowWholeMeasureRestOnShadowedPaper() {
+        var score = narrowScore();
+        var result = recoverNarrow(score, narrowBar(255, true, true, true, false),
+                narrowBar(148, true, true, true, false));
+        assertEquals(1, result.rests().size());
+        var rest = result.rests().get(0);
+        assertTrue(rest.isFullMeasure());
+        assertEquals(6.0, rest.resolvedDurationBeats(6), 0);
+        assertEquals(score.notes(), result.notes());
+        assertEquals(score.clockContextSource(), result.clockContextSource());
+    }
+
+    @Test public void narrowRestNeedsThePlateAndBothBarlinesWithoutACompetingDot() {
+        byte[] prepared = narrowBar(255, true, true, true, false);
+        byte[] original = narrowBar(148, true, true, true, false);
+        var score = narrowScore();
+        assertSame(score, recoverNarrow(score, prepared, narrowBar(148, false, true, true, false)));
+        assertSame(score, recoverNarrow(score, narrowBar(255, true, false, true, false), original));
+        assertSame(score, recoverNarrow(score, narrowBar(255, true, true, false, false), original));
+        assertSame(score, recoverNarrow(score, prepared, narrowBar(148, true, true, true, true)));
+    }
+
+    private static ScorePageInterpretation narrowScore() {
+        var before = new MeasureRegion(80f / WIDTH, 236f / WIDTH, 48f / HEIGHT, 178f / HEIGHT, 0);
+        var bar = new MeasureRegion(236f / WIDTH, 324f / WIDTH, 48f / HEIGHT, 178f / HEIGHT, 0);
+        var rest = new ScoreRestEvent(1, .5f, (TOP + GAP + 4f) / HEIGHT, 9f / HEIGHT, 0, 1, 4);
+        var note = new ScoreNoteEvent(0, .5f, 5, 0, 1, TOP / (float) HEIGHT, false, 0, 0);
+        return new ScorePageInterpretation(List.of(before, bar), List.of(note), 1, List.of(),
+                List.of(), List.of(new ScoreMeterChange(0, 3, 2)), List.of(rest), List.of());
+    }
+
+    private static ScorePageInterpretation recoverNarrow(ScorePageInterpretation score,
+            byte[] prepared, byte[] original) {
+        return CenteredWholeMeasureRest.recover(score, prepared, original, WIDTH, HEIGHT);
+    }
+
+    private static byte[] narrowBar(int paper, boolean plate, boolean opening, boolean closing, boolean dot) {
+        byte[] image = new byte[WIDTH * HEIGHT];
+        Arrays.fill(image, (byte) paper);
+        for (int y = TOP; y <= BOTTOM; y += GAP)
+            Arrays.fill(image, y * WIDTH + 80, y * WIDTH + 410, (byte) 0);
+        for (int y = TOP; y <= BOTTOM; y++) {
+            if (opening) image[y * WIDTH + 236] = 0;
+            if (closing) image[y * WIDTH + 324] = 0;
+        }
+        if (plate)
+            for (int y = TOP + GAP; y <= TOP + GAP + 8; y++)
+                Arrays.fill(image, y * WIDTH + 270, y * WIDTH + 291, (byte) 0);
+        if (dot)
+            for (int y = TOP + GAP + 6; y <= TOP + GAP + 10; y++)
+                Arrays.fill(image, y * WIDTH + 300, y * WIDTH + 305, (byte) 0);
+        return image;
+    }
+
+    private static CenteredWholeMeasureRest.OwnedSilence reconcileGrand(List<ScoreNoteEvent> notes,
+            List<ScoreRestEvent> rests, byte[] prepared, byte[] original) {
+        var bass = new PlayingTechniqueDetector.Staff(200, 200 + 4 * GAP, GAP, 1, 2);
+        return CenteredWholeMeasureRest.reconcilePitchAliases(notes, rests, List.of(BAR),
+                List.of(UPPER, bass), prepared, original, WIDTH, HEIGHT);
+    }
+
     private static CenteredWholeMeasureRest.OwnedSilence reconcile(
             List<ScoreNoteEvent> notes, byte[] decoded, byte[] original) {
         return CenteredWholeMeasureRest.reconcilePitchAliases(notes, List.of(), List.of(BAR),

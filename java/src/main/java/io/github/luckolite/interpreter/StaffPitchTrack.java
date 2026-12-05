@@ -326,6 +326,11 @@ final class StaffPitchTrack {
         return completeRules(gray, width, height, lines, true, 225);
     }
 
+    static boolean completePrintedSlurRulesInRange(byte[] gray, int width, int height,
+            RawStaffLineDetector.StaffLines lines, int left, int right) {
+        return completeRules(gray, right - left, height, lines, true, 225, left, width);
+    }
+
     private static boolean completeRules(
             byte[] gray,
             int width,

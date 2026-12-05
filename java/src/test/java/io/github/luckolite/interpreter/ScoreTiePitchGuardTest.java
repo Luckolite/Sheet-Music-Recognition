@@ -130,4 +130,49 @@ public class ScoreTiePitchGuardTest {
                 NullPointerException.class,
                 () -> ScoreTiePitchGuard.apply(List.of(note(3, .2f, 1, true)), null));
     }
+
+    @Test
+    public void lowChordNoteCannotVetoAnOctaveShiftedTie() {
+        var upper = explicit(7, .8f, 7, false, ScoreNoteEvent.ACCIDENTAL_SHARP);
+        var lower = explicit(7, .8f, 0, false, ScoreNoteEvent.ACCIDENTAL_FLAT);
+        var after = explicit(8, .1f, 0, true, ScoreNoteEvent.ACCIDENTAL_SHARP)
+                .withOctaveShift(1);
+        var notes = List.of(upper, lower, after);
+        var keys = List.of(new ScoreKeyChange(0, 0));
+        assertEquals(notes, ScoreTiePitchGuard.apply(notes, keys));
+        assertEquals(notes, ScoreTiePitchGuard.recheckWithKeyContext(notes, keys));
+    }
+
+    @Test
+    public void contradictorySignAtTheSameSoundingRegisterStillClearsTheTie() {
+        var before = explicit(7, .8f, 7, false, ScoreNoteEvent.ACCIDENTAL_NATURAL);
+        var after = explicit(8, .1f, 0, true, ScoreNoteEvent.ACCIDENTAL_SHARP)
+                .withOctaveShift(1);
+        var notes = List.of(before, after);
+        assertFalse(ScoreTiePitchGuard.apply(notes, List.of()).get(1).tiedFromPrevious());
+        assertFalse(ScoreTiePitchGuard.recheckWithKeyContext(notes, List.of())
+                .get(1).tiedFromPrevious());
+    }
+
+    @Test
+    public void knownKeyDoesNotTieOrdinaryNoteToDifferentSoundingHarmonic() {
+        var first = note(4, .1f, 0, false);
+        var second = note(4, .3f, 0, true).withHarmonicSemitones(24);
+        var keys = List.of(new ScoreKeyChange(0, 0));
+        assertFalse(ScoreTiePitchGuard.apply(List.of(first, second), keys).get(1).tiedFromPrevious());
+        var matching = first.withHarmonicSemitones(24);
+        assertTrue(ScoreTiePitchGuard.apply(List.of(matching, second), keys).get(1).tiedFromPrevious());
+    }
+
+    @Test
+    public void unrelatedHarmonicAccidentalCannotVetoAValidOrdinaryTie() {
+        var first = explicit(4, .1f, 0, false, ScoreNoteEvent.ACCIDENTAL_SHARP);
+        var harmonic = explicit(4, .1f, 0, false, ScoreNoteEvent.ACCIDENTAL_FLAT)
+                .withHarmonicSemitones(24);
+        var second = explicit(4, .3f, 0, true, ScoreNoteEvent.ACCIDENTAL_SHARP);
+        var keys = List.of(new ScoreKeyChange(0, 0));
+        var score = List.of(first, harmonic, second);
+        assertEquals(score, ScoreTiePitchGuard.apply(score, keys));
+        assertEquals(score, ScoreTiePitchGuard.recheckWithKeyContext(score, keys));
+    }
 }

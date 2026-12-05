@@ -289,7 +289,12 @@ final class OpposedSixteenthVoice {
     }
 
     static EighthsOverSixteenths eighthsOverSixteenths(List<ScoreNoteEvent> upper) {
+        return eighthsOverSixteenths(upper, false);
+    }
+
+    static EighthsOverSixteenths eighthsOverSixteenths(List<ScoreNoteEvent> upper, boolean allowOneExtraBeam) {
         if (upper.size() != 12) return null;
+        int extra = 0;
         var eighths = new ArrayList<ScoreNoteEvent>(4);
         var sixteenths = new ArrayList<ScoreNoteEvent>(SLOTS);
         for (var note : upper) {
@@ -300,6 +305,8 @@ final class OpposedSixteenthVoice {
                     || (note.articulations() & NoteOrnament.GRACE) != 0
                     || NoteOrnament.tremoloBeams(note.articulations()) != 0) return null;
             if (note.beamCount() == 1 && note.stemDirection() == 1) eighths.add(note);
+            else if (allowOneExtraBeam && note.beamCount() == 2 && note.stemDirection() == 1 && ++extra == 1)
+                eighths.add(note);
             else if (note.beamCount() == 2 && note.stemDirection() <= 0) sixteenths.add(note);
             else return null;
         }
@@ -333,6 +340,30 @@ final class OpposedSixteenthVoice {
             return sum * .5f;
         }
 
+        Map<ScoreNoteEvent, Placement> downstemPlacements() {
+            return Map.of(opening, new Placement(0, .5), early, new Placement(0, .25),
+                    following, new Placement(.25, .25), high, new Placement(.5, 1),
+                    low, new Placement(.5, 1), closing, new Placement(1.5, .5));
+        }
+
+        boolean printedDownstemEnding(MeasureRegion bar, byte[] source, int width, int height, float gap) {
+            var openingStem = sourceStem(opening, bar, source, width, height, gap, 1);
+            var upper = sourceStem(high, bar, source, width, height, gap, -1);
+            var lower = sourceStem(low, bar, source, width, height, gap, -1);
+            float closeX = (bar.left() + closing.positionInMeasure() * (bar.right() - bar.left())) * width;
+            if (openingStem == null || upper == null || lower == null
+                    || Math.abs(upper.x() - lower.x()) > .12f * gap
+                    || Math.abs(upper.endY() - lower.endY()) > .15f * gap
+                    || !OmrScoreInterpreter.printedUpFlag(source, width, height, openingStem, gap)
+                    || !DownFlagBranchOwnership.provesDownFlag(source, width, height,
+                            new NoteSlideDetector.Head(closeX, closing.pageY() * height, gap, 0,
+                                    closing.measureIndex()))) return false;
+            var pair = new PairedTremoloInk.Stem[] {
+                    sourceStem(early, bar, source, width, height, gap, -1),
+                    sourceStem(following, bar, source, width, height, gap, -1)};
+            return doubleRails(source, width, height, gap, -1, pair, 0, 1, 1.25f, .46f, 145, .28f);
+        }
+
         boolean printed(MeasureRegion bar, byte[] source, int width, int height, float gap) {
             var first = sourceStem(opening, bar, source, width, height, gap, 1);
             var last = sourceStem(closing, bar, source, width, height, gap, 1);
@@ -351,6 +382,10 @@ final class OpposedSixteenthVoice {
     }
 
     static EighthAroundQuarter eighthAroundQuarter(List<ScoreNoteEvent> upper) {
+        return eighthAroundQuarter(upper, 1);
+    }
+
+    static EighthAroundQuarter eighthAroundQuarter(List<ScoreNoteEvent> upper, int direction) {
         if (upper.size() != 6) return null;
         for (var n : upper)
             if (n.staffCount() != 2 || n.staffIndex() != 0 || n.kind() != ScoreNoteEvent.Kind.PITCHED
@@ -375,11 +410,12 @@ final class OpposedSixteenthVoice {
                 || x2 - x0 < .09f || x2 - x0 > .18f
                 || high.beamCount() != 0 || low.beamCount() != 0
                 || high.unbeamedDurationBeats() != 1 || low.unbeamedDurationBeats() != 1
-                || high.stemDirection() != 1 || low.stemDirection() != 1
+                || high.stemDirection() != direction || low.stemDirection() != direction
                 || high.staffStep() - low.staffStep() < 2
                 || Math.abs(x3 - low.positionInMeasure()) > COLUMN || x3 - x2 < .06f || x3 - x2 > .15f
-                || closing.beamCount() != 1 || closing.stemDirection() != 1
-                || closing.staffStep() != low.staffStep() || x4 - x3 < .29f || x4 - x3 > .50f
+                || closing.beamCount() != 1 || closing.stemDirection() != direction
+                || closing.staffStep() != low.staffStep() || x4 - x3 < .29f
+                || x4 - x3 > (direction < 0 ? .55f : .50f)
                 || x4 < .67f || x4 > .90f) return null;
         return new EighthAroundQuarter(opening, early, following, high, low, closing);
     }
@@ -423,13 +459,18 @@ final class OpposedSixteenthVoice {
 
     static boolean doubleRails(byte[] gray, int width, int height, float gap, int direction,
             PairedTremoloInk.Stem[] stems, int start, int end, float spacing, float slope, int cutoff) {
+        return doubleRails(gray, width, height, gap, direction, stems, start, end, spacing, slope, cutoff, .42f);
+    }
+
+    private static boolean doubleRails(byte[] gray, int width, int height, float gap, int direction,
+            PairedTremoloInk.Stem[] stems, int start, int end, float spacing, float slope, int cutoff, float shaftInset) {
         var first = stems[start];
         var last = stems[end];
         if (first == null || last == null || last.x() - first.x() < spacing * gap
                 || Math.abs(last.endY() - first.endY()) > slope * (last.x() - first.x())) return false;
         int[] dark = new int[23];
         int samples = 0;
-        int skip = Math.round(gap * .42f);
+        int skip = Math.round(gap * shaftInset);
         for (int i = start + 1; i < end; i++) {
             var knot = stems[i];
             if (knot == null || Math.abs(knot.endY() - railY(first, last, knot.x())) > gap * .4f) return false;

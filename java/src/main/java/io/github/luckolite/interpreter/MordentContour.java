@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
-/** Supplemental evidence for a compact unslashed two-cycle ornament. */
+/** Supplemental geometry for unbarred mordents. */
 final class MordentContour {
     static boolean matches(byte[] gray, int width, PortableNoteOrnaments.Bounds b) {
         if (gray == null
@@ -65,6 +65,59 @@ final class MordentContour {
         }
         return true;
     }
+
+    /** An unbarred long mordent has three similar lobes joined by one zigzag. */
+    static boolean longMatches(byte[] gray, int width, PortableNoteOrnaments.Bounds b) {
+        if (gray == null || width < 1 || b == null || b.left < 0 || b.top < 0
+                || b.right > width || b.bottom > gray.length / width
+                || b.width() < 21 || b.height() < 8
+                || b.width() < b.height() * 2.18 || b.width() > b.height() * 3.35) return false;
+        int w = b.width(), h = b.height();
+        var center = new double[w];
+        for (int x = 0; x < w; x++) {
+            int mass = 0, moment = 0, first = -1, last = -1;
+            for (int y = 0, at = b.top * width + b.left + x; y < h; y++, at += width) {
+                int ink = 165 - (gray[at] & 255);
+                if (ink <= 0) continue;
+                if (first < 0) first = y;
+                else if (y != last + 1) return false;
+                last = y;
+                mass += ink;
+                moment += ink * y;
+            }
+            if (mass == 0 || (x >= w * .33 && x <= w * .67 && last - first + 1 >= h * .93))
+                return false;
+            center[x] = moment / (double) mass;
+        }
+        int a = extremum(center, .08, .21, false);
+        int b1 = extremum(center, .22, .35, true);
+        int c = extremum(center, .36, .49, false);
+        int d = extremum(center, .50, .63, true);
+        int e = extremum(center, .64, .77, false);
+        int f = extremum(center, .78, .91, true);
+        if (spread(center[a], center[c], center[e]) > h * .14
+                || spread(center[b1], center[d], center[f]) > h * .14) return false;
+        if (center[0] - center[a] < h * .15 || center[f] - center[w - 1] < h * .13) return false;
+        double travel = 0;
+        var extrema = new int[] {a, b1, c, d, e, f};
+        for (int i = 1; i < extrema.length; i++) {
+            int before = extrema[i - 1], after = extrema[i];
+            double amplitude = Math.abs(center[after] - center[before]);
+            if (after - before < w * .08 || after - before > w * .22
+                    || amplitude < h * .16 || amplitude > h * .44) return false;
+            travel += amplitude;
+        }
+        if (center[a] >= center[b1] || center[c] >= Math.min(center[b1], center[d])
+                || center[e] >= Math.min(center[d], center[f])) return false;
+        double variation = 0;
+        for (int x = a + 1; x <= f; x++) variation += Math.abs(center[x] - center[x - 1]);
+        return variation <= travel * 1.15;
+    }
+
+    private static double spread(double a, double b, double c) {
+        return Math.max(a, Math.max(b, c)) - Math.min(a, Math.min(b, c));
+    }
+
 
     private static int extremum(double[] values, double from, double to, boolean maximum) {
         int first = (int) Math.ceil(from * (values.length - 1));

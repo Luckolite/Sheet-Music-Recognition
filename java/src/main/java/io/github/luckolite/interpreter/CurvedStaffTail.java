@@ -95,6 +95,98 @@ final class CurvedStaffTail {
         return null;
     }
 
+    /** Rejoin a clipped ending when the two lowest rails run into the final beam. */
+    static int closingBarAfterBeamedTail(byte[] labels, byte[] gray, int width, int height,
+            int right, float bottom, float gap) {
+        if (labels == null || gray == null || labels.length != (long) width * height
+                || gray.length != labels.length || gap < 8 || gap > 32 || !Float.isFinite(bottom)
+                || right < gap * 6 || right >= width - gap * 5) return right;
+        int close = closeBeamedTail(labels, gray, width, height, right, bottom, gap, false);
+        if (close != right) return Math.max(right, close);
+        // A curled margin can move even the closing stroke nearly two staff gaps down.
+        return Math.max(right, closeBeamedTail(labels, gray, width, height, right, bottom, gap, true));
+    }
+
+    private static int closeBeamedTail(byte[] labels, byte[] gray, int width, int height,
+            int right, float bottom, float gap, boolean extended) {
+        int first = Math.round(right + gap * 2);
+        int last = Math.min(width - Math.round(gap * 2), Math.round(right + gap * (extended ? 11 : 9)));
+        int from = Math.max(0, Math.round(bottom - gap * 5.5f));
+        int to = Math.min(height - 1, Math.round(bottom + gap * (extended ? 2.45f : 1.6f)));
+        int found = right, strongest = 0;
+        for (int x = first; x <= last; x++) {
+            int semanticStem = 0;
+            for (int y = from; y <= to; y++)
+                if (labels[y * width + x] == OmrMeasurePostProcessor.STEM_OR_REST) semanticStem++;
+            if (semanticStem < gap * 3.25f || !hasClosedShoulder(gray, width, height, right, x, bottom, gap, extended))
+                continue;
+            if (found != right && x - found > gap * .45f) return -1;
+            if (semanticStem > strongest) {
+                strongest = semanticStem;
+                found = x;
+            }
+        }
+        return found;
+    }
+
+    private static boolean hasClosedShoulder(byte[] gray, int w, int h, int start, int bar,
+            float bottom, float gap, boolean extended) {
+        int near = bar - Math.round(gap * .8f), far = bar - Math.round(gap * 2.05f);
+        int outside = bar + Math.round(gap * .85f);
+        int firstPhase = extended && bar <= Math.round(start + gap * 9)
+                ? (int) Math.floor(bottom + gap * 1.55f) + 1
+                : Math.round(bottom - gap * .42f);
+        for (float scale : new float[] {.96f, 1, 1.04f, 1.08f}) {
+            float spacing = gap * scale;
+            for (int y = firstPhase; y <= bottom + gap * (extended ? 2.4f : 1.55f); y++) {
+                if (!closingRule(gray, w, h, bar, y, spacing)
+                        || shoulderRules(gray, w, h, outside, y, spacing, 0) > 1) continue;
+                for (float slope : new float[] {0, .04f, -.04f, .08f, -.08f, .12f, -.12f}) {
+                    if (shoulderRules(gray, w, h, near, y + slope * (near - bar), spacing, 0) != 5
+                            || shoulderRules(gray, w, h, far, y + slope * (far - bar), spacing, 0) != 5)
+                        continue;
+                    int strong = 0, samples = 0;
+                    for (int x = start; x < far; x += Math.max(3, Math.round(spacing * .35f))) {
+                        if (shoulderRules(gray, w, h, x, y + slope * (x - bar), spacing, 2) >= 2) strong++;
+                        samples++;
+                    }
+                    if (samples >= 4 && strong >= samples * .8f
+                            && (!extended || clearBeamedSpan(gray, w, h, start, far, bar, y, spacing, slope)))
+                        return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean clearBeamedSpan(byte[] gray, int width, int height,
+            int start, int end, int bar, float bottom, float gap, float slope) {
+        for (int x = start; x < end; x++)
+            if (closingRule(gray, width, height, x, bottom + slope * (x - bar), gap))
+                return false;
+        return true;
+    }
+
+    private static int shoulderRules(byte[] gray, int w, int h, int x, float bottom, float gap, int firstLine) {
+        int found = 0, flank = Math.max(2, Math.round(gap * .32f));
+        for (int line = firstLine; line < 5; line++) {
+            int row = Math.round(bottom - line * gap), best = 0;
+            if (row - flank - 1 < 0 || row + flank + 1 >= h) continue;
+            for (int dy = -1; dy <= 1; dy++) {
+                int contrast = 0, y = row + dy;
+                for (int dx = -2; dx <= 2; dx++) {
+                    int pixel = y * w + x + dx, ink = gray[pixel] & 255;
+                    if (ink <= 180)
+                        contrast += Math.max(0, Math.min(
+                                gray[pixel - flank * w] & 255, gray[pixel + flank * w] & 255) - ink);
+                }
+                best = Math.max(best, contrast);
+            }
+            if (best >= 60) found++;
+        }
+        return found;
+    }
+
     private static float rules(
             byte[] gray, int w, int h, int x, float bottom, float gap, int allowedMisses) {
         int count = 0, total = 0, flank = Math.max(2, Math.round(gap * .32f));

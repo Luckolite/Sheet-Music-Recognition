@@ -28,6 +28,8 @@ final class WrittenTwoBeatSpans {
                 bars.get(note.measureIndex()).add(note);
         var restBars = new BitSet(spans.length);
         var correctedBassBars = new BitSet(spans.length);
+        var correctedBeams = new java.util.IdentityHashMap<ScoreNoteEvent, ScoreNoteEvent>();
+        var crossingHeads = new java.util.IdentityHashMap<ScoreNoteEvent, ScoreNoteEvent>();
         var openingRests = new java.util.LinkedHashMap<Integer, OpeningRestAndBeamPair.Repair>();
         for (var rest : score.rests()) restBars.set(rest.measureIndex());
 
@@ -62,8 +64,27 @@ final class WrittenTwoBeatSpans {
                 if (spans[bar] != 4) continue;
                 boolean proved;
                 if (restBars.get(bar)) {
-                    proved = eighthAndRestsUnderSixteenths(score, bars.get(bar), bar, start, end,
+                    var rhythm = silentBassOverlappingVoices(score, bars.get(bar), bar, start, end,
                             gray, source, width, height);
+                    proved = rhythm != null;
+                    if (rhythm != null) {
+                        for (var note : rhythm.eighths())
+                            if (note.beamCount() == 2) correctedBeams.put(note, note.withBeamAndStem(1, 1));
+                    }
+                    if (!proved) {
+                        var quartets = opposedQuartetsOverMeasureRest(score, bars.get(bar), bar, start, end,
+                                gray, source, width, height);
+                        proved = !quartets.isEmpty();
+                        for (int i = 0; i < quartets.size(); i++) {
+                            var note = quartets.get(i);
+                            if (note.beamCount() == 1)
+                                correctedBeams.put(note, note.withBeamAndStem(2, i < 4 ? 1 : -1));
+                        }
+                    }
+                    if (!proved) proved = opposedEighthRestTriplet(score, bars.get(bar), bar, start, end,
+                            gray, source, width, height)
+                            || eighthAndRestsUnderSixteenths(score, bars.get(bar), bar, start, end,
+                                    gray, source, width, height);
                     if (!proved && opposedOpeningBeforeQuarter(score, bars.get(bar), bar, start, end,
                             gray, source, width, height)) {
                         correctedBassBars.set(bar);
@@ -73,7 +94,38 @@ final class WrittenTwoBeatSpans {
                     proved = opposedEighthPairsBar(regions, bars.get(bar), bar, start, end,
                             gray, source, width, height)
                             || pairedSixteenthQuartets(regions, bars.get(bar), bar, start, end,
+                                    gray, source, width, height)
+                            || OpeningDyadQuartets.proves(regions, bars.get(bar), bar, start, end,
+                                    gray, source, width, height)
+                            || graceEighthsAroundQuarterOverBassQuartets(regions, bars.get(bar), bar,
+                                    start, end, gray, source, width, height)
+                            || quartetAndEighthPair(regions, bars.get(bar), bar, start, end,
+                                    gray, source, width, height)
+                            || splitUpperDupleOverBassQuartets(regions, bars.get(bar), bar, start, end,
+                                    gray, source, width, height)
+                            || mixedStemQuartetsOverEighthQuarterEighth(regions, bars.get(bar), bar, start, end,
                                     gray, source, width, height);
+                }
+                if (!proved && !restBars.get(bar)) {
+                    var notes = bars.get(bar);
+                    var missing = missingCrossingHead(notes, regions.get(bar), gray, source, width, height);
+                    if (missing != null) {
+                        notes = new ArrayList<>(notes);
+                        notes.add(missing.head());
+                    }
+                    var repairs = crossingSixteenthPairs(regions, notes, bar, start, end,
+                            gray, source, width, height);
+                    proved = repairs != null;
+                    if (proved) {
+                        correctedBeams.putAll(repairs);
+                        if (missing != null) crossingHeads.put(missing.mate(), missing.head());
+                    }
+                }
+                if (!proved && bar == start && !restBars.get(bar)) {
+                    var repairs = bracedOpeningQuartets(regions, bars.get(bar), bar, start, end,
+                            gray, source, width, height);
+                    proved = !repairs.isEmpty();
+                    correctedBeams.putAll(repairs);
                 }
                 if (!proved) {
                     var repair = OpeningRestAndBeamPair.prove(score, bars.get(bar), bar, start, end,
@@ -87,13 +139,285 @@ final class WrittenTwoBeatSpans {
             }
             start = end;
         }
-        return OpeningRestAndBeamPair.restore(OpposedRestLedDuple.restoreBass(score, correctedBassBars), openingRests);
+        var result = OpeningRestAndBeamPair.restore(OpposedRestLedDuple.restoreBass(score, correctedBassBars), openingRests);
+        if (correctedBeams.isEmpty() && crossingHeads.isEmpty()) return result;
+        var repairedNotes = new ArrayList<ScoreNoteEvent>(result.notes().size() + crossingHeads.size());
+        var sourceOwners = new ArrayList<Integer>(result.notes().size() + crossingHeads.size());
+        for (int i = 0; i < result.notes().size(); i++) {
+            var note = result.notes().get(i);
+            repairedNotes.add(correctedBeams.getOrDefault(note, note));
+            sourceOwners.add(i);
+            var head = crossingHeads.get(note);
+            if (head != null) {
+                repairedNotes.add(head);
+                sourceOwners.add(-1);
+            }
+        }
+        return result.withNotes(repairedNotes, sourceOwners);
+    }
+
+    private record CrossingInsertion(ScoreNoteEvent mate, ScoreNoteEvent head) {}
+
+    /** A detached model label can hide one upper head where a beam descends to the bass staff. */
+    private static CrossingInsertion missingCrossingHead(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() != 15) return null;
+        var sorted = notes.stream().sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        for (int k : new int[] {2, 10}) {
+            var mate = sorted.get(k);
+            float slot = mate.positionInMeasure();
+            float pair = ScoreNoteTiming.CROSS_STAFF_SIXTEENTH_PAIR;
+            if (slot - sorted.get(k - 1).positionInMeasure() <= pair
+                    || sorted.get(k + 1).positionInMeasure() - slot <= pair
+                    || mate.staffIndex() != 1 || !crossingSixteenthCandidate(mate, false, -1)) continue;
+            int j = k == 2 ? 9 : 2;
+            var a = sorted.get(j);
+            var b = sorted.get(j + 1);
+            var high = a.pageY() < b.pageY() ? a : b;
+            var low = high == a ? b : a;
+            if (b.positionInMeasure() - a.positionInMeasure() > pair
+                    || high.staffIndex() != 1 || low.staffIndex() != 1
+                    || high.staffStep() != mate.staffStep() + 2 || low.staffStep() != mate.staffStep()
+                    || high.clefBottomDiatonic() != mate.clefBottomDiatonic()
+                    || low.clefBottomDiatonic() != mate.clefBottomDiatonic()
+                    || high.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                    || !crossingSixteenthCandidate(high, true, 1)
+                    || !crossingSixteenthCandidate(low, true, -1)) continue;
+            float gap = (low.pageY() - high.pageY()) * height;
+            if (gap < 9 || gap > 48) continue;
+            float x = (bar.left() + slot * (bar.right() - bar.left())) * width;
+            float y = mate.pageY() * height - gap;
+            if (!crossingHeadInk(gray, width, height, x, y, gap)
+                    || !crossingHeadInk(source, width, height, x, y, gap)) continue;
+            var head = new ScoreNoteEvent(mate.measureIndex(), slot, high.staffStep(),
+                    mate.staffIndex(), mate.staffCount(), y / height, false, 0, 2,
+                    ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 0f, 1, 0f, 0, mate.clefBottomDiatonic(),
+                    true, 0f, false, 0, 0, 1, 1, ScoreNoteEvent.Kind.PITCHED, ScoreNoteEvent.VisualSize.FULL);
+            return new CrossingInsertion(mate, head);
+        }
+        return null;
+    }
+
+    private static boolean crossingHeadInk(byte[] ink, int width, int height, float x, float y, float gap) {
+        int cx = Math.round(x), cy = Math.round(y), flank = Math.round(gap * .86f);
+        int margin = Math.max(2, Math.round(gap * .15f));
+        if (cx - flank < 0 || cx + flank >= width || cy - margin < 0 || cy + margin >= height
+                || !ArtificialHarmonics.filledQuarterCore(ink, width, height, x, y, gap)) return false;
+        int clear = 0;
+        for (int row = cy - margin; row <= cy + margin; row++) {
+            if ((ink[row * width + cx - flank] & 255) >= 170
+                    && (ink[row * width + cx + flank] & 255) >= 170) clear++;
+        }
+        return clear >= 2 * margin - 1;
+    }
+
+    private static java.util.Map<ScoreNoteEvent, ScoreNoteEvent> crossingSixteenthPairs(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() != 16 || measure == rowStart || measure + 1 == rowEnd) return null;
+        var bar = regions.get(measure);
+        if (bar.cadenceQuarterBeats() != 0) return null;
+        var sorted = notes.stream().sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        var upper = new ArrayList<ScoreNoteEvent>(8);
+        var lower = new ArrayList<ScoreNoteEvent>(8);
+        float previous = 0;
+        for (int i = 0; i < 8; i++) {
+            var first = sorted.get(i * 2);
+            var second = sorted.get(i * 2 + 1);
+            float axis = (first.positionInMeasure() + second.positionInMeasure()) * .5f;
+            if (second.positionInMeasure() - first.positionInMeasure() > ScoreNoteTiming.CROSS_STAFF_SIXTEENTH_PAIR
+                    || i == 0 && axis > .22f || i == 7 && axis < .87f
+                    || i != 0 && (axis - previous < .065f || axis - previous > .22f))
+                return null;
+            previous = axis;
+            var high = first.pageY() < second.pageY() ? first : second;
+            var low = high == first ? second : first;
+            boolean crossing = i % 4 == 1;
+            if (high.staffIndex() != (crossing ? 1 : 0) || low.staffIndex() != 1
+                    || crossing && high.staffStep() - low.staffStep() != 2
+                    || !crossingSixteenthCandidate(high, crossing, 1)
+                    || low.crossStaffBeam() || !crossingSixteenthCandidate(low, crossing, -1)) return null;
+            upper.add(high);
+            lower.add(low);
+        }
+        float gap = ShortSixteenthMeasure.sourceMixedStaffQuartets(upper, bar, source, width, height, true);
+        if (gap == 0 || ShortSixteenthMeasure.sourceMixedStaffQuartets(upper, bar, gray, width, height, true) == 0
+                || ShortSixteenthMeasure.sourceMixedStaffQuartets(lower, bar, source, width, height, false) == 0
+                || ShortSixteenthMeasure.sourceMixedStaffQuartets(lower, bar, gray, width, height, false) == 0)
+            return null;
+        float left = (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)
+                || !contrastedDivider(bar, left, source, width, height, gap)
+                || !contrastedDivider(bar, left, gray, width, height, gap)
+                || !contrastedDivider(bar, right, source, width, height, gap)
+                || !contrastedDivider(bar, right, gray, width, height, gap)) return null;
+        var result = new java.util.IdentityHashMap<ScoreNoteEvent, ScoreNoteEvent>();
+        for (int i = 0; i < 8; i++) {
+            var high = upper.get(i);
+            var low = lower.get(i);
+            var corrected = high.withBeamDotsAndStem(2, 0, 1, 0);
+            if (i % 4 == 1) corrected = corrected.withCrossStaffBeam();
+            if (!corrected.equals(high)) result.put(high, corrected);
+            var correctedLow = low.withBeamDotsAndStem(2, 0, -1, 0);
+            if (!correctedLow.equals(low)) result.put(low, correctedLow);
+        }
+        return result;
+    }
+
+    private static boolean crossingSixteenthCandidate(ScoreNoteEvent n, boolean crossing, int direction) {
+        return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
+                && n.visualSize() == ScoreNoteEvent.VisualSize.FULL && n.tupletDivisor() == 1
+                && n.augmentationDots() == 0 && n.leadingRestBeats() == 0 && n.followingRestBeats() == 0
+                && !n.tiedFromPrevious() && n.boundaryTies() == 0
+                && (n.articulations() & NoteOrnament.GRACE) == 0
+                && (!n.crossStaffBeam() || crossing) && (n.stemDirection() == 0 || n.stemDirection() == direction)
+                && (crossing ? n.beamCount() <= 2 && n.unbeamedDurationBeats() <= 1
+                        : n.beamCount() >= 1 && n.beamCount() <= 3 && n.unbeamedDurationBeats() == 0);
+    }
+
+    private static OpposedSixteenthVoice.EighthsOverSixteenths silentBassOverlappingVoices(
+            ScorePageInterpretation score, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() != 12) return null;
+        var rests = score.rests().stream().filter(r -> r.measureIndex() == measure).toList();
+        if (rests.size() != 1) return null;
+        var rest = rests.get(0);
+        if (!rest.isFullMeasure() || rest.staffIndex() != 1 || rest.staffCount() != 2) return null;
+        var rhythm = OpposedSixteenthVoice.eighthsOverSixteenths(lane(notes, 0), true);
+        if (rhythm == null) return null;
+        var regions = score.measures();
+        var bar = regions.get(measure);
+        if (bar.cadenceQuarterBeats() != 0) return null;
+        float gap = (bar.bottom() - bar.top()) * height / 18;
+        float railGap = rhythm.gap(height);
+        if (gap < 9 || gap > 26 || railGap < .8f * gap || railGap > 1.26f * gap) return null;
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)
+                || !contrastedDivider(bar, right, source, width, height, gap)) return null;
+        float[] rawBass = CenteredWholeMeasureRest.printedPlateFrame(rest, bar, source, width, height, gap);
+        float[] preparedBass = CenteredWholeMeasureRest.printedPlateFrame(rest, bar, gray, width, height, gap);
+        if (rawBass == null || preparedBass == null || Math.abs(rawBass[0] - preparedBass[0]) > .18f * gap
+                || Math.abs(rawBass[1] - preparedBass[1]) > .10f * gap) return null;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)) {
+            if (measure != rowStart
+                    || !bracedVoiceOpening(rhythm, bar, gray, width, height, gap, preparedBass)
+                    || !bracedVoiceOpening(rhythm, bar, source, width, height, gap, rawBass)) return null;
+        }
+        return rhythm.printedRails(bar, source, width, height, railGap)
+                && rhythm.printedRails(bar, gray, width, height, railGap) ? rhythm : null;
+    }
+
+    /** Two complete upper quartets determine the duration of a silent lower staff. */
+    private static List<ScoreNoteEvent> opposedQuartetsOverMeasureRest(
+            ScorePageInterpretation score, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() != 8) return List.of();
+        var rests = score.rests().stream().filter(r -> r.measureIndex() == measure).toList();
+        if (rests.size() != 1) return List.of();
+        var rest = rests.get(0);
+        if (!rest.isFullMeasure() || rest.staffCount() != 2 || rest.staffIndex() != 1) return List.of();
+        var upper = lane(notes, 0);
+        if (upper.size() != 8) return List.of();
+        float first = upper.get(0).positionInMeasure(), last = upper.get(7).positionInMeasure();
+        float pulse = (last - first) / 7;
+        if (first > .18f || last < .86f || pulse < .095f || pulse > .147f) return List.of();
+        int missingRails = 0;
+        for (int i = 0; i < upper.size(); i++) {
+            var note = upper.get(i);
+            int stem = i < 4 ? 1 : -1;
+            if (!ordinary(note) || note.unbeamedDurationBeats() != 0
+                    || note.augmentationDots() != 0 || note.tiedFromPrevious()
+                    || note.stemDirection() != 0 && note.stemDirection() != stem) return List.of();
+            if (note.beamCount() == 1) {
+                if (i % 4 == 0 || i % 4 == 3 || ++missingRails > 1) return List.of();
+            } else if (note.beamCount() != 2) return List.of();
+            if (i > 0) {
+                float spacing = note.positionInMeasure() - upper.get(i - 1).positionInMeasure();
+                if (spacing < pulse * .65f || spacing > pulse * 1.55f) return List.of();
+            }
+        }
+        var regions = score.measures();
+        var bar = regions.get(measure);
+        if (bar.cadenceQuarterBeats() != 0) return List.of();
+        float expectedGap = (bar.bottom() - bar.top()) * height / 18;
+        if (expectedGap < 9 || expectedGap > 26) return List.of();
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)
+                || !contrastedDivider(bar, left, source, width, height, expectedGap)
+                || !contrastedDivider(bar, right, source, width, height, expectedGap)) return List.of();
+        float[] rawBass = CenteredWholeMeasureRest.printedPlateFrame(rest, bar, source, width, height, expectedGap);
+        float[] preparedBass = CenteredWholeMeasureRest.printedPlateFrame(rest, bar, gray, width, height, expectedGap);
+        if (rawBass == null || preparedBass == null || Math.abs(rawBass[0] - preparedBass[0]) > .18f * expectedGap
+                || Math.abs(rawBass[1] - preparedBass[1]) > .10f * expectedGap) return List.of();
+        float rawGap = ShortSixteenthMeasure.sourceUpThenDownQuartets(upper, bar, source, width, height);
+        float preparedGap = ShortSixteenthMeasure.sourceUpThenDownQuartets(upper, bar, gray, width, height);
+        return rawGap >= .8f * expectedGap && rawGap <= 1.26f * expectedGap
+                && Math.abs(rawGap - preparedGap) <= .12f * rawGap ? upper : List.of();
+    }
+
+    /** The first music boundary can sit after the clef and key inside the joined staff opening. */
+    private static boolean bracedVoiceOpening(OpposedSixteenthVoice.EighthsOverSixteenths rhythm,
+            MeasureRegion bar, byte[] ink, int width, int height, float gap, float[] lower) {
+        var first = rhythm.sixteenths().get(0);
+        float x = bar.left() * width;
+        float upperHint = first.pageY() * height + first.staffStep() * gap * .5f;
+        float[] upper = PrintedDirectionStaff.printedRules(ink, width, height, x, upperHint, gap);
+        return upper != null && Math.abs(upper[1] - lower[1]) <= .12f * gap
+                && GrandStaffDynamics.braceBesideOpeningRule(ink, width, height,
+                        Math.round(bar.left() * width), upper[0] - 4 * upper[1], lower[0],
+                        (upper[1] + lower[1]) * .5f);
     }
 
     /** Two independently beamed, aligned voices close only when both full staves prove the same span. */
     static boolean pairedSixteenthQuartets(List<MeasureRegion> regions, List<ScoreNoteEvent> notes,
             int measure, int rowStart, int rowEnd, byte[] gray, byte[] source, int width, int height) {
+        return pairedSixteenthQuartets(regions, notes, measure, rowStart, rowEnd, gray, source, width, height, false);
+    }
+
+    private static java.util.Map<ScoreNoteEvent, ScoreNoteEvent> bracedOpeningQuartets(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() != 16) return java.util.Map.of();
+        var replaced = new java.util.IdentityHashMap<ScoreNoteEvent, ScoreNoteEvent>();
+        var normalized = new ArrayList<ScoreNoteEvent>(16);
+        int changedStaves = 0;
+        for (var note : notes) {
+            if (note.stemDirection() < 0 || note.staffIndex() < 0 || note.staffIndex() > 1
+                    || note.unbeamedDurationBeats() != 0) return java.util.Map.of();
+            if (note.beamCount() == 2) {
+                normalized.add(note);
+                continue;
+            }
+            int staff = 1 << note.staffIndex();
+            if (note.beamCount() < 1 || note.beamCount() > 3 || (changedStaves & staff) != 0)
+                return java.util.Map.of();
+            changedStaves |= staff;
+            var repair = note.withBeamAndStem(2, note.stemDirection());
+            replaced.put(note, repair);
+            normalized.add(repair);
+        }
+        return !replaced.isEmpty() && pairedSixteenthQuartets(regions, normalized, measure, rowStart, rowEnd,
+                gray, source, width, height, true) ? replaced : java.util.Map.of();
+    }
+
+    private static boolean pairedSixteenthQuartets(List<MeasureRegion> regions, List<ScoreNoteEvent> notes,
+            int measure, int rowStart, int rowEnd, byte[] gray, byte[] source, int width, int height,
+            boolean shiftedOpening) {
         var bar = regions.get(measure);
+        ScoreNoteEvent grace = null;
+        if (notes.size() == 17) {
+            var upperWithGrace = lane(notes, 0);
+            if (upperWithGrace.size() != 9) return false;
+            grace = upperWithGrace.get(0);
+            if (!openingGrace(grace, upperWithGrace.get(1))) return false;
+            var openingGrace = grace;
+            notes = notes.stream().filter(n -> n != openingGrace).toList();
+        }
         if (notes.size() != 16 || bar.cadenceQuarterBeats() != 0 || notes.stream().anyMatch(n -> !ordinary(n)
                 || n.beamCount() != 2 || n.augmentationDots() != 0 || n.tiedFromPrevious()))
             return false;
@@ -118,18 +442,366 @@ final class WrittenTwoBeatSpans {
         }
         float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
         float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
-        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
-                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)) return false;
-        float gap = provedQuartets(upper, bar, source, width, height);
-        if (gap == 0 || !contrastedDivider(bar, left, source, width, height, gap)
-                || !contrastedDivider(bar, right, source, width, height, gap)
-                || provedQuartets(lower, bar, source, width, height) == 0) return false;
+        if (!WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)
+                || !shiftedOpening && !WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height))
+            return false;
+        float gap = shiftedOpening ? exactBracedQuartets(upper, lower, bar, source, width, height)
+                : provedQuartets(upper, bar, source, width, height);
+        if (gap == 0 || !shiftedOpening && !contrastedDivider(bar, left, source, width, height, gap)
+                || !(contrastedDivider(bar, right, source, width, height, gap)
+                        || grace != null && contrastedDivider(bar, right, gray, width, height, gap)))
+            return false;
+        if (shiftedOpening) {
+            float preparedGap = exactBracedQuartets(upper, lower, bar, gray, width, height);
+            if (Math.abs(preparedGap - gap) > .12f * gap) return false;
+        } else if (grace == null) {
+            if (provedQuartets(lower, bar, source, width, height) == 0) return false;
+        } else {
+            if (upper.stream().anyMatch(n -> n.stemDirection() != -1)
+                    || lower.stream().anyMatch(n -> n.stemDirection() != 1)
+                    || provedQuartets(upper, bar, gray, width, height) == 0) return false;
+            float bassGap = ShortSixteenthMeasure.sourceSteepUpwardQuartets(lower, bar, source, width, height);
+            float otherBassGap = ShortSixteenthMeasure.sourceSteepUpwardQuartets(lower, bar, gray, width, height);
+            if (bassGap < .85f * gap || bassGap > 1.15f * gap
+                    || Math.abs(bassGap - otherBassGap) > .12f * gap
+                    || !printedOpeningGrace(grace, bar, gray, source, width, height, gap)) return false;
+        }
         if (widened < 0) return true;
         var note = upper.get(widened);
         float previousX = (bar.left() + widthOf(bar) * upper.get(widened - 1).positionInMeasure()) * width;
         float x = (bar.left() + widthOf(bar) * note.positionInMeasure()) * width;
         return AccidentalSlurSpines.confirmsPrintedSharp(gray, source, width, height,
                 previousX, x, note.pageY() * height, gap);
+    }
+
+    private static float exactBracedQuartets(List<ScoreNoteEvent> upper, List<ScoreNoteEvent> lower,
+            MeasureRegion bar, byte[] ink, int width, int height) {
+        float gap = ShortSixteenthMeasure.sourceExactUpwardQuartets(upper, bar, ink, width, height);
+        if (gap == 0) return 0;
+        float lowerGap = ShortSixteenthMeasure.sourceExactUpwardQuartets(lower, bar, ink, width, height);
+        return Math.abs(lowerGap - gap) <= .12f * gap
+                && printedGrandStaffOpening(upper.get(0), lower.get(0), bar, ink, width, height, gap, true) ? gap : 0;
+    }
+
+    private static boolean openingGrace(ScoreNoteEvent grace, ScoreNoteEvent principal) {
+        float interval = principal.positionInMeasure() - grace.positionInMeasure();
+        return grace.articulations() == NoteOrnament.GRACE && grace.staffCount() == 2
+                && grace.kind() == ScoreNoteEvent.Kind.PITCHED && grace.beamCount() == 1
+                && grace.stemDirection() == 1 && grace.tupletDivisor() == 1
+                && !grace.tiedFromPrevious() && !grace.crossStaffBeam()
+                && grace.augmentationDots() == 0 && grace.positionInMeasure() <= .08f
+                && interval >= .06f && interval <= .20f;
+    }
+
+    private static boolean printedOpeningGrace(ScoreNoteEvent grace, MeasureRegion bar,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        float x = (bar.left() + widthOf(bar) * grace.positionInMeasure()) * width;
+        float y = grace.pageY() * height;
+        for (int axis = Math.round(x + .18f * gap); axis <= Math.round(x + .45f * gap); axis++)
+            if (SlashedGraceFlagInk.count(gray, width, height, x, y, axis, gap) == 1
+                    && SlashedGraceFlagInk.count(source, width, height, x, y, axis, gap) == 1) return true;
+        return false;
+    }
+
+    /** A grace-led eighth-quarter-eighth melody closes over two steep downstem bass quartets. */
+    private static boolean graceEighthsAroundQuarterOverBassQuartets(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        var bar = regions.get(measure);
+        if (notes.size() != 13 || bar.cadenceQuarterBeats() != 0) return false;
+        var melody = lane(notes, 0);
+        var lower = lane(notes, 1);
+        if (melody.size() != 4 || lower.size() != 9) return false;
+        var grace = melody.get(0);
+        if (!openingGrace(grace, melody.get(1))) return false;
+        for (int i = 1; i < melody.size(); i++) {
+            var note = melody.get(i);
+            if (!ordinary(note) || note.augmentationDots() != 0 || note.tiedFromPrevious()
+                    || note.stemDirection() != -1 || note.beamCount() != (i == 2 ? 0 : 1)
+                    || i == 2 && note.unbeamedDurationBeats() != 1) return false;
+        }
+        var a = lower.get(0);
+        var b = lower.get(1);
+        var high = a.staffStep() > b.staffStep() ? a : b;
+        var low = high == a ? b : a;
+        int interval = high.staffStep() - low.staffStep();
+        if (!nearColumn(high, low, .015f) || interval < 2 || interval > 8 || high.stemDirection() != -1)
+            return false;
+        var bass = new ArrayList<>(lower);
+        bass.remove(high);
+        float first = bass.get(0).positionInMeasure(), last = bass.get(7).positionInMeasure();
+        float pulse = (last - first) / 7;
+        if (first > .21f || last < .89f || pulse < .095f || pulse > .14f) return false;
+        for (int i = 0; i < lower.size(); i++) {
+            var note = lower.get(i);
+            if (!ordinary(note) || note.augmentationDots() != 0 || note.tiedFromPrevious()
+                    || note.beamCount() != 2 || note.stemDirection() > 0) return false;
+        }
+        for (int i = 1; i < bass.size(); i++) {
+            float spacing = bass.get(i).positionInMeasure() - bass.get(i - 1).positionInMeasure();
+            if (spacing < .65f * pulse || spacing > 1.42f * pulse) return false;
+        }
+        int[] attacks = {0, 2, 6};
+        for (int i = 0; i < attacks.length; i++)
+            if (!nearColumn(melody.get(i + 1), bass.get(attacks[i]), .05f)) return false;
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)) return false;
+        float gap = ShortSixteenthMeasure.sourceSteepDownwardQuartets(bass, bar, gray, width, height);
+        float sourceGap = ShortSixteenthMeasure.sourceSteepDownwardQuartets(bass, bar, source, width, height);
+        return gap > 0 && sourceGap > 0 && Math.abs(gap - sourceGap) <= .12f * gap
+                && contrastedDivider(bar, left, source, width, height, sourceGap)
+                && contrastedDivider(bar, right, source, width, height, sourceGap)
+                && printedOpeningGrace(grace, bar, gray, source, width, height, gap)
+                && sharedDownstem(high, low, bar, gray, width, height, gap)
+                && sharedDownstem(high, low, bar, source, width, height, sourceGap)
+                && printedEighthsAroundQuarter(melody, bar, gray, width, height, gap)
+                && printedEighthsAroundQuarter(melody, bar, source, width, height, sourceGap);
+    }
+
+    private static boolean sharedDownstem(ScoreNoteEvent high, ScoreNoteEvent low,
+            MeasureRegion bar, byte[] ink, int width, int height, float gap) {
+        var top = OpposedSixteenthVoice.sourceStem(high, bar, ink, width, height, gap, -1);
+        var bottom = OpposedSixteenthVoice.sourceStem(low, bar, ink, width, height, gap, -1);
+        return top != null && bottom != null && Math.abs(top.x() - bottom.x()) <= .18f * gap
+                && Math.abs(top.endY() - bottom.endY()) <= .3f * gap;
+    }
+
+    private static boolean printedEighthsAroundQuarter(List<ScoreNoteEvent> melody, MeasureRegion bar,
+            byte[] ink, int width, int height, float gap) {
+        var budget = new PrintedBeamShafts.Budget(80_000);
+        for (int i = 1; i < melody.size(); i++) {
+            var note = melody.get(i);
+            float x = (bar.left() + widthOf(bar) * note.positionInMeasure()) * width;
+            float y = note.pageY() * height;
+            var shafts = PrintedBeamShafts.at(ink, width, height, x, y, gap, budget);
+            if (budget.refused() || shafts.size() != 1 || shafts.get(0).direction() != 1) return false;
+            var head = new NoteSlideDetector.Head(x, y, gap, 0, note.measureIndex());
+            if (DownFlagBranchOwnership.provesDownFlag(ink, width, height, head, shafts.get(0)) != (i != 2))
+                return false;
+        }
+        return true;
+    }
+
+    /** The eighth pair advances on every other bass sixteenth after the upper quartet. */
+    private static boolean quartetAndEighthPair(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        var bar = regions.get(measure);
+        if (notes.size() < 14 || notes.size() > 15 || bar.cadenceQuarterBeats() != 0
+                || notes.stream().anyMatch(n -> !ordinary(n) || n.augmentationDots() != 0)) return false;
+        var upper = lane(notes, 0);
+        var lower = lane(notes, 1);
+        if ((upper.size() != 6 && upper.size() != 7) || lower.size() != 8) return false;
+        float first = lower.get(0).positionInMeasure(), last = lower.get(7).positionInMeasure();
+        float pulse = (last - first) / 7;
+        if (first > .18f || last < .85f || pulse < .10f || pulse > .15f) return false;
+        for (int i = 0; i < lower.size(); i++) {
+            if (lower.get(i).beamCount() != 2 || lower.get(i).tiedFromPrevious()) return false;
+            if (i > 0) {
+                float gap = lower.get(i).positionInMeasure() - lower.get(i - 1).positionInMeasure();
+                if (gap < .66f * pulse || gap > 1.62f * pulse) return false;
+            }
+        }
+        int[] attacks = {0, 1, 2, 3, 4, 6, 6};
+        for (int i = 0; i < upper.size(); i++) {
+            var note = upper.get(i);
+            if (i > 0 && note.tiedFromPrevious() || note.stemDirection() != -1 || note.beamCount() != (i < 4 ? 2 : 1)
+                    || Math.abs(note.positionInMeasure()
+                            - lower.get(attacks[i]).positionInMeasure()) > .05f) return false;
+        }
+        if (upper.size() == 7 && (Math.abs(upper.get(6).positionInMeasure()
+                - upper.get(5).positionInMeasure()) > .015f
+                || Math.abs(upper.get(6).staffStep() - upper.get(5).staffStep()) < 3)) return false;
+
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)) return false;
+        float gap = provedQuartets(lower, bar, source, width, height);
+        float otherGap = provedQuartets(lower, bar, gray, width, height);
+        if (gap == 0 || otherGap == 0 || Math.abs(gap - otherGap) > .12f * gap
+                || !contrastedDivider(bar, left, source, width, height, gap)
+                || !contrastedDivider(bar, right, source, width, height, gap)) return false;
+
+        float[] x = new float[upper.size()], y = new float[x.length];
+        for (int i = 0; i < x.length; i++) {
+            x[i] = (bar.left() + widthOf(bar) * upper.get(i).positionInMeasure()) * width;
+            y[i] = upper.get(i).pageY() * height;
+        }
+        var opening = PairedGraceBeamInk.closedDownstemQuartet(gray, source, width, height,
+                Arrays.copyOf(x, 4), Arrays.copyOf(y, 4), gap);
+        return opening != null && PairedGraceBeamInk.provesSlopedDownstemPair(
+                gray, source, width, height, Arrays.copyOfRange(x, 4, x.length),
+                Arrays.copyOfRange(y, 4, y.length), gap);
+    }
+
+    /** Two separate upper voices independently fill the same two beats as the bass. */
+    private static boolean splitUpperDupleOverBassQuartets(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        var bar = regions.get(measure);
+        if (notes.size() != 17 || bar.cadenceQuarterBeats() != 0 || notes.stream().anyMatch(n -> !ordinary(n)
+                || n.augmentationDots() != 0 || n.tiedFromPrevious())) return false;
+        var bass = lane(notes, 1);
+        var upper = lane(notes, 0);
+        if (bass.size() != 8 || upper.size() != 9) return false;
+        var melody = upper.stream().filter(n -> n.stemDirection() > 0).toList();
+        var inner = upper.stream().filter(n -> n.stemDirection() < 0).toList();
+        if (melody.size() != 6 || inner.size() != 3) return false;
+        int[] melodyColumns = {0, 2, 3, 4, 6, 7};
+        for (int i = 0; i < melody.size(); i++) {
+            var n = melody.get(i);
+            if (n.beamCount() != (i % 3 == 0 ? 1 : 2)
+                    || !nearColumn(bass.get(melodyColumns[i]), n, .05f)) return false;
+        }
+        for (int i = 0; i < inner.size(); i++) {
+            var n = inner.get(i);
+            if (n.beamCount() != (i < 2 ? 1 : 0) || i == 2 && n.unbeamedDurationBeats() != 1
+                    || !nearColumn(melody.get(i == 2 ? 3 : i), n, .018f)
+                    || melody.get(i == 2 ? 3 : i).staffStep() <= n.staffStep()) return false;
+        }
+        float first = bass.get(0).positionInMeasure(), last = bass.get(7).positionInMeasure();
+        float pulse = (last - first) / 7;
+        if (first > .18f || last < .86f || pulse < .10f || pulse > .15f) return false;
+        for (int i = 0; i < bass.size(); i++) {
+            var n = bass.get(i);
+            if (n.beamCount() != 2 || n.stemDirection() < 0) return false;
+            if (i > 0) {
+                float spacing = n.positionInMeasure() - bass.get(i - 1).positionInMeasure();
+                if (spacing < pulse * .60f || spacing > pulse * 1.55f) return false;
+            }
+        }
+
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)) return false;
+        float rawGap = ShortSixteenthMeasure.sourceUpwardQuartetsBesideStaffRule(bass, bar, source, width, height);
+        float preparedGap = ShortSixteenthMeasure.sourceUpwardQuartetsBesideStaffRule(bass, bar, gray, width, height);
+        if (rawGap == 0 || preparedGap == 0 || Math.abs(rawGap - preparedGap) > .12f * rawGap
+                || !contrastedDivider(bar, right, source, width, height, rawGap)) return false;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)) {
+            if (measure != rowStart || !printedGrandStaffOpening(melody.get(0), bass.get(0), bar,
+                    gray, width, height, preparedGap) || !printedGrandStaffOpening(melody.get(0),
+                    bass.get(0), bar, source, width, height, rawGap)) return false;
+        } else if (!contrastedDivider(bar, left, source, width, height, rawGap)) return false;
+        return printedSplitUpper(melody, inner, bar, gray, width, height, preparedGap)
+                && printedSplitUpper(melody, inner, bar, source, width, height, rawGap);
+    }
+
+    private static boolean nearColumn(ScoreNoteEvent a, ScoreNoteEvent b, float tolerance) {
+        return Math.abs(a.positionInMeasure() - b.positionInMeasure()) <= tolerance;
+    }
+
+    private static boolean printedGrandStaffOpening(ScoreNoteEvent top, ScoreNoteEvent bottom,
+            MeasureRegion bar, byte[] ink, int width, int height, float gap) {
+        return printedGrandStaffOpening(top, bottom, bar, ink, width, height, gap, false);
+    }
+
+    private static boolean printedGrandStaffOpening(ScoreNoteEvent top, ScoreNoteEvent bottom,
+            MeasureRegion bar, byte[] ink, int width, int height, float gap, boolean allowSmallRuleGaps) {
+        float x = bar.left() * width;
+        float upperHint = top.pageY() * height + top.staffStep() * gap * .5f;
+        float lowerHint = bottom.pageY() * height + bottom.staffStep() * gap * .5f;
+        var upper = PrintedDirectionStaff.printedRules(ink, width, height, x, upperHint, gap);
+        var lower = PrintedDirectionStaff.printedRules(ink, width, height, x, lowerHint, gap);
+        return upper != null && lower != null && Math.abs(upper[1] - lower[1]) <= .12f * gap
+                && GrandStaffDynamics.braceBesideOpeningRule(ink, width, height,
+                        Math.round(x), upper[0] - 4 * upper[1], lower[0], (upper[1] + lower[1]) * .5f, allowSmallRuleGaps);
+    }
+
+    private static boolean printedSplitUpper(List<ScoreNoteEvent> melody, List<ScoreNoteEvent> inner,
+            MeasureRegion bar, byte[] ink, int width, int height, float gap) {
+        var budget = new PrintedBeamShafts.Budget(130_000);
+        return printedVoiceRails(melody, new int[]{1, 2, 0, 1, 2}, bar, ink, width, height, gap, budget)
+                && printedVoiceRails(inner, new int[]{1, 0}, bar, ink, width, height, gap, budget);
+    }
+
+    private static boolean printedVoiceRails(List<ScoreNoteEvent> notes, int[] links, MeasureRegion bar,
+            byte[] ink, int width, int height, float gap, PrintedBeamShafts.Budget budget) {
+        PrintedBeamShafts.Shaft previous = null;
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            float x = (bar.left() + widthOf(bar) * n.positionInMeasure()) * width;
+            float y = n.pageY() * height;
+            var found = PrintedBeamShafts.at(ink, width, height, x, y, gap, budget);
+            if (found.isEmpty()) found = ClosedOctaveTripletBars.contrastShaft(ink, width, height, x, y, gap, budget);
+            if (budget.refused() || found.size() > 1) return false;
+            int direction = -n.stemDirection();
+            PrintedBeamShafts.Shaft shaft = found.isEmpty() ? null : found.get(0);
+            if (shaft != null && shaft.direction() != direction) return false;
+            var stem = OpposedSixteenthVoice.sourceStem(n, bar, ink, width, height, gap, -direction);
+            // A pale crossing can end an otherwise aligned shaft candidate before its rail.
+            if (stem != null && (shaft == null || Math.abs(stem.x() - (shaft.left() + shaft.right()) * .5f)
+                    <= .25f * gap && (stem.endY() - shaft.endY()) * direction > gap))
+                shaft = new PrintedBeamShafts.Shaft(stem.x(), stem.x(), stem.headY(), stem.endY(),
+                        direction, List.of(new PrintedBeamShafts.Column(stem.x(), stem.endY())));
+            if (shaft == null) return false;
+            if (previous != null && !WrappedEighthTriplets.matchesBeamRails(
+                    ink, width, height, previous, shaft, gap, links[i - 1])) return false;
+            previous = shaft;
+        }
+        return true;
+    }
+
+    /** Opposing double-beamed quartets and a separate eighth-quarter-eighth bass close at two. */
+    private static boolean mixedStemQuartetsOverEighthQuarterEighth(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        var bar = regions.get(measure);
+        if (notes.size() != 11 || bar.cadenceQuarterBeats() != 0 || notes.stream().anyMatch(n -> !ordinary(n)
+                || n.augmentationDots() != 0 || n.tiedFromPrevious())) return false;
+        var upper = lane(notes, 0);
+        var lower = lane(notes, 1);
+        if (upper.size() != 8 || lower.size() != 3) return false;
+        float first = upper.get(0).positionInMeasure(), last = upper.get(7).positionInMeasure();
+        float pulse = (last - first) / 7;
+        if (first > .18f || last < .86f || pulse < .095f || pulse > .147f) return false;
+        for (int i = 0; i < upper.size(); i++) {
+            var note = upper.get(i);
+            if (note.beamCount() != 2 || note.stemDirection() != (i < 4 ? -1 : 1)) return false;
+            if (i > 0) {
+                float spacing = note.positionInMeasure() - upper.get(i - 1).positionInMeasure();
+                if (spacing < pulse * .65f || spacing > pulse * 1.55f) return false;
+            }
+        }
+        int[] bassAttacks = {0, 2, 6};
+        for (int i = 0; i < lower.size(); i++) {
+            var note = lower.get(i);
+            if (note.stemDirection() != 1 || ScoreNoteTiming.writtenDurationBeats(note) != (i == 1 ? 1 : .5)
+                    || Math.abs(note.positionInMeasure() - upper.get(bassAttacks[i])
+                            .positionInMeasure()) > .037f) return false;
+        }
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        if (!WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)) return false;
+        float gap = ShortSixteenthMeasure.sourceDownThenUpQuartets(upper, bar, source, width, height);
+        if (gap == 0) return false;
+        float otherGap = ShortSixteenthMeasure.sourceDownThenUpQuartets(upper, bar, gray, width, height);
+        return otherGap > 0 && Math.abs(gap - otherGap) <= .12f * gap
+                && contrastedDivider(bar, left, source, width, height, gap)
+                && contrastedDivider(bar, right, source, width, height, gap)
+                && printedEighthQuarterEighth(lower, bar, source, width, height, gap)
+                && printedEighthQuarterEighth(lower, bar, gray, width, height, otherGap);
+    }
+
+    private static boolean printedEighthQuarterEighth(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] ink, int width, int height, float gap) {
+        for (int i = 0; i < notes.size(); i++) {
+            var stem = OpposedSixteenthVoice.sourceStem(notes.get(i), bar, ink, width, height, gap, 1);
+            if (stem == null) return false;
+            boolean flag = OmrScoreInterpreter.printedUpFlag(ink, width, height, stem, gap);
+            // A thin staff rule at the crown can end the shaft trace above the curved hook.
+            if (!flag && i == 0) {
+                var belowRule = new PairedTremoloInk.Stem(stem.x(), stem.headY(),
+                        stem.endY() + Math.round(.32f * gap));
+                flag = OmrScoreInterpreter.printedUpFlag(ink, width, height, belowRule, gap);
+            }
+            if (flag != (i != 1)) return false;
+        }
+        return true;
     }
 
     private static float provedQuartets(List<ScoreNoteEvent> notes, MeasureRegion bar,
@@ -144,6 +816,28 @@ final class WrittenTwoBeatSpans {
         if (direction > 0) return ShortSixteenthMeasure.sourceUpwardQuartets(notes, bar, source, width, height);
         if (direction < 0) return ShortSixteenthMeasure.sourceDownwardQuartets(notes, bar, source, width, height);
         return 0;
+    }
+
+    private static boolean opposedEighthRestTriplet(ScorePageInterpretation score, List<ScoreNoteEvent> notes,
+            int measure, int rowStart, int rowEnd, byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() != 13) return false;
+        var upper = OpposedSixteenthVoice.eighthAroundQuarter(lane(notes, 0), -1);
+        if (upper == null) return false;
+        var rests = score.rests().stream().filter(r -> r.measureIndex() == measure).toList();
+        if (rests.size() != 1 || Math.abs(rests.get(0).positionInMeasure()
+                - upper.opening().positionInMeasure()) > .035f) return false;
+        var regions = score.measures();
+        var bar = regions.get(measure);
+        float gap = (bar.bottom() - bar.top()) * height / 18;
+        if (bar.cadenceQuarterBeats() != 0 || gap < 9 || gap > 26) return false;
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        return WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                && WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)
+                && upper.printedDownstemEnding(bar, gray, width, height, gap)
+                && upper.printedDownstemEnding(bar, source, width, height, gap)
+                && OpposedRestLedDuple.provesEighthRestTriplet(lane(notes, 1), rests.get(0), bar,
+                        gray, source, width, height, gap);
     }
 
     private static boolean opposedOpeningBeforeQuarter(ScorePageInterpretation score, List<ScoreNoteEvent> notes,
@@ -182,7 +876,7 @@ final class WrittenTwoBeatSpans {
                 || n.beamCount() < 2 || n.beamCount() > 3 || n.stemDirection() < 0
                 || n.augmentationDots() != 0 || n.tiedFromPrevious())) return false;
         var bass = lower.get(0);
-        if (!ordinary(bass) || bass.beamCount() != 1 || bass.augmentationDots() != 0 || bass.stemDirection() < 0
+        if (bass.beamCount() != 1 || bass.augmentationDots() != 0 || bass.stemDirection() < 0
                 || Math.abs(bass.positionInMeasure() - upper.get(0).positionInMeasure()) > .05f) return false;
         var rests = score.rests().stream().filter(r -> r.measureIndex() == measure)
                 .sorted(Comparator.comparingDouble(ScoreRestEvent::positionInMeasure)).toList();
@@ -191,6 +885,8 @@ final class WrittenTwoBeatSpans {
                 || rests.get(0).durationBeats() != .5 || rests.get(1).durationBeats() != 1
                 || Math.abs(rests.get(0).positionInMeasure() - upper.get(2).positionInMeasure()) > .06f
                 || Math.abs(rests.get(1).positionInMeasure() - upper.get(4).positionInMeasure()) > .06f) return false;
+        // The decoder can also attach these exact literal rests to the preceding bass event.
+        if (!ordinary(bass, false, rests.get(0).durationBeats() + rests.get(1).durationBeats())) return false;
 
         float first = upper.get(0).positionInMeasure(), last = upper.get(7).positionInMeasure();
         float step = (last - first) / 7;
@@ -864,10 +1560,15 @@ final class WrittenTwoBeatSpans {
     }
 
     private static boolean ordinary(ScoreNoteEvent n, boolean allowSingleNoteTremolo) {
+        return ordinary(n, allowSingleNoteTremolo, 0);
+    }
+
+    private static boolean ordinary(ScoreNoteEvent n, boolean allowSingleNoteTremolo, double followingRests) {
         return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
                 && !n.crossStaffBeam() && n.tupletDivisor() == 1
-                && n.leadingRestBeats() == 0 && n.followingRestBeats() == 0
+                && n.leadingRestBeats() == 0
+                && (n.followingRestBeats() == 0 || n.followingRestBeats() == followingRests)
                 && (n.articulations() & NoteOrnament.GRACE) == 0
                 && (allowSingleNoteTremolo || NoteOrnament.tremoloBeams(n.articulations()) == 0);
     }

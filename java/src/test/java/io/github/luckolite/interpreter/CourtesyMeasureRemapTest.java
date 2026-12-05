@@ -5,6 +5,37 @@ package io.github.luckolite.interpreter;
 import java.util.*;
 
 public final class CourtesyMeasureRemapTest {
+
+    @org.junit.Test
+    public void preservesPrintedDynamicContinuationWhenCourtesyRegionsAreCollapsed() {
+        var regions = List.of(new MeasureRegion(.1f, .7f, .1f, .2f),
+                new MeasureRegion(.71f, .8f, .1f, .2f),
+                new MeasureRegion(.1f, .72f, .3f, .4f),
+                new MeasureRegion(.73f, .8f, .3f, .4f));
+        var ramp = new ScoreDynamicChange(2, .25f, 0, 1, 3, 1, 0, -1);
+        var lexical = ScoreDynamicContinuation.evidence(ramp, "dim.", .3f);
+        var first = new ScorePageInterpretation(regions, List.of(), 1, List.of(), List.of(),
+                List.of(), List.of(), List.of(), List.of(ramp), List.of(), List.of(lexical));
+        var collapsed = CourtesyMeasureRemap.remove(CourtesyMeasureRemap.remove(first, 3), 1);
+        var shifted = collapsed.dynamicChanges().get(0);
+        org.junit.Assert.assertEquals(1, shifted.measureIndex());
+        org.junit.Assert.assertEquals(1, shifted.endMeasureIndex());
+        org.junit.Assert.assertEquals(1f, shifted.endPosition(), 0);
+        org.junit.Assert.assertEquals(ScoreDynamicContinuation.evidence(shifted, "dim.", .3f),
+                collapsed.expressiveEvents().get(0));
+        var arrival = new ScoreDynamicChange(0, .25f, 0, 1, 0, .25f, -12, 0);
+        var note = new ScoreNoteEvent(0, .2f, 0, 0, 1, .15f, false);
+        var second = new ScorePageInterpretation(List.of(regions.get(0)), List.of(note), 3,
+                List.of(), List.of(), List.of(), List.of(), List.of(), List.of(arrival),
+                List.of(), List.of());
+        var pages = List.of(collapsed, second);
+        var joined = ScoreDynamicContinuation.join(pages);
+        org.junit.Assert.assertEquals(2, joined.get(0).endMeasureIndex());
+        org.junit.Assert.assertEquals(.25f, joined.get(0).endPosition(), 0);
+        var omitted = ScorePageTimeline.physicalAdjacency(pages, List.of(0, 2));
+        org.junit.Assert.assertEquals(shifted, ScoreDynamicContinuation.join(pages, omitted).get(0));
+    }
+
     @org.junit.Test
     public void originalControls() {
         main(new String[0]);

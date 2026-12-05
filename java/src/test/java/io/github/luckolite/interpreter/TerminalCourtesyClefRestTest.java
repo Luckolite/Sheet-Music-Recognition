@@ -48,6 +48,11 @@ public class TerminalCourtesyClefRestTest {
     }
 
     private List<MeasureNumberReconciler.NumberToken> detect(boolean thinSpine, boolean writtenNote) {
+        return detect(thinSpine, writtenNote, true);
+    }
+
+    private List<MeasureNumberReconciler.NumberToken> detect(
+            boolean thinSpine, boolean writtenNote, boolean useOcr) {
         Arrays.fill(gray, (byte) 255);
         for (int i = 0; i < 5; i++) rect(55, 291, TOP + GAP * i, TOP + GAP * i + 1, 4);
         rect(174, 176, TOP, TOP + 4 * GAP, 1);
@@ -55,20 +60,26 @@ public class TerminalCourtesyClefRestTest {
         rect(192, 232, MIDDLE - 5, MIDDLE + 5, 5);
         rect(192, 194, MIDDLE - GAP, MIDDLE + GAP, 5);
         rect(230, 232, MIDDLE - GAP, MIDDLE + GAP, 5);
-        rect(204, 220, 128, 131, 5);
-        rect(217, 220, 131, 139, 5);
-        rect(204, 220, 139, 141, 5);
-        rect(204, 207, 141, 151, 5);
-        rect(204, 220, 151, 155, 5);
+        rect(204, 220, 128, 130, 5);
+        rect(218, 220, 131, 137, 5);
+        for (int offset = 0; offset <= 15; offset++)
+            rect(218 - offset, 220 - offset, 138 + offset, 138 + offset, 5);
+        rect(204, 220, 153, 155, 5);
         reflectedBowls();
         rect(SPINE - 2, SPINE + 3, WAIST - 27, WAIST + 27, 3);
         if (thinSpine) rect(SPINE + 8, SPINE + 9, WAIST - 27, WAIST + 27, 3);
+        if (!useOcr) {
+            // A short cap-like connection at the clef can become the first scan window.
+            rect(247, 277, 148, 152, 3);
+            rect(247, 248, 145, 155, 3);
+            rect(276, 277, 145, 155, 3);
+        }
         for (int x = SPINE + 24; x <= SPINE + 33; x++)
             for (int y = WAIST - 19; y <= WAIST - 8; y++)
                 if (labels[y * WIDTH + x] == 3) labels[y * WIDTH + x] = 2;
         if (writtenNote) rect(186, 199, 221, 227, 2);
         return MultiMeasureRestDetector.detect(
-                labels, gray, WIDTH, HEIGHT, List.of(before, terminal), List.of(two));
+                labels, gray, WIDTH, HEIGHT, List.of(before, terminal), useOcr ? List.of(two) : List.of());
     }
 
     @Test
@@ -80,5 +91,13 @@ public class TerminalCourtesyClefRestTest {
     public void realAttackOrIncompleteClefRetainsTheNoteVeto() {
         assertEquals(List.of(), detect(false, false));
         assertEquals(List.of(), detect(true, true));
+    }
+    @Test
+    public void readsThePrintedTwoOutsideTheNarrowCourtesyClefWindowWithoutOcr() {
+        var detected = detect(true, false, false);
+        assertEquals(1, detected.size());
+        assertEquals(2, detected.get(0).value());
+        assertEquals(List.of(), detect(false, false, false));
+        assertEquals(List.of(), detect(true, true, false));
     }
 }

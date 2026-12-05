@@ -213,6 +213,67 @@ public class ShortSixteenthMeasureTest {
     }
 
     @Test
+    public void adjacentUpstemQuartetsRestoreOnlyTheCompleteBassClocks() {
+        var boxes = List.of(new MeasureRegion(.02f, .09f, .01f, .08f),
+                new MeasureRegion(.1171875f, .521875f, .12f, .88f),
+                new MeasureRegion(.55f, .9546875f, .12f, .88f));
+        var notes = new ArrayList<ScoreNoteEvent>();
+        var source = new byte[640 * 400];
+        java.util.Arrays.fill(source, (byte) 212);
+        for (int cut : new int[] {343, 611}) draw(source, cut - 1, 48, cut + 1, 352);
+        for (int bar = 1; bar <= 2; bar++) {
+            var box = boxes.get(bar);
+            int first = Math.round(box.left() * 640) + 22;
+            for (int i = 0; i < 8; i++) {
+                int x = first + i * 32, step = i % 4, y = 294 - step * 8;
+                notes.add(new ScoreNoteEvent(bar, (x / 640f - box.left()) / (box.right() - box.left()),
+                        step, 1, 2, y / 400f, false, 0, i == 4 ? 3 : 2, ScoreNoteEvent.ACCIDENTAL_FROM_KEY,
+                        0, 1, 0, 0, 18, false, 0, false, 0, 0, 1,
+                        i % 2 == 0 ? 0 : 1, ScoreNoteEvent.Kind.PITCHED, ScoreNoteEvent.VisualSize.FULL));
+                draw(source, x + 7, 229, x + 9, y);
+            }
+            for (int i : new int[] {0, 4}) {
+                int x = first + i * 32 + 7;
+                draw(source, x, 225, x + 98, 231);
+                draw(source, x, 238, x + 98, 244);
+            }
+        }
+        var upper = new ScoreNoteEvent(1, .45f, 3, 0, 2, .32f, false, 0, 0,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 1);
+        notes.add(upper);
+        var before = new ScorePageInterpretation(boxes, notes)
+                .withBeamSource(ScoreBeamSource.capture(0, notes.size(), List.of(), List.of()));
+        var after = ShortSixteenthMeasure.restoreUpwardBassQuartets(before, source.clone(), source, 640, 400);
+        var onsets = ShortSixteenthMeasure.onsets(after);
+        assertEquals(16, onsets.size());
+        assertEquals(upper, after.notes().get(16));
+        assertFalse(onsets.containsKey(upper));
+        for (int i = 0; i < 16; i++) {
+            var note = after.notes().get(i);
+            assertEquals((i % 8) * .25, onsets.get(note), 1.e-8);
+            assertEquals(notes.get(i).staffStep(), note.staffStep());
+            assertEquals(2, note.beamCount());
+        }
+        var noDivider = source.clone();
+        for (int y = 48; y <= 352; y++)
+            java.util.Arrays.fill(noDivider, y * 640 + 340, y * 640 + 347, (byte) 212);
+        assertTrue(before == ShortSixteenthMeasure.restoreUpwardBassQuartets(
+                before, source, noDivider, 640, 400));
+        var broken = source.clone();
+        for (int y = 236; y <= 246; y++)
+            java.util.Arrays.fill(broken, y * 640 + 132, y * 640 + 190, (byte) 212);
+        assertTrue(before == ShortSixteenthMeasure.restoreUpwardBassQuartets(
+                before, broken, source, 640, 400));
+        var thirdRail = source.clone();
+        draw(thirdRail, 233, 251, 330, 257);
+        assertTrue(before == ShortSixteenthMeasure.restoreUpwardBassQuartets(
+                before, thirdRail, thirdRail, 640, 400));
+        var contradiction = before.withMeterChanges(List.of(new ScoreMeterChange(0, 4, 4)));
+        assertTrue(contradiction == ShortSixteenthMeasure.restoreUpwardBassQuartets(
+                contradiction, source, source, 640, 400));
+    }
+
+    @Test
     public void lowDoubleRailsStaySeparateAcrossTheBottomStaffRule() {
         var page = lowQuartets();
         var raw = lowRailInk(true, false);

@@ -737,10 +737,17 @@ final class CameraPaperBoundary {
             for (int y = 0; y < strength.length; y++)
                 strength[y] = RawStaffLineDetector.countDarkRow(staffInk, y * probeWidth, probeWidth);
             staffs = RawStaffLineDetector.detectFromStrength(strength, probeWidth / 5, probeHeight);
-            if (staffs.size() > 2) return false;
+            // A dense page can project several real staffs while the full detector sees none.
+            // Only the compact opening path independently verifies all ten original starter rails.
+            if (staffs.size() > 2)
+                return hasCompactGrandStaffOpening(raster, ink, probeWidth, probeHeight, staffs.get(0), staffs.get(1));
         }
-        if (completeBorder && staffs.size() == 1)
-            return hasOpeningTrebleClef(ink, staffInk, probeWidth, probeHeight, staffs.get(0), widerRailWindows);
+        if (completeBorder && staffs.size() == 1) {
+            var upper = staffs.get(0);
+            return hasOpeningTrebleClef(ink, staffInk, probeWidth, probeHeight, upper, widerRailWindows)
+                    || !projectedStaffs
+                        && hasCompactGrandStaffOpening(raster, ink, probeWidth, probeHeight, upper, null);
+        }
         for (int i = 0; i + 1 < staffs.size(); i++) {
             var upper = staffs.get(i);
             var lower = staffs.get(i + 1);
@@ -774,7 +781,157 @@ final class CameraPaperBoundary {
                         x + Math.round(1.4f * gap), upper.top(), lower.bottom(), gap)) return true;
             }
         }
+        return completeBorder && !projectedStaffs && staffs.size() >= 2
+                && hasCompactGrandStaffOpening(raster, ink, probeWidth, probeHeight, staffs.get(0), staffs.get(1));
+    }
+
+    /**
+     * The full border and the first ten printed rules are already resolved. For a very compact
+     * opening, use the original treble silhouette and four repeated time-signature digits
+     * on the right of the joined rule to orient the page.
+     */
+    private static boolean hasCompactGrandStaffOpening(byte[] gray, byte[] ink, int width, int height,
+            RawStaffLineDetector.StaffLines upper, RawStaffLineDetector.StaffLines lower) {
+        float gap = lower == null ? upper.gap() : (upper.gap() + lower.gap()) * .5f;
+        if (gap < 4.2f || gap >= 6 || upper.top() < gap * 2 || upper.top() > height * .42f
+                || lower != null && !compactStaffPair(upper, lower, gap, height))
+            return false;
+        int window = Math.round(3 * gap), right = Math.min(width / 2, width - Math.round(26 * gap));
+        for (int x = Math.round(4 * gap); x < right; x++) {
+            var below = lower == null ? localCompactStaff(ink, width, height, upper, x, gap, window) : lower;
+            if (below == null || !joinsStaffPair(ink, width, upper.top(), below.bottom(), x)
+                    || staffColumnSupport(ink, width, upper, below, x - Math.round(2 * gap)) > 3) continue;
+            boolean continues = true;
+            for (int offset = 8; offset <= 22 && continues; offset += 7) {
+                int start = x + Math.round(offset * gap);
+                continues = railWindowSupport(ink, width, upper, start, window) == 5
+                        && railWindowSupport(ink, width, below, start, window) == 5;
+            }
+            if (!continues) continue;
+            for (int center = Math.round(x + gap * 4.55f); center <= Math.round(x + gap * 6f); center++)
+                if (compactPairedFours(gray, width, upper, below, center, gap)
+                        && compactOpeningTreble(gray, ink, width, height, upper, center, gap)) return true;
+        }
         return false;
+    }
+
+    private static boolean compactStaffPair(RawStaffLineDetector.StaffLines upper,
+            RawStaffLineDetector.StaffLines lower, float gap, int height) {
+        return lower.bottom() < height - 1 && Math.abs(upper.gap() - lower.gap()) <= gap * .15f
+                && lower.top() - upper.bottom() >= gap * 3 && lower.top() - upper.bottom() <= gap * 8;
+    }
+
+    /**
+     * Page-wide averaging can erase a pale lower staff. Require each of its five original
+     * rows in the same three separated windows, behind a visible opening rule.
+     */
+    private static RawStaffLineDetector.StaffLines localCompactStaff(byte[] ink, int width, int height,
+            RawStaffLineDetector.StaffLines upper, int x, float gap, int window) {
+        int first = upper.bottom() + Math.round(3 * gap), last = upper.bottom() + Math.round(12 * gap);
+        if (last >= height - 1 || !joinsStaffPair(ink, width, upper.top(), first, x)
+                || railWindowSupport(ink, width, upper, x - Math.round(2 * gap), Math.round(gap)) > 2)
+            return null;
+        int[] strengths = new int[height];
+        for (int y = first; y <= last; y++) {
+            int support = window;
+            for (int at = 8; at <= 22; at += 7) {
+                int start = y * width + x + Math.round(at * gap);
+                support = Math.min(support, RawStaffLineDetector.countDarkRow(ink, start, window));
+            }
+            strengths[y] = support;
+        }
+        var possible = RawStaffLineDetector.detectFromStrength(strengths, (int) Math.ceil(.64f * window), height);
+        if (possible.size() != 1 || !compactStaffPair(upper, possible.get(0), gap, height)) return null;
+        return possible.get(0);
+    }
+
+    private static boolean compactPairedFours(byte[] gray, int width, RawStaffLineDetector.StaffLines upper,
+            RawStaffLineDetector.StaffLines lower, int x, float gap) {
+        int[] first = compactMeterDigit(gray, width, x, upper.top(), upper.gap(), gap, 0);
+        return compactFour(first)
+                && matchesCompactFour(first, gray, width, x, upper.rows()[2], upper.gap(), gap)
+                && matchesCompactFour(first, gray, width, x, lower.top(), lower.gap(), gap)
+                && matchesCompactFour(first, gray, width, x, lower.rows()[2], lower.gap(), gap);
+    }
+
+    private static boolean matchesCompactFour(int[] first, byte[] gray, int width, int x,
+            int top, float staffGap, float gap) {
+        int[] nominal = compactMeterDigit(gray, width, x, top, staffGap, gap, 0);
+        // A compact rail can land one sample off the glyph's phase after projection.
+        // The nominal glyph must already show a four before matching its adjacent rows.
+        return compactFour(nominal) && (sameCompactFour(first, nominal)
+                || sameCompactFour(first, compactMeterDigit(gray, width, x, top, staffGap, gap, -1))
+                || sameCompactFour(first, compactMeterDigit(gray, width, x, top, staffGap, gap, 1)));
+    }
+
+    private static int[] compactMeterDigit(byte[] gray, int width, int x, int top, float staffGap, float gap,
+            int offset) {
+        int shoulder = Math.round(gap * 1.5f), outside = Math.round(gap * 2.5f);
+        int paper = 0;
+        for (int y = top; y <= Math.min(gray.length / width - 1, top + Math.round(2 * staffGap)); y++) {
+            int at = y * width + x;
+            for (int d = shoulder; d <= outside; d++) {
+                paper = Math.max(paper, gray[at - d] & 255);
+                paper = Math.max(paper, gray[at + d] & 255);
+            }
+        }
+        int threshold = Math.min(153, Math.round(paper * .61f));
+        int[] rows = new int[10];
+        for (int row = 0; row < rows.length; row++) {
+            int at = (top + offset + (int) ((row + .5f) * staffGap * .2f)) * width;
+            for (int col = 0; col < 10; col++)
+                if ((gray[at + Math.round(x + (col - 4.5f) * gap * .23f)] & 255) < threshold)
+                    rows[row] |= 1 << col;
+        }
+        return rows;
+    }
+
+    private static boolean sameCompactFour(int[] first, int[] other) {
+        if (!compactFour(other)) return false;
+        int difference = 0;
+        for (int i = 0; i < first.length; i++) difference += Integer.bitCount(first[i] ^ other[i]);
+        return difference <= 16;
+    }
+
+    private static boolean compactFour(int[] rows) {
+        int size = 0, crossbar = 0, spine = 0;
+        for (int y = 0; y < rows.length; y++) {
+            int n = Integer.bitCount(rows[y]);
+            size += n;
+            if ((rows[y] & 0b0011100000) != 0) spine++;
+            if (y >= 4 && y <= 7 && n >= 5 && (rows[y] & 0b0000001110) != 0) crossbar++;
+            if ((rows[y] & 0b1000000001) != 0) return false;
+        }
+        return size >= 30 && size <= 66 && crossbar >= 2 && spine >= 8
+                && Integer.bitCount(rows[8] | rows[9]) <= 5
+                && ((rows[8] | rows[9]) & 0b0011000000) != 0;
+    }
+
+    private static boolean compactOpeningTreble(byte[] gray, byte[] ink, int width, int height,
+            RawStaffLineDetector.StaffLines staff, int meter, float gap) {
+        int right = Math.round(meter - gap * .95f), left = Math.round(right - gap * 3.35f);
+        int top = staff.top() - Math.round(gap * 2), bottom = staff.bottom() + Math.round(gap * 2) + 1;
+        if (left < 0 || right > width || top < 0 || bottom > height) return false;
+        double crown = compactClefLobe(gray, width, left, right, staff.top(), -1, gap);
+        double curl = compactClefLobe(gray, width, left, right, staff.bottom(), 1, gap);
+        if (!(crown >= curl + gap * .20f && crown <= curl + gap * 1.1f)) return false;
+        return !new PrintedInkComponents().scan(ink, width, left, top, right, bottom, 0,
+                (minX, first, maxX, last, count) -> first > staff.top() - gap
+                        || last < staff.bottom() + gap * .9f || count < gap * gap * 2.4f);
+    }
+
+    private static double compactClefLobe(byte[] gray, int width, int left, int right, int rail,
+            int direction, float gap) {
+        int count = 0, sum = 0;
+        for (int d = Math.round(gap * .58f); d <= Math.round(gap * 1.65f); d++) {
+            int at = (rail + direction * d) * width;
+            for (int x = left; x < right; x++) {
+                if ((gray[at + x] & 255) >= 153) continue;
+                count++;
+                sum += x;
+            }
+        }
+        return count >= gap * gap * .36f ? (double) sum / count : Double.NaN;
     }
 
     private static boolean hasOpeningTrebleClef(byte[] ink, byte[] rails, int width, int height,

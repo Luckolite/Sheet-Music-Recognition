@@ -63,6 +63,14 @@ final class OpposedRestLedDuple {
 
     /** The duration sum, including the proved sixteenth rest, closes at exactly two beats. */
     static Map<ScoreNoteEvent, OpposedSixteenthVoice.Placement> bassPlacements(List<ScoreNoteEvent> bass) {
+        if (eighthRestTriplet(bass)) {
+            var placements = new IdentityHashMap<ScoreNoteEvent, OpposedSixteenthVoice.Placement>();
+            for (int i = 0; i < bass.size(); i++) {
+                double onset = i < 3 ? .5 + i / 6.0 : 1 + (i - 3) * .25;
+                placements.put(bass.get(i), new OpposedSixteenthVoice.Placement(onset, i < 3 ? 1.0 / 6 : .25));
+            }
+            return placements;
+        }
         if (bass.size() != 8) return Map.of();
         var opening = bass.get(0);
         if (opening.stemDirection() != 1 || opening.beamCount() != 2
@@ -127,6 +135,105 @@ final class OpposedRestLedDuple {
         return original != null && prepared != null
                 && Math.abs(original.left - prepared.left) <= 2 && Math.abs(original.right - prepared.right) <= 2
                 && Math.abs(original.top - prepared.top) <= 2 && Math.abs(original.bottom - prepared.bottom) <= 2;
+    }
+
+    static boolean provesEighthRestTriplet(List<ScoreNoteEvent> bass, ScoreRestEvent rest, MeasureRegion bar,
+            byte[] prepared, byte[] original, int width, int height, float gap) {
+        if (!eighthRestTriplet(bass) || rest.staffIndex() != 1 || rest.staffCount() != 2
+                || rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .5
+                || rest.positionInMeasure() > .18f
+                || bass.get(0).positionInMeasure() - rest.positionInMeasure() < .14f
+                || bass.get(0).positionInMeasure() - rest.positionInMeasure() > .28f) return false;
+        float restX = x(bar, rest.positionInMeasure(), width), restY = rest.pageY() * height;
+        if (!eighthRestInk(original, width, height, restX, restY, gap)
+                || !eighthRestInk(prepared, width, height, restX, restY, gap)) return false;
+        var stems = new PairedTremoloInk.Stem[bass.size()];
+        for (int i = 0; i < stems.length; i++) {
+            stems[i] = OpposedSixteenthVoice.sourceStem(bass.get(i), bar, original, width, height, gap, 1);
+            if (stems[i] == null) return false;
+        }
+        for (byte[] plane : List.of(original, prepared)) {
+            if (!OpposedSixteenthVoice.doubleRails(plane, width, height, gap, 1, stems, 0, 2, 2.1f, .55f, 145)
+                    || !OpposedSixteenthVoice.doubleRails(plane, width, height, gap, 1, stems, 3, 6, 3, .36f, 145))
+                return false;
+        }
+        float middle = x(bar, bass.get(1).positionInMeasure(), width);
+        var rawNumber = aboveTripletThree(original, width, height, middle, stems[1].endY(), gap);
+        var preparedNumber = aboveTripletThree(prepared, width, height, middle, stems[1].endY(), gap);
+        return rawNumber != null && preparedNumber != null
+                && Math.abs(rawNumber.left - preparedNumber.left) <= .13f * gap
+                && Math.abs(rawNumber.right - preparedNumber.right) <= .13f * gap
+                && Math.abs(rawNumber.top - preparedNumber.top) <= .13f * gap
+                && Math.abs(rawNumber.bottom - preparedNumber.bottom) <= .13f * gap;
+    }
+
+    private static boolean eighthRestTriplet(List<ScoreNoteEvent> bass) {
+        if (bass.size() != 7 || bass.get(0).positionInMeasure() < .22f
+                || bass.get(0).positionInMeasure() > .37f || bass.get(6).positionInMeasure() < .84f)
+            return false;
+        for (int i = 0; i < bass.size(); i++) {
+            var note = bass.get(i);
+            if (note.staffIndex() != 1 || note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.beamCount() != 2
+                    || note.stemDirection() < 0 || note.crossStaffBeam() || note.augmentationDots() != 0
+                    || note.tiedFromPrevious() || note.followingRestBeats() != 0
+                    || note.leadingRestBeats() != (i == 0 ? .5f : 0)
+                    || note.tupletDivisor() != (i < 3 ? 3 : 1) || note.tupletNormalNotes() != (i < 3 ? 2 : 1)
+                    || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0) return false;
+            if (i > 0) {
+                float spacing = note.positionInMeasure() - bass.get(i - 1).positionInMeasure();
+                if (spacing < .065f || spacing > .16f) return false;
+            }
+        }
+        return true;
+    }
+
+    /** The wide top bulb and narrow left-descending tail must be separate from staff rules. */
+    private static boolean eighthRestInk(byte[] plane, int width, int height, float x, float y, float gap) {
+        int left = Math.round(x - .8f * gap), right = Math.round(x + .8f * gap);
+        int first = Math.round(y - .72f * gap), last = Math.round(y + .78f * gap);
+        if (left < 0 || right >= width || first < 0 || last >= height) return false;
+        int bulbRows = 0, nearRows = 0, farRows = 0, nearHead = 0, farHead = 0;
+        for (int row = first; row <= last; row++) {
+            int sum = 0, dark = 0;
+            for (int col = left; col <= right; col++)
+                if ((plane[row * width + col] & 255) < 145) { sum += col; dark++; }
+            float dy = (row - y) / gap;
+            if (dy <= -.34f && dark >= .52f * gap && dark <= 1.23f * gap && sum < x * dark)
+                bulbRows++;
+            if (dy < .14f || dark < 2 || dark > .46f * gap) continue;
+            if (dy <= .43f) { nearRows++; nearHead += sum / dark; }
+            else if (dy >= .53f) { farRows++; farHead += sum / dark; }
+        }
+        return bulbRows >= 3 && nearRows >= 2 && farRows >= 2
+                && nearHead / (float) nearRows - farHead / (float) farRows >= .12f * gap;
+    }
+
+    private static RawNumeralComponents.Component aboveTripletThree(byte[] plane, int width, int height,
+            float x, float rail, float gap) {
+        int left = Math.round(x - gap * 1.15f), right = Math.round(x + gap * 1.4f);
+        int top = Math.round(rail - gap * 3.12f), bottom = Math.round(rail - gap * .50f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return null;
+        RawNumeralComponents.Component found = null;
+        for (var c : RawNumeralComponents.captureLongWindow(plane, width, height, left, top, right, bottom, 145)
+                .components()) {
+            int w = c.right - c.left + 1, h = c.bottom - c.top + 1;
+            if (c.left <= left || c.right >= right || c.top <= top || c.bottom >= bottom
+                    || w < .78f * gap || w > 1.36f * gap || h < 1.22f * gap || h > 1.80f * gap
+                    || c.size() < w * h * .30f || c.size() > w * h * .65f
+                    || Math.abs((c.left + c.right) * .5f - x) > .52f * gap) continue;
+            var reading = JoinedDigitTemplates.inspect(plane, width, height, new BitSet(),
+                    c.left, c.top, c.right, c.bottom, () -> {});
+            if (reading == null || reading.observedCells() != 384 || reading.scores()[3] < .60f) continue;
+            float second = 0;
+            for (int digit = 0; digit < reading.scores().length; digit++)
+                if (digit != 3) second = Math.max(second, reading.scores()[digit]);
+            if (reading.scores()[3] - second < .018f) continue;
+            if (found != null) return null;
+            found = c;
+        }
+        return found;
     }
 
     private static boolean twoFlagRoots(byte[] gray, int width, int height, PairedTremoloInk.Stem stem, float gap) {

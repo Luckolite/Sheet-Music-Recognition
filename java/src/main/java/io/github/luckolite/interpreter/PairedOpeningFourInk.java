@@ -73,6 +73,26 @@ final class PairedOpeningFourInk {
         return runs >= 2 && occupied * 100 >= span * 35 && occupied * 100 <= span * 78;
     }
 
+    record Header(float left, Bounds meter) {}
+
+    /** The estimated measure edge can land inside the meter after fragmenting the opening. */
+    static Header clippedStart(byte[] gray, int width, int height, float edge,
+            float upperBottom, float lowerBottom, float gap) {
+        if (gap < 20 || gap > 42 || lowerBottom - upperBottom < gap * 7
+                || lowerBottom - upperBottom > gap * 13) return null;
+        int first = Math.max(0, Math.round(edge - gap * 5));
+        int last = Math.min(width - 1, Math.round(edge - gap * 3.7f));
+        int top = Math.round(upperBottom - 4 * gap), bottom = Math.round(lowerBottom);
+        if (top < 0 || bottom >= height) return null;
+        for (int x = first; x <= last; x++) {
+            if (!OmrMeasurePostProcessor.verticalRuleAt(gray, width, x, top, bottom, gap)) continue;
+            Bounds meter = find(gray, width, height, x, upperBottom, lowerBottom, gap);
+            if (meter != null && edge >= meter.left() - gap * .15f && edge <= meter.right() - gap * .35f)
+                return new Header(x, meter);
+        }
+        return null;
+    }
+
     static Bounds find(byte[] gray, int width, int height, float left,
             float upperBottom, float lowerBottom, float gap) {
         if (gap < 20 || gap > 42 || lowerBottom - upperBottom < gap * 7

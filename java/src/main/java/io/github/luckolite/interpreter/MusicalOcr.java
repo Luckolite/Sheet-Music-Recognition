@@ -669,7 +669,7 @@ public final class MusicalOcr {
     }
 
     /** Reuse raw proof OCR with the existing paper-dynamic acquisition pass. */
-    private OcrText contextualCrop(
+    OcrText contextualCrop(
             byte[] gray, int width, int height, int left, int top, int right, int bottom, int scale)
             throws Exception {
         return directionCache()
@@ -761,6 +761,13 @@ public final class MusicalOcr {
             List<ScoreNoteEvent> notes)
             throws Exception {
         return PortableMusicalOcr.techniques(reader, gray, width, height, staffs, measures, notes);
+    }
+
+    List<PlayingTechniqueDetector.Word> forzandoWords(
+            List<PlayingTechniqueDetector.Word> words, ScorePageInterpretation score,
+            List<PlayingTechniqueDetector.Staff> staffs,
+            byte[] prepared, byte[] original, int width, int height) {
+        return PortableMusicalOcr.forzandoWords(reader, words, score, staffs, prepared, original, width, height);
     }
 
 

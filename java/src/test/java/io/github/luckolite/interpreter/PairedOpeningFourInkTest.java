@@ -31,6 +31,26 @@ public class PairedOpeningFourInkTest {
     }
 
     @Test
+    public void recoversThePhysicalJoinWhenMeasureStartsInsideThePairedMeter() {
+        float clipped = METER - GAP;
+        assertNull(PairedOpeningFourInk.find(page(true, true), WIDTH, HEIGHT,
+                clipped, UPPER + 4 * GAP, LOWER + 4 * GAP, GAP));
+        var header = clipped(page(true, true), clipped);
+        assertNotNull(header);
+        assertTrue(Math.abs(header.left() - FIRST) <= GAP * .16f);
+        assertTrue(header.meter().owns(METER, UPPER + GAP, METER - 4, METER + 6));
+        assertFalse(header.meter().owns(METER + 76, UPPER + GAP, METER + 65, METER + 88));
+        assertNull(clipped(page(false, true), clipped));
+        assertNull(clipped(page(true, false), clipped));
+        assertNull(clipped(page(true, true), METER + GAP * 1.5f));
+    }
+
+    private static PairedOpeningFourInk.Header clipped(byte[] gray, float left) {
+        return PairedOpeningFourInk.clippedStart(
+                gray, WIDTH, HEIGHT, left, UPPER + 4 * GAP, LOWER + 4 * GAP, GAP);
+    }
+
+    @Test
     public void rejectsARuleOnlyIslandAndPreservesPaleOrHollowHeads() {
         int x = 408, y = UPPER + GAP;
         var bounds = new PairedOpeningFourInk.Bounds(METER - 35, METER + 35, UPPER, LOWER, GAP);

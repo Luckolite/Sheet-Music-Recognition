@@ -121,12 +121,14 @@ final class ScoreTiePitchGuard {
             List<ScoreNoteEvent> notes, int index, PitchCache pitches) {
         ScoreNoteEvent current = notes.get(index);
         if (current.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY) return false;
+        int register = current.diatonicPitchIdentity() + 7 * current.octaveShift();
         for (int j = index - 1; j >= 0; j--) {
             ScoreNoteEvent earlier = notes.get(j);
             if (current.measureIndex() - earlier.measureIndex() > 1) break;
             if (earlier.kind() != ScoreNoteEvent.Kind.PITCHED
                     || !sameContinuingStaff(earlier, current)
-                    || earlier.diatonicPitchIdentity() != current.diatonicPitchIdentity()) continue;
+                    || earlier.diatonicPitchIdentity() + 7 * earlier.octaveShift() != register
+                    || earlier.harmonicSemitones() != current.harmonicSemitones()) continue;
             if (earlier.measureIndex() == current.measureIndex()
                     && earlier.positionInMeasure() >= current.positionInMeasure() - .018f) continue;
             if (earlier.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
@@ -187,7 +189,7 @@ final class ScoreTiePitchGuard {
             if (key.measureIndex() <= note.measureIndex()) fifths = key.fifths();
         if (fifths == Integer.MIN_VALUE) return Integer.MIN_VALUE;
         return writtenMidi(note.diatonicPitchIdentity(), note.writtenAccidental(), fifths)
-                + 12 * note.octaveShift();
+                + 12 * note.octaveShift() + note.harmonicSemitones();
     }
 
     static int writtenMidi(int diatonic, int accidental, int fifths) {

@@ -32,6 +32,18 @@ public final class ExpandedSecondUpperLedgerTest {
         var centered = head(component, 80, 81);
         assertTrue((boolean) proof.invoke(null, expanded, expanded.clone(), WIDTH, HEIGHT, centered,
                 182f, (float) GAP));
+        byte[] uneven = staff.clone();
+        oval(uneven, 80, 83);
+        fill(uneven, 63, 82, 97, 84);
+        fill(uneven, 63, 98, 97, 100);
+        assertTrue((boolean) proof.invoke(null, uneven, uneven.clone(), WIDTH, HEIGHT,
+                head(component, 80, 83), 182f, (float) GAP));
+        byte[] ordinary = staff.clone();
+        oval(ordinary, 80, 86);
+        fill(ordinary, 63, 85, 97, 87);
+        fill(ordinary, 63, 101, 97, 103);
+        assertFalse((boolean) proof.invoke(null, ordinary, ordinary.clone(), WIDTH, HEIGHT,
+                head(component, 80, 86), 182f, (float) GAP));
         byte[] missing = expanded.clone();
         for (int y = 99; y <= 101; y++) Arrays.fill(missing, y * WIDTH + 63, y * WIDTH + 98, (byte) 255);
         assertFalse((boolean) proof.invoke(null, expanded, missing, WIDTH, HEIGHT, centered,

@@ -306,6 +306,12 @@ final class PrintedSlurOwners {
                 end = List.of(new Candidate(b, 0, true));
             }
         }
+        if (start.isEmpty() && end.size() == 1) {
+            Location finish = end.get(0).head();
+            Location opening = openingChordSlurStart(bow, finish, heads, gray, width, height, track);
+            if (opening != null && !followsParallelBeam(bow, gray, width, height, gap))
+                return geometryBinding(id, page, bow, opening, finish, width, height);
+        }
         if (start.isEmpty()) return new Binding(Status.NO_START_OWNER, Optional.empty());
         if (end.isEmpty() && !ambiguous(start) && start.get(0).head().grace())
             end =
@@ -403,6 +409,24 @@ final class PrintedSlurOwners {
                 double dy = (y - visible.head().y()) / (visible.gap() * .55);
                 return dx * dx + dy * dy <= 1;
             }
+
+            public boolean ownsInteriorUpstem(int left, int right, float bowY) {
+                boolean owned = false;
+                for (var visible : independentlyVisible) {
+                    var head = visible.head();
+                    float gap = visible.gap();
+                    if (head.grace() || left - head.x() < gap * .3f || right - head.x() > gap * .95f
+                            || head.y() - bowY < gap * 2.7f || head.y() - bowY > gap * 4.6f)
+                        continue;
+                    var shaft = PairedTremoloInk.stem(gray, width, height, head.x(), head.y(), gap, 1, 145);
+                    if (shaft == null || shaft.x() < left - 1 || shaft.x() > right + 1
+                            || Math.abs(shaft.endY() - bowY) > gap * .42f) continue;
+                    if (owned) return false;
+                    owned = true;
+                }
+                return owned;
+            }
+
 
             public long returningOwnerCost() {
                 return independentlyVisible.size();
@@ -861,6 +885,41 @@ final class PrintedSlurOwners {
                 Comparator.comparingDouble(Candidate::distance)
                         .thenComparingInt(c -> c.head().owner()));
         return result;
+    }
+
+    /** A long rising shoulder can start to the left of the first chord it encloses. */
+    private static Location openingChordSlurStart(PrintedSlurContours.Bow bow, Location finish,
+            List<? extends Location> heads, byte[] gray, int width, int height, StaffPitchTrack track) {
+        if (!bow.above() || finish.grace()) return null;
+        var cap = bow.start();
+        float gap = track.at(cap.x())[1];
+        if (bow.end().x() - cap.x() < 12 * gap) return null;
+        float firstX = Float.POSITIVE_INFINITY;
+        for (var head : heads)
+            if (head.staffIndex() == finish.staffIndex() && head.staffCount() == finish.staffCount())
+                firstX = Math.min(firstX, head.x());
+        float overhang = firstX - cap.x();
+        if (overhang < 1.45f * gap || overhang > 2.45f * gap) return null;
+        Location top = null, next = null;
+        for (var head : heads) {
+            if (head.staffIndex() != finish.staffIndex() || head.staffCount() != finish.staffCount()
+                    || Math.abs(head.x() - firstX) > .18f * gap) continue;
+            if (head.grace() || !headBody(gray, width, height, head, gap)) return null;
+            if (top == null || head.y() < top.y()) {
+                next = top;
+                top = head;
+            } else if (next == null || head.y() < next.y()) next = head;
+        }
+        if (top == null || next == null || next.y() - top.y() < .70f * gap
+                || top.y() < cap.y() - .20f * gap || top.y() > cap.y() + .85f * gap
+                || finish.x() - top.x() < 10 * gap) return null;
+        for (var point : bow.points()) {
+            if (Math.abs(point.x() - firstX) > 1) continue;
+            float rise = cap.y() - point.y(), clearance = top.y() - point.y();
+            if (rise >= .68f * gap && rise <= 1.45f * gap
+                    && clearance >= .95f * gap && clearance <= 1.85f * gap) return top;
+        }
+        return null;
     }
 
     /** A proved grace-to-grace bow may finish beside the right edge of its small final head.

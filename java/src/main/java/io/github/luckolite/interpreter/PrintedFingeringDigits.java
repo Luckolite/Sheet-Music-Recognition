@@ -62,7 +62,16 @@ final class PrintedFingeringDigits {
         }
         heads.sort(Comparator.comparingDouble(Head::x));
         var boxes = new ArrayList<WordBox>(words.size());
-        for (var word : words) boxes.add(toPixels(word, width, height));
+        for (var word : words) {
+            var box = toPixels(word, width, height);
+            if (box.digit() == 3) {
+                var head = uniqueOffer(box, heads, widestGap);
+                if (head != null && box.y() < head.y()
+                        && PrintedQuarterTriplets.ownsMiddleNumeral(score, head.index(),
+                                (float) box.x(), (float) box.y(), normalized, gray, width, height)) continue;
+            }
+            boxes.add(box);
+        }
         boxes.sort(Comparator.comparingDouble(WordBox::x));
         Mark[] candidates = new Mark[score.notes().size()];
         boolean[] ambiguous = new boolean[candidates.length];

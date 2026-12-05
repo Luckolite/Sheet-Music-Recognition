@@ -80,8 +80,10 @@ final class PortableOrnamentGlyphs {
     Match match(byte[] gray, int width, PortableNoteOrnaments.Bounds bounds, Query query) {
         var choices = templates(false);
         Match original = match(gray, width, bounds, choices, query, null);
-        if (original.accepted() || choices.isEmpty()
-                || !MordentContour.matches(gray, width, bounds)) return original;
+        if (original.accepted() || choices.isEmpty()) return original;
+        if (MordentContour.longMatches(gray, width, bounds))
+            return new Match(NoteOrnament.MORDENT, 1, 1);
+        if (!MordentContour.matches(gray, width, bounds)) return original;
         return recoverMordent(gray, width, bounds, original, choices);
     }
 

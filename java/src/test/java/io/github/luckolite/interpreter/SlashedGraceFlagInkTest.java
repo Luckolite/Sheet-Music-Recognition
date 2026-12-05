@@ -46,6 +46,48 @@ public class SlashedGraceFlagInkTest {
     }
 
     @Test
+    public void leftShaftEdgeRequiresARealFlagAndShaftInBothPlanes() {
+        flag();
+        slash();
+        byte[] unrooted = gray.clone();
+        line(100, 77, 100, 119, 1, 30);
+        assertTrue(SlashedGraceFlagInk.pairedAtLeftShaftEdge(
+                gray, gray.clone(), W, H, 96, 120, 101, 77, 16));
+        assertFalse(SlashedGraceFlagInk.pairedAtLeftShaftEdge(
+                gray, unrooted, W, H, 96, 120, 101, 77, 16));
+        assertFalse(SlashedGraceFlagInk.pairedAtLeftShaftEdge(
+                unrooted, gray, W, H, 96, 120, 101, 77, 16));
+    }
+
+    @Test
+    public void aDotCandidateOnTheRootedDescendingFlagBelongsToTheGrace() {
+        line(100, 86, 110, 101, 1, 30);
+        slash();
+        line(100, 77, 100, 119, 1, 30);
+        assertTrue(SlashedGraceFlagInk.ownsDot(gray, gray.clone(), W, H, 96, 120, 100, 109, 100, 16));
+    }
+
+    @Test
+    public void aSeparateDotBesideTheGraceIsKept() {
+        line(100, 86, 110, 101, 1, 30);
+        slash();
+        line(100, 77, 100, 119, 1, 30);
+        line(107, 107, 109, 107, 1, 30);
+        assertFalse(SlashedGraceFlagInk.ownsDot(gray, gray, W, H, 96, 120, 100, 108, 107, 16));
+    }
+
+    @Test
+    public void aRootMissingInEitherPlaneCannotClaimTheDot() {
+        line(100, 86, 110, 101, 1, 30);
+        slash();
+        line(100, 77, 100, 119, 1, 30);
+        byte[] broken = gray.clone();
+        for (int y = 74; y <= 90; y++) Arrays.fill(broken, y * W + 97, y * W + 103, (byte) 240);
+        assertFalse(SlashedGraceFlagInk.ownsDot(gray, broken, W, H, 96, 120, 100, 109, 100, 16));
+        assertFalse(SlashedGraceFlagInk.ownsDot(broken, gray, W, H, 96, 120, 100, 109, 100, 16));
+    }
+
+    @Test
     public void noPrintedSlashCannotUseTheRecovery() {
         flag();
         assertEquals(0, count());

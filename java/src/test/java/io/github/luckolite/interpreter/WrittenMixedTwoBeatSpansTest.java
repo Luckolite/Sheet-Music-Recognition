@@ -27,7 +27,17 @@ public final class WrittenMixedTwoBeatSpansTest {
         assertArrayEquals(new float[] {4, 4, 4}, writtenSpans(false, false), 0);
     }
 
+    @Test
+    public void theSamePhysicalInkCannotOverrideDupleOrTripleOpeningMeter() {
+        assertArrayEquals(new float[] {4, 4, 4}, writtenSpans(false, true, new ScoreMeterChange(0, 2, 2)), 0);
+        assertArrayEquals(new float[] {4, 4, 4}, writtenSpans(false, true, new ScoreMeterChange(0, 3, 4)), 0);
+    }
+
     private static float[] writtenSpans(boolean fourQuarters, boolean rawUpperBeam) {
+        return writtenSpans(fourQuarters, rawUpperBeam, new ScoreMeterChange(0, 4, 4));
+    }
+
+    private static float[] writtenSpans(boolean fourQuarters, boolean rawUpperBeam, ScoreMeterChange openingMeter) {
         byte[] gray = new byte[WIDTH * HEIGHT];
         Arrays.fill(gray, (byte) 255);
         for (int top : new int[] {UPPER, LOWER})
@@ -73,7 +83,7 @@ public final class WrittenMixedTwoBeatSpansTest {
         }
         var score = new ScorePageInterpretation(regions, notes, 0, List.of(), List.of());
         float[] spans = {4, 4, 4};
-        WrittenTwoBeatSpans.apply(score, new ScoreMeterChange(0, 4, 4), gray, raw, WIDTH, HEIGHT, spans);
+        WrittenTwoBeatSpans.apply(score, openingMeter, gray, raw, WIDTH, HEIGHT, spans);
         return spans;
     }
 

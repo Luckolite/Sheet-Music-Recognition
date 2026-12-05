@@ -11,6 +11,33 @@ import static org.junit.Assert.*;
 public class PrintedSlurRecognitionTest {
     private static final int W = 1200, H = 350;
 
+    @Test
+    public void equalPitchArcAcrossTwoDifferentSequentialAttacksIsAPhrase() {
+        var notes = List.of(note(200, 145, 13, false), note(250, 155, 11, false),
+                note(300, 160, 10, false), note(350, 145, 13, false));
+        var start = new ScoreSlurPages.Anchor(0, 0);
+        var end = new ScoreSlurPages.Anchor(0, 3);
+        var arc = new ScoreSlurPages.Span("synthetic-owned-arc", start, end,
+                ScoreSlurSpan.Placement.ABOVE, ScoreSlurSpan.LineType.SOLID,
+                List.of(new ScoreSlurSpan.ArcEvidence(0, .2f, .28f, .35f, .28f)));
+        var source = ScoreSlurSource.capture(List.of(), List.of(arc),
+                List.of(new ScoreSlurPages.Page(0, 4)));
+        var written = new HashMap<Integer, ScoreNoteTiming.WrittenPlacement>();
+        for (int i = 0; i < notes.size(); i++)
+            written.put(i, new ScoreNoteTiming.WrittenPlacement(i, 1, -1, -1, false, 0));
+        var pitches = Map.of(0, 64, 1, 60, 2, 62, 3, 64);
+        var promoted = PrintedSlurRecognition.promoteEqualPitchPhrases(
+                source, notes, 0, written, pitches, Set.of());
+        assertEquals(List.of(arc), promoted.spans());
+        assertTrue(promoted.candidates().isEmpty());
+        assertEquals(source.noteOrigins(), promoted.noteOrigins());
+        assertSame(source, PrintedSlurRecognition.promoteEqualPitchPhrases(
+                source, notes, 0, written, pitches, Set.of(new PrintedSlurOwners.Tie(0, 3))));
+        written.put(2, new ScoreNoteTiming.WrittenPlacement(1.5, 1, -1, -1, false, 0));
+        assertSame(source, PrintedSlurRecognition.promoteEqualPitchPhrases(
+                source, notes, 0, written, pitches, Set.of()));
+    }
+
     private record Fixture(byte[] gray, ScorePageInterpretation score) {}
 
     private Fixture fixture(boolean samePitch, boolean tied) {

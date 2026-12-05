@@ -222,6 +222,11 @@ final class PrintedExpressionRecognition {
             }
             ScoreNoteEvent closest =
                     staff == null ? null : PrintedDirectionOwnership.closestDirectionNote(score, staff, width, height, x, x);
+            if (staff != null && directions.size() == 1
+                    && ScoreExpressionDetector.isAttackAccent(directions.get(0).kind())) {
+                var underMark = compactAttackOwner(score, staff, word, gray, width, height);
+                if (underMark != null) closest = underMark;
+            }
             boolean metricBoundary = false;
             if (metric && staff != null) {
                 float center = (staff.top() + staff.bottom()) * .5f / height;
@@ -838,5 +843,38 @@ final class PrintedExpressionRecognition {
             }
         }
         return first != null ? first : PrintedDirectionOwnership.closestDirectionNote(score, staff, width, height, left, left);
+    }
+
+    /** Prefer the only written attack under a compact printed accent over its padded OCR edge. */
+    private static ScoreNoteEvent compactAttackOwner(
+            ScorePageInterpretation score, PlayingTechniqueDetector.Staff staff,
+            PlayingTechniqueDetector.Word word, byte[] gray, int width, int height) {
+        String literal = word.text().strip().toLowerCase(Locale.ROOT);
+        if (!literal.equals("sf") && !literal.equals("sfz")
+                && !literal.equals("sfp") && !literal.equals("fz")) return null;
+        float left = word.left() * width, right = word.right() * width;
+        float gap = staff.gap(), inset = gap * .08f;
+        if (!(right > left && right - left <= gap * 3.5f)
+                || gray == null || gray.length != (long) width * height
+                || !ScoreDynamicsDetector.containsInk(word, gray, width, height)) return null;
+        float center = (staff.top() + staff.bottom()) * .5f / height;
+        ScoreNoteEvent owner = null;
+        float ownerX = 0;
+        for (var note : score.notes()) {
+            if (note.staffIndex() != staff.index() || note.staffCount() != staff.count()
+                    || note.crossStaffBeam() || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            var region = score.measures().get(note.measureIndex());
+            if (center < region.top() - gap / height || center > region.bottom() + gap / height)
+                continue;
+            float x = (region.left() + note.positionInMeasure() * (region.right() - region.left())) * width;
+            if (x < left + inset || x > right - inset) continue;
+            if (owner == null) {
+                owner = note;
+                ownerX = x;
+            } else if (note.measureIndex() != owner.measureIndex() || Math.abs(x - ownerX) > gap * .14f)
+                return null;
+        }
+        return owner;
     }
 }

@@ -259,6 +259,11 @@ final class StemOwnedBeamTip {
                 || singleBeam(gray, w, h, a, b, cx, cy, boxWidth, boxHeight, area, gap, 1.2f, 70);
     }
 
+    static boolean terminalWideSingleBeam(byte[] gray, int w, int h, int[] a, int[] b, float gap) {
+        return singleBeam(gray, w, h, a, b, a[0], a[1], 1, 1, 1, gap, 1.2f, -1, 7.8f)
+                || singleBeam(gray, w, h, a, b, a[0], a[1], 1, 1, 1, gap, 1.2f, 70, 7.8f);
+    }
+
     private static boolean singleBeam(
             byte[] gray,
             int w,
@@ -273,6 +278,12 @@ final class StemOwnedBeamTip {
             float gap,
             float maximumWidth,
             int inkLimit) {
+        return singleBeam(gray, w, h, a, b, cx, cy, boxWidth, boxHeight, area, gap, maximumWidth, inkLimit, 6);
+    }
+
+    private static boolean singleBeam(byte[] gray, int w, int h, int[] a, int[] b,
+            float cx, float cy, int boxWidth, int boxHeight, int area, float gap,
+            float maximumWidth, int inkLimit, float maximumSpan) {
         if (gray == null
                 || gap < 8
                 || a == null
@@ -284,7 +295,7 @@ final class StemOwnedBeamTip {
         int[] left = a[0] < b[0] ? a : b, right = a[0] < b[0] ? b : a;
         float dx = right[0] - left[0], slope = (right[1] - left[1]) / dx;
         if (dx < gap * 2
-                || dx > gap * 6
+                || dx > gap * maximumSpan
                 || Math.abs(slope) > .6f
                 || Math.min(Math.abs(cx - left[0]), Math.abs(cx - right[0]))
                         > gap * (maximumWidth > 1 ? .65f : .5f)) return false;

@@ -231,11 +231,42 @@ final class CameraCurvedPaper {
     }
 
     private float upperAnalysisY(double left, double right, double y) {
-        return (float) unit(Math.min(analysisY(left, y), analysisY(right, y)));
+        return (float) unit(analysisYBound(left, right, y, true));
     }
 
     private float lowerAnalysisY(double left, double right, double y) {
-        return (float) unit(Math.max(analysisY(left, y), analysisY(right, y)));
+        return (float) unit(analysisYBound(left, right, y, false));
+    }
+
+    private double analysisYBound(double left, double right, double y, boolean upper) {
+        double a = analysisY(left, y), b = analysisY(right, y);
+        double bound = upper ? Math.min(a, b) : Math.max(a, b);
+        // In centered x, the inverse is (n0 + n1*x + n2*x²) / (d0 + d1*x + d2*x²).
+        // Its derivative has the following quadratic numerator; the cubic terms cancel.
+        double d0 = bottom.center - top.center;
+        double d1 = bottom.slope - top.slope, d2 = bottom.quadratic - top.quadratic;
+        double n0 = y * d0;
+        double n1 = top.center * bottom.slope - bottom.center * top.slope;
+        double n2 = top.center * bottom.quadratic - bottom.center * top.quadratic;
+        double quadratic = n2 * d1 - n1 * d2;
+        double linear = 2 * (n2 * d0 - n0 * d2);
+        double constant = n1 * d0 - n0 * d1;
+        if (Math.abs(quadratic) < 1e-12)
+            return Math.abs(linear) < 1e-12 ? bound
+                    : includeAnalysisExtremum(left, right, y, upper, bound, -constant / linear);
+        double discriminant = linear * linear - 4 * quadratic * constant;
+        if (discriminant < 0) return bound;
+        double root = -.5 * (linear + Math.copySign(Math.sqrt(discriminant), linear));
+        bound = includeAnalysisExtremum(left, right, y, upper, bound, root / quadratic);
+        return root == 0 ? bound : includeAnalysisExtremum(left, right, y, upper, bound, constant / root);
+    }
+
+    private double includeAnalysisExtremum(double left, double right, double y, boolean upper,
+            double bound, double centeredX) {
+        double x = centeredX + .5;
+        if (!(left < x && x < right)) return bound;
+        double inner = analysisY(x, y);
+        return upper ? Math.min(bound, inner) : Math.max(bound, inner);
     }
 
     private double analysisY(double x, double y) {

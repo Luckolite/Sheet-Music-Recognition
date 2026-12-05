@@ -24,6 +24,9 @@ public final class NoteOrnament {
     /** Type-specific TRILL qualifier for a proved printed wave attached to the trill sign. */
     public static final int TRILL_WAVE = 1 << 8;
 
+    /** The unbarred upper mordent has a longer zigzag. This qualifier is specific to MORDENT. */
+    public static final int LONG_MORDENT = 1 << 8;
+
     /** Small printed grace heads borrow playback time from their principal note. */
     public static final int GRACE = 1 << 15;
 
@@ -64,6 +67,10 @@ public final class NoteOrnament {
 
     public static int type(int marks) {
         return marks & TYPE_MASK;
+    }
+
+    public static boolean longMordent(int marks) {
+        return type(marks) == MORDENT && (marks & LONG_MORDENT) != 0;
     }
 
     public static boolean straightApproach(int marks) {

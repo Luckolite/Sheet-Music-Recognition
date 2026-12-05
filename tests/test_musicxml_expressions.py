@@ -20,12 +20,63 @@ class MusicXmlExpressionTests(unittest.TestCase):
         self.assertEqual(original,doc)
         return root
 
+    def test_printed_opening_word_carries_playback_without_inventing_a_metronome(self):
+        mark = expression('TEMPO_MARKING', source='printed-expression-word')
+        mark['evidence'][0]['printedText'] = 'Allegro'
+        doc = document([mark])
+        doc['initialBpm'] = 120
+        root = self.export(doc)
+        self.assertIsNone(root.find('.//metronome'))
+        direction = root.find('part/measure/direction')
+        self.assertEqual('Allegro', direction.findtext('direction-type/words'))
+        self.assertEqual('0', direction.findtext('offset'))
+        self.assertEqual('yes', direction.find('offset').get('sound'))
+        self.assertEqual(120, float(direction.find('sound').get('tempo')))
+        self.assertEqual(1, len(root.findall('.//sound')))
+
+        doc['pages'][0]['score']['tempoChanges'] = [
+            dict(measureIndex=0, positionInMeasure=0, bpm=96, beatUnit=1)]
+        root = self.export(doc)
+        self.assertEqual('96', root.findtext('.//metronome/per-minute'))
+        self.assertEqual('Allegro', root.findtext('.//words'))
+        self.assertEqual([96], [float(sound.get('tempo')) for sound in root.findall('.//sound')])
+
+    def test_printed_double_repeat_keeps_its_two_sides_and_omits_implicit_opening(self):
+        pending_id = 'unresolved-printed-repeat:0:1:false'
+        pending = expression('UNRESOLVED_DIRECTION', 4, scope='UNRESOLVED',
+                             source='printed-repeat-start:v1:' + pending_id)
+        pending.update(eventId=pending_id)
+        pending['evidence'][0]['printedText'] = ''
+        doc = document([pending])
+        page = doc['pages'][0]
+        page.update(measureBeats=[4, 4], totalBeats=8)
+        repeat_id = 'printed-repeat:0:implicit:0:1'
+        page['score']['playbackDirections'] = [
+            dict(measureBoundary=boundary, kind=kind,
+                 details=dict(quarterBeatOffset=0, eventId=repeat_id + suffix, totalPlays=3, evidence=[
+                     dict(sourceId=prefix + repeat_id + suffix)]))
+            for boundary, kind, suffix, prefix in [(0, 4, ':start', 'implicit-score-beginning:'),
+                                                    (1, 5, ':end', '')]
+        ]
+        root = self.export(doc)
+        bars = root.findall('part/measure')
+        backward = bars[0].find("barline[@location='right']")
+        forward = bars[1].find("barline[@location='left']")
+        self.assertEqual(('light-heavy', 'backward'),
+                         (backward.findtext('bar-style'), backward.find('repeat').get('direction')))
+        self.assertEqual(('heavy-light', 'forward'),
+                         (forward.findtext('bar-style'), forward.find('repeat').get('direction')))
+        self.assertEqual('3', backward.find('repeat').get('times'))
+        self.assertIsNone(bars[0].find("barline[@location='left']"))
+        self.assertEqual(2, len(root.findall('.//repeat')))
+
     def test_verbal_tempo_at_a_rest_keeps_only_its_printed_word(self):
         root = self.export(tempo_rest_document())
         direction = next(d for d in root.findall('.//direction')
                          if d.findtext('direction-type/words') == 'Lento')
         self.assertEqual(str(2 * DIVISIONS), direction.findtext('offset'))
         self.assertIsNone(direction.find('sound'))
+        self.assertEqual('120', root.findtext('.//metronome/per-minute'))
 
     def test_metric_dots_are_structured_without_absolute_bpm(self):
         mark=expression('METRIC_MODULATION',2);mark['qualifierText']='metric-pulse-v1:0.75:1.75'
@@ -43,6 +94,15 @@ class MusicXmlExpressionTests(unittest.TestCase):
             direction=[d for d in root.findall('.//direction') if d.find(f'direction-type/dynamics/{name}') is not None][0]
             self.assertEqual(str(2*DIVISIONS),direction.findtext('offset'))
             self.assertEqual([],root.findall('.//words'))
+
+    def test_literal_forzando_preserves_fz_and_its_offset(self):
+        mark = expression('SFORZATO', 2, scope='NOTE')
+        mark['evidence'][0]['printedText'] = 'fz'
+        root = self.export(document([mark]))
+        direction = next(d for d in root.findall('.//direction')
+                         if d.find('direction-type/dynamics/fz') is not None)
+        self.assertEqual(str(2 * DIVISIONS), direction.findtext('offset'))
+        self.assertIsNone(root.find('.//dynamics/sfz'))
 
     def test_breath_and_fermata_are_on_written_release(self):
         for mark,tag in [(expression('BREATH',2,scope='PART'),'breath-mark'),(fermata(),'fermata')]:

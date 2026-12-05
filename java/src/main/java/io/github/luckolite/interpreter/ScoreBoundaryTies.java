@@ -118,8 +118,9 @@ final class ScoreBoundaryTies {
                 && TabTieIdentity.compatible(earlier.boundaryTies(), current.boundaryTies())
                 && earlier.followingRestBeats() <= 0
                 && earlier.clefBottomDiatonic() != ScoreNoteEvent.CLEF_UNKNOWN
-                && earlier.diatonicPitchIdentity() == current.diatonicPitchIdentity()
-                && earlier.octaveShift() == current.octaveShift();
+                && earlier.diatonicPitchIdentity() + 7 * earlier.octaveShift()
+                        == current.diatonicPitchIdentity() + 7 * current.octaveShift()
+                && earlier.harmonicSemitones() == current.harmonicSemitones();
     }
 
     private static ScoreNoteEvent tied(ScoreNoteEvent current, int accidental) {
@@ -147,7 +148,9 @@ final class ScoreBoundaryTies {
                         current.tupletNormalNotes())
                 .withStemDirection(current.stemDirection())
                 .withKind(current.kind())
-                .withVisualSize(current.visualSize());
+                .withVisualSize(current.visualSize())
+                .withHarmonicSemitones(current.harmonicSemitones())
+                .withOpenStringTouch(current.openStringTouch());
     }
 
     private static int accidental(ScoreNoteEvent note, List<ScoreKeyChange> keys) {

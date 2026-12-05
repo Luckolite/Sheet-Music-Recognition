@@ -102,22 +102,25 @@ final class CourtesyMeasureRemap {
                 s.techniqueChanges().stream()
                         .map(t -> t.withMeasureIndex(map(t.measureIndex(), cut)))
                         .toList();
+        boolean trailingCut = cut == s.measures().size() - 1;
         var dynamics =
                 s.dynamicChanges().stream()
-                        .map(
-                                d ->
-                                        new ScoreDynamicChange(
-                                                map(d.measureIndex(), cut),
-                                                d.positionInMeasure(),
-                                                d.staffIndex(),
-                                                d.staffCount(),
-                                                map(d.endMeasureIndex(), cut),
-                                                d.endPosition(),
-                                                d.decibels(),
-                                                d.direction(),
-                                                d.sharedStaffs(),
-                                                d.fixedTarget(),
-                                                d.sharedTiming()))
+                        .map(d -> {
+                            boolean endsInCut =
+                                    trailingCut && d.measureIndex() < cut && d.endMeasureIndex() == cut;
+                            return new ScoreDynamicChange(
+                                    map(d.measureIndex(), cut),
+                                    d.positionInMeasure(),
+                                    d.staffIndex(),
+                                    d.staffCount(),
+                                    endsInCut ? cut - 1 : map(d.endMeasureIndex(), cut),
+                                    endsInCut ? 1 : d.endPosition(),
+                                    d.decibels(),
+                                    d.direction(),
+                                    d.sharedStaffs(),
+                                    d.fixedTarget(),
+                                    d.sharedTiming());
+                        })
                         .toList();
         var directions =
                 s.playbackDirections().stream()
@@ -146,7 +149,8 @@ final class CourtesyMeasureRemap {
                         .map(
                                 e ->
                                         new ScoreExpressiveEvent(
-                                                e.eventId(),
+                                                ScoreDynamicContinuation.remapLexicalId(
+                                                        e, s.dynamicChanges(), dynamics),
                                                 e.kind(),
                                                 e.start().map(a -> anchor(a, cut)),
                                                 e.end().map(a -> anchor(a, cut)),
