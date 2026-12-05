@@ -94,7 +94,8 @@ final class DetachedPhraseBows {
                                 bow = agreeShoulders(raw, gray, width, height, frame.track(),
                                         first, last, gap, side, gracePair);
                         }
-                        if (bow == null && j >= i + 2 && !wideChordBow && !first.grace() && !last.grace()
+                        if (bow == null && (j >= i + 2 || separation >= gap * 4)
+                                && !wideChordBow && !first.grace() && !last.grace()
                                 && (separation >= gap * 4.5f || Math.abs(first.y() - last.y()) >= gap * .80f)
                                 && coreBudget >= pixels * 4) {
                             coreBudget -= pixels * 4;

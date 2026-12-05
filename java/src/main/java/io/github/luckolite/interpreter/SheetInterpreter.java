@@ -654,7 +654,7 @@ public final class SheetInterpreter {
                                                 labels,
                                                 gray,
                                                 width,
-                                                height),
+                                                height, annotationGray),
                                         dynamicDetection.changes())
                                 .withMultiRestGroups(
                                         PrintedMultiRestGroups.capture(

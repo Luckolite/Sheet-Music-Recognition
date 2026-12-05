@@ -3816,6 +3816,9 @@ final class OmrScoreInterpreter {
                         gray, annotationGray, width, height)) distinctRests.add(rest);
             rests = distinctRests;
         }
+        if (illustrated)
+            rests = SixteenthRestDetector.reconcileIllustratedRests(
+                    rests, gray, originalInk, width, height, measures, restStaffs, result);
         List<ScoreNoteEvent> withRests = new ArrayList<>();
         for (DetectedNote note : joined) {
             ScoreNoteEvent event = note.event;

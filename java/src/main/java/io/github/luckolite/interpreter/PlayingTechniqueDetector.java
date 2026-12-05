@@ -106,10 +106,16 @@ final class PlayingTechniqueDetector {
             byte[] gray,
             int width,
             int height) {
+        return detectWithBows(words, staffs, measures, notes, labels, gray, width, height, gray);
+    }
+
+    static List<ScoreTechniqueChange> detectWithBows(
+            List<Word> words, List<Staff> staffs, List<MeasureRegion> measures, List<ScoreNoteEvent> notes,
+            byte[] labels, byte[] gray, int width, int height, byte[] original) {
         List<ScoreTechniqueChange> result =
                 new ArrayList<>(detect(PrintedArcoWord.recover(words, gray, width, height), staffs, measures, notes, width, height));
         result.addAll(
-                BowDirectionDetector.detect(labels, gray, width, height, staffs, measures, notes, words));
+                BowDirectionDetector.detect(labels, gray, width, height, staffs, measures, notes, words, original));
         result.sort(
                 Comparator.comparingInt(ScoreTechniqueChange::measureIndex)
                         .thenComparingDouble(ScoreTechniqueChange::positionInMeasure)

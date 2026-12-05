@@ -181,6 +181,12 @@ final class NoteArticulationDetector {
             List<ScoreNoteEvent> events,
             List<PlayingTechniqueDetector.Staff> staffs,
             List<PlayingTechniqueDetector.Word> words) {
+        return bowMarks(labels, gray, width, height, notes, events, staffs, words, gray);
+    }
+
+    static List<BowMark> bowMarks(byte[] labels, byte[] gray, int width, int height,
+            List<Anchor> notes, List<ScoreNoteEvent> events, List<PlayingTechniqueDetector.Staff> staffs,
+            List<PlayingTechniqueDetector.Word> words, byte[] original) {
         long area = (long) width * height;
         if (width <= 0
                 || height <= 0
@@ -248,6 +254,8 @@ final class NoteArticulationDetector {
                 lowerAnchors.add(i);
         }
         var lowerDyads = lowerBowDyads(notes, events, staffs);
+        boolean verifyOriginal = original != gray
+                && PrintedPageArtworkPolicy.hasDistributedImageTexture(original, width, height);
         var prose = words.stream().filter(NoteArticulationDetector::isProseLine).toList();
         List<BowMark> result = new ArrayList<>();
         for (Glyph g : glyphs) {
@@ -428,7 +436,7 @@ final class NoteArticulationDetector {
                                     + 1);
             long c = context.size();
             work +=
-                    background * 4
+                    background * (verifyOriginal ? 8 : 4)
                             + (long) g.count * 20
                             + notes.size() * 8L
                             + c * c * c
@@ -436,6 +444,7 @@ final class NoteArticulationDetector {
             if (work > 256_000_000L) return List.of();
             if (nearHead(g, notes)
                     || !printedBodyContrast(g, gray, width, height)
+                    || verifyOriginal && !printedBodyContrast(g, original, width, height)
                     || directionText(g, context, n.gap, labels)) continue;
             boolean down =
                     aspect <= 2.2f && !tipQualified && openDownBowBody(g, width)

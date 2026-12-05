@@ -1899,6 +1899,63 @@ final class SixteenthRestDetector {
         return new Detection(List.copyOf(rests), List.copyOf(dots));
     }
 
+    /** Adjudicates paper-correction changes using the ink of the same printed staff. */
+    static List<ScoreRestEvent> reconcileIllustratedRests(List<ScoreRestEvent> rests,
+            byte[] gray, byte[] source, int width, int height, List<MeasureRegion> measures,
+            List<Staff> staffs, List<ScoreNoteEvent> notes) {
+        if (source == gray || source == null || source.length != (long) width * height) return rests;
+        var corrected = new ArrayList<ScoreRestEvent>(rests.size());
+        var sourceByStaff = new java.util.HashMap<Staff, List<ScoreRestEvent>>();
+        for (var rest : rests) {
+            ScoreRestEvent chosen = rest;
+            int bar = rest.measureIndex();
+            var region = measures.get(bar);
+            float gap = (region.bottom() - region.top()) * height / 8.2f;
+            if (rest.staffCount() != 1 || rest.kind() != ScoreRestEvent.Kind.LITERAL
+                    || gap < 8 || gap > 32) {
+                corrected.add(rest);
+                continue;
+            }
+            float x = (region.left() + rest.positionInMeasure() * (region.right() - region.left())) * width;
+            float y = rest.pageY() * height, half = rest.pageHeight() * height * .5f;
+            if ((y + half < region.top() * height || y - half > region.bottom() * height)
+                    && !darkOriginalRestInk(source, width, height, x, y, half, gap)) continue;
+            if (rest.durationBeats() == .25 && half >= gap * 1.25f && half <= gap * 1.8f
+                    && rest.positionInMeasure() >= .82f
+                    && notes.stream().noneMatch(n -> n.measureIndex() == bar
+                            && n.positionInMeasure() > rest.positionInMeasure())) {
+                for (var staff : staffs) {
+                    if (staff.count() != 1 || staff.index() != rest.staffIndex()
+                            || staff.top() < region.top() * height || staff.bottom() > region.bottom() * height)
+                        continue;
+                    var original = sourceByStaff.computeIfAbsent(staff, key ->
+                            detectWithDots(source, width, height, measures, List.of(key), notes).rests());
+                    var matches = original.stream().filter(candidate -> candidate.measureIndex() == bar
+                            && candidate.staffCount() == 1 && candidate.staffIndex() == rest.staffIndex()
+                            && candidate.kind() == ScoreRestEvent.Kind.LITERAL && candidate.durationBeats() == 1
+                            && Math.abs(candidate.positionInMeasure() - rest.positionInMeasure())
+                                    * (region.right() - region.left()) * width <= gap * .30f
+                            && Math.abs(candidate.pageY() - rest.pageY()) * height <= gap * .55f
+                            && Math.abs(candidate.pageHeight() - rest.pageHeight()) * height <= gap * .35f).toList();
+                    if (matches.size() == 1) chosen = matches.get(0);
+                    break;
+                }
+            }
+            corrected.add(chosen);
+        }
+        return List.copyOf(corrected);
+    }
+
+    private static boolean darkOriginalRestInk(
+            byte[] gray, int width, int height, float x, float y, float half, float gap) {
+        int left = Math.max(0, Math.round(x - gap * .64f)), right = Math.min(width - 1, Math.round(x + gap * .64f));
+        int top = Math.max(0, Math.round(y - half)), bottom = Math.min(height - 1, Math.round(y + half));
+        for (int row = top; row <= bottom; row++)
+            for (int col = left; col <= right; col++)
+                if ((gray[row * width + col] & 255) <= 112) return true;
+        return false;
+    }
+
     static void inspect(
             byte[] gray,
             int width,
