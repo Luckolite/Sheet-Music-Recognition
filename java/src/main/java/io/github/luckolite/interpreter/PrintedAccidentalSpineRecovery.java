@@ -578,6 +578,11 @@ final class PrintedAccidentalSpineRecovery {
         for (int i = 1; i < notes.size(); i++) {
             var note = notes.get(i);
             int current = note.writtenAccidental();
+            if (current == ScoreNoteEvent.ACCIDENTAL_NATURAL) {
+                if (provesRetainedLedgerNatural(notes, i, score.measures(), raw, normalized, width, height))
+                    printed.accept(new SourceLocalAccidental.ProvedMark(note, current, false));
+                continue;
+            }
             if (current != ScoreNoteEvent.ACCIDENTAL_FROM_KEY && current != ScoreNoteEvent.ACCIDENTAL_SHARP
                     && current != ScoreNoteEvent.ACCIDENTAL_FLAT) continue;
             int measure = note.measureIndex();
@@ -620,6 +625,33 @@ final class PrintedAccidentalSpineRecovery {
         return edited == null ? score : score.withNotes(edited,
                 java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
                 .withClockContextSource(score.clockContextSource());
+    }
+
+    /** Restore glyph provenance for an already-resolved natural without changing the note. */
+    private static boolean provesRetainedLedgerNatural(List<ScoreNoteEvent> notes, int index,
+            List<MeasureRegion> measures, byte[] raw, byte[] normalized, int width, int height) {
+        var note = notes.get(index);
+        int measure = note.measureIndex();
+        if (raw == normalized || measure < 0 || measure >= measures.size()
+                || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.staffCount() != 1
+                || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.stemDirection() != -1
+                || note.beamCount() < 1 || note.beamCount() > 2 || note.tiedFromPrevious()
+                || note.boundaryTies() != 0 || note.crossStaffBeam() || note.octaveShift() != 0
+                || (note.articulations() & NoteOrnament.GRACE) != 0) return false;
+        var bar = measures.get(measure);
+        float gap = (bar.bottom() - bar.top()) * height / 8.2f;
+        float x = headX(bar, note, width), y = note.pageY() * height;
+        float depth = (bar.top() * height - y) / gap;
+        if (gap < 10 || gap > 24 || depth < .45f || depth > 2.7f) return false;
+        var prior = notes.get(index - 1);
+        if (prior.measureIndex() != measure || prior.staffIndex() != note.staffIndex()
+                || prior.staffCount() != 1) return false;
+        float previousX = headX(bar, prior, width);
+        if (x - previousX < gap * 2.1f || x - previousX > gap * 8f
+                || index + 1 < notes.size() && notes.get(index + 1).measureIndex() == measure
+                        && headX(bar, notes.get(index + 1), width) - x < gap * .65f) return false;
+        return PrintedLocalAccidentalInk.provesCloseNatural(
+                raw, normalized, width, height, x, y, gap, previousX + gap * .32f);
     }
 
     /** Read the opposed ends of a natural before staff rules can supply sharp-like crossbars. */

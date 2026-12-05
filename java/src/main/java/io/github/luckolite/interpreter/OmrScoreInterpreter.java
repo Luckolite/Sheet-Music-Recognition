@@ -2048,6 +2048,8 @@ final class OmrScoreInterpreter {
                     || downstemRailCapHead(labels, gray, annotationGray, width, height, head, staff, heads))
                 continue;
             if (dashedOpeningStaffHead(annotationGray, width, height, head, staff, measures)) continue;
+            if (compactDownstemBeamBodyAlias(labels, gray, annotationGray, width, height, head, staff, heads))
+                continue;
             if (interShaftDoubleBeamAlias(gray, annotationGray, width, height, head, staff, heads)
                     || interShaftStaffRailAlias(labels, gray, annotationGray, width, height, head, staff, heads,
                             ownedDoubleBeamEnds)
@@ -3722,6 +3724,7 @@ final class OmrScoreInterpreter {
                             note.head, note.staffGap)
                     : note);
         removeOwnedSharpFragments(detected, writtenAccidentalChoices, labels, gray, width);
+        removePrintedSharpBeamFragments(detected, gray, annotationGray, width, height);
         detected = alignDisplacedSeconds(detected, gray, width, height);
         detected = reconcileSingleShaftChords(detected, labels, gray, width, height);
         detected =
@@ -4572,6 +4575,13 @@ final class OmrScoreInterpreter {
                                                             == ScoreNoteEvent.DURATION_WHOLE
                                                     ? 0
                                                     : printedDirection));
+        }
+        for (var repaired : recoverInterruptedTerminalDoubleBeams(
+                joined, voicedNotes, staffs, labels, gray, annotationGray, width, height)) {
+            var facts = new ArrayList<>(printedValueAdmissions.getOrDefault(repaired, List.of()));
+            facts.add("OWNED_INTERRUPTED_TERMINAL_DOUBLE_BEAM");
+            printedValueAdmissions.put(repaired, List.copyOf(facts));
+            printedValueRoutes.computeIfPresent(repaired, (head, route) -> route.withCallerState(0, 2, facts));
         }
         // Opposed-pair ownership needs the printed directions of the original heads.
         // Preserve the early legacy pass and finish this proof before appending extra voices.
@@ -9147,6 +9157,124 @@ final class OmrScoreInterpreter {
         }
         // Another genuine note above this head is a chord, not a stacked numeral pair.
         return heads < gap * gap * .15f && ink > gap * 3 && maxY - minY > gap * 1.1f;
+    }
+
+    /** A short print dropout can obscure the terminal downstem without adding a beam rail. */
+    private static List<Component> recoverInterruptedTerminalDoubleBeams(
+            List<DetectedNote> printed, List<ScoreNoteEvent> voiced, List<Staff> staffs,
+            byte[] labels, byte[] gray, byte[] original, int w, int h) {
+        if (gray == null || original == null || original.length != gray.length || original == gray)
+            return List.of();
+        var recovered = new ArrayList<Component>();
+        for (int i = 0; i < voiced.size(); i++) {
+            var note = voiced.get(i);
+            if (!regularTerminalBeamHead(note) || note.staffCount() != 2 || note.staffIndex() != 0
+                    || note.beamCount() != 3 || note.stemDirection() != 0) continue;
+            var terminal = printed.get(i);
+            float gap = terminal.staffGap;
+            if (gap < 10 || gap > 30) continue;
+            int middle = precedingDoubleBeamHead(printed, voiced, i, gap);
+            int first = middle < 0 ? -1 : precedingDoubleBeamHead(printed, voiced, middle, gap);
+            if (first < 0) continue;
+            var staff = staffForHead(labels, gray, w, h, staffs, terminal.head);
+            if (staff == null) continue;
+            var track = staff.pitchTrack == null
+                    ? StaffPitchTrack.linear(w, staff.pitchBottom, gap, 0) : staff.pitchTrack;
+            var prepared = interruptedTerminalDoubleBeam(
+                    gray, w, h, printed.get(first).head, printed.get(middle).head, terminal.head, gap, track);
+            if (prepared == null) continue;
+            var raw = interruptedTerminalDoubleBeam(
+                    original, w, h, printed.get(first).head, printed.get(middle).head, terminal.head, gap, track);
+            if (raw == null || Math.abs(prepared.left() - raw.left()) > gap * .20f
+                    || Math.abs(prepared.endY() - raw.endY()) > gap * .24f) continue;
+            voiced.set(i, note.withBeamAndStem(2, -1));
+            recovered.add(terminal.head);
+        }
+        return recovered;
+    }
+
+    private static boolean regularTerminalBeamHead(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.augmentationDots() == 0 && note.unbeamedDurationBeats() == 0
+                && note.tupletDivisor() == 1 && !note.crossStaffBeam()
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static int precedingDoubleBeamHead(
+            List<DetectedNote> printed, List<ScoreNoteEvent> voiced, int index, float gap) {
+        var owner = voiced.get(index);
+        float center = printed.get(index).head.centerX;
+        for (int i = index - 1; i >= Math.max(0, index - 10); i--) {
+            var note = voiced.get(i);
+            if (note.measureIndex() != owner.measureIndex() || note.staffIndex() != owner.staffIndex()
+                    || note.staffCount() != owner.staffCount()) continue;
+            float distance = center - printed.get(i).head.centerX;
+            if (distance < gap * .25f) continue;
+            return distance >= gap * 1.75f && distance <= gap * 4.4f && regularTerminalBeamHead(note)
+                    && note.beamCount() == 2 && note.stemDirection() == -1 ? i : -1;
+        }
+        return -1;
+    }
+
+    private static PrintedBeamShafts.Shaft interruptedTerminalDoubleBeam(
+            byte[] ink, int w, int h, Component first, Component middle, Component terminal,
+            float gap, StaffPitchTrack track) {
+        if (!filledBeamEndpointCore(ink, w, h, terminal, gap)) return null;
+        int[] a = directionalVoiceShaft(ink, w, h, first, gap, 1);
+        int[] b = directionalVoiceShaft(ink, w, h, middle, gap, 1);
+        if (a == null || b == null || b[0] - a[0] < gap * 1.55f) return null;
+        float slope = (b[1] - a[1]) / (float) (b[0] - a[0]);
+        if (Math.abs(slope) > .18f) return null;
+        var firstShaft = new PrintedBeamShafts.Shaft(a[0], a[0], Math.round(first.centerY), a[1], 1, List.of());
+        var middleShaft = new PrintedBeamShafts.Shaft(b[0], b[0], Math.round(middle.centerY), b[1], 1, List.of());
+        if (!WrappedTripletRailInk.matchesExactlyTwoBeamRails(ink, w, h, firstShaft, middleShaft, gap, track))
+            return null;
+        int reach = Math.round(gap * .18f);
+        int start = terminal.maxY - 1, span = Math.round(gap * .60f);
+        for (int x = terminal.minX - reach; x <= terminal.minX + reach; x++) {
+            int projected = Math.round(b[1] + slope * (x - b[0]));
+            if (x - span < 0 || x + gap * 1.2f >= w || start < 0 || projected + 2 >= h
+                    || projected - terminal.centerY < gap * 2.4f
+                    || projected - terminal.centerY > gap * 4.6f) continue;
+            int upper = start;
+            while (upper < projected && (ink[upper * w + x] & 255) < 170) upper++;
+            if (upper - start < gap * .38f || upper >= projected) continue;
+            int lower = upper;
+            int maxGap = Math.min(projected - upper, Math.round(gap * .62f));
+            while (lower < upper + maxGap && (ink[lower * w + x] & 255) >= 170) lower++;
+            if (lower - upper < 2 || lower - upper >= maxGap) continue;
+            int foot = lower;
+            while (foot < projected && (ink[foot * w + x] & 255) < 170) foot++;
+            if (foot - lower < gap * .48f || projected - lower < gap * 1.65f) continue;
+            int end = projected;
+            while (end >= projected - Math.round(gap * .28f)
+                    && !terminalBeamCapRow(ink, w, x, end, span)) end--;
+            if (end < projected - Math.round(gap * .28f)) continue;
+            var shaft = new PrintedBeamShafts.Shaft(x, x, Math.round(terminal.centerY), end, 1, List.of());
+            if (WrappedTripletRailInk.matchesExactlyTwoBeamRails(ink, w, h, middleShaft, shaft, gap, track)
+                    && closedTerminalDoubleBeam(ink, w, x, end, slope, gap)) return shaft;
+        }
+        return null;
+    }
+
+    private static boolean terminalBeamCapRow(byte[] ink, int width, int x, int y, int span) {
+        if ((ink[y * width + x] & 255) >= 170) return false;
+        int dark = 0;
+        for (int i = 1; i <= span; i++)
+            if ((ink[y * width + x - i] & 255) < 165) dark++;
+        return dark >= span * .8f;
+    }
+
+    private static boolean closedTerminalDoubleBeam(
+            byte[] ink, int width, int x, int end, float slope, float gap) {
+        int first = Math.round(gap * .34f), last = Math.round(gap * .94f), paper = 0;
+        for (int d = first; d <= last; d++) {
+            int y = Math.round(end + slope * d);
+            int outer = y - Math.round(gap * .34f), inner = y - Math.round(gap * 1.02f);
+            if ((ink[outer * width + x + d] & 255) >= 175
+                    && (ink[inner * width + x + d] & 255) >= 175) paper++;
+        }
+        return paper >= (last - first + 1) * .78f;
     }
 
     /** Retain a line-note dot whose lower edge joins the staff rule beside a proved chord. */
@@ -32680,6 +32808,52 @@ final class OmrScoreInterpreter {
         notes.removeIf(note -> rejected.contains(note.head));
     }
 
+    /** A short crossbar of a complete printed sharp can be mistaken for a beamed note. */
+    private static void removePrintedSharpBeamFragments(
+            List<DetectedNote> notes, byte[] gray, byte[] raw, int width, int height) {
+        if (gray == raw || !sameRaster(gray, raw)) return;
+        var rejected = new java.util.HashSet<Component>();
+        for (var fragment : notes) {
+            var event = fragment.event;
+            var head = fragment.head;
+            float gap = fragment.staffGap;
+            if (event.kind() != ScoreNoteEvent.Kind.PITCHED || event.beamCount() < 2
+                    || event.stemDirection() != 0 || event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                    || head.area > gap * gap * .22f || head.maxX - head.minX + 1 > gap * .70f
+                    || head.maxY - head.minY + 1 > gap * .55f) continue;
+            DetectedNote owner = null;
+            for (var note : notes) {
+                float dx = note.head.centerX - head.centerX, dy = head.centerY - note.head.centerY;
+                if (note.event.measureIndex() != event.measureIndex() || note.event.staffIndex() != event.staffIndex()
+                        || note.event.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || note.event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_SHARP
+                        || note.event.beamCount() != 1 || dx < gap || dx > gap * 1.55f
+                        || dy < gap * .28f || dy > gap * .68f
+                        || note.head.minX - head.maxX < gap * .22f) continue;
+                if (owner != null) {
+                    owner = null;
+                    break;
+                }
+                owner = note;
+            }
+            if (owner != null && provesSharpCrossbarFragment(gray, width, height, head, owner.head, gap)
+                    && provesSharpCrossbarFragment(raw, width, height, head, owner.head, gap))
+                rejected.add(head);
+        }
+        notes.removeIf(note -> rejected.contains(note.head));
+    }
+
+    private static boolean provesSharpCrossbarFragment(byte[] ink, int width, int height,
+            Component fragment, Component owner, float gap) {
+        int left = Math.round(owner.centerX - 2.3f * gap), right = Math.round(owner.centerX - .85f * gap);
+        int top = Math.round(owner.centerY - 1.78f * gap), bottom = Math.round(owner.centerY + 1.85f * gap);
+        return left >= 0 && right < width && top >= 0 && bottom < height
+                && fragment.minX >= left && fragment.maxX <= right
+                && rawSharpInBounds(ink, width, height, owner, gap, left, right, top, bottom, true, true)
+                && directionalVoiceShaft(ink, width, height, fragment, gap, 1) == null
+                && directionalVoiceShaft(ink, width, height, fragment, gap, -1) == null;
+    }
+
     private static boolean hasOnlyAccidentalHeadMask(byte[] labels, int width, Component fragment) {
         // A recovered half can include adjacent shaft or staff pixels in its proposal.
         // Require the accidental mask to account for the component area without any notehead.
@@ -53065,6 +53239,102 @@ final class OmrScoreInterpreter {
             if (ink >= (end - start + 1) * .90f) crossed++;
         }
         return crossed >= (candidate.maxY - candidate.minY + 1) * .8f;
+    }
+
+    /** A compact downstem pair can label one thick, nearly level beam as a third head. */
+    private static boolean compactDownstemBeamBodyAlias(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component fragment, Staff staff, List<Component> heads) {
+        float gap = staff.gap;
+        if (gray == null || raw == null || gray == raw || staff.count != 2 || staff.index != 0
+                || gap < 12 || gap > 28 || fragment.area < gap * .34f * gap
+                || fragment.area > gap * .72f * gap
+                || fragment.maxX - fragment.minX + 1 > gap * 1.3f
+                || fragment.maxY - fragment.minY + 1 > gap * .77f
+                || printedFilledOval(gray, width, fragment, gap)
+                || printedFilledOval(raw, width, fragment, gap)) return false;
+        Component left = null, right = null;
+        for (var head : heads) {
+            float dx = (head.centerX - fragment.centerX) / gap;
+            float dy = (fragment.centerY - head.centerY) / gap;
+            if (head.area < gap * gap * .66f || Math.abs(dx) < .6f || Math.abs(dx) > 2.2f
+                    || dy < 2.6f || dy > 4.5f) continue;
+            if (dx < 0 && (left == null || head.centerX > left.centerX)) left = head;
+            if (dx > 0 && (right == null || head.centerX < right.centerX)) right = head;
+        }
+        if (left == null || right == null) return false;
+        int[] a = compactDownstemBeamOwner(labels, gray, raw, width, height, left, gap);
+        int[] b = compactDownstemBeamOwner(labels, gray, raw, width, height, right, gap);
+        if (a == null || b == null) return false;
+        int span = b[0] - a[0];
+        float slope = (b[1] - a[1]) / (float) span;
+        if (span < gap * 1.7f || span > gap * 2.8f || Math.abs(slope) > .15f
+                || fragment.minX < a[0] + gap * .23f || fragment.maxX > b[0] + gap * .14f
+                || fragment.centerX > b[0] - gap * .40f) return false;
+        int[] attached = attachedRawStem(gray, width, height, fragment, gap);
+        int[] original = attachedRawStem(raw, width, height, fragment, gap);
+        if (attached != null && Math.min(Math.abs(attached[0] - a[0]), Math.abs(attached[0] - b[0])) > 2
+                || original != null && Math.min(Math.abs(original[0] - a[0]), Math.abs(original[0] - b[0])) > 2)
+            return false;
+
+        int lo = -Math.round(gap * 1.15f), hi = Math.round(gap * .22f);
+        int seed = -Math.round(gap * .45f), top = 0, bottom = 0;
+        for (float fraction : new float[]{.48f, .60f, .72f, .84f}) {
+            int x = Math.round(a[0] + fraction * span);
+            int row = Math.round(a[1] + slope * (x - a[0]));
+            if (row + lo < 0 || row + hi >= height
+                    || !compactBeamBodyInk(gray, raw, (row + seed) * width + x)) return false;
+            int first = seed, last = seed;
+            while (first > lo && compactBeamBodyInk(gray, raw, (row + first - 1) * width + x)) first--;
+            while (last < hi && compactBeamBodyInk(gray, raw, (row + last + 1) * width + x)) last++;
+            int thickness = last - first + 1;
+            if (first == lo || last == hi || thickness < gap * .48f || thickness > gap * .98f) return false;
+            top = Math.min(top, first);
+            bottom = Math.max(bottom, last);
+        }
+        for (int x = a[0]; x <= b[0]; x++) {
+            int y = Math.round(a[1] + slope * (x - a[0])) + seed;
+            if (!compactBeamBodyInk(gray, raw, y * width + x)) return false;
+        }
+        int total = 0, owned = 0, edge = Math.max(1, Math.round(gap * .09f));
+        for (int y = fragment.minY; y <= fragment.maxY; y++) {
+            for (int x = fragment.minX; x <= fragment.maxX; x++) {
+                int at = y * width + x;
+                if (!compactBeamBodyInk(gray, raw, at)) continue;
+                total++;
+                int phase = y - Math.round(a[1] + slope * (x - a[0]));
+                if (phase >= top - edge && phase <= bottom + edge) owned++;
+            }
+        }
+        return total >= fragment.area * .65f && owned >= total * .95f;
+    }
+
+    private static int[] compactDownstemBeamOwner(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height, Component head, float gap) {
+        if (!printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap)) return null;
+        int[] stem = attachedRawStem(gray, width, height, head, gap);
+        if (stem == null || stem[2] != 1 || Math.abs(stem[0] - head.minX) > gap * .18f) return null;
+        int first = head.maxY, last = stem[1] - Math.round(gap * .62f);
+        int x = stem[0], flank = Math.round(gap * .24f);
+        int span = last - first + 1;
+        if (span < gap * 2 || x <= flank || x + flank + 1 >= width || first < 0 || last >= height)
+            return null;
+        int supported = 0, semantic = 0, blank = 0;
+        for (int y = first; y <= last; y++) {
+            int at = y * width + x;
+            if (shaftPaperContrast(gray, at, flank) >= 18 && shaftPaperContrast(raw, at, flank) >= 14) {
+                supported++;
+                blank = 0;
+            } else if (++blank > gap * .36f) return null;
+            if (labels[at - 1] == OmrMeasurePostProcessor.STEM_OR_REST
+                    || labels[at] == OmrMeasurePostProcessor.STEM_OR_REST
+                    || labels[at + 1] == OmrMeasurePostProcessor.STEM_OR_REST) semantic++;
+        }
+        return blank <= gap * .25f && supported >= span * .88f && semantic >= span * .65f ? stem : null;
+    }
+
+    private static boolean compactBeamBodyInk(byte[] gray, byte[] raw, int at) {
+        return (gray[at] & 255) < 145 && (raw[at] & 255) < 172;
     }
 
     /** The model can label part of a printed chord beam as a notehead. */
