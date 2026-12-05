@@ -53,9 +53,33 @@ public class CrossedBassDyadTest {
         assertEquals(original, fixture.notes);
     }
 
+    @Test
+    public void paleBassShaftMustJoinTheRailInBothImagePlanes() {
+        var fixture = fixture(3);
+        var original = List.copyOf(fixture.notes);
+        int right = 45 + 120 + 58 + 10;
+        for (int y = 175; y <= 226; y++)
+            for (int x = right - 1; x <= right + 1; x++)
+                fixture.gray[y * WIDTH + x] = (byte) 194;
+        byte[] source = fixture.gray.clone();
+        for (int y = 186; y <= 203; y++)
+            for (int x = right - 4; x <= right + 4; x++)
+                source[y * WIDTH + x] = (byte) 255;
+        CrossStaffBeamDetector.restoreCrossedBassDyads(fixture.notes, fixture.heads,
+                fixture.gray, source, WIDTH, HEIGHT);
+        assertEquals(original, fixture.notes);
+        CrossStaffBeamDetector.restoreCrossedBassDyads(fixture.notes, fixture.heads,
+                fixture.gray, fixture.gray.clone(), WIDTH, HEIGHT);
+        for (int i = 0; i < 3; i++) {
+            assertEquals(1, fixture.notes.get(i * 4 + 1).staffIndex());
+            assertEquals(1, fixture.notes.get(i * 4 + 2).staffIndex());
+        }
+    }
+
+
     private static void restore(Fixture fixture) {
         CrossStaffBeamDetector.restoreCrossedBassDyads(fixture.notes, fixture.heads,
-                fixture.gray, WIDTH, HEIGHT);
+                fixture.gray, null, WIDTH, HEIGHT);
     }
 
     private record Fixture(List<ScoreNoteEvent> notes, List<CrossStaffBeamDetector.Head> heads, byte[] gray) {}

@@ -2233,6 +2233,7 @@ final class OmrScoreInterpreter {
             Component bassGraceCompanion = unpitched || physicalStaff == null ? null
                     : compactBassGraceCompanion(gray, annotationGray, width, height, head,
                             physicalStaff, staff, heads);
+            int remoteBassDoubleStep = 0;
             int remoteBassStep = 0;
             int denseUpperLedgerStep = 0;
             int filledLedgerOctaveStep = 0;
@@ -2345,6 +2346,8 @@ final class OmrScoreInterpreter {
                             gray, annotationGray, width, height, head, physicalStaff, staff, heads)) == 0
                     && (filledLedgerOctaveStep = filledLedgerLineOctave(
                             gray, annotationGray, width, height, head, physicalStaff, staff, heads)) == 0
+                    && (remoteBassDoubleStep = remoteBassClosingDoubleStep(labels, gray, annotationGray,
+                            width, height, head, staff, heads)) == 0
                     && (remoteBassStep = remoteBassLedgerStep(labels, gray, annotationGray, width, height, head, staff)) == 0
                     && (denseUpperLedgerStep = denseUpperLedgerRun(labels, gray, annotationGray,
                             width, height, head, physicalStaff, staff, heads)) == 0
@@ -2402,6 +2405,7 @@ final class OmrScoreInterpreter {
                     : bassSpaceHead || fadedLedgerBeamPeer != null || ledgerQuarter != null ? 13
                     : openingLedgerStep != 0 ? openingLedgerStep
                     : paleOpeningUpperStep != 0 ? paleOpeningUpperStep
+                    : remoteBassDoubleStep != 0 ? remoteBassDoubleStep
                     : remoteBassStep != 0 ? remoteBassStep
                     : denseUpperLedgerStep != 0 ? denseUpperLedgerStep
                     : filledLedgerOctaveStep != 0 ? filledLedgerOctaveStep
@@ -3476,6 +3480,10 @@ final class OmrScoreInterpreter {
                 augmentationDots = 0;
                 unbeamedDuration = 0;
             }
+            if (remoteBassDoubleStep != 0) {
+                beamCount = 2;
+                unbeamedDuration = 0;
+            }
             if (remoteBassStep == -9) {
                 beamCount = 1;
                 unbeamedDuration = 0;
@@ -3503,6 +3511,7 @@ final class OmrScoreInterpreter {
                                             : ScoreNoteEvent.Kind.PITCHED)
                             .withStemDirection(unpitched ? crossStem[2]
                                     : crossedFlaggedStem != 0 ? crossedFlaggedStem
+                                    : remoteBassDoubleStep != 0 ? -1
                                     : remoteBassStep != 0 ? 1
                                     : denseUpperLedgerStep != 0 ? -1
                                     : fadedLedgerBeam || bareLowerChordSpaceStep != 0 ? -1
@@ -4137,6 +4146,8 @@ final class OmrScoreInterpreter {
                                         height));
             }
         }
+        rests = recoverOpposedHookQuarterRests(rests, restBodyHeads, restOwnership, joined,
+                result, heads, measures, labels, gray, annotationGray, width, height);
         List<ScoreRestEvent> loweredLeadingRests = new ArrayList<>();
         if (gray != null) {
             var loweredRestAliases = new ArrayList<DetectedNote>();
@@ -4630,7 +4641,7 @@ final class OmrScoreInterpreter {
         }
         voicedNotes =
                 CrossStaffBeamDetector.markOpposed(voicedNotes, beamHeads, gray, width, height);
-        CrossStaffBeamDetector.restoreCrossedBassDyads(voicedNotes, beamHeads, gray, width, height);
+        CrossStaffBeamDetector.restoreCrossedBassDyads(voicedNotes, beamHeads, gray, annotationGray, width, height);
         // A staff's opening rest does not delay an already moving voice that crosses into it.
         for (int i = 1; i < voicedNotes.size(); i++) {
             ScoreNoteEvent incoming = voicedNotes.get(i);
@@ -20970,6 +20981,145 @@ final class OmrScoreInterpreter {
     private record DoubleRail(float first, float second) {}
 
 
+    /** Two compact quarter rests can leave false notehead islands in their upper hooks. */
+    private static List<ScoreRestEvent> recoverOpposedHookQuarterRests(
+            List<ScoreRestEvent> rests, List<DetectedNote> suspects, CompactRestArbitration ownership,
+            List<DetectedNote> joined, List<ScoreNoteEvent> notes, List<Component> heads,
+            List<MeasureRegion> measures, byte[] labels, byte[] ready, byte[] raw, int width, int height) {
+        if (ready == raw || !sameRaster(ready, raw) || rests.isEmpty()) return rests;
+        var recovered = new ArrayList<ScoreRestEvent>();
+        var removed = new ArrayList<DetectedNote>();
+        for (var suspect : suspects) {
+            var note = suspect.event;
+            var head = suspect.head;
+            float gap = suspect.staffGap;
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.staffCount() != 2 || note.staffIndex() != 1
+                    || note.stemDirection() != 0 || note.tiedFromPrevious() || note.crossStaffBeam()
+                    || (note.articulations() & NoteOrnament.GRACE) != 0 || !joined.contains(suspect)
+                    || removed.contains(suspect) || !ownership.mayRemove(head)
+                    || gap < 12 || gap > 27 || head.maxX - head.minX + 1 > gap * .75f
+                    || head.maxY - head.minY + 1 > gap * .72f
+                    || attachedRawStem(ready, width, height, head, gap) != null
+                    || attachedRawStem(raw, width, height, head, gap) != null) continue;
+            int firstX = Math.round(head.centerX), y = Math.round(head.centerY);
+            var measure = measures.get(note.measureIndex());
+            float left = measure.left() * width, measureWidth = (measure.right() - measure.left()) * width;
+            for (var rest : rests) {
+                if (rest.measureIndex() != note.measureIndex() || rest.staffIndex() != note.staffIndex()
+                        || rest.staffCount() != note.staffCount() || rest.durationBeats() >= 1
+                        || Math.abs(rest.pageY() * height - y) > gap * 1.2f) continue;
+                float restX = left + measureWidth * rest.positionInMeasure();
+                if (restX - firstX < gap * 3f || restX - firstX > gap * 12f
+                        || !opposedHookRestInk(labels, ready, raw, width, height, firstX, y, gap)) continue;
+                int from = Math.round(restX + gap * 3f);
+                int to = Math.round(Math.min(measure.right() * width - gap, restX + gap * 8.5f));
+                int secondX = -1, secondY = -1;
+                boolean unique = true;
+                for (int x = from; x <= to && unique; x += 2) {
+                    for (int yy = y - 2; yy <= y + 2; yy += 2) {
+                        if (!opposedHookRestInk(labels, ready, raw, width, height, x, yy, gap)) continue;
+                        if (secondX < 0) {
+                            secondX = x;
+                            secondY = yy;
+                        } else if (x - secondX > gap * .50f) unique = false;
+                    }
+                }
+                if (!unique || secondX < 0) continue;
+                boolean linked = false;
+                for (var neighbor : joined) {
+                    var event = neighbor.event;
+                    if (event.measureIndex() == note.measureIndex() && event.staffIndex() == note.staffIndex()
+                            && event.beamCount() > 0 && neighbor.head.centerX > restX + gap * .5f
+                            && neighbor.head.centerX < secondX - gap * .65f) linked = true;
+                }
+                if (!linked) continue;
+                removed.add(suspect);
+                for (var neighbor : joined) {
+                    var event = neighbor.event;
+                    if (event.measureIndex() != note.measureIndex() || event.staffIndex() != note.staffIndex()
+                            || Math.abs(neighbor.head.centerX - secondX) > gap * .6f
+                            || Math.abs(neighbor.head.centerY - secondY) > gap * .45f
+                            || neighbor.head.maxX - neighbor.head.minX + 1 > gap * .75f
+                            || neighbor.head.maxY - neighbor.head.minY + 1 > gap * .72f
+                            || event.stemDirection() != 0 || !ownership.mayRemove(neighbor.head)
+                            || attachedRawStem(ready, width, height, neighbor.head, gap * .75f) != null
+                            || attachedRawStem(raw, width, height, neighbor.head, gap * .75f) != null) continue;
+                    removed.add(neighbor);
+                }
+                recovered.add(new ScoreRestEvent(note.measureIndex(), (firstX - left) / measureWidth,
+                        (y + gap * .46f) / height, gap * 1.65f / height, note.staffIndex(), note.staffCount(), 1));
+                recovered.add(new ScoreRestEvent(note.measureIndex(), (secondX - left) / measureWidth,
+                        (secondY + gap * .46f) / height, gap * 1.65f / height, note.staffIndex(), note.staffCount(), 1));
+                break;
+            }
+        }
+        if (recovered.isEmpty()) return rests;
+        joined.removeAll(removed);
+        for (var rejected : removed) {
+            notes.remove(rejected.event);
+            heads.remove(rejected.head);
+        }
+        var merged = new ArrayList<>(rests);
+        for (var rest : recovered) {
+            if (merged.stream().noneMatch(old -> old.measureIndex() == rest.measureIndex()
+                    && old.staffIndex() == rest.staffIndex() && old.staffCount() == rest.staffCount()
+                    && Math.abs(old.positionInMeasure() - rest.positionInMeasure()) <= .025f))
+                merged.add(rest);
+        }
+        return merged;
+    }
+
+    private static boolean opposedHookRestInk(byte[] labels, byte[] ready, byte[] raw,
+            int width, int height, int x, int y, float gap) {
+        int left = x - Math.round(gap * .82f), right = x + Math.round(gap * .38f);
+        int top = y - Math.round(gap * .34f), upper = y + Math.round(gap * .18f);
+        int bridge = y + Math.round(gap * .27f), lower = y + Math.round(gap * .80f);
+        int bottom = y + Math.round(gap * 1.24f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height
+                || labels[y * width + x] != OmrMeasurePostProcessor.NOTEHEAD) return false;
+        int stemMask = 0;
+        for (int yy = lower; yy <= bottom; yy++)
+            for (int xx = left; xx <= right; xx++)
+                if (labels[yy * width + xx] == OmrMeasurePostProcessor.STEM_OR_REST) stemMask++;
+        return stemMask >= gap * gap * .15f
+                && opposedHookRestContours(ready, width, left, right, top, upper, bridge, lower, bottom, x, gap, 135, .70f)
+                && opposedHookRestContours(raw, width, left, right, top, upper, bridge, lower, bottom, x, gap, 145, .54f);
+    }
+
+    private static boolean opposedHookRestContours(byte[] ink, int width, int left, int right,
+            int top, int upper, int bridge, int lower, int bottom, int x, float gap,
+            int threshold, float bridgeCoverage) {
+        int upperInk = 0, lowerInk = 0, upperMoment = 0, lowerMoment = 0, connectedRows = 0;
+        int spineLeft = x - Math.round(gap * .62f), spineRight = x - Math.round(gap * .12f);
+        for (int yy = top; yy <= upper; yy++) {
+            for (int xx = left; xx <= right; xx++) {
+                if ((ink[yy * width + xx] & 255) >= threshold) continue;
+                upperInk++;
+                upperMoment += xx - x;
+            }
+        }
+        for (int yy = bridge; yy < lower; yy++) {
+            for (int xx = spineLeft; xx <= spineRight; xx++) {
+                if ((ink[yy * width + xx] & 255) >= threshold) continue;
+                connectedRows++;
+                break;
+            }
+        }
+        for (int yy = lower; yy <= bottom; yy++) {
+            for (int xx = left; xx <= right; xx++) {
+                if ((ink[yy * width + xx] & 255) >= threshold) continue;
+                lowerInk++;
+                lowerMoment += xx - x;
+            }
+        }
+        if (upperInk < gap * gap * .14f || lowerInk < gap * gap * .13f
+                || lowerInk < upperInk * .48f || lowerInk > upperInk * 1.2f
+                || connectedRows < (lower - bridge) * bridgeCoverage) return false;
+        float a = upperMoment / (float) upperInk, b = lowerMoment / (float) lowerInk;
+        return a >= -gap * .21f && a <= gap * .19f
+                && b <= -gap * .29f && a - b >= gap * .18f;
+    }
+
     private static boolean sameRaster(byte[] gray, byte[] raw) {
         return gray != null && raw != null && gray.length == raw.length;
     }
@@ -21125,16 +21275,23 @@ final class OmrScoreInterpreter {
                 return new HighBassLedger(closest, 13);
             return null;
         }
-        if (closest.index != 0 || head.centerY - closest.bottom < closest.gap * 1.8f
-                || head.centerY - closest.bottom > closest.gap * 3.1f) return null;
+        float distanceBelowUpper = head.centerY - closest.bottom;
+        if (closest.index != 0 || distanceBelowUpper < closest.gap * 1.8f) return null;
         Staff lower = null;
         for (Staff staff : staffs)
             if (staff.top > head.centerY && (lower == null || staff.top < lower.top)) lower = staff;
         if (lower == null || lower.count != 2 || lower.index != 1) return null;
+        boolean betweenWidelySpacedStaffs = distanceBelowUpper > closest.gap * 3.1f;
+        if (betweenWidelySpacedStaffs) {
+            float approximateDepth = (lower.top - head.centerY) / lower.gap;
+            if (gray == raw || approximateDepth < 3.55f || approximateDepth > 4.65f) return null;
+        }
         float[] pitch = localStaffPitch(labels, gray, width, height, lower, head);
         int step = highBassLedgerStep(gray, raw, width, height, head,
                 pitch[0] - 4 * pitch[1], pitch[1]);
-        return step != 0 ? new HighBassLedger(lower, step) : null;
+        // At this clearance only a fully proved fourth ledger owns the bass note.
+        return step != 0 && (!betweenWidelySpacedStaffs || step == 16)
+                ? new HighBassLedger(lower, step) : null;
     }
 
     /** Recover the space above two compressed ledger rules when the shaft owns the lower staff. */
@@ -21207,6 +21364,90 @@ final class OmrScoreInterpreter {
                     && Math.abs(head.centerY - (a + b) * .5f) <= gap * .20f ? 16 : 0;
         float space = (previous - head.centerY) / gap;
         return space >= .47f && space <= .76f ? 15 : 0;
+    }
+
+    /** A three-ledger bass note at the end of a steep downstem pair needs both printed rails. */
+    private static int remoteBassClosingDoubleStep(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component head, Staff owner, List<Component> heads) {
+        if (gray == null || raw == null || gray == raw || owner.index != 1 || owner.count != 2
+                || owner.pitchGap < 12 || owner.pitchGap > 28) return 0;
+        float[] frame = localStaffPitch(labels, gray, width, height, owner, head);
+        float bottom = frame[0], gap = frame[1];
+        float position = (bottom - head.centerY) * 2 / gap;
+        if (gap < 12 || gap > 28 || Math.abs(position - 14) > .46f
+                || head.area < gap * gap * .59f || head.area > gap * gap * 1.12f
+                || !printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap))
+            return 0;
+        for (int row = 1; row <= 3; row++)
+            if (!pairedOpeningLedgerContrast(gray, raw, width, height, head, gap,
+                    bottom - (4 + row) * gap, row == 3)) return 0;
+        int[] closingStem = attachedRawStem(gray, width, height, head, gap);
+        if (closingStem == null || closingStem[2] != 1 || Math.abs(closingStem[0] - head.minX) > gap * .18f
+                || closingStem[1] - head.centerY < gap * 5 || closingStem[1] - head.centerY > gap * 10)
+            return 0;
+        Component previous = null;
+        for (var peer : heads) {
+            float x = head.centerX - peer.centerX, y = peer.centerY - head.centerY;
+            if (x < gap * 1.25f || x > gap * 2.2f || y < gap * 1.1f || y > gap * 1.88f
+                    || peer.area < gap * gap * .60f) continue;
+            if (previous == null || peer.centerX > previous.centerX) previous = peer;
+        }
+        if (previous == null || !printedFilledOval(gray, width, previous, gap)
+                || !printedFilledOval(raw, width, previous, gap)) return 0;
+        return remoteBassClosingDouble(
+                labels, gray, raw, width, height, previous, head, closingStem, gap) ? 14 : 0;
+    }
+
+    private static boolean remoteBassClosingDouble(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component previous, Component head, int[] stem, float gap) {
+        int right = stem[0], left = previous.minX + 1;
+        int margin = Math.round(gap * .23f), edge = Math.round(gap * .46f);
+        if (left < 1 || right >= width || right - left < gap * 1.28f
+                || right - left > gap * 2.22f) return false;
+        int from = left + margin, to = right - margin, cols = to - from + 1;
+        int center = stem[1] - Math.round(gap * .86f), search = Math.round(gap * .20f);
+        int radius = Math.max(1, Math.round(gap * .10f));
+        for (float slope : new float[]{-.56f, -.51f, -.46f, -.41f, -.36f}) {
+            for (int y = center - search; y <= center + search; y++) {
+                int first = Math.round(y + (left - right) * slope);
+                if (y - edge - radius < 0 || first + edge + radius >= height) continue;
+                int votes = 0, misses = 0;
+                for (int x = from; x <= to; x++) {
+                    int expected = Math.round(y + (x - right) * slope);
+                    if (remoteBassDoubleRailGap(gray, raw, width, x, expected, radius, gap)) {
+                        votes++;
+                        misses = 0;
+                    } else if (++misses > 2) break;
+                }
+                if (misses <= 2 && votes >= cols * .88f
+                        && remoteBassLedgerAxis(labels, gray, raw, width, height, right,
+                            Math.round(head.centerY + gap * .32f), y - Math.round(gap * .88f), gap) >= 0
+                        && remoteBassLedgerAxis(labels, gray, raw, width, height, left,
+                            Math.round(previous.centerY + gap * .32f), first - Math.round(gap * .88f), gap) >= 0)
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean remoteBassDoubleRailGap(
+            byte[] gray, byte[] raw, int width, int x, int y, int radius, float gap) {
+        int inner = Math.round(gap * .28f), outer = Math.round(gap * .46f);
+        int step = Math.max(1, (outer - inner) / 2);
+        for (int row = y - radius; row <= y + radius; row++) {
+            int at = row * width + x;
+            int grayCore = 0, rawCore = 0;
+            for (int d = inner; d <= outer; d += step) {
+                grayCore = Math.max(grayCore, Math.max(gray[at - d * width] & 255, gray[at + d * width] & 255));
+                rawCore = Math.max(rawCore, Math.max(raw[at - d * width] & 255, raw[at + d * width] & 255));
+            }
+            if (grayCore <= 130 && rawCore <= 155
+                    && (gray[at] & 255) - grayCore >= 28 && (raw[at] & 255) - rawCore >= 27)
+                return true;
+        }
+        return false;
     }
 
     /** A remote bass head needs the whole ledger chain and its own printed shaft. */
