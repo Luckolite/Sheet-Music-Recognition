@@ -15,6 +15,20 @@ final class ShortStaffCapSlurs {
             List<PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head>> frames,
             byte[] original, byte[] prepared, byte[] labels, int width, int height,
             Set<PrintedSlurOwners.Tie> ties) {
+        return append(source, score, page, frames, original, prepared, labels, width, height, ties, false);
+    }
+
+    static ScoreSlurSource appendInner(ScoreSlurSource source, ScorePageInterpretation score, int page,
+            List<PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head>> frames,
+            byte[] original, byte[] prepared, byte[] labels, int width, int height,
+            Set<PrintedSlurOwners.Tie> ties) {
+        return append(source, score, page, frames, original, prepared, labels, width, height, ties, true);
+    }
+
+    private static ScoreSlurSource append(ScoreSlurSource source, ScorePageInterpretation score, int page,
+            List<PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head>> frames,
+            byte[] original, byte[] prepared, byte[] labels, int width, int height,
+            Set<PrintedSlurOwners.Tie> ties, boolean innerOnly) {
         if (original == null || prepared == null || original == prepared || labels == null
                 || original.length != (long) width * height || prepared.length != original.length
                 || labels.length != original.length) return source;
@@ -61,6 +75,18 @@ final class ShortStaffCapSlurs {
                 float gap = track.at(a.x())[1], span = (b.x() - a.x()) / gap;
                 if (gap < 13 || gap > 22 || (half ? span < 2.55f || span > 4.75f : span < 5.6f || span > 9.15f))
                     continue;
+                if (innerOnly) {
+                    if (!half || first.staffStep() < 4 || first.staffStep() > 6
+                            || last.staffStep() < -2 || last.staffStep() > 0) continue;
+                    if (refits-- == 0) return updated(source, page, notes.size(), spans, pending);
+                    var inner = innerRuleHalf(page, frame, lane, a, b, ties,
+                            original, prepared, labels, width, height, gap);
+                    if (inner != null) {
+                        spans.add(inner);
+                        pending.removeIf(s -> connects(s, page, a, b));
+                    }
+                    continue;
+                }
                 if (!track.verifiedAt(a.x()) || !track.verifiedAt(b.x())) {
                     if (!half || refits == 0) continue;
                     refits--;
@@ -90,8 +116,68 @@ final class ShortStaffCapSlurs {
                 pending.removeIf(s -> connects(s, page, a, b));
             }
         }
+        return updated(source, page, notes.size(), spans, pending);
+    }
+
+    private static ScoreSlurSource updated(ScoreSlurSource source, int page, int noteCount,
+            List<ScoreSlurPages.Span> spans, List<ScoreSlurPages.Span> pending) {
         return spans.size() == source.spans().size() ? source : ScoreSlurSource.capture(
-                spans, pending, List.of(new ScoreSlurPages.Page(page, notes.size())));
+                spans, pending, List.of(new ScoreSlurPages.Page(page, noteCount)));
+    }
+
+    /** The tapered closing tip can disappear where the prepared plane meets the second staff rule. */
+    private static ScoreSlurPages.Span innerRuleHalf(int page,
+            PrintedSlurPageCapture.Frame<PrintedSlurOwners.Head> frame, List<PrintedSlurOwners.Head> lane,
+            PrintedSlurOwners.Head a, PrintedSlurOwners.Head b, Set<PrintedSlurOwners.Tie> ties,
+            byte[] original, byte[] prepared, byte[] labels, int width, int height, float gap) {
+        var track = BeamedPairSlurs.localRules(original, prepared, width, height, a.x(), b.x(),
+                frame.track().at(a.x())[0], frame.track().at(b.x())[0], gap);
+        if (track == null) return null;
+        int left = Math.max(frame.left(), Math.round(a.x() - gap * .66f));
+        int right = Math.min(frame.right(), Math.round(b.x() + gap * .68f));
+        int top = Math.max(frame.top(), Math.round(track.at(a.x())[0] - gap * 4.7f));
+        int bottom = Math.min(frame.bottom(), Math.round(track.at(b.x())[0] - gap * 1.7f));
+        var owner = PrintedSlurOwners.headEvidence(lane, original, width, height, track);
+        var scan = PrintedSlurContours.find(original, labels, width, height, left, top, right, bottom,
+                track, null, owner);
+        if (scan.limitReached()) return null;
+        ScoreSlurPages.Span found = null;
+        String id = "printed-page-" + page + "-inner-staff-cap-arc-" + a.owner();
+        for (var bow : scan.bows()) {
+            if (!bow.above() || bow.asymmetric() || bow.rmsInGaps() > .085f
+                    || bow.bendInGaps() < .53f || bow.bendInGaps() > 1.35f
+                    || Math.abs(bow.start().x() - a.x()) > gap * .38f
+                    || Math.abs(bow.end().x() - b.x()) > gap * .38f) continue;
+            float start = depth(bow.start(), track) / gap, end = depth(bow.end(), track) / gap;
+            if (start < .18f || start > .83f || end < 1.28f || end > 2.04f
+                    || !preparedInnerArms(bow, prepared, width, height, track)) continue;
+            var bound = bind(id, page, bow, a, b, false, lane, ties, original, width, height, track, gap);
+            if (bound == null) continue;
+            if (found != null) return null;
+            found = bound;
+        }
+        return found;
+    }
+
+    static boolean preparedInnerArms(PrintedSlurContours.Bow bow, byte[] prepared,
+            int width, int height, StaffPitchTrack track) {
+        int[] visible = new int[3], total = new int[3];
+        float span = bow.end().x() - bow.start().x();
+        for (var point : bow.points()) {
+            float ruleDepth = depth(point, track) / track.at(point.x())[1];
+            if (Math.abs(ruleDepth - Math.round(ruleDepth)) <= .17f) continue;
+            int arm = Math.min(2, (int) ((point.x() - bow.start().x()) * 3 / span));
+            total[arm]++;
+            int row = Math.round(point.y());
+            for (int y = Math.max(0, row - 1); y <= Math.min(height - 1, row + 1); y++)
+                if ((prepared[y * width + point.x()] & 255) <= 145) {
+                    visible[arm]++;
+                    break;
+                }
+        }
+        for (int i = 0; i < 3; i++)
+            if (total[i] < 5 || visible[i] < total[i] * .86f) return false;
+        return true;
     }
 
     private static boolean plain(ScoreNoteEvent note, float value) {

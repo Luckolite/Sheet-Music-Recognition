@@ -1324,6 +1324,7 @@ public final class SheetInterpreter {
         var continued = RepeatedBeamedTriplets.apply(finalPage, labels, annotationGray, width, height, inheritedMeter);
         continued = RepeatedBeamedTriplets.carryAcrossStaffs(
                 continued, labels, gray, annotationGray, width, height, inheritedMeter);
+        continued = TerminalQuintuplet.apply(continued, labels, gray, annotationGray, width, height, physicalPage);
         continued = PrintedTabCapo.capture(continued, tabs, tabWords, width, height, physicalPage);
         continued = CenteredWholeMeasureRest.recover(continued, labels, gray, annotationGray, width, height);
         var complete = PrintedCadenceDurations.restoreCompoundAfterCadenza(

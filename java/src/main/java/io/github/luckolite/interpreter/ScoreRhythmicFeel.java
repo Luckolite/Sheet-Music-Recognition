@@ -16,6 +16,7 @@ import java.util.regex.Pattern;
 /** Score-wide eighth-note feel changes anchored to their printed barlines. */
 public final class ScoreRhythmicFeel {
     private static final String SOURCE = "printed-eighth-feel";
+    private static final String OPENING_SOURCE = "printed-opening-eighth-feel";
     private static final Pattern SWING = Pattern.compile(
             "(?:swing\\s+(?:8ths?|eighths?)(?:\\s+[a-z♩♪♫.]?\\s*=\\s*\\d{2,3})?"
                     + "|rock\\s+swing|(?:back|return)\\s+to\\s+swing)[.!]?");
@@ -59,6 +60,10 @@ public final class ScoreRhythmicFeel {
         }
     }
 
+    private static boolean bareSwing(String printed) {
+        return "Swing".equalsIgnoreCase(printed.strip());
+    }
+
     /** Validate the original caption when loading a persisted or projected direction. */
     public static Optional<Feel> read(ScoreExpressiveEvent event) {
         String qualifier;
@@ -75,8 +80,14 @@ public final class ScoreRhythmicFeel {
                 return Optional.empty();
         }
         for (var evidence : event.evidence()) {
-            if (!SOURCE.equals(evidence.sourceId())) continue;
-            var feel = parse(evidence.printedText());
+            Feel feel;
+            if (OPENING_SOURCE.equals(evidence.sourceId()) && bareSwing(evidence.printedText())) {
+                feel = Feel.SWING;
+            } else if (SOURCE.equals(evidence.sourceId())) {
+                feel = parse(evidence.printedText());
+            } else {
+                continue;
+            }
             if (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE) {
                 if (feel == null || !feel.qualifier.equals(event.qualifierText())) continue;
                 boolean solo = MELODY_SHUFFLE.matcher(evidence.printedText().strip().toLowerCase(Locale.ROOT)).matches();
@@ -97,11 +108,15 @@ public final class ScoreRhythmicFeel {
         HashSet<Integer> ambiguous = RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE ? new HashSet<>() : null;
         for (var word : words) {
             if (word == null || word.text() == null) continue;
-            var feel = parse(word.text());
+            boolean opening = bareSwing(word.text());
+            if (opening && score.firstMeasureNumber() > 1) continue;
+            var feel = opening ? Feel.SWING : parse(word.text());
             if (feel == null || word.left() < 0 || word.right() > 1
                     || word.bottom() > 1 || word.top() < 0
                     || !(word.left() < word.right()) || !(word.top() < word.bottom())) continue;
-            var binding = RhythmicFeelBarline.bind(score.measures(), staffs, word, width, height);
+            var binding = opening
+                    ? RhythmicFeelBarline.bindOpeningCaption(score.measures(), staffs, words, word, width, height)
+                    : RhythmicFeelBarline.bind(score.measures(), staffs, word, width, height);
             if (binding == null || (RhythmicFeelSourcePolicy.ALLOW_MELODY_SCOPE
                     ? ambiguous.contains(binding.measure())
                     : ambiguous != null && ambiguous.contains(binding.measure()))) continue;
@@ -120,7 +135,8 @@ public final class ScoreRhythmicFeel {
                     staff.index(), staff.count(),
                     Optional.empty(), ScoreExpressiveEvent.Strength.UNSPECIFIED, feel.qualifier,
                     List.of(new ScoreExpressiveEvent.Evidence(
-                            SOURCE, 0, word.left(), staff.index(), staff.count(), word.text())));
+                            opening ? OPENING_SOURCE : SOURCE, 0, word.left(),
+                            staff.index(), staff.count(), word.text())));
             var previous = changes.putIfAbsent(binding.measure(), event);
             if (previous != null && !previous.qualifierText().equals(event.qualifierText())) {
                 changes.remove(binding.measure());

@@ -41,6 +41,31 @@ public final class ScoreRhythmicFeelTest {
         for (int i : List.of(2, 3, 5, 6)) assertFalse(result.containsKey(i));
     }
 
+    @Test
+    public void authenticatesAnIsolatedSwingCaptionBeforeTheOpeningBar() {
+        var score = new ScorePageInterpretation(
+                List.of(new MeasureRegion(.18f, .32f, .33f, .58f)), List.of(), 1);
+        var staffs = List.of(new PlayingTechniqueDetector.Staff(180, 236, 14, 0, 2));
+        var caption = new PlayingTechniqueDetector.Word("Swing", .081f, .228f, .145f, .255f);
+        var duplicate = new PlayingTechniqueDetector.Word("Swing", .082f, .23f, .144f, .255f);
+        var byline = new PlayingTechniqueDetector.Word("Arranged", .081f, .19f, .147f, .223f);
+        var events = ScoreRhythmicFeel.capture(score, List.of(caption, duplicate, byline), staffs, 1000, 400);
+        assertEquals(1, events.size());
+        var event = events.get(0);
+        assertEquals(0, event.start().orElseThrow().measureIndex());
+        assertEquals(ScoreRhythmicFeel.Feel.SWING, ScoreRhythmicFeel.read(event).orElseThrow());
+        assertEquals("printed-opening-eighth-feel", event.evidence().get(0).sourceId());
+
+        var prose = new PlayingTechniqueDetector.Word("Story", .149f, .228f, .221f, .255f);
+        assertEquals(List.of(), ScoreRhythmicFeel.capture(score, List.of(caption, prose), staffs, 1000, 400));
+        var title = new PlayingTechniqueDetector.Word("Swing", .31f, .228f, .47f, .255f);
+        assertEquals(List.of(), ScoreRhythmicFeel.capture(score, List.of(title), staffs, 1000, 400));
+        var highTitle = new PlayingTechniqueDetector.Word("Swing", .081f, .13f, .145f, .17f);
+        assertEquals(List.of(), ScoreRhythmicFeel.capture(score, List.of(highTitle), staffs, 1000, 400));
+        var continuation = new ScorePageInterpretation(score.measures(), List.of(), 5);
+        assertEquals(List.of(), ScoreRhythmicFeel.capture(continuation, List.of(caption), staffs, 1000, 400));
+    }
+
     private static ScorePageInterpretation page() {
         return new ScorePageInterpretation(
                 List.of(new MeasureRegion(.14f, .36f, .34f, .52f),

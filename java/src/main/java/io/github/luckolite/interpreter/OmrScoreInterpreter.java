@@ -881,7 +881,9 @@ final class OmrScoreInterpreter {
         notationHeads.removeIf(
                 head ->
                         isHeaderMeterDigit(
-                                labels, gray, width, height, head, staffs, headerGlyphs));
+                                labels, gray, width, height, head, staffs, headerGlyphs)
+                                && !opposedStemMeterStack(gray, annotationGray, width, height,
+                                        head, physicalSplitCache.get(head), staffs));
         notationHeads.removeIf(head -> inlineEightMeterFragment(gray, width, height, head, staffs));
         notationHeads.removeAll(tallOpeningFourFragments(gray, width, height, notationHeads, staffs, measures));
         notationHeads.removeIf(
@@ -3142,15 +3144,20 @@ final class OmrScoreInterpreter {
                         writtenChoice = new WrittenAccidentalChoice(
                                 ScoreNoteEvent.ACCIDENTAL_SHARP, sharp, head, 1, 1, false);
                 }
-                if (staff.count == 2 && staff.index == 0 && beamCount == 2
-                        && step > 0 && step < 8 && (step & 1) == 0 && !writtenChoice.ambiguous()
+                boolean compactNatural = staff.count == 2 && staff.index == 0 && beamCount == 1
+                        && step > 0 && step < 8 && (step & 1) != 0
+                        && !accidentalGraces.contains(head);
+                if ((compactNatural || staff.count == 2 && staff.index == 0 && beamCount == 2
+                        && step > 0 && step < 8 && (step & 1) == 0) && !writtenChoice.ambiguous()
                         && (writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                                || writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_SHARP)) {
-                    Component natural = naturalCrossedByStaffLines(
-                            gray, annotationGray, width, height, head, heads, localAccidentals, accidentalGap);
-                    if (natural != null && (writtenChoice.glyph() == null || writtenChoice.glyph() == natural))
+                                || !compactNatural && writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_SHARP)) {
+                    Component natural = naturalCrossedByStaffLines(gray, annotationGray, width, height,
+                            head, heads, localAccidentals, accidentalGap, compactNatural);
+                    if (natural != null && (writtenChoice.glyph() == null || writtenChoice.glyph() == natural)) {
+                        if (compactNatural) sourceProvedNaturals.put(head, natural);
                         writtenChoice = new WrittenAccidentalChoice(ScoreNoteEvent.ACCIDENTAL_NATURAL,
                                 natural, head, 1, 1, false);
+                    }
                 }
                 writtenAccidentalChoices.put(head, writtenChoice);
                 writtenAccidental = writtenChoice.accidental();
@@ -8994,6 +9001,61 @@ final class OmrScoreInterpreter {
         }
         return upperArm >= 2 && lowerArm >= 2 && crossbars >= 2 && shaftRows >= 2
                 && overlap >= gap * gap * 1.15f && overlap >= union * .78f;
+    }
+
+    /** A pair of touching heads with opposed shafts can resemble stacked meter digits. */
+    private static boolean opposedStemMeterStack(byte[] gray, byte[] raw, int width, int height,
+            Component blob, List<Component> parts, List<Staff> staffs) {
+        if (gray == raw || !sameRaster(gray, raw) || parts == null || parts.size() != 2) return false;
+        Staff staff = nearestHeadStaff(staffs, blob.centerY);
+        if (staff == null) return false;
+        var a = parts.get(0);
+        var b = parts.get(1);
+        Component upper = a.centerY < b.centerY ? a : b, lower = upper == a ? b : a;
+        float gap = staff.pitchGap, spacing = lower.centerY - upper.centerY;
+        if (spacing < .82f * gap || spacing > 1.17f * gap
+                || Math.abs(upper.centerX - lower.centerX) > .30f * gap
+                || !printedFilledOval(gray, width, upper, gap) || !printedFilledOval(raw, width, upper, gap)
+                || !printedFilledOval(gray, width, lower, gap) || !printedFilledOval(raw, width, lower, gap))
+            return false;
+        return matchingOpposedMeterShaft(gray, raw, width, height, upper, gap, -1)
+                && matchingOpposedMeterShaft(gray, raw, width, height, lower, gap, 1);
+    }
+
+    private static boolean matchingOpposedMeterShaft(byte[] gray, byte[] raw, int width, int height,
+            Component head, float gap, int side) {
+        int edge = side < 0 ? head.maxX : head.minX;
+        int center = Math.round(head.centerY);
+        int radius = Math.max(1, Math.round(gap * .18f));
+        int blank = Math.max(1, Math.round(gap * .16f));
+        int rows = Math.min(Math.round(4.25f * gap), side < 0 ? center + 1 : height - center);
+        int preparedInk = Math.min(170, BeamInkThreshold.at(gray, width,
+                height, Math.round(head.centerX), head.minY, head.maxY, gap) + 15);
+        int originalInk = Math.min(170, BeamInkThreshold.at(raw, width,
+                height, Math.round(head.centerX), head.minY, head.maxY, gap) + 15);
+        for (int x = Math.max(1, edge - radius); x <= Math.min(width - 2, edge + radius); x++) {
+            int a = opposedMeterShaftEnd(gray, width, x, center, side, rows, blank, preparedInk);
+            if (Math.abs(a - center) < gap * 2.25f) continue;
+            for (int dx = -1; dx <= 1; dx++) {
+                if (x + dx < 1 || x + dx >= width - 1) continue;
+                int b = opposedMeterShaftEnd(raw, width, x + dx, center, side, rows, blank, originalInk);
+                if (Math.abs(b - center) >= gap * 2.25f && Math.abs(a - b) <= gap * .36f) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int opposedMeterShaftEnd(byte[] gray, int width, int x, int center,
+            int side, int rows, int blankLimit, int threshold) {
+        int end = center;
+        for (int distance = 0, blank = 0; distance < rows; distance++) {
+            int row = center + side * distance;
+            if ((gray[row * width + x] & 255) < threshold) {
+                end = row;
+                blank = 0;
+            } else if (++blank > blankLimit) break;
+        }
+        return end;
     }
 
     private static boolean isHeaderMeterDigit(
@@ -20650,11 +20712,16 @@ final class OmrScoreInterpreter {
             // A global upper-staff ledger estimate can override this nearer bass staff.
             // Require the oval on the third ledger and its own shaft in both rasters.
             float approximateDepth = (closest.top - head.centerY) / closest.gap;
-            if (approximateDepth < 2.65f || approximateDepth > 3.70f) return null;
+            if (approximateDepth < 2.30f || approximateDepth > 3.75f) return null;
             float[] pitch = localStaffPitch(labels, gray, width, height, closest, head);
-            int step = highBassLedgerStep(gray, raw, width, height, head,
-                    pitch[0] - 4 * pitch[1], pitch[1]);
-            return step == 14 ? new HighBassLedger(closest, step) : null;
+            float top = pitch[0] - 4 * pitch[1];
+            int step = highBassLedgerStep(gray, raw, width, height, head, top, pitch[1]);
+            if (step == 14 && approximateDepth >= 2.65f && approximateDepth <= 3.70f)
+                return new HighBassLedger(closest, step);
+            if (staffForHead(labels, gray, width, height, staffs, head) != closest
+                    && downstemTwoLedgerBassSpace(gray, raw, width, height, head, top, pitch[1]))
+                return new HighBassLedger(closest, 13);
+            return null;
         }
         if (closest.index != 0 || head.centerY - closest.bottom < closest.gap * 1.8f
                 || head.centerY - closest.bottom > closest.gap * 3.1f) return null;
@@ -20666,6 +20733,32 @@ final class OmrScoreInterpreter {
         int step = highBassLedgerStep(gray, raw, width, height, head,
                 pitch[0] - 4 * pitch[1], pitch[1]);
         return step != 0 ? new HighBassLedger(lower, step) : null;
+    }
+
+    /** Recover the space above two compressed ledger rules when the shaft owns the lower staff. */
+    private static boolean downstemTwoLedgerBassSpace(byte[] gray, byte[] raw, int width, int height,
+            Component head, float top, float gap) {
+        float depth = (top - head.centerY) / gap;
+        if (gray == raw || gap < 12 || gap > 26 || depth < 2.30f || depth > 3.05f
+                || !printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap))
+            return false;
+        int[] a = attachedRawStem(gray, width, height, head, gap);
+        int[] b = attachedRawStem(raw, width, height, head, gap);
+        if (a == null || b == null || a[2] != 1 || b[2] != 1
+                || Math.abs(a[0] - b[0]) > gap * .15f || Math.abs(b[0] - head.minX) > gap * .23f
+                || Math.min(a[1], b[1]) < top + 1.30f * gap
+                || Math.max(a[1], b[1]) < top + 2.65f * gap) return false;
+        float near = head.centerY + .72f * gap, far = near + gap;
+        float ga = upperLedgerWing(gray, width, height, head, near, gap);
+        float gb = upperLedgerWing(gray, width, height, head, far, gap);
+        float ra = upperLedgerWing(raw, width, height, head, near, gap);
+        float rb = upperLedgerWing(raw, width, height, head, far, gap);
+        return Math.abs(ga - ra) <= .14f * gap && Math.abs(gb - rb) <= .14f * gap
+                && ra - head.centerY >= .37f * gap && ra - head.centerY <= .94f * gap
+                && rb - ra >= .76f * gap && rb - ra <= 1.15f * gap
+                && top - rb >= .82f * gap && top - rb <= 1.40f * gap
+                && !Float.isFinite(upperLedgerWing(gray, width, height, head, head.centerY, gap))
+                && !Float.isFinite(upperLedgerWing(raw, width, height, head, head.centerY, gap));
     }
 
     private static int highBassLedgerStep(
@@ -35172,13 +35265,13 @@ final class OmrScoreInterpreter {
     /** Read the offset spines and two detached bars when staff rules cross a narrow natural. */
     private static Component naturalCrossedByStaffLines(
             byte[] gray, byte[] raw, int width, int height, Component head, List<Component> heads,
-            List<AccidentalCandidate> candidates, float gap) {
+            List<AccidentalCandidate> candidates, float gap, boolean compact) {
         if (!sameRaster(gray, raw) || gray == raw || gap < 12 || gap > 23) return null;
         Component choice = null;
         for (var candidate : candidates) {
             if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY) continue;
             var glyph = candidate.component;
-            if (!staffCrossedNaturalInk(gray, raw, width, height, glyph, head, gap)) continue;
+            if (!staffCrossedNaturalInk(gray, raw, width, height, glyph, head, gap, compact)) continue;
             if (choice != null || heads.stream().anyMatch(peer -> peer != head
                     && peer.minX <= head.minX + gap * .3f && peer.maxX >= glyph.minX
                     && Math.abs(peer.centerY - head.centerY) <= gap * .45f)) return null;
@@ -35188,11 +35281,12 @@ final class OmrScoreInterpreter {
     }
 
     private static boolean staffCrossedNaturalInk(byte[] gray, byte[] raw, int width, int height,
-            Component glyph, Component head, float gap) {
+            Component glyph, Component head, float gap, boolean compact) {
         float span = glyph.maxX - glyph.minX + 1, depth = glyph.maxY - glyph.minY + 1;
         float clearance = head.minX - glyph.maxX;
         if (span < .58f * gap || span > .87f * gap || depth < 2.6f * gap || depth > 3.55f * gap
-                || clearance < .16f * gap || clearance > .55f * gap
+                || (compact ? clearance < 1 || clearance >= .16f * gap
+                        : clearance < .16f * gap || clearance > .55f * gap)
                 || Math.abs(head.centerY - glyph.centerY) > .32f * gap) return false;
         int flank = Math.max(3, Math.round(.22f * gap));
         int y = Math.round(head.centerY);
@@ -35200,19 +35294,45 @@ final class OmrScoreInterpreter {
                 || y - Math.round(1.54f * gap) < 0 || y + Math.round(1.72f * gap) >= height)
             return false;
         for (int left = glyph.minX; left <= glyph.minX + flank - 1; left++)
-            for (int right = glyph.maxX - flank + 1; right <= glyph.maxX; right++) {
+            for (int right = glyph.maxX - (compact ? flank * 2 : flank - 1); right <= glyph.maxX; right++) {
                 if (right - left < .35f * gap || right - left > .69f * gap) continue;
                 if (offsetNaturalWing(gray, raw, width, left, right, flank,
                                 y - Math.round(1.51f * gap), y - Math.round(.81f * gap))
                         && offsetNaturalWing(gray, raw, width, right, left, flank,
                                 y + Math.round(1.04f * gap), y + Math.round(1.69f * gap))
-                        && splitNaturalBar(gray, raw, width, left, right, flank,
-                                y - Math.round(.62f * gap), y - Math.round(.19f * gap))
-                        && splitNaturalBar(gray, raw, width, left, right, flank,
-                                y + Math.round(.31f * gap), y + Math.round(.83f * gap))
+                        && (compact ? adjoiningNaturalBars(gray, raw, width, left, right, flank, y, gap)
+                                : splitNaturalBar(gray, raw, width, left, right, flank,
+                                        y - Math.round(.62f * gap), y - Math.round(.19f * gap))
+                                        && splitNaturalBar(gray, raw, width, left, right, flank,
+                                                y + Math.round(.31f * gap), y + Math.round(.83f * gap)))
                         && splitNaturalPaper(gray, raw, width, left, right,
                                 y + Math.round(.10f * gap), y + Math.round(.26f * gap))) return true;
             }
+        return false;
+    }
+
+    /** The adjoining notehead is too close to serve as the natural's right paper flank. */
+    private static boolean adjoiningNaturalBars(byte[] gray, byte[] raw, int width, int left, int right,
+            int flank, int y, float gap) {
+        return adjoiningNaturalBar(gray, raw, width, left, right, flank,
+                        y - Math.round(.60f * gap), y - Math.round(.16f * gap))
+                && adjoiningNaturalBar(gray, raw, width, left, right, flank,
+                        y + Math.round(.31f * gap), y + Math.round(.84f * gap));
+    }
+
+    private static boolean adjoiningNaturalBar(byte[] gray, byte[] raw, int width, int left, int right,
+            int flank, int first, int last) {
+        int run = 0;
+        for (int y = first; y <= last; y++) {
+            int row = y * width;
+            int a = inkMean(gray, row, left + 1, right - 1);
+            int b = inkMean(raw, row, left + 1, right - 1);
+            if (a < 175 && b < 175
+                    && inkMean(gray, row, left - 2 * flank, left - flank) - a >= 30
+                    && inkMean(raw, row, left - 2 * flank, left - flank) - b >= 17) {
+                if (++run == 2) return true;
+            } else run = 0;
+        }
         return false;
     }
 
