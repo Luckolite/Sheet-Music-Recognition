@@ -76,6 +76,147 @@ final class RepeatedBeamedTriplets {
                         .withClockContextSource(score.clockContextSource());
     }
 
+    /** Four independent bass beams fill four beats only as 3:2 groups. */
+    static ScorePageInterpretation restoreClosedBassTriplets(ScorePageInterpretation score,
+            ScoreMeterChange inherited, byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        if (raw == null || gray == null || gray == raw || labels == null || width < 1 || height < 1
+                || gray.length != (long) width * height || raw.length != gray.length
+                || labels.length != gray.length) return score;
+        var notes = score.notes();
+        var bars = score.measures();
+        var beams = score.beamSource();
+        if (notes.size() < ATTACKS || beams.noteOrigins().size() != notes.size()) return score;
+        var bassByBar = new ArrayList<List<Integer>>(bars.size());
+        var upperByBar = new ArrayList<List<ScoreNoteEvent>>(bars.size());
+        for (int i = 0; i < bars.size(); i++) {
+            bassByBar.add(new ArrayList<>());
+            upperByBar.add(new ArrayList<>());
+        }
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffCount() != 2 || note.measureIndex() < 0 || note.measureIndex() >= bars.size()) continue;
+            if (note.staffIndex() == 1) bassByBar.get(note.measureIndex()).add(i);
+            else upperByBar.get(note.measureIndex()).add(note);
+        }
+        var bassRests = new BitSet();
+        for (var rest : score.rests())
+            if (rest.staffIndex() == 1 && rest.staffCount() == 2) bassRests.set(rest.measureIndex());
+        var meter = inherited;
+        int nextMeter = 0;
+        List<ScoreNoteEvent> changed = null;
+        List<PlayingTechniqueDetector.Staff> staffs = null;
+        for (int m = 0; m < bars.size(); m++) {
+            while (nextMeter < score.meterChanges().size()
+                    && score.meterChanges().get(nextMeter).measureIndex() <= m)
+                meter = score.meterChanges().get(nextMeter++);
+            var row = bassByBar.get(m);
+            var bar = bars.get(m);
+            if (row.size() != ATTACKS || bassRests.get(m) || bar.cadenceQuarterBeats() != 0
+                    || m == 0 && score.openingPickup()
+                    || meter != null && (meter.numerator() != 4 || meter.denominator() != 4)
+                    || row.stream().anyMatch(i -> !ordinaryBassEighth(notes.get(i)))) continue;
+            row.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            if (row.subList(1, row.size()).stream().anyMatch(i -> notes.get(i).tiedFromPrevious())) continue;
+            if (staffs == null) staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, bars);
+            float hint = notes.get(row.get(ATTACKS / 2)).pageY() * height;
+            var staff = staffs.stream().filter(s -> s.count() == 2 && s.index() == 1
+                            && (s.top() + s.bottom()) * .5f / height >= bar.top()
+                            && (s.top() + s.bottom()) * .5f / height <= bar.bottom())
+                    .min(Comparator.comparingDouble(s -> Math.abs(s.top() - hint))).orElse(null);
+            if (staff == null || !pairedBassTripletBar(notes, row, upperByBar.get(m),
+                    bar, staff.gap(), gray, raw, width, height)) continue;
+            var rail = List.of(1, 1);
+            var projected = ClosedArpeggioTriplets.replaceGroups(beams, row, List.of(rail, rail, rail, rail), 4);
+            if (projected == beams) continue;
+            beams = projected;
+            if (changed == null) changed = new ArrayList<>(notes);
+            for (int i : row) changed.set(i, notes.get(i).withTupletRatio(3, 2));
+        }
+        return changed == null ? score : score.withBeamSource(beams)
+                .withNotes(changed, IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource());
+    }
+
+    private static boolean ordinaryBassEighth(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.beamCount() == 1 && note.stemDirection() == -1 && !note.crossStaffBeam()
+                && note.unbeamedDurationBeats() == 0 && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && note.tupletNormalNotes() == 1
+                && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0
+                && note.boundaryTies() == 0
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static boolean pairedBassTripletBar(List<ScoreNoteEvent> notes, List<Integer> row,
+            List<ScoreNoteEvent> upper, MeasureRegion bar, float gap,
+            byte[] gray, byte[] raw, int width, int height) {
+        if (gap < 12 || gap > 25) return false;
+        float left = bar.left() * width, span = (bar.right() - bar.left()) * width;
+        var x = new float[ATTACKS];
+        var y = new float[ATTACKS];
+        for (int i = 0; i < row.size(); i++) {
+            var n = notes.get(row.get(i));
+            x[i] = left + span * n.positionInMeasure();
+            y[i] = n.pageY() * height;
+            if (i > 0 && (x[i] - x[i - 1] < gap * 1.40f || x[i] - x[i - 1] > gap * 2.35f)) return false;
+        }
+        if (x[0] - left > gap * 1.55f || left + span - x[ATTACKS - 1] > gap * 2.55f) return false;
+        for (int i = 0; i < ATTACKS; i += 3) {
+            float fraction = (x[i] - left) / span;
+            boolean quarterAnchor = i < ATTACKS - 3;
+            if (upper.stream().noneMatch(n -> n.kind() == ScoreNoteEvent.Kind.PITCHED
+                            && n.stemDirection() == 1 && n.tupletDivisor() == 1
+                            && Math.abs(n.positionInMeasure() - fraction) * span <= gap * .55f
+                            && (quarterAnchor ? n.beamCount() == 0 && n.unbeamedDurationBeats() == 1
+                                    : n.beamCount() == 1 || n.unbeamedDurationBeats() == 1))
+                    || !closedBassTripletBeam(gray, width, height, gap, x, y, i)
+                    || !closedBassTripletBeam(raw, width, height, gap, x, y, i)) return false;
+        }
+        return true;
+    }
+
+    private static boolean closedBassTripletBeam(byte[] ink, int width, int height,
+            float gap, float[] xs, float[] ys, int i) {
+        var a = PairedTremoloInk.stem(ink, width, height, xs[i], ys[i], gap, -1, 165);
+        var middle = PairedTremoloInk.stem(ink, width, height, xs[i + 1], ys[i + 1], gap, -1, 165);
+        var b = PairedTremoloInk.stem(ink, width, height, xs[i + 2], ys[i + 2], gap, -1, 165);
+        if (a == null || b == null || middle == null || a.x() >= middle.x() || middle.x() >= b.x()) return false;
+        var left = new PrintedBeamShafts.Shaft(a.x(), a.x(), a.headY(), a.endY(), 1, List.of());
+        var right = new PrintedBeamShafts.Shaft(b.x(), b.x(), b.headY(), b.endY(), 1, List.of());
+        var rail = WrappedTripletRailInk.bestRibbon(ink, width, height, left, right, gap);
+        if (rail.coverage() < .92f || Math.abs(rail.leftY() - a.endY()) > gap * .43f
+                || Math.abs(rail.rightY() - b.endY()) > gap * .43f
+                || Math.abs(rail.rightY() - rail.leftY()) > (b.x() - a.x()) * .35f) return false;
+        int radius = Math.round(gap * .27f), minimum = (int) Math.ceil(gap * .37f);
+        for (int end : new int[]{0, 1}) {
+            int side = end == 0 ? -1 : 1;
+            int x = (end == 0 ? a.x() : b.x()) + side * Math.round(gap * .54f);
+            int y = end == 0 ? rail.leftY() : rail.rightY();
+            if (x < 0 || x >= width || y - radius < 0 || y + radius >= height
+                    || WrappedTripletRailInk.thickStaffBeamEnd(ink, width, x, y, radius, minimum) >= 0)
+                return false;
+        }
+        float slope = (rail.rightY() - rail.leftY()) / (float) (b.x() - a.x());
+        int top = middle.headY() + Math.round(gap * .40f);
+        for (int shift = -Math.round(gap * .30f); shift <= Math.round(gap * .30f); shift++) {
+            int tipX = middle.x() + shift;
+            int bottom = Math.round(rail.leftY() + slope * (tipX - a.x()));
+            if (bottom - top < gap * 2 || bottom >= height || top < 0) continue;
+            int blanks = 0, support = 0;
+            for (int y = top; y <= bottom; y++) {
+                int x = middle.x() + Math.round(shift * (y - top) / (float) (bottom - top));
+                if (x < 1 || x + 1 >= width) break;
+                int p = y * width + x;
+                if ((ink[p] & 255) < 165 || (ink[p - 1] & 255) < 165 || (ink[p + 1] & 255) < 165) {
+                    support++;
+                    blanks = 0;
+                } else if (++blanks > 3) break;
+            }
+            if (support >= (bottom - top + 1) * .94f) return true;
+        }
+        return false;
+    }
+
     /**
      * Carry a printed triplet into consecutive nine-attack bars only where the
      * moving voice retains separate closed single beams, including crossed leads.

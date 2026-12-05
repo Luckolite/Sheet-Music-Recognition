@@ -2023,6 +2023,8 @@ final class OmrScoreInterpreter {
             Staff closest = nearestHeadStaff(staffs, head.centerY);
             HighBassLedger highBass = highBassLedger(
                     labels, gray, annotationGray, width, height, head, closest, staffs);
+            boolean interruptedTripleBass = highBass == null && (highBass = interruptedTripleBassLedger(
+                    labels, gray, annotationGray, width, height, head, closest, staffs, heads)) != null;
             var ledgerRows = closest != null && head.centerY < closest.top
                     ? twoUpperLedgerBassSpace(gray, annotationGray, width, height, head, closest) : null;
             Component bassSpaceFlat = ledgerRows == null ? null
@@ -2919,6 +2921,14 @@ final class OmrScoreInterpreter {
                 beamCount = 1;
                 admissions.add("UNJOINED_NEIGHBOR_BEAM_HOOK");
             }
+            if (!unpitched && staff.count == 2 && staff.index == 0 && beamCount == 1
+                    && unbeamedDuration == 0 && augmentationDots == 0) {
+                int dottedPair = paleDottedOpeningPair(gray, annotationGray, width, height, head,
+                        heads, measure, localGap);
+                if (dottedPair == 1) augmentationDots = 1;
+                if (dottedPair == 2 || terminalPairedFlags(
+                        gray, annotationGray, width, height, head, measure, localGap)) beamCount = 2;
+            }
             if (!unpitched && closedQuartetOwners.contains(head)) {
                 beamCount = 2;
                 unbeamedDuration = 0;
@@ -2950,6 +2960,7 @@ final class OmrScoreInterpreter {
             if (Float.floatToIntBits(unbeamedDuration) != Float.floatToIntBits(printedValue.value())
                     || beamCount != printedValue.inputBeamCount())
                 admissions.add("POST_DETECTOR_VALUE_OR_BEAM_CHANGED");
+            if (interruptedTripleBass) admissions.add("OWNED_INTERRUPTED_HIGH_BASS_TRIPLE");
             printedValueAdmissions.put(head, List.copyOf(admissions));
             printedValueRoutes.put(
                     head, printedValue.withCallerState(unbeamedDuration, beamCount, admissions));
@@ -3486,6 +3497,10 @@ final class OmrScoreInterpreter {
                 augmentationDots = 0;
                 unbeamedDuration = 0;
             }
+            if (interruptedTripleBass) {
+                beamCount = 3;
+                unbeamedDuration = 0;
+            }
             if (highBass != null && highBass.isolatedQuarter()) {
                 beamCount = 0;
                 unbeamedDuration = ScoreNoteEvent.DURATION_QUARTER;
@@ -3521,6 +3536,7 @@ final class OmrScoreInterpreter {
                                             : ScoreNoteEvent.Kind.PITCHED)
                             .withStemDirection(unpitched ? crossStem[2]
                                     : crossedFlaggedStem != 0 ? crossedFlaggedStem
+                                    : interruptedTripleBass ? -1
                                     : highBass != null && highBass.isolatedQuarter() ? -1
                                     : remoteBassDoubleStep != 0 ? -1
                                     : remoteBassStep != 0 ? 1
@@ -4608,6 +4624,8 @@ final class OmrScoreInterpreter {
             if (printedValueAdmissions.getOrDefault(printed.head, List.of())
                     .contains("SHARED_SHAFT_AND_TWO_DIAMONDS_PROVE_QUARTER"))
                 printedDirection = tiedNotes.get(i).stemDirection();
+            if (printedValueAdmissions.getOrDefault(printed.head, List.of())
+                    .contains("OWNED_INTERRUPTED_HIGH_BASS_TRIPLE")) printedDirection = -1;
             voicedNotes.add(
                     tiedNotes
                             .get(i)
@@ -21507,6 +21525,54 @@ final class OmrScoreInterpreter {
                 && !Float.isFinite(upperLedgerWing(raw, width, height, head, head.centerY, gap));
     }
 
+    /** Third-ledger bass notes can stay connected to their beams through a faded staff crossing. */
+    private static HighBassLedger interruptedTripleBassLedger(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component head, Staff upper, List<Staff> staffs, List<Component> heads) {
+        if (!sameRaster(gray, raw) || gray == raw || upper == null || upper.count != 2
+                || upper.index != 0 || head.centerY - upper.bottom < upper.gap * 1.8f
+                || head.centerY - upper.bottom > upper.gap * 3.2f) return null;
+        Staff bass = null;
+        for (Staff staff : staffs)
+            if (staff.top > head.centerY && (bass == null || staff.top < bass.top)) bass = staff;
+        if (bass == null || bass.count != 2 || bass.index != 1) return null;
+
+        float[] frame = localStaffPitch(labels, gray, width, height, bass, head);
+        float gap = frame[1], top = frame[0] - 4 * gap;
+        if (gap < 12 || gap > 24 || (top - head.centerY) / gap < 2.8f
+                || (top - head.centerY) / gap > 3.5f
+                || !printedFilledOval(gray, width, head, gap)
+                || !printedFilledOval(raw, width, head, gap)) return null;
+        float prior = top;
+        for (int i = 0; i < 3; i++) {
+            float expected = i == 2 ? head.centerY : prior - gap;
+            float fromGray = upperLedgerWing(gray, width, height, head, expected, gap);
+            float fromRaw = upperLedgerWing(raw, width, height, head, expected, gap);
+            if (!Float.isFinite(fromGray) || !Float.isFinite(fromRaw)
+                    || Math.abs(fromGray - fromRaw) > gap * .16f) return null;
+            float y = (fromGray + fromRaw) * .5f;
+            float interval = prior - y;
+            if (interval < gap * .83f || interval > gap * 1.28f) return null;
+            prior = y;
+        }
+        if (Math.abs(prior - head.centerY) > gap * .16f) return null;
+
+        Component left = null, right = null;
+        for (var peer : heads) {
+            float dx = peer.centerX - head.centerX;
+            if (Math.abs(dx) < gap * 1.25f || Math.abs(dx) > gap * 2.45f
+                    || peer.centerY < head.centerY + gap * 1.6f || peer.centerY > top + gap * 2.35f
+                    || !filledBeamEndpointCore(gray, width, height, peer, gap)
+                    || !filledBeamEndpointCore(raw, width, height, peer, gap)) continue;
+            if (dx < 0 && (left == null || peer.centerX > left.centerX)) left = peer;
+            if (dx > 0 && (right == null || peer.centerX < right.centerX)) right = peer;
+        }
+        if (left == null || right == null) return null;
+        return RepeatedTripleRailBass.provesInterruptedLedgerBracket(gray, raw, width, height,
+                left.centerX, left.centerY, head.centerX, head.centerY, head.minX,
+                right.centerX, right.centerY, frame[0], gap) ? new HighBassLedger(bass, 14) : null;
+    }
+
+
     private static int highBassLedgerStep(
             byte[] gray, byte[] raw, int width, int height, Component head, float top, float gap) {
         float depth = (top - head.centerY) / gap;
@@ -21799,7 +21865,169 @@ final class OmrScoreInterpreter {
                 }
             }
         }
+        recoverDescendingFourRailChains(printed, voiced, staffs, labels, gray, raw,
+                width, height, repaired);
         return repaired;
+    }
+
+    private record FourRailSection(float center, float spacing) {
+        boolean continues(FourRailSection next, float gap) {
+            return next != null && Math.abs(center - next.center) <= gap * .31f
+                    && Math.abs(spacing - next.spacing) <= gap * .14f;
+        }
+    }
+
+    /** Trace the recurring rail profiles beneath successive adjacent downstems. */
+    private static void recoverDescendingFourRailChains(
+            List<DetectedNote> printed, List<ScoreNoteEvent> voiced, List<Staff> staffs,
+            byte[] labels, byte[] gray, byte[] raw, int width, int height, List<Component> repaired) {
+        var lanes = new HashMap<Integer, List<Integer>>();
+        for (int i = 0; i < voiced.size(); i++) {
+            var note = voiced.get(i);
+            if (note.staffCount() == 2 && note.staffIndex() == 0)
+                lanes.computeIfAbsent(note.measureIndex(), unused -> new ArrayList<>()).add(i);
+        }
+        for (var lane : lanes.values()) {
+            if (lane.size() < 12) continue;
+            lane.sort(Comparator.comparingDouble(i -> printed.get(i).head.centerX));
+            var staff = staffForHead(labels, gray, width, height, staffs, printed.get(lane.get(lane.size() / 2)).head);
+            if (staff == null || staff.index != 0 || staff.count != 2 || staff.pitchGap < 12 || staff.pitchGap > 28)
+                continue;
+            float gap = staff.pitchGap;
+            var sections = new FourRailSection[lane.size() - 1];
+            for (int i = 0; i < sections.length; i++) {
+                int left = lane.get(i), right = lane.get(i + 1);
+                if (!fourRailChainHead(voiced.get(left)) || !fourRailChainHead(voiced.get(right))) continue;
+                var a = printed.get(left).head;
+                var b = printed.get(right).head;
+                if (b.centerX - a.centerX < gap * .71f || b.centerX - a.centerX > gap * 2.08f
+                        || Math.abs(b.centerY - a.centerY) > gap * 1.83f) continue;
+                sections[i] = fourRailSection(gray, raw, width, height, a, b, staff.pitchBottom, gap);
+            }
+            int start = 0;
+            while (start < sections.length) {
+                if (sections[start] == null) {
+                    start++;
+                    continue;
+                }
+                int end = start + 1;
+                while (end < sections.length && sections[end - 1].continues(sections[end], gap)) end++;
+                if (end - start >= 4) {
+                    for (int i = start; i <= end; i++) {
+                        int owner = lane.get(i);
+                        var note = voiced.get(owner);
+                        if (note.beamCount() == 4 && note.stemDirection() == -1) continue;
+                        var head = printed.get(owner).head;
+                        float rail = i == start ? sections[start].center : i == end ? sections[end - 1].center
+                                : (sections[i - 1].center + sections[i].center) * .5f;
+                        if (!fourRailChainShaft(labels, gray, raw, width, height, head, rail, gap)) continue;
+                        voiced.set(owner, note.withBeamAndStem(4, -1, 0));
+                        repaired.add(head);
+                    }
+                }
+                start = end;
+            }
+        }
+    }
+
+    private static boolean fourRailChainHead(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && !note.crossStaffBeam() && note.tupletDivisor() == 1 && note.beamCount() <= 4
+                && note.unbeamedDurationBeats() <= 1
+                && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static FourRailSection fourRailSection(byte[] gray, byte[] raw, int width, int height,
+            Component a, Component b, float bottom, float gap) {
+        int left = Math.round(a.centerX - gap * .14f), right = Math.round(b.centerX - gap * .46f);
+        int top = Math.round(Math.max(bottom - gap * 1.40f, Math.max(a.centerY, b.centerY) + gap * 1.06f));
+        int stop = Math.round(bottom + gap * 2.68f), rim = Math.round(gap * .89f);
+        int first = top - rim, last = stop + rim * 4;
+        if (left < 0 || right >= width || right - left < gap * .29f || top > stop
+                || first < 0 || last >= height) return null;
+        float[][] profiles = {fourRailProfile(gray, width, left, right, first, last),
+                fourRailProfile(raw, width, left, right, first, last)};
+        FourRailSection best = null;
+        float strength = Float.NEGATIVE_INFINITY;
+        int core = Math.max(1, Math.round(gap * .09f));
+        int valley = Math.max(1, Math.round(gap * .05f));
+        for (float step = gap * .61f; step <= gap * .88f; step += .5f) {
+            for (int y = top; y <= stop; y++) {
+                float evidence = 0;
+                for (var profile : profiles) {
+                    float value = fourRailEvidence(profile, y - first, step, core, valley);
+                    if (!Float.isFinite(value)) {
+                        evidence = value;
+                        break;
+                    }
+                    evidence += value;
+                }
+                if (evidence > strength) {
+                    strength = evidence;
+                    best = new FourRailSection(y, step);
+                }
+            }
+        }
+        return best;
+    }
+
+    private static float[] fourRailProfile(byte[] plane, int width, int left, int right, int first, int last) {
+        float[] sum = new float[last - first + 2];
+        for (int y = first; y <= last; y++) {
+            int darkness = 0;
+            for (int i = 0; i < 7; i++)
+                darkness += plane[y * width + Math.round(left + (right - left) * (i / 6f))] & 255;
+            int t = y - first;
+            sum[t + 1] = sum[t] + darkness / 7f;
+        }
+        return sum;
+    }
+
+    private static float fourRailEvidence(float[] profile, int y, float step, int core, int valley) {
+        float prior = fourRailMean(profile, y, core);
+        float edge = fourRailMean(profile, y - Math.round(step * .56f), valley);
+        if (prior > 155 || edge - prior < 10) return Float.NEGATIVE_INFINITY;
+        float strength = 0;
+        for (int rail = 1; rail < 4; rail++) {
+            float next = fourRailMean(profile, y + Math.round(rail * step), core);
+            float between = fourRailMean(profile, y + Math.round((rail - .5f) * step), valley);
+            if (next > 155 || between - Math.max(prior, next) < 10) return Float.NEGATIVE_INFINITY;
+            strength += between * 2 - prior - next;
+            prior = next;
+        }
+        edge = fourRailMean(profile, y + Math.round(step * 3.57f), valley);
+        return edge - prior < 10 ? Float.NEGATIVE_INFINITY : strength;
+    }
+
+    private static float fourRailMean(float[] prefix, int center, int radius) {
+        return (prefix[center + radius + 1] - prefix[center - radius]) / (radius * 2 + 1);
+    }
+
+    private static boolean fourRailChainShaft(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component head, float rail, float gap) {
+        int top = Math.round(head.centerY + gap * .38f), bottom = Math.round(rail - gap * .28f);
+        int span = bottom - top + 1, flank = Math.round(gap * .19f);
+        int first = Math.round(head.centerX - gap * .47f), last = Math.round(head.centerX - gap * .14f);
+        if (top < 0 || bottom >= height || span < gap * .47f || first - flank < 0 || last + flank >= width)
+            return false;
+        for (int x = first; x <= last; x++) {
+            int optical = 0, semantic = 0;
+            for (int y = top; y <= bottom; y++) {
+                int at = y * width + x;
+                if (fourRailShaftContrast(gray, at, flank) >= 4 && fourRailShaftContrast(raw, at, flank) >= 4)
+                    optical++;
+                if (labels[at - 1] == OmrMeasurePostProcessor.STEM_OR_REST
+                        || labels[at] == OmrMeasurePostProcessor.STEM_OR_REST
+                        || labels[at + 1] == OmrMeasurePostProcessor.STEM_OR_REST) semantic++;
+            }
+            if (optical >= span * .54f && semantic >= span * .54f) return true;
+        }
+        return false;
+    }
+
+    private static int fourRailShaftContrast(byte[] plane, int at, int flank) {
+        return Math.min(plane[at - flank] & 255, plane[at + flank] & 255) - (plane[at] & 255);
     }
 
     private static boolean denseRunLedgerWing(
@@ -50818,6 +51046,145 @@ final class OmrScoreInterpreter {
             if (fullRows >= gap * .30f) return true;
         }
         return false;
+    }
+
+    /** A thick backward hook and its preceding dot remain readable when both stems are pale. */
+    private static int paleDottedOpeningPair(byte[] gray, byte[] raw, int width, int height,
+            Component head, List<Component> heads, MeasureRegion measure, float gap) {
+        if (gap < 12 || gap > 26 || gray == raw || !sameRaster(gray, raw)) return 0;
+        float edge = measure.left() * width;
+        float position = head.centerX - edge;
+        boolean opening = position >= 0 && position <= gap * 2.7f;
+        boolean ending = position >= gap * 4.25f && position <= gap * 8.7f;
+        if (!opening && !ending) return 0;
+        Component partner = null;
+        for (var other : heads) {
+            if (other == head || Math.abs(other.centerY - head.centerY) > gap * .88f
+                    || other.centerX < edge || other.centerX >= measure.right() * width) continue;
+            float distance = opening ? other.centerX - head.centerX : head.centerX - other.centerX;
+            if (distance <= 0 || distance > gap * 6f) continue;
+            if (partner == null || Math.abs(partner.centerX - head.centerX) > distance) partner = other;
+        }
+        if (partner == null || Math.abs(partner.centerX - head.centerX) < gap * 4.25f) return 0;
+        var first = opening ? head : partner;
+        var last = opening ? partner : head;
+        if (first.centerX - edge > gap * 2.7f
+                || !paleOpeningShaft(raw, width, height, first, gap, 2.1f)
+                || !paleOpeningShaft(raw, width, height, last, gap, 1.62f)
+                || !palePairDot(gray, width, height, first, gap)
+                || !palePairDot(raw, width, height, first, gap)
+                || !palePairHook(gray, width, height, first, last, gap)
+                || !palePairHook(raw, width, height, first, last, gap)) return 0;
+        return opening ? 1 : 2;
+    }
+
+    private static boolean palePairDot(byte[] ink, int width, int height, Component head, float gap) {
+        int left = head.maxX + Math.round(gap * .32f);
+        int right = head.maxX + Math.round(gap * 1.55f);
+        int top = Math.round(head.centerY - gap * 1.28f), bottom = Math.round(head.centerY - gap * .31f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        var dots = darkDotComponentsInBox(ink, width, left, right, top, bottom, gap, 150);
+        if (dots.size() != 1) return false;
+        var dot = dots.get(0);
+        int w = dot.maxX - dot.minX + 1, h = dot.maxY - dot.minY + 1;
+        return Math.min(w, h) >= gap * .26f && Math.max(w, h) <= gap * .58f
+                && Math.abs(w - h) <= gap * .14f && dot.area >= w * h * .62f
+                && head.centerY - dot.centerY >= gap * .63f && head.centerY - dot.centerY <= gap * .90f;
+    }
+
+    private static boolean palePairHook(byte[] ink, int width, int height,
+            Component first, Component last, float gap) {
+        int left = first.maxX + Math.round(gap * .38f);
+        int right = last.maxX + Math.round(gap * .35f);
+        int innerEnd = last.maxX - Math.round(gap * 1.25f);
+        int x = (left + innerEnd) / 2;
+        int top = Math.round(Math.min(first.centerY, last.centerY) - gap * 4.1f);
+        int bottom = Math.round(Math.min(first.centerY, last.centerY) - gap * 2.25f);
+        if (left < 0 || right >= width || top < 0 || bottom + gap >= height || top >= bottom)
+            return false;
+        int start = top;
+        while (start <= bottom && (ink[start * width + x] & 255) >= 155) start++;
+        int end = start;
+        while (end <= bottom && (ink[end * width + x] & 255) < 155) end++;
+        if (end - start < gap * .48f || end - start > gap * .9f || end > bottom) return false;
+        int main = (start + end - 1) / 2;
+        int hook = end + Math.round(gap * .36f);
+        for (int col = left; col <= innerEnd; col++) {
+            if ((ink[main * width + col] & 255) >= 155
+                    || (ink[hook * width + col] & 255) < 155) return false;
+        }
+        int firstHook = last.maxX - Math.round(gap * .67f);
+        int lastHook = last.maxX - Math.round(gap * .28f);
+        for (int col = firstHook; col <= lastHook; col++) {
+            if ((ink[main * width + col] & 255) >= 155
+                    || (ink[hook * width + col] & 255) >= 155
+                    || (ink[(hook + Math.round(gap * .23f)) * width + col] & 255) >= 165) return false;
+        }
+        return (ink[main * width + right] & 255) >= 170 && (ink[hook * width + right] & 255) >= 170;
+    }
+
+
+    private static boolean paleOpeningShaft(byte[] ink, int width, int height,
+            Component head, float gap, float span) {
+        int x = head.maxX, left = x - Math.round(gap * .25f), right = x + Math.round(gap * .12f);
+        int flank = Math.round(gap * .5f);
+        int top = Math.round(head.centerY - gap * span), bottom = head.minY - 1;
+        if (top < 0 || bottom >= height || top >= bottom || x - flank < 0 || x + flank >= width)
+            return false;
+        int supported = 0;
+        for (int y = top; y <= bottom; y++) {
+            int row = y * width, dark = 255;
+            for (int col = left; col <= right; col++) dark = Math.min(dark, ink[row + col] & 255);
+            int paper = Math.min(ink[row + x - flank] & 255, ink[row + x + flank] & 255);
+            if (dark + 7 <= paper) supported++;
+        }
+        return supported >= (bottom - top + 1) * .72f;
+    }
+
+    /** Two short, separately sloped roots within the barline own a regular 16th flag. */
+    private static boolean terminalPairedFlags(byte[] gray, byte[] raw, int width, int height,
+            Component head, MeasureRegion measure, float gap) {
+        float clearance = measure.right() * width - head.maxX;
+        if (gap < 12 || gap > 26 || gray == raw || !sameRaster(gray, raw)
+                || clearance < gap * .8f || clearance > gap * 1.6f
+                || head.maxX - head.minX + 1 < gap || head.area < gap * .82f * gap) return false;
+        return distinctFlagRoots(gray, width, height, head, gap)
+                && distinctFlagRoots(raw, width, height, head, gap);
+    }
+
+    private static boolean distinctFlagRoots(byte[] ink, int width, int height, Component head, float gap) {
+        int near = head.maxX + 1, far = head.maxX + Math.round(gap * .35f);
+        int top = Math.round(head.centerY - gap * 3.22f), bottom = Math.round(head.centerY - gap * .63f);
+        int left = head.maxX - Math.round(gap * .48f), right = head.maxX + Math.round(gap * 1.40f);
+        if (top < 0 || bottom >= height || left < 0 || right >= width) return false;
+        int[] nearRoots = hangingFlagBands(ink, width, near, top, bottom, gap);
+        int[] farRoots = hangingFlagBands(ink, width, far, top, bottom, gap);
+        if (nearRoots == null || farRoots == null) return false;
+        for (int i = 0; i < 2; i++) {
+            int shift = farRoots[i] - nearRoots[i];
+            if (shift < gap * .30f || shift > gap * .78f
+                    || (ink[nearRoots[i] * width + left] & 255) < 165
+                    || (ink[farRoots[i] * width + right] & 255) < 165) return false;
+        }
+        return true;
+    }
+
+    private static int[] hangingFlagBands(byte[] ink, int width, int x, int top, int bottom, float gap) {
+        int[] roots = new int[2];
+        int count = 0, first = -1;
+        for (int y = top; y <= bottom + 1; y++) {
+            if (y <= bottom && (ink[y * width + x] & 255) < 165) {
+                if (first < 0) first = y;
+            } else if (first >= 0) {
+                if (y - first >= gap * .2f) {
+                    if (count == 2 || y - first > gap * .85f) return null;
+                    roots[count++] = (first + y - 1) / 2;
+                }
+                first = -1;
+            }
+        }
+        return count == 2 && roots[1] - roots[0] >= gap * .76f && roots[1] - roots[0] <= gap * 1.35f
+                ? roots : null;
     }
 
     /** A neighboring secondary hook cannot shorten a dotted head across a printed white break. */

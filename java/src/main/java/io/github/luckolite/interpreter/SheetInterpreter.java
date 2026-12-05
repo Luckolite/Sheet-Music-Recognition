@@ -1170,6 +1170,8 @@ public final class SheetInterpreter {
                 finalInterpretation, inheritedMeter, words, gray, annotationGray, width, height);
         finalInterpretation = ClosedArpeggioTriplets.restore(
                 finalInterpretation, inheritedMeter, gray, annotationGray, width, height);
+        finalInterpretation = RepeatedBeamedTriplets.restoreClosedBassTriplets(
+                finalInterpretation, inheritedMeter, labels, gray, annotationGray, width, height);
         finalInterpretation = ClosedMixedBeamClock.restore(
                 finalInterpretation, inheritedMeter, words, gray, annotationGray, width, height);
         finalInterpretation = InlineStraightOctaveTriples.restoreChromaticClock(
