@@ -27,6 +27,20 @@ def original_score():
 
 
 class Guide307WireTest(unittest.TestCase):
+    def test_grace_slash_requires_evidence_and_preserves_legacy_bytes(self):
+        score = original_score()
+        note = score["notes"][0]
+        note["articulations"] = 1 << 15
+        legacy = guide_writer.encode(score)
+        note["articulations"] -= 1 << 31
+        self.assertEqual(legacy, guide_writer.encode(score))
+        for invalid in (-1, -(1 << 31)):
+            with self.subTest(articulations=invalid):
+                note["articulations"] = invalid
+                with self.assertRaisesRegex(ValueError, "Invalid grace slash ownership"):
+                    guide_writer.encode(score)
+
+
     def test_required_sections_are_present_even_without_rows(self):
         score = original_score()
         veteran = guide_writer.encode(score)

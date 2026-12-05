@@ -193,7 +193,7 @@ def encode(score, guide_version=GUIDE_VERSION):
                 raise ValueError("Invalid open-string touch")
         marks = row.get("articulations", 0)
         if (type(marks) is not int or not -(1 << 31) <= marks < (1 << 31)
-                or marks < 0 and not marks & (1 << 15)):
+                or marks < 0 and (marks == -1 or not marks & (1 << 15))):
             raise ValueError("Invalid grace slash ownership")
         if marks < 0:
             marks &= (1 << 31) - 1
