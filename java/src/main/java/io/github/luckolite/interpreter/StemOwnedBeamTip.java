@@ -6,6 +6,103 @@ package io.github.luckolite.interpreter;
 final class StemOwnedBeamTip {
     private StemOwnedBeamTip() {}
 
+    /** Two separated rails may close into one dark cap at the terminal upstem. */
+    static int convergingUpstemShaft(byte[] ink, int width, int height,
+            int a, float ay, int b, float by, float gap) {
+        int first = a + Math.round(gap * .29f), last = b - Math.round(gap * .76f);
+        int top = Math.round(Math.min(ay, by) - gap * 4.68f);
+        int bottom = Math.round(Math.max(ay, by) - gap * 2.24f);
+        if (first < 0 || last >= width || top < 0 || bottom >= height
+                || last - first < gap * .8f || last - first > gap * 3) return -1;
+        float[] rails = new float[4];
+        int[] landmarks = new int[2];
+        int witnessed = 0;
+        int shortest = Math.round(gap * .42f), longest = Math.round(gap * .98f);
+        for (int x = first; x <= last; x++) {
+            int upper = -1, upperEnd = -1, lower = -1, lowerEnd = -1;
+            for (int y = top; y <= bottom;) {
+                if ((ink[y * width + x] & 255) > 136) {
+                    y++;
+                    continue;
+                }
+                int start = y++;
+                while (y <= bottom && (ink[y * width + x] & 255) <= 136) y++;
+                if (y - start < shortest || y - start > longest) continue;
+                if (upper < 0) { upper = start; upperEnd = y - 1; }
+                else if (lower < 0) { lower = start; lowerEnd = y - 1; }
+                else return -1;
+            }
+            if (lower < 0 || lower - upperEnd < 3 || lower - upperEnd > gap * .50f) continue;
+            float outer = (upper + upperEnd) * .5f, inner = (lower + lowerEnd) * .5f;
+            if (witnessed == 0) {
+                landmarks[0] = x;
+                rails[0] = outer;
+                rails[1] = inner;
+            } else if (Math.abs(outer - rails[2]) > (x - landmarks[1]) * .40f + 1
+                    || Math.abs(inner - rails[3]) > (x - landmarks[1]) * .40f + 1) return -1;
+            landmarks[1] = x;
+            rails[2] = outer;
+            rails[3] = inner;
+            witnessed++;
+        }
+        if (witnessed < (last - first + 1) * .38f
+                || landmarks[0] > first + gap * .35f || landmarks[1] < last - gap * .48f) return -1;
+        int span = landmarks[1] - landmarks[0];
+        float outerSlope = (rails[2] - rails[0]) / span, innerSlope = (rails[3] - rails[1]) / span;
+        if (Math.abs(outerSlope) > .36f || Math.abs(innerSlope) > .36f
+                || Math.abs(outerSlope - innerSlope) > .11f) return -1;
+        int aInner = Math.round(rails[1] + innerSlope * (a - landmarks[0]));
+        int bInner = Math.round(rails[1] + innerSlope * (b - landmarks[0]));
+        int leftShaft = narrowUpstem(ink, width, height, a, ay, aInner, gap);
+        int rightShaft = narrowUpstem(ink, width, height, b, by, bInner, gap);
+        if (leftShaft < 0 || rightShaft < 0 || rightShaft + gap * .62f >= width) return -1;
+        int darkColumns = 0;
+        for (int x = leftShaft + 1; x < rightShaft; x++) {
+            int outer = Math.round(rails[0] + outerSlope * (x - landmarks[0]));
+            int inner = Math.round(rails[1] + innerSlope * (x - landmarks[0]));
+            if ((ink[outer * width + x] & 255) < 166 && (ink[inner * width + x] & 255) < 166)
+                darkColumns++;
+        }
+        if (darkColumns < (rightShaft - leftShaft - 1) * .9f) return -1;
+        int outer = Math.round(rails[0] + outerSlope * (rightShaft - 2 - landmarks[0]));
+        int inner = Math.round(rails[1] + innerSlope * (rightShaft - 2 - landmarks[0]));
+        int merged = 0;
+        for (int y = outer; y <= inner; y++)
+            if ((ink[y * width + rightShaft - 2] & 255) < 175) merged++;
+        if (merged < (inner - outer + 1) * .87f) return -1;
+        int clear = 0, from = rightShaft + Math.round(gap * .30f), to = rightShaft + Math.round(gap * .60f);
+        for (int x = from; x <= to; x++)
+            if ((ink[outer * width + x] & 255) >= 185 && (ink[inner * width + x] & 255) >= 185) clear++;
+        return clear >= (to - from + 1) * .82f ? rightShaft : -1;
+    }
+
+    private static int narrowUpstem(
+            byte[] ink, int width, int height, int edge, float headY, int inner, float gap) {
+        int first = inner + Math.round(gap * .34f), last = Math.round(headY - gap * .82f);
+        int flank = Math.round(gap * .29f), reach = Math.round(gap * .24f);
+        if (first < 0 || last >= height || last - first < gap * 1.12f
+                || edge - reach - flank < 0 || edge + reach + flank >= width) return -1;
+        int best = -1, bestScore = 0;
+        for (int x = edge - reach; x <= edge + reach; x++) {
+            int count = 0, run = 0, longest = 0, weight = 0;
+            for (int y = first; y <= last; y++) {
+                int pos = y * width + x;
+                int shade = ink[pos] & 255;
+                int contrast = Math.min(ink[pos - flank] & 255, ink[pos + flank] & 255) - shade;
+                if (contrast >= 10 && shade <= 242) {
+                    count++;
+                    weight += contrast;
+                    longest = Math.max(longest, ++run);
+                } else run = 0;
+            }
+            if (count >= (last - first + 1) * .71f && longest >= gap * .59f && weight > bestScore) {
+                bestScore = weight;
+                best = x;
+            }
+        }
+        return best;
+    }
+
     static boolean pairedCorner(
             byte[] gray,
             int w,

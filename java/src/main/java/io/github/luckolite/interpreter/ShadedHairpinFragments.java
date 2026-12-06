@@ -297,6 +297,72 @@ final class ShadedHairpinFragments {
     }
 
 
+    /** A flat lower arm can fade near the closing point while its opposing arm stays visible. */
+    static boolean provesFlatClosing(Rail lower, int noteX, byte[] prepared, byte[] original, int width, int height) {
+        float gap = lower.staff().gap();
+        int left = lower.left(), right = -1;
+        int tipRadius = Math.round(gap * .17f), flank = Math.round(gap * .51f);
+        int min = Math.max(left + Math.round(gap * 5.5f), noteX - Math.round(gap * .85f));
+        int max = Math.min(left + Math.round(gap * 8.4f), noteX + Math.round(gap * .45f));
+        if (left < 0 || max >= width || tipRadius < 2 || flank <= tipRadius
+                || min > max || row(lower, left) - gap * 2.1 < 0
+                || row(lower, max) + gap * 1.1 >= height) return false;
+        for (int x = max; x >= min; x--) {
+            int y = (int) Math.round(row(lower, x) - gap * .18f);
+            if (thinInk(prepared, width, x, y, flatPaper(prepared, width, x, y, y, flank),
+                        tipRadius, flank, gap)
+                    && thinInk(original, width, x, y, flatPaper(original, width, x, y, y, flank),
+                        tipRadius, flank, gap)) {
+                right = x;
+                break;
+            }
+        }
+        if (right < 0 || lower.right() - left < (right - left) * .48f) return false;
+        double end = row(lower, right) - gap * .18f;
+        int minOpening = Math.round(gap * .65f), maxOpening = Math.round(gap * 1.15f);
+        for (int opening = minOpening; opening <= maxOpening; opening++) {
+            double start = row(lower, left) - opening, slope = (end - start) / (right - left);
+            var upper = new Rail(lower.staff(), left, right, slope, start - slope * left);
+            if (flatClosingContour(upper, lower, prepared, width, height)
+                    && flatClosingContour(upper, lower, original, width, height)) return true;
+        }
+        return false;
+    }
+
+    private static int flatPaper(byte[] gray, int width, int x, int top, int bottom, int flank) {
+        return Math.max(gray[(top - flank) * width + x] & 255, gray[(bottom + flank) * width + x] & 255);
+    }
+
+    private static boolean flatClosingContour(Rail upper, Rail lower, byte[] gray, int width, int height) {
+        float gap = lower.staff().gap();
+        int left = upper.left(), right = upper.right(), span = right - left + 1;
+        int half = (int) Math.ceil(span * .53f), cap = Math.round(gap * .4f);
+        int flank = Math.round(gap * .51f), radius = Math.round(gap * .17f);
+        int upperHits = 0, upperGap = 0, lowerHits = 0, lowerOpening = 0, jaws = 0, tip = 0, clear = 0;
+        for (int x = left; x <= right; x++) {
+            int top = (int) Math.round(row(upper, x)), bottom = (int) Math.round(row(lower, x));
+            if (top - flank < 0 || bottom + flank >= height || top >= bottom) return false;
+            int paper = flatPaper(gray, width, x, top, bottom, flank);
+            boolean u = thinInk(gray, width, x, top, paper, radius, flank, gap);
+            boolean l = thinInk(gray, width, x, bottom, paper, radius, flank, gap);
+            if (!u && x - left >= half && bottom - top <= gap * .55f)
+                u = joinedApexInk(gray, width, x, top, bottom, paper, radius, flank, gap);
+            if (u) upperHits++;
+            if (l) lowerHits++;
+            upperGap = u ? 0 : upperGap + 1;
+            if (upperGap > gap * 1.55f) return false;
+            if (x - left < cap && u && l && bottom - top > gap * .53f) jaws++;
+            if (right - x < cap && u && bottom - top <= gap * .28f) tip++;
+            if (x - left < half) {
+                if (l) lowerOpening++;
+                if ((gray[((top + bottom) / 2) * width + x] & 255) >= paper - 13) clear++;
+            }
+        }
+        return jaws >= cap * .68f && tip >= cap * .75f && upperHits >= span * .72f
+                && lowerHits >= span * .51f && lowerOpening >= half * .85f && clear >= half * .81f;
+    }
+
+
     private static boolean rawPair(
             Rail upper, Rail lower, int left, int right, byte[] gray, int width, int height) {
         double g = upper.staff().gap();

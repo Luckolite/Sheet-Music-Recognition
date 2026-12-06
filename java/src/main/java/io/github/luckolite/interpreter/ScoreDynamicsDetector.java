@@ -694,6 +694,7 @@ final class ScoreDynamicsDetector {
         List<CompleteOpposedHairpinPair.Shape> completeOpposedShapes = List.of();
         List<CompleteFaintHairpinArms.Shape> completeFaintShapes = List.of();
         List<ShadedHairpinFragments.Shape> interruptedLongShapes = List.of();
+        List<FlatClosing> flatClosingShapes = List.of();
         Map<ScoreDynamicChange, PlayingTechniqueDetector.Word> lexicalWords = new HashMap<>();
         Map<String, ScoreExpressiveEvent> hairpinCaptions = new LinkedHashMap<>();
         float minimumGap = Float.MAX_VALUE, maximumGap = 0;
@@ -1043,6 +1044,9 @@ final class ScoreDynamicsDetector {
             if (paperProposals && originalRaster)
                 interruptedLongShapes = ShadedHairpinFragments.recoverLongInterrupted(
                         faintPairCores, ownershipGray, original, width, height);
+            if (paperProposals && originalRaster)
+                flatClosingShapes = flatClosingDiminuendos(
+                        faintPairCores, measures, notes, ownershipGray, original, width, height);
             for (var shape : FaintHairpinPair.recover(faintPairCores, ownershipGray, width, height))
                 addWithArrival(
                         result,
@@ -1519,6 +1523,14 @@ final class ScoreDynamicsDetector {
                     && old.endMeasureIndex() + old.endPosition() > from.measure + from.position)) continue;
             addChange(scoped, owner, from, to, 0, shape.direction(), common);
         }
+        for (var shape : flatClosingShapes) {
+            boolean common = shared.stream().anyMatch(pair -> pair.upper().equals(shape.owner()));
+            boolean occupied = scoped.stream().anyMatch(old -> old.direction() == -1
+                    && sameDynamicPart(old, shape.owner(), common)
+                    && old.measureIndex() + old.positionInMeasure() < shape.end().measure + shape.end().position
+                    && old.endMeasureIndex() + old.endPosition() > shape.start().measure + shape.start().position);
+            if (!occupied) addChange(scoped, shape.owner(), shape.start(), shape.end(), 0, -1, common);
+        }
         joinOpenPairs(scoped, openPairs, staffs, measures, width, height);
         if (paperProposals) for (var pair : openPairs.entrySet()) {
             var change = pair.getKey();
@@ -1692,6 +1704,67 @@ final class ScoreDynamicsDetector {
     }
 
     /** A pair of crossing downstems can connect a diminuendo to the preceding staff rule. */
+    private record FlatClosing(Slot start, Slot end, PlayingTechniqueDetector.Staff owner) {}
+
+    /** A compressed closing wedge runs between a beamed attack and the next printed quarter chord. */
+    private static List<FlatClosing> flatClosingDiminuendos(
+            List<ShadedHairpinFragments.Rail> cores, List<MeasureRegion> bars, List<ScoreNoteEvent> notes,
+            byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original
+                || prepared.length != (long) width * height || original.length != prepared.length)
+            return List.of();
+        var result = new ArrayList<FlatClosing>();
+        for (var lower : cores) {
+            var owner = lower.staff();
+            float gap = owner.gap();
+            double y = lower.intercept() + lower.slope() * lower.left();
+            if (owner.index() != 0 || owner.count() != 2 || gap < 10 || gap > 25
+                    || lower.right() - lower.left() < gap * 3 || Math.abs(lower.slope()) > .035
+                    || y < owner.bottom() + gap * 1.25 || y > owner.bottom() + gap * 4.8) continue;
+            var lane = slot(lower.left() / (float) width, owner, bars, notes, width, height);
+            if (lane == null) continue;
+            var bar = bars.get(lane.measure);
+            float bw = (bar.right() - bar.left()) * width;
+            float startDistance = gap * 1.3f;
+            ScoreNoteEvent start = null;
+            for (var note : notes) {
+                if (note.measureIndex() != lane.measure || note.staffIndex() != 0
+                        || note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || note.beamCount() == 0 || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+                float x = bar.left() * width + note.positionInMeasure() * bw;
+                float distance = Math.abs(x - lower.left());
+                if (distance < startDistance) {
+                    startDistance = distance;
+                    start = note;
+                }
+            }
+            if (start == null) continue;
+            for (var end : notes) {
+                if (!closingQuarterHead(end, lane.measure)) continue;
+                float x = bar.left() * width + end.positionInMeasure() * bw;
+                if (x - lower.left() < gap * 5.5f || x - lower.left() > gap * 8.6f
+                        || x - lower.right() < gap || x - lower.right() > gap * 3.8f
+                        || notes.stream().noneMatch(peer -> peer != end && closingQuarterHead(peer, lane.measure)
+                                && Math.abs(peer.positionInMeasure() - end.positionInMeasure()) * bw < gap * .25f)
+                        || !ShadedHairpinFragments.provesFlatClosing(
+                                lower, Math.round(x), prepared, original, width, height)) continue;
+                var shape = new FlatClosing(new Slot(lane.measure, start.positionInMeasure()),
+                        new Slot(lane.measure, end.positionInMeasure()), owner);
+                result.add(shape);
+                break;
+            }
+        }
+        return result;
+    }
+
+    private static boolean closingQuarterHead(ScoreNoteEvent note, int measure) {
+        return note.measureIndex() == measure && note.staffIndex() == 0 && note.staffCount() == 2
+                && note.kind() == ScoreNoteEvent.Kind.PITCHED && note.beamCount() == 0
+                && note.unbeamedDurationBeats() == 1 && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+
     private static void recoverStaffJoinedDiminuendos(List<ScoreDynamicChange> result,
             List<PrintedHairpinArrival.Level> arrivals, List<GrandStaffDynamics.Pair> shared,
             List<PlayingTechniqueDetector.Staff> staffs, List<MeasureRegion> measures,
