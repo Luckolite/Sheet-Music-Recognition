@@ -12178,6 +12178,11 @@
       "current_source_review": "Package-only equivalent source and original regression reviewed. No recognition model, clock policy, serialization layout, native API or decoder source selection changes."
     },
     "TripletRhythmDetector.java": {
+      "staff_shaft_tuplet_review": {
+        "app_lf_sha256": "6a9cf1d9c852eac61cc66e78782356d9d74529d550c5ffe6fa0da52cfdab823b",
+        "standalone_lf_sha256": "d1340f6fa7635a9ab0fa0e539415cb703e5261f9be53bf4ec277caa3db87287f",
+        "scope": "Both readers reject the same joined-numeral lookalike when the candidate crosses two continuous staff rules and has only the center note's upstem between them. Existing detached and independently owned numeral paths remain. The scoped review preserves the older whole-file provenance pins."
+      },
       "repeated_triplet_accidental_spacing_review": {
         "reviewed_app_commit": "58033678dd38d8c9bed41abe2e53cab0325ecba5",
         "app_lf_sha256": "84319283259a55b412031a94b759c4803e7b4c9f03552a4bea586973d403ca1e",

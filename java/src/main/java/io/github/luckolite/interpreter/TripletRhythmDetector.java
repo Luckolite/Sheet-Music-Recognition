@@ -1179,6 +1179,9 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
                                         numeral.top(),
                                         numeral.bottom(),
                                         gap * .25f);
+                if (bracket && recoveredJoined && b.indices().size() == 1
+                        && staffAndShaftAlias(numeral, result.get(b.indices().get(0)),
+                                gray, width, height, x2, gap)) continue;
                 if (bracket
                         && first.staffCount() == 1 && first.beamCount() == 2 && first.stemDirection() == -1
                         && a.indices().size() == 1 && b.indices().size() == 1 && c.indices().size() == 1
@@ -3398,6 +3401,38 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
         return n.kind() == ScoreNoteEvent.Kind.PITCHED && n.stemDirection() == stem
                 && n.beamCount() == beams && n.tupletDivisor() == 3 && n.tupletNormalNotes() == 2
                 && !n.crossStaffBeam() && (n.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    /** Reject staff-line and stem ink misread as a numeral attached to an upstem. */
+    private static boolean staffAndShaftAlias(
+            Glyph glyph, ScoreNoteEvent middle, byte[] ink, int width, int height, float x, float gap) {
+        float y = middle.pageY() * height;
+        float touch = y - 1.5f * gap;
+        if (middle.stemDirection() != 1 || middle.beamCount() != 2
+                || Math.abs(glyph.bottom() - touch) > .35f * gap) return false;
+        var shafts = PrintedBeamShafts.at(ink, width, height, x, y, gap,
+                new PrintedBeamShafts.Budget(100_000));
+        if (shafts.size() != 1) return false;
+        var shaft = shafts.get(0);
+        if (shaft.direction() != -1 || shaft.endY() >= glyph.top() || shaft.startY() <= glyph.bottom()
+                || shaft.left() < glyph.left() + .40f * gap || shaft.right() > glyph.right()) return false;
+        int paperRight = shaft.left() - Math.max(1, Math.round(.12f * gap));
+        for (int row = glyph.top(); row <= glyph.top() + Math.round(.40f * gap); row++) {
+            if (!HarmonicDiamondRaster.horizontalRule(ink, width, height, row, x, gap)
+                    || !HarmonicDiamondRaster.horizontalRule(ink, width, height,
+                            row + Math.round(gap), x, gap)) continue;
+            int from = row + Math.round(.23f * gap), to = row + Math.round(.36f * gap);
+            if (to >= glyph.bottom()) continue;
+            boolean paper = true;
+            for (int yy = from; yy <= to && paper; yy++)
+                for (int xx = glyph.left(); xx < paperRight; xx++)
+                    if ((ink[yy * width + xx] & 255) <= 165) {
+                        paper = false;
+                        break;
+                    }
+            if (paper) return true;
+        }
+        return false;
     }
 
     record Glyph(int left, int top, int right, int bottom) {}
