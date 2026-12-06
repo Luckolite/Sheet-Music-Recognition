@@ -974,12 +974,15 @@ final class SixteenthRestDetector {
     }
 
     /** Adjacent quarter rests can look like separated bulbs where they cross dark local rules. */
-    static List<ScoreRestEvent> recoverClosingQuarterRestPair(
+    record ClosingQuarterPairs(List<ScoreRestEvent> rests, List<ScoreNoteEvent> crossedAttacks) {}
+
+    static ClosingQuarterPairs recoverClosingQuarterRestPair(
             List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
-            List<Staff> staffs, byte[] labels, byte[] prepared, byte[] original, int width, int height) {
+            List<Staff> staffs, byte[] labels, byte[] prepared, byte[] original, int width, int height,
+            List<ScoreNoteEvent> crossedWitnesses) {
         if (prepared == null || original == null || prepared == original || labels == null
                 || prepared.length != (long) width * height || original.length != prepared.length
-                || labels.length != prepared.length) return existing;
+                || labels.length != prepared.length) return new ClosingQuarterPairs(existing, List.of());
         var first = new ScoreNoteEvent[bars.size()];
         var count = new int[bars.size()];
         for (var note : notes) {
@@ -999,14 +1002,28 @@ final class SixteenthRestDetector {
             count[m]++;
         }
         List<ScoreRestEvent> result = null;
+        var crossedAttacks = new ArrayList<ScoreNoteEvent>();
         for (int m = 0; m < bars.size(); m++) {
             var head = first[m];
-            if (count[m] < 2 || count[m] > 4 || head.positionInMeasure() > .22f) continue;
+            boolean crossed = false;
+            if (count[m] == 0) {
+                for (var witness : crossedWitnesses) {
+                    if (witness.measureIndex() != m) continue;
+                    if (head != null) {
+                        head = null;
+                        break;
+                    }
+                    head = witness;
+                }
+                crossed = head != null;
+            }
+            if (!crossed && (count[m] < 2 || count[m] > 4)) continue;
+            if (head == null || head.positionInMeasure() > .22f) continue;
             var bar = bars.get(m);
             for (var staff : staffs) {
                 if (staff.index() != 1 || staff.count() != 2
                         || staff.bottom() < bar.top() * height || staff.top() > bar.bottom() * height) continue;
-                var pair = pairedQuarterBodies(labels, prepared, original, width, height, bar, m, staff, head);
+                var pair = pairedQuarterBodies(labels, prepared, original, width, height, bar, m, staff, head, crossed);
                 if (pair.size() != 2) continue;
                 float tolerance = staff.gap() / ((bar.right() - bar.left()) * width);
                 List<ScoreRestEvent> aliases = new ArrayList<>();
@@ -1025,14 +1042,16 @@ final class SixteenthRestDetector {
                 if (result == null) result = new ArrayList<>(existing);
                 result.removeAll(aliases);
                 result.addAll(pair);
+                if (crossed) crossedAttacks.add(head);
                 break;
             }
         }
-        return result == null ? existing : List.copyOf(result);
+        return new ClosingQuarterPairs(result == null ? existing : List.copyOf(result), crossedAttacks);
     }
 
     private static List<ScoreRestEvent> pairedQuarterBodies(byte[] labels, byte[] prepared, byte[] original,
-            int width, int height, MeasureRegion bar, int measure, Staff staff, ScoreNoteEvent attack) {
+            int width, int height, MeasureRegion bar, int measure, Staff staff, ScoreNoteEvent attack,
+            boolean crossed) {
         float barWidth = (bar.right() - bar.left()) * width, gap = staff.gap();
         if (gap < 10 || gap > 25 || barWidth < gap * 10 || barWidth > gap * 34) return List.of();
         int left = Math.round(bar.left() * width + attack.positionInMeasure() * barWidth + gap * 2.6f);
@@ -1079,8 +1098,8 @@ final class SixteenthRestDetector {
             var b = PrintedDirectionStaff.printedRules(original, width, height, center, y0 + gap * 3.85f, gap);
             if (a == null || b == null || Math.abs(a[0] - phase[0]) > gap * 1.15f
                     || Math.abs(a[0] - b[0]) > gap * .16f || Math.abs(a[1] - b[1]) > gap * .10f
-                    || !ruleCrossingQuarter(prepared, width, x0, x1, y0, y1, a)
-                    || !ruleCrossingQuarter(original, width, x0, x1, y0, y1, b)) continue;
+                    || !closingQuarterContour(prepared, width, x0, x1, y0, y1, a, crossed)
+                    || !closingQuarterContour(original, width, x0, x1, y0, y1, b, crossed)) continue;
             float position = (center - bar.left() * width) / barWidth;
             if (rests.size() == 2 || !rests.isEmpty()
                     && position - rests.get(0).positionInMeasure() < gap * 2.5f / barWidth) return List.of();
@@ -1088,6 +1107,12 @@ final class SixteenthRestDetector {
                     h / (float) height, staff.index(), staff.count(), 1));
         }
         return rests;
+    }
+
+    private static boolean closingQuarterContour(byte[] image, int width, int left, int right,
+            int first, int last, float[] phase, boolean crossed) {
+        return ruleCrossingQuarter(image, width, left, right, first, last, phase)
+                || crossed && phasedClosingQuarter(image, width, left, right, first, last, phase);
     }
 
     /** The complete zigzag opens twice and finishes with a narrow hook on the left. */
@@ -1141,6 +1166,47 @@ final class SixteenthRestDetector {
                 && widest[1] > widest[0] + gap * .12f && widest[2] <= gap * .67f
                 && widest[3] >= gap * .86f && widest[4] <= gap * .69f
                 && upperShoulder > centers[2] + gap * .08f && lowerShoulder / shoulderRows > centers[4] + gap * .17f;
+    }
+
+
+    /** Follow the two zigzag turns across the independently aligned rules. */
+    private static boolean phasedClosingQuarter(byte[] image, int width, int left, int right,
+            int first, int last, float[] phase) {
+        float gap = phase[1], top = phase[0] - 4 * gap;
+        if (first < top - .2f * gap || first > top + .72f * gap
+                || last < phase[0] - 1.3f * gap || last > phase[0] - .55f * gap) return false;
+        int edge = Math.round(gap * .21f), l = left - edge, r = right + edge;
+        var bands = new float[][] {{.18f,.53f}, {.58f,.90f}, {1.15f,1.46f},
+                {1.61f,1.84f}, {2.15f,2.57f}, {2.60f,2.90f}};
+        double[] center = new double[bands.length];
+        int[] hits = new int[bands.length], largest = new int[bands.length];
+        if (l - edge * 3 < 0 || r + edge * 3 >= width) return false;
+        for (int i = 0; i < bands.length; i++) {
+            int from = Math.round(top + gap * bands[i][0]), to = Math.round(top + gap * bands[i][1]);
+            if (from < 0 || to >= image.length / width) return false;
+            for (int y = from; y <= to; y++) {
+                if (Math.abs((y - top) / gap - Math.round((y - top) / gap)) < .15f) continue;
+                int at = y * width, paper = 0;
+                for (int x = 0; x < edge; x++)
+                    paper += (image[at + l - edge * 2 - x] & 255) + (image[at + r + edge * 2 + x] & 255);
+                int cutoff = Math.min(177, paper / (edge * 2) - 32);
+                int size = 0, sum = 0;
+                for (int x = l; x <= r; x++) {
+                    if ((image[at + x] & 255) >= cutoff) continue;
+                    size++;
+                    sum += x - l;
+                }
+                if (size < 3 || i == 5 && size > gap * .68f) continue;
+                largest[i] = Math.max(largest[i], size);
+                center[i] += (double) sum / size;
+                hits[i]++;
+            }
+            if (hits[i] < (i == 0 ? 4 : 2)) return false;
+            center[i] /= hits[i];
+        }
+        return largest[0] <= gap * .64f && largest[2] >= gap * .62f && largest[3] <= gap * .74f
+                && largest[4] >= gap * .86f && center[1] - center[0] > gap * .065f
+                && center[1] - center[2] > gap * .11f && center[4] - center[5] > gap * .15f;
     }
 
 

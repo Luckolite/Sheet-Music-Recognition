@@ -14,6 +14,11 @@ final class GrandStaffDynamics {
             byte[] gray,
             int width,
             int height) {
+        return bracedPairs(staffs, measures, gray, width, height, null);
+    }
+
+    static List<Pair> bracedPairs(List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures, byte[] gray, int width, int height, byte[] original) {
         List<Pair> result = new ArrayList<>();
         if (gray == null || gray.length != width * height) return result;
         for (int i = 0; i + 1 < staffs.size(); i++) {
@@ -25,14 +30,13 @@ final class GrandStaffDynamics {
                 if (bar.top() * height <= a.bottom() && bar.bottom() * height >= b.top())
                     left = Math.min(left, bar.left());
             if (left == 1) continue;
-            if (hasBrace(
-                    gray,
-                    width,
-                    height,
-                    Math.round(left * width),
-                    a.top(),
-                    b.bottom(),
-                    (a.gap() + b.gap()) * .5f)) result.add(new Pair(a, b));
+            int x = Math.round(left * width);
+            float gap = (a.gap() + b.gap()) * .5f;
+            if (hasBrace(gray, width, height, x, a.top(), b.bottom(), gap)
+                    || a.count() == 2 && a.index() == 0 && original != null && original != gray
+                            && original.length == gray.length
+                            && faintBracePair(gray, original, width, height, x, a.top(), b.bottom(), gap))
+                result.add(new Pair(a, b));
         }
         return result;
     }
@@ -216,6 +220,77 @@ final class GrandStaffDynamics {
             }
         }
         return false;
+    }
+
+    /** A shaded brace can lose its cusp while the joining rule and both curved shoulders survive. */
+    private static boolean faintBracePair(byte[] prepared, byte[] original, int width, int height,
+            int beforeX, float top, float bottom, float gap) {
+        float span = bottom - top;
+        if (!Float.isFinite(gap + top + bottom) || gap < 10 || gap > 26
+                || span < gap * 9 || span > gap * 23) return false;
+        int start = Math.max(0, Math.round(top)), end = Math.min(height - 1, Math.round(bottom));
+        if (end <= start + 8 || end - start < span * .9f) return false;
+        int side = Math.max(3, Math.round(gap * .24f));
+        int from = Math.max(2 * side, beforeX - Math.round(gap * 13));
+        int to = Math.min(width - side - 2, beforeX - side);
+        int rule = -1, longest = 0;
+        int ruleTop = Math.round(start + gap * .6f), ruleBottom = Math.round(end - gap);
+        for (int x = from; x <= to; x++) {
+            int support = 0;
+            for (int y = ruleTop; y <= ruleBottom; y++)
+                if (faintStroke(prepared, width, x, y, side, 2, 26) >= 0
+                        && faintStroke(original, width, x, y, side, 2, 13) >= 0) support++;
+            if (support > longest) {
+                rule = x;
+                longest = support;
+            }
+        }
+        if (rule < 0 || longest < (ruleBottom - ruleTop + 1) * .83f) return false;
+        int left = Math.max(side, Math.round(rule - gap * 2.6f));
+        int right = rule - Math.round(gap * .34f);
+        if (right - left < gap) return false;
+        var a = faintBraceTrace(prepared, width, left, right, start, end, side, 25);
+        var b = faintBraceTrace(original, width, left, right, start, end, side, 12);
+        if (!braceContour(a, top, bottom, gap) || !braceContour(b, top, bottom, gap)) return false;
+        int aligned = 0, upper = 0, lower = 0;
+        for (int i = 0; i < a.centers().length; i++) {
+            if (Math.abs(a.centers()[i] - b.centers()[i]) > gap * .23f
+                    || !Float.isFinite(a.centers()[i]) || !Float.isFinite(b.centers()[i])) continue;
+            aligned++;
+            if (i < span * .37f) upper++;
+            if (i > span * .63f) lower++;
+        }
+        return aligned >= span * .76f && upper >= span * .25f && lower >= span * .25f;
+    }
+
+    private static BraceTrace faintBraceTrace(byte[] ink, int width, int left, int right,
+            int start, int end, int side, int minimum) {
+        float[] centers = new float[end - start + 1];
+        int min = right, max = left;
+        for (int y = start; y <= end; y++) {
+            int ridge = faintStroke(ink, width, (left + right) / 2, y, side, (right - left) / 2, minimum);
+            centers[y - start] = ridge < 0 ? Float.NaN : ridge;
+            if (ridge >= 0) {
+                min = Math.min(min, ridge);
+                max = Math.max(max, ridge);
+            }
+        }
+        return new BraceTrace(min, max, start, end, centers);
+    }
+
+    private static int faintStroke(byte[] ink, int width, int center, int y,
+            int side, int reach, int minimum) {
+        int best = minimum - 1, axis = -1;
+        int row = y * width;
+        for (int x = Math.max(side, center - reach); x <= Math.min(width - side - 1, center + reach); x++) {
+            int contrast = Math.min(ink[row + x - side] & 255, ink[row + x + side] & 255)
+                    - (ink[row + x] & 255);
+            if (contrast > best) {
+                best = contrast;
+                axis = x;
+            }
+        }
+        return axis;
     }
 
     private static int openingRule(byte[] gray, int width, int height, int beforeX,

@@ -693,6 +693,7 @@ final class ScoreDynamicsDetector {
         Set<ScoreDynamicChange> closedDiminuendos = null;
         List<CompleteOpposedHairpinPair.Shape> completeOpposedShapes = List.of();
         List<CompleteFaintHairpinArms.Shape> completeFaintShapes = List.of();
+        List<ShadedHairpinFragments.Shape> interruptedLongShapes = List.of();
         Map<ScoreDynamicChange, PlayingTechniqueDetector.Word> lexicalWords = new HashMap<>();
         Map<String, ScoreExpressiveEvent> hairpinCaptions = new LinkedHashMap<>();
         float minimumGap = Float.MAX_VALUE, maximumGap = 0;
@@ -701,7 +702,7 @@ final class ScoreDynamicsDetector {
                 minimumGap = Math.min(minimumGap, staff.gap());
                 maximumGap = Math.max(maximumGap, staff.gap());
             }
-        var shared = GrandStaffDynamics.bracedPairs(staffs, measures, gray, width, height);
+        var shared = GrandStaffDynamics.bracedPairs(staffs, measures, gray, width, height, original);
         var directionFloors = new DirectionFloors(staffs, notes, measures, height);
         ContextualMfAdmission contextualMf = null;
         for (var word : words) {
@@ -1039,6 +1040,9 @@ final class ScoreDynamicsDetector {
             }
             if (completeOpposed != null) completeOpposedShapes = completeOpposed.finish();
             if (completeFaint != null) completeFaintShapes = completeFaint.finish();
+            if (paperProposals && originalRaster)
+                interruptedLongShapes = ShadedHairpinFragments.recoverLongInterrupted(
+                        faintPairCores, ownershipGray, original, width, height);
             for (var shape : FaintHairpinPair.recover(faintPairCores, ownershipGray, width, height))
                 addWithArrival(
                         result,
@@ -1502,6 +1506,18 @@ final class ScoreDynamicsDetector {
                                     < .06f) claimed = true;
                 if (!claimed) scoped.add(change);
             }
+        }
+        for (var shape : interruptedLongShapes) {
+            var owner = shape.staff();
+            Slot from = slot(shape.left() / (float) width, owner, measures, notes, width, height);
+            Slot to = slot(shape.right() / (float) width, owner, measures, notes, width, height);
+            if (from == null || to == null || from.measure != to.measure || to.position <= from.position
+                    || onsetKind(from, owner, notes) != 2 || onsetKind(to, owner, notes) != 2) continue;
+            boolean common = shared.stream().anyMatch(pair -> pair.upper().equals(owner));
+            if (scoped.stream().anyMatch(old -> old.direction() == 1 && sameDynamicPart(old, owner, common)
+                    && old.measureIndex() + old.positionInMeasure() < to.measure + to.position
+                    && old.endMeasureIndex() + old.endPosition() > from.measure + from.position)) continue;
+            addChange(scoped, owner, from, to, 0, shape.direction(), common);
         }
         joinOpenPairs(scoped, openPairs, staffs, measures, width, height);
         if (paperProposals) for (var pair : openPairs.entrySet()) {

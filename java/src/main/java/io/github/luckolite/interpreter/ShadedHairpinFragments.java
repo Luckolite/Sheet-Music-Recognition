@@ -209,6 +209,94 @@ final class ShadedHairpinFragments {
         return List.copyOf(result);
     }
 
+    /** Long crescendos can have two separate upper cores and a lower arm broken by light paper. */
+    static List<Shape> recoverLongInterrupted(List<Rail> cores, byte[] prepared, byte[] original,
+            int width, int height) {
+        if (prepared == null || original == null || prepared == original
+                || prepared.length != (long) width * height || original.length != prepared.length
+                || cores.size() > 160) return List.of();
+        var sorted = new ArrayList<>(cores);
+        sorted.sort(Comparator.comparingInt(Rail::left));
+        var result = new ArrayList<Shape>();
+        long budget = 4_000_000L;
+        for (var start : sorted) {
+            var staff = start.staff();
+            float gap = staff.gap();
+            if (staff.count() != 2 || staff.index() != 0
+                    || start.right() - start.left() < gap * 8 || Math.abs(start.slope()) > .055) continue;
+            int left = start.left();
+            double tip = row(start, left);
+            if (tip < staff.bottom() + gap * 3.6 || tip > staff.bottom() + gap * 6.4) continue;
+            for (var jaw : sorted) {
+                if (jaw.left() - start.right() > gap * 6) break;
+                int right = jaw.right(), length = right - left + 1;
+                if (!jaw.staff().equals(staff) || jaw.left() <= start.right()
+                        || jaw.right() - jaw.left() < gap * 4.5 || Math.abs(jaw.slope()) > .055
+                        || length < gap * 15 || length > gap * 29
+                        || start.right() - left < length * .42
+                        || jaw.right() - jaw.left() < length * .20) continue;
+                double end = row(jaw, right), slope = (end - tip) / (right - left);
+                var upper = new Rail(staff, left, right, slope, tip - slope * left);
+                if (Math.abs(row(upper, start.right()) - row(start, start.right())) > gap * .22
+                        || Math.abs(row(upper, jaw.left()) - row(jaw, jaw.left())) > gap * .22) continue;
+                for (var lower : sorted) {
+                    if (lower.left() >= right) break;
+                    if (!lower.staff().equals(staff) || lower.left() < left + length * .35
+                            || Math.abs(lower.right() - right) > gap * 1.4
+                            || lower.right() - lower.left() < gap * 4.5
+                            || lower.slope() - slope < .027 || lower.slope() - slope > .11
+                            || Math.abs(row(lower, left) - tip) > gap * .18) continue;
+                    double mouth = row(lower, right) - end;
+                    if (mouth < gap * .65 || mouth > gap * 2.0) continue;
+                    budget -= 2L * length * (18 + 3 * Math.round(gap));
+                    if (budget < 0) return List.of();
+                    if (!interruptedArms(upper, lower, prepared, width, height)
+                            || !interruptedArms(upper, lower, original, width, height)) continue;
+                    var shape = new Shape(staff, left, right, 1);
+                    if (!result.contains(shape)) result.add(shape);
+                    break;
+                }
+            }
+        }
+        return List.copyOf(result);
+    }
+
+    private static boolean interruptedArms(Rail upper, Rail lower, byte[] gray, int width, int height) {
+        double gap = upper.staff().gap();
+        int left = upper.left(), right = upper.right(), len = right - left + 1;
+        int flank = Math.max(4, (int) Math.round(gap * .5));
+        int radius = Math.max(2, (int) Math.round(gap * .21));
+        int cap = Math.max(6, (int) Math.round(gap * .45));
+        int upperHits = 0, lowerHits = 0, upperGap = 0, lowerGap = 0;
+        int tip = 0, jaws = 0, clear = 0, aperture = 0;
+        for (int x = left; x <= right; x++) {
+            int a = (int) Math.round(row(upper, x)), b = (int) Math.round(row(lower, x));
+            if (x < 0 || x >= width || a - flank < 0 || b + flank >= height || b < a - radius)
+                return false;
+            int paper = Math.max(gray[(a - flank) * width + x] & 255, gray[(b + flank) * width + x] & 255);
+            boolean u = thinInk(gray, width, x, a, paper, radius, flank, gap);
+            boolean d = thinInk(gray, width, x, b, paper, radius, flank, gap);
+            if (!u && !d && paper < 150) return false;
+            if (u) upperHits++;
+            if (d) lowerHits++;
+            upperGap = u ? 0 : upperGap + 1;
+            lowerGap = d ? 0 : lowerGap + 1;
+            if (upperGap > gap * 3.5 || lowerGap > gap * 3.5) return false;
+            if (x - left < cap && u && d
+                    && joinedApexInk(gray, width, x, Math.min(a, b), Math.max(a, b),
+                            paper, radius, flank, gap)) tip++;
+            if (right - x < cap && u && d) jaws++;
+            if (b - a >= gap * .48) {
+                aperture++;
+                if ((gray[((a + b) / 2) * width + x] & 255) >= paper - 13) clear++;
+            }
+        }
+        return upperHits >= len * .76 && lowerHits >= len * .76
+                && tip >= cap * .55 && jaws >= cap * .8
+                && aperture >= len * .35 && clear >= aperture * .94;
+    }
+
+
     private static boolean rawPair(
             Rail upper, Rail lower, int left, int right, byte[] gray, int width, int height) {
         double g = upper.staff().gap();

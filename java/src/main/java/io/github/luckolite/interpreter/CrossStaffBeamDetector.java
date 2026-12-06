@@ -520,6 +520,178 @@ final class CrossStaffBeamDetector {
         return core < 200 && sides - core >= 12;
     }
 
+    /** A vertical shared shaft can take the upper head into the bass voice. */
+    static void restoreAlignedBassTriples(java.util.List<ScoreNoteEvent> notes,
+            java.util.List<Head> heads, byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original || notes.size() != heads.size()
+                || prepared.length != (long) width * height || original.length != prepared.length) return;
+        var byBar = new java.util.LinkedHashMap<Integer, java.util.List<Integer>>();
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            if (plainDyadPitch(n) && n.staffCount() == 2 && n.stemDirection() <= 0
+                    && n.articulations() == 0 && n.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
+                byBar.computeIfAbsent(n.measureIndex(), key -> new java.util.ArrayList<>()).add(i);
+        }
+        var pairedInk = new byte[][] {prepared, original};
+        int trials = 256;
+        for (var bar : byBar.values()) {
+            var pairs = new java.util.ArrayList<AlignedBassPair>(3);
+            for (int bass : bar) {
+                var n = notes.get(bass);
+                var low = heads.get(bass);
+                float gap = low.gap;
+                if (n.staffIndex() != 1 || n.staffStep() < 7 || n.staffStep() > 11
+                        || n.clefBottomDiatonic() != ScoreNoteEvent.CLEF_BASS || gap < 12 || gap > 24) continue;
+                AlignedBassPair pair = null;
+                for (int treble : bar) {
+                    var high = heads.get(treble);
+                    var upper = notes.get(treble);
+                    if (upper.staffIndex() != 0 || upper.staffStep() < 0 || upper.staffStep() > 3
+                            || upper.clefBottomDiatonic() != ScoreNoteEvent.CLEF_TREBLE
+                            || Math.abs(high.x - low.x) > gap * .42f
+                            || low.y - high.y < gap * 8 || low.y - high.y > gap * 12.5f) continue;
+                    if (--trials < 0) return;
+                    int axis = commonBassShaft(pairedInk, width, height, high, low);
+                    if (axis < 0) continue;
+                    if (pair != null) { pair = null; break; }
+                    pair = new AlignedBassPair(treble, bass, axis);
+                }
+                if (pair != null) pairs.add(pair);
+            }
+            if (pairs.size() != 3) continue;
+            pairs.sort(java.util.Comparator.comparingInt(p -> p.axis));
+            var a = pairs.get(0);
+            var b = pairs.get(1);
+            var c = pairs.get(2);
+            var aLow = heads.get(a.bass);
+            var bLow = heads.get(b.bass);
+            var cLow = heads.get(c.bass);
+            float gap = bLow.gap;
+            if (!sameBassDyad(notes, a, b) || !sameBassDyad(notes, b, c)
+                    || a.upper == b.upper || a.upper == c.upper || b.upper == c.upper
+                    || b.axis - a.axis < gap * 1.35f || b.axis - a.axis > gap * 3.4f
+                    || c.axis - b.axis < gap * 1.6f || c.axis - b.axis > gap * 4
+                    || Math.abs(aLow.y - bLow.y) > gap * .24f || Math.abs(cLow.y - bLow.y) > gap * .24f
+                    || !pairedMiddleDots(pairedInk, width, height, heads.get(b.upper), heads.get(c.upper), bLow, cLow)
+                    || !terminalBassBeam(pairedInk, width, height, a, b, c, aLow.y, gap)) continue;
+            for (var pair : pairs) {
+                int beams = pair == b ? 1 : 2, dots = pair == b ? 1 : 0;
+                var bass = notes.get(pair.bass).withBeamDotsAndStem(beams, dots, -1, 0);
+                notes.set(pair.bass, bass);
+                notes.set(pair.upper, notes.get(pair.upper).withCrossedBassDyad(bass)
+                        .withPositionInMeasure(bass.positionInMeasure()).withBeamDotsAndStem(beams, dots, -1, 0));
+            }
+        }
+    }
+
+    private record AlignedBassPair(int upper, int bass, int axis) {}
+
+    private static boolean sameBassDyad(java.util.List<ScoreNoteEvent> notes, AlignedBassPair a, AlignedBassPair b) {
+        return notes.get(a.upper).staffStep() == notes.get(b.upper).staffStep()
+                && notes.get(a.bass).staffStep() == notes.get(b.bass).staffStep();
+    }
+
+    private static int commonBassShaft(byte[][] planes, int width, int height, Head upper, Head lower) {
+        float gap = lower.gap;
+        int start = Math.round(upper.y + gap * .65f), end = Math.round(lower.y - gap * .48f);
+        int flank = Math.round(gap * .34f), best = 0, owner = -1;
+        int upperX = Math.round(upper.x), lowerX = Math.round(lower.x);
+        int near = Math.round(gap * .29f), far = Math.round(gap * .75f);
+        if (start < 0 || end >= height || Math.min(upperX, lowerX) < far + flank + 1
+                || Math.max(upperX, lowerX) + flank >= width - 1) return -1;
+        int[] miss = new int[planes.length], hits = new int[planes.length];
+        for (int a = upperX - far; a <= upperX - near; a++)
+            for (int b = lowerX - far; b <= lowerX - near; b++) {
+                java.util.Arrays.fill(miss, 0);
+                java.util.Arrays.fill(hits, 0);
+                for (int y = start; y <= end; y++) {
+                    float t = (y - upper.y) / (lower.y - upper.y);
+                    int at = y * width + Math.round(a + t * (b - a));
+                    for (int p = 0; p < planes.length; p++) {
+                        if (shaftContrast(planes[p], at, flank)) {
+                            hits[p]++;
+                            miss[p] = 0;
+                        } else if (++miss[p] > gap * 1.10f) break;
+                    }
+                    if (miss[0] > gap * 1.10f || miss[1] > gap * 1.10f) break;
+                }
+                if (miss[0] > gap * 1.10f || miss[1] > gap * 1.10f) continue;
+                int support = Math.min(hits[0], hits[1]);
+                if (support > best && support >= (end - start + 1) * .84f) {
+                    best = support;
+                    owner = b;
+                }
+            }
+        return owner;
+    }
+
+    private static boolean pairedMiddleDots(byte[][] planes, int width, int height, Head high,
+            Head highNext, Head low, Head lowNext) {
+        var a = WrappedTripletDotInk.singleAugmentationCore(
+                planes[0], width, height, high.x, high.y, highNext.x, high.gap);
+        var b = WrappedTripletDotInk.singleAugmentationCore(
+                planes[0], width, height, low.x, low.y, lowNext.x, low.gap);
+        return a != null && b != null && sourceOwnsBassDot(planes[1], width, a, high.gap)
+                && sourceOwnsBassDot(planes[1], width, b, low.gap);
+    }
+
+    private static boolean sourceOwnsBassDot(byte[] original, int width, WrappedTripletDotInk.Center dot, float gap) {
+        int core = Math.max(2, Math.round(gap * .115f)), flank = Math.round(gap * .32f);
+        int total = 0, dark = 0, left = 0, right = 0;
+        for (int y = dot.y() - core; y <= dot.y() + core; y++) {
+            int center = y * width + dot.x();
+            for (int x = -core; x <= core; x++) {
+                int value = original[center + x] & 255;
+                if (value < 153) dark++;
+                total += value;
+            }
+            left += original[center - flank] & 255;
+            right += original[center + flank] & 255;
+        }
+        int side = core * 2 + 1, area = side * side;
+        return dark >= area * .84f && Math.min(left, right) * side - total >= 48 * area;
+    }
+
+    /** One finite primary rail with two short inward hooks and a clear middle shoulder. */
+    private static boolean terminalBassBeam(byte[][] planes, int width, int height, AlignedBassPair a,
+            AlignedBassPair b, AlignedBassPair c, float y, float gap) {
+        int inset = Math.round(gap * .20f), hook = Math.round(gap * .66f);
+        int run = Math.round(gap * .55f), middleEnd = Math.min(c.axis - hook, b.axis + run + inset);
+        int firstY = Math.round(y + 2.35f * gap), lastY = Math.round(y + 4.4f * gap);
+        int slope = Math.round(gap * .57f);
+        if (a.axis - run - inset < 0 || c.axis + run + inset >= width || firstY - 2 * gap < 0
+                || lastY + slope + 3 >= height || middleEnd <= b.axis + inset) return false;
+        for (int left = firstY; left <= lastY; left++)
+            for (int right = left - slope; right <= left + slope; right++) {
+                if (!bothRailDensities(planes, width, a.axis, c.axis, left, right, a.axis + inset, c.axis - inset, 0, .85f, true)
+                        || !bothRailDensities(planes, width, a.axis, c.axis, left, right, a.axis - (run + inset), a.axis - inset, 0, .50f, false)
+                        || !bothRailDensities(planes, width, a.axis, c.axis, left, right, c.axis + inset, c.axis + run + inset, 0, .50f, false))
+                    continue;
+                for (int offset = Math.round(.74f * gap); offset <= Math.round(1.37f * gap); offset++) {
+                    if (bothRailDensities(planes, width, a.axis, c.axis, left, right, a.axis + inset, a.axis + hook, -offset, .65f, true)
+                            && bothRailDensities(planes, width, a.axis, c.axis, left, right, c.axis - hook, c.axis - inset, -offset, .65f, true)
+                            && bothRailDensities(planes, width, a.axis, c.axis, left, right, b.axis + inset, middleEnd, -offset, .46f, false))
+                        return true;
+                }
+            }
+        return false;
+    }
+
+    private static boolean bothRailDensities(byte[][] planes, int width, int left, int right,
+            int firstY, int lastY, int from, int to, int offset, float fraction, boolean inkRequired) {
+        float slope = (lastY - firstY) / (float) (right - left);
+        for (var image : planes) {
+            int hit = 0;
+            for (int x = from; x <= to; x++) {
+                int at = (Math.round(firstY + (x - left) * slope) + offset) * width + x;
+                if ((image[at] & 255) < 153 && (image[at - 2 * width] & 255) < 153
+                        && (image[at + 2 * width] & 255) < 153) hit++;
+            }
+            if ((inkRequired ? hit < (to - from + 1) * fraction : hit > (to - from + 1) * fraction)) return false;
+        }
+        return true;
+    }
+
     private record CrossedDyad(int higher, int lower, int bass) {}
 
     private static boolean crossedDyadRail(byte[] gray, byte[] raw, int width, int height,

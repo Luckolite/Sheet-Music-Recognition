@@ -696,6 +696,15 @@ public record ScoreNoteEvent(
                 stemDirection, kind, visualSize, harmonicSemitones, openStringTouch);
     }
 
+    /** Keep the source head geometry and pitch while binding a detached quarter to the bass part. */
+    ScoreNoteEvent withCrossedBassQuarter() {
+        return new ScoreNoteEvent(measureIndex, positionInMeasure, clefBottomDiatonic + staffStep - CLEF_BASS,
+                1, staffCount, pageY, tiedFromPrevious, augmentationDots, beamCount, writtenAccidental,
+                unbeamedDurationBeats, tupletDivisor, 2, articulations, CLEF_BASS, false,
+                leadingRestBeats, compactOpening, octaveShift, boundaryTies, tupletNormalNotes,
+                -1, kind, visualSize, harmonicSemitones, openStringTouch);
+    }
+
     ScoreNoteEvent withCrossedBassDyad(ScoreNoteEvent bass) {
         int bassClef = bass.clefBottomDiatonic == CLEF_UNKNOWN ? CLEF_BASS : bass.clefBottomDiatonic;
         int step = clefBottomDiatonic + staffStep - bassClef;
