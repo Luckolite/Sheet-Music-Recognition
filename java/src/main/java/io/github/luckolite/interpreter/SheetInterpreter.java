@@ -817,7 +817,7 @@ public final class SheetInterpreter {
                 expressionWords, finalScore, staffs, gray, annotationGray, width, height);
         var withExpressions =
                 ScoreExpressionDetector.apply(
-                        ScoreFermataDetector.withFermatas(
+                        ScoreFermataDetector.withFermatasFromSource(
                                 finalScore
                                         .withExpressiveEvents(
                                                 finalScore.measures().isEmpty()
@@ -834,6 +834,7 @@ public final class SheetInterpreter {
                                                         height)),
                                 labels,
                                 gray,
+                                annotationGray,
                                 width,
                                 height,
                                 staffs,

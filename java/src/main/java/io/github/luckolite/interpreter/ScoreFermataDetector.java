@@ -104,6 +104,21 @@ public final class ScoreFermataDetector {
         return resolve(score.withExpressiveEvents(events), Float.NaN);
     }
 
+    static ScorePageInterpretation withFermatasFromSource(
+            ScorePageInterpretation score,
+            byte[] labels,
+            byte[] gray,
+            byte[] annotationGray,
+            int width,
+            int height,
+            List<PlayingTechniqueDetector.Staff> staffs,
+            java.util.function.BiPredicate<ScoreNoteEvent, NoteArticulationDetector.FermataMark> claimedInk) {
+        // Decoder contrast can merge the dot with its roof or create a false roof.
+        byte[] ink = annotationGray != null && annotationGray.length == (long) width * height
+                ? annotationGray : gray;
+        return withFermatas(score, labels, ink, width, height, staffs, claimedInk);
+    }
+
     private record Attack(int measure, int staff, int count, float position) {}
 
     private static String target(int measure, int staff, int count, float position) {

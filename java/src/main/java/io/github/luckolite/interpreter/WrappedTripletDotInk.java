@@ -28,13 +28,32 @@ final class WrappedTripletDotInk {
         return uniqueCore(gray, width, height, headX, headY, closingX, gap, 1.65f);
     }
 
+    /** A wider dot may have a disconnected fleck beyond the paper seam on its right. */
+    static Center offsetSharedFlagCore(byte[] gray, int width, int height,
+            float headX, float headY, float nextX, float gap) {
+        var core = findCore(gray, width, height, headX, headY, nextX, gap, 1.68f, true, true);
+        return core != null && core.x() - headX > gap * 1.44f ? core : null;
+    }
+
     private static Center uniqueCore(byte[] gray, int width, int height,
             float headX, float headY, float nextX, float gap, float horizontalReach) {
         return findCore(gray, width, height, headX, headY, nextX, gap, horizontalReach, true);
     }
 
+    private static boolean clearDotSeam(byte[] gray, int width, int first, int last, int top, int bottom) {
+        for (int x = first; x <= last; x++)
+            if (count(gray, width, x, x, top, bottom, 145) == 0) return true;
+        return false;
+    }
+
     private static Center findCore(byte[] gray, int width, int height,
             float headX, float headY, float nextX, float gap, float horizontalReach, boolean requireUnique) {
+        return findCore(gray, width, height, headX, headY, nextX, gap, horizontalReach, requireUnique, false);
+    }
+
+    private static Center findCore(byte[] gray, int width, int height,
+            float headX, float headY, float nextX, float gap, float horizontalReach,
+            boolean requireUnique, boolean allowRightFleck) {
         if (gray == null || gray.length != (long) width * height
                 || !Float.isFinite(headX + headY + nextX + gap) || gap < 10 || gap > 30) return null;
         int left = Math.round(headX + gap * .87f);
@@ -64,7 +83,9 @@ final class WrappedTripletDotInk {
                     continue;
                 int rightInk = count(gray, width, x + faceStart, x + faceEnd,
                         y - coreRadius, y + coreRadius, 155);
-                if (rightInk > faceMaximum) continue;
+                if (rightInk > faceMaximum && !(allowRightFleck
+                        && clearDotSeam(gray, width, x + faceStart, x + faceEnd, y - coreRadius, y + coreRadius)))
+                    continue;
                 int leftInk = count(gray, width, x - faceEnd, x - faceStart,
                         y - coreRadius, y + coreRadius, 155);
                 int lowerInk = count(gray, width, x - coreRadius, x + coreRadius,

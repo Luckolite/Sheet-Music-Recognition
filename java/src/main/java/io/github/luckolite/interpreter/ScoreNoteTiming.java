@@ -915,6 +915,8 @@ public final class ScoreNoteTiming {
     /** Uses written beam/dot values to correct close onsets that spatial spacing compresses. */
     public static double beatInMeasure(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
+        var sharedFlag = sharedClosingFlagClock(target, notes, beatsPerMeasure);
+        if (sharedFlag != null) return sharedFlag.onset();
         if (target == null || notes == null || notes.isEmpty())
             return beatInMeasure(target, beatsPerMeasure);
         TimingSession timing = SESSION.get();
@@ -1151,6 +1153,8 @@ public final class ScoreNoteTiming {
 
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
+        var sharedFlag = sharedClosingFlagClock(target, notes, beatsPerMeasure);
+        if (sharedFlag != null) return sharedFlag.duration();
         var bounded = boundedBeamPulse(target, beatsPerMeasure);
         if (bounded != null) return bounded.duration();
         var pairedSession = SESSION.get();
@@ -1549,6 +1553,48 @@ public final class ScoreNoteTiming {
             onset += duration;
         }
         return null;
+    }
+
+    private record SharedFlagPlacement(double onset, double duration) {}
+
+    /** The dotted eighth closes compound triple time while its shared sixteenth begins the last pulse. */
+    private static SharedFlagPlacement sharedClosingFlagClock(ScoreNoteEvent target,
+            List<ScoreNoteEvent> notes, double beats) {
+        if (target == null || notes == null || beats != 2.25 || target.staffCount() != 2
+                || target.staffIndex() != 0 || target.positionInMeasure() < .60f
+                || !ordinarySharedVoiceValue(target)) return null;
+        var voice = measureVoice(target, notes);
+        for (var flag : voice) {
+            float position = flag.positionInMeasure();
+            if (position < .60f || position > .74f || flag.beamCount() != 1 || flag.stemDirection() != -1
+                    || flag.augmentationDots() != 1 || flag.staffStep() < -5 || flag.staffStep() > -3
+                    || !ordinarySharedVoiceValue(flag)) continue;
+            ScoreNoteEvent shared = null, following = null;
+            for (var beam : voice) {
+                if (beam.beamCount() != 2 || beam.stemDirection() != 1 || beam.augmentationDots() != 0
+                        || !ordinarySharedVoiceValue(beam)) continue;
+                float spacing = beam.positionInMeasure() - position;
+                if (spacing == 0 && beam.pageY() == flag.pageY() && beam.staffStep() == flag.staffStep()
+                        && beam.clefBottomDiatonic() == flag.clefBottomDiatonic()
+                        && beam.writtenAccidental() == flag.writtenAccidental()
+                        && beam.octaveShift() == flag.octaveShift()) shared = beam;
+                if (spacing >= .07f && spacing <= .16f
+                        && (following == null || beam.positionInMeasure() < following.positionInMeasure()))
+                    following = beam;
+            }
+            if (shared == null || following == null) continue;
+            double start = beats - advanceDurationBeats(flag);
+            if (target == flag || target == shared) return new SharedFlagPlacement(start, advanceDurationBeats(target));
+            if (target == following) return new SharedFlagPlacement(start + advanceDurationBeats(shared), .25);
+        }
+        return null;
+    }
+
+    private static boolean ordinarySharedVoiceValue(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.beamCount() > 0 && note.unbeamedDurationBeats() == 0 && note.tupletDivisor() == 1
+                && !note.crossStaffBeam() && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0
+                && !note.tiedFromPrevious() && note.boundaryTies() == 0 && note.articulations() == 0;
     }
 
     static List<ScoreNoteEvent> measureVoice(

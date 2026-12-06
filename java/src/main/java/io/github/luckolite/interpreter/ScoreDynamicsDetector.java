@@ -920,6 +920,9 @@ final class ScoreDynamicsDetector {
                             width, height, left, right, top, bottom, upper, lower, gap);
                     direction = curvedDirection;
                 }
+                if (direction == 0 && possibleHairpin)
+                    direction = unequalHairpinTips(gray, original, width, height,
+                            left, right, top, bottom, upper, lower, gap);
                 int literalDirection = direction;
                 if (direction == 0) {
                     var faint =
@@ -1043,6 +1046,9 @@ final class ScoreDynamicsDetector {
                         false,
                         arrivalLevels,
                         ownershipGray);
+            if (paperProposals)
+                recoverStaffJoinedDiminuendos(result, arrivalLevels, shared, staffs, measures, notes,
+                        ownershipGray, original, width, height);
             for (var shape : OpenHairpinPairs.detect(ownershipGray, width, height, staffs)) {
                 // The paired arms were traced in the space below this upper staff.
                 boolean common = shape.staff().count() == 2
@@ -1639,6 +1645,158 @@ final class ScoreDynamicsDetector {
         int changeLast = change.staffIndex() + (change.sharedStaffs() ? 1 : 0),
                 ownerLast = owner.index() + (pair ? 1 : 0);
         return change.staffIndex() <= ownerLast && owner.index() <= changeLast;
+    }
+
+    /** A pair of crossing downstems can connect a diminuendo to the preceding staff rule. */
+    private static void recoverStaffJoinedDiminuendos(List<ScoreDynamicChange> result,
+            List<PrintedHairpinArrival.Level> arrivals, List<GrandStaffDynamics.Pair> shared,
+            List<PlayingTechniqueDetector.Staff> staffs, List<MeasureRegion> measures,
+            List<ScoreNoteEvent> notes, byte[] prepared, byte[] original, int width, int height) {
+        if (original == null || prepared == original || original.length != prepared.length) return;
+        for (var staff : staffs) {
+            float gap = staff.gap(), center = (staff.top() + staff.bottom()) * .5f / height;
+            if (staff.count() != 2 || staff.index() != 0 || gap < 12 || gap > 27) continue;
+            for (var bar : measures) {
+                int left = Math.max(0, Math.round(bar.left() * width));
+                int right = Math.min(width - 1, Math.round(bar.right() * width));
+                int span = right - left + 1;
+                if (center < bar.top() || center > bar.bottom() || span < gap * 7 || span > gap * 36) continue;
+                float first = left + span * .18f, last = left + span * .78f;
+                var a = PrintedDirectionStaff.local(staff, measures, notes, prepared, width, height, first);
+                var b = PrintedDirectionStaff.local(staff, measures, notes, prepared, width, height, last);
+                if (a == null || b == null || Math.abs(a.bottom() - b.bottom()) > gap * .45f) continue;
+                float slope = (b.bottom() - a.bottom()) / (last - first);
+                var ready = staffJoinedDiminuendo(prepared, width, height, left, right,
+                        a.bottom() + (left - first) * slope, slope, gap);
+                if (ready == null) continue;
+                var sourceA = PrintedDirectionStaff.local(staff, measures, notes, original, width, height, first);
+                var sourceB = PrintedDirectionStaff.local(staff, measures, notes, original, width, height, last);
+                if (sourceA == null || sourceB == null || Math.abs(a.bottom() - sourceA.bottom()) > gap * .16f
+                        || Math.abs(b.bottom() - sourceB.bottom()) > gap * .16f) continue;
+                float sourceSlope = (sourceB.bottom() - sourceA.bottom()) / (last - first);
+                var raw = staffJoinedDiminuendo(original, width, height, left, right,
+                        sourceA.bottom() + (left - first) * sourceSlope, sourceSlope, gap);
+                if (raw == null || Math.abs(ready.left() - raw.left()) > gap * .24f
+                        || Math.abs(ready.right() - raw.right()) > gap * .24f
+                        || Math.abs(ready.firstBridge() - raw.firstBridge()) > gap * .18f
+                        || Math.abs(ready.lastBridge() - raw.lastBridge()) > gap * .18f) continue;
+                boolean common = shared.stream().anyMatch(pair -> pair.upper().equals(staff));
+                addWithArrival(result, staff, ready.left() / (float) width, ready.right() / (float) width,
+                        0, -1, measures, notes, width, height, common, arrivals, prepared);
+            }
+        }
+    }
+
+    record StaffJoinedWedge(int left, int right, int firstBridge, int lastBridge) {}
+
+    static StaffJoinedWedge staffJoinedDiminuendo(byte[] source, int width, int height,
+            int left, int right, float staffFloor, float slope, float gap) {
+        int w = right - left + 1, h = Math.round(gap * 1.95f), cut = Math.round(gap * .27f);
+        byte[] strip = new byte[w * h];
+        int[] floors = new int[w];
+        for (int x = 0; x < w; x++) {
+            int floor = Math.round(staffFloor + x * slope);
+            if (floor < 0 || floor + cut + h >= height) return null;
+            floors[x] = floor;
+            for (int y = 0; y < h; y++) strip[y * w + x] = source[(floor + cut + y) * width + left + x];
+        }
+        var parts = new PackedInkFlood(strip, w, h, 145, 2, 0);
+        StaffJoinedWedge found = null;
+        int count;
+        while ((count = parts.next()) != 0) {
+            int len = parts.right - parts.left + 1;
+            if (len < gap * 6 || len > gap * 14 || parts.top > gap * .12f
+                    || parts.bottom - parts.top < gap * .68f || count > len * gap * .56f
+                    || parts.left <= 0 || parts.right >= w - 1 || parts.bottom >= h - 1) continue;
+            int[] upper = new int[len], lower = new int[len];
+            Arrays.fill(upper, Integer.MAX_VALUE);
+            for (int i = 0; i < count; i++) {
+                int pixel = parts.queue[i], x = pixel % w - parts.left, y = pixel / w;
+                upper[x] = Math.min(upper[x], y);
+                lower[x] = Math.max(lower[x], y);
+            }
+            int bridges = 0, firstBridge = -1, lastBridge = -1, removed = 0;
+            for (int k = 0; k < len; k++) {
+                int x = parts.left + k;
+                if (upper[k] == Integer.MAX_VALUE || upper[k] > gap * .16f) continue;
+                int end = floors[x] + cut + upper[k], dark = 0;
+                for (int y = floors[x]; y <= end; y++)
+                    if ((source[y * width + left + x] & 255) < 155) dark++;
+                if (dark < end - floors[x]) continue;
+                if (k > gap * .62f && k < len - gap * .62f) {
+                    if (lastBridge < 0) firstBridge = x;
+                    if (lastBridge < 0 || x - lastBridge > gap * .65f) bridges++;
+                    lastBridge = x;
+                }
+                upper[k] = Integer.MAX_VALUE;
+                removed++;
+            }
+            if (bridges != 2 || removed > gap * .72f
+                    || lower[len / 12] - upper[len / 12] < gap * .76f
+                    || lower[len - 1] - upper[len - 1] > gap * .35f
+                    || hairpinDirection(upper, lower, gap) != -1
+                    || !openHairpinInterior(strip, w, parts.left, upper, lower, gap)) continue;
+            if (found != null) return null;
+            found = new StaffJoinedWedge(left + parts.left, left + parts.right,
+                    left + firstBridge, left + lastBridge);
+        }
+        return found;
+    }
+
+    /** A slightly longer open arm can fold the full envelope back onto itself. */
+    static int unequalHairpinTips(byte[] prepared, byte[] original, int width, int height,
+            int left, int right, int top, int bottom, int[] upper, int[] lower, float gap) {
+        if (original == null || original == prepared || original.length != prepared.length
+                || right - left + 1 > gap * 9 || bottom - top > gap * 1.8f) return 0;
+        int direction = trimmedHairpinTip(prepared, width, left, upper, lower, gap);
+        if (direction == 0) return 0;
+        int pad = Math.max(2, Math.round(gap * .22f));
+        int x = Math.max(0, left - pad), y = Math.max(0, top - pad);
+        int w = Math.min(width - 1, right + pad) - x + 1;
+        int h = Math.min(height - 1, bottom + pad) - y + 1;
+        byte[] crop = new byte[w * h];
+        for (int row = 0; row < h; row++) System.arraycopy(original, (y + row) * width + x, crop, row * w, w);
+        var components = new PackedInkFlood(crop, w, h, 145, 2, 0);
+        int result = 0, count;
+        while ((count = components.next()) != 0) {
+            if (Math.abs(x + components.left - left) > pad || Math.abs(x + components.right - right) > pad
+                    || Math.abs(y + components.top - top) > pad || Math.abs(y + components.bottom - bottom) > pad)
+                continue;
+            int span = components.right - components.left + 1;
+            int[] rawUpper = new int[span], rawLower = new int[span];
+            Arrays.fill(rawUpper, Integer.MAX_VALUE);
+            for (int i = 0; i < count; i++) {
+                int pixel = components.queue[i], row = pixel / w, col = pixel % w - components.left;
+                rawUpper[col] = Math.min(rawUpper[col], row);
+                rawLower[col] = Math.max(rawLower[col], row);
+            }
+            if (trimmedHairpinTip(crop, w, components.left, rawUpper, rawLower, gap) != direction) continue;
+            if (result != 0) return 0;
+            result = direction;
+        }
+        return result;
+    }
+
+    private static int trimmedHairpinTip(byte[] ink, int width, int left, int[] upper, int[] lower, float gap) {
+        int end = upper.length - 1;
+        for (int sign : new int[] {1, -1}) {
+            int edge = sign > 0 ? end : 0, closed = end - edge;
+            if (upper[edge] == Integer.MAX_VALUE || upper[closed] == Integer.MAX_VALUE
+                    || lower[edge] - upper[edge] > gap * .34f
+                    || lower[closed] - upper[closed] > gap * .34f) continue;
+            for (int trim = 1; trim <= Math.round(gap * .31f); trim++) {
+                int open = edge - sign * trim;
+                if (upper[open] == Integer.MAX_VALUE) break;
+                int aperture = lower[open] - upper[open];
+                if (aperture < gap * .58f) continue;
+                int from = Math.min(closed, open), to = Math.max(closed, open) + 1;
+                int[] u = Arrays.copyOfRange(upper, from, to), l = Arrays.copyOfRange(lower, from, to);
+                if (aperture <= gap * 1.6f && hairpinDirection(u, l, gap) == sign
+                        && openHairpinInterior(ink, width, left + from, u, l, gap)) return sign;
+                break;
+            }
+        }
+        return 0;
     }
 
     static int hairpinDirection(int[] upper, int[] lower, float gap) {
