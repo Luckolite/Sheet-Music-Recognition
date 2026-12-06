@@ -23,6 +23,12 @@ from .rest_kinds import rest_kind, full_measure_span
 from .typed_events import event_kind, validate_unpitched, notation_order, display_position
 
 
+# Keep the existing MusicXML entry points for callers of the harmonic proofs.
+_compound_open_harmonics = harmonic_export.compound_open_harmonics
+_shared_artificial_fourths = harmonic_export.shared_artificial_fourths
+_terminal_shared_artificial_harmonics = harmonic_export.terminal_shared_artificial_harmonics
+
+
 def _retain_printed_beam_voices(beams, groups, bar_starts, bar_ends):
     # Greedy assignment may switch voices after an independent sustain releases.
     # A whole printed run may stay in one of its current voices if that voice is free.
