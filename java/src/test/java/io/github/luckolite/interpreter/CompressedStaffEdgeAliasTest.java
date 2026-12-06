@@ -65,4 +65,43 @@ public final class CompressedStaffEdgeAliasTest {
     public void retainsSeparateSmallStaffWithWeakInk() throws Exception {
         assertEquals(3, count(false, 131));
     }
+
+    @Test
+    public void rejectsUnprintedAliasesThatDominateTheGapMedian() throws Exception {
+        assertEquals(2, countWithCompressedMajority(false));
+        assertEquals(3, countWithCompressedMajority(true));
+    }
+
+    private static int countWithCompressedMajority(boolean printSmallStaff) throws Exception {
+        byte[] gray = new byte[WIDTH * HEIGHT];
+        Arrays.fill(gray, (byte) 255);
+        rails(gray, 54, 19);
+        float slope = .10f;
+        for (int x = 20; x < WIDTH - 20; x++) {
+            for (int line = 0; line < 5; line++) {
+                int y = Math.round(220 + line * 19 + slope * (x - WIDTH * .5f));
+                gray[y * WIDTH + x] = 55;
+            }
+        }
+        if (printSmallStaff) rails(gray, 299, 6);
+
+        var type = Class.forName(OmrScoreInterpreter.class.getName() + "$Staff");
+        var constructor = type.getDeclaredConstructor(float.class, float.class, float.class);
+        constructor.setAccessible(true);
+        var curved = constructor.newInstance(220, 296, 19);
+        var pitchSlope = type.getDeclaredField("pitchSlope");
+        pitchSlope.setAccessible(true);
+        pitchSlope.setFloat(curved, slope);
+        var staffs = new ArrayList<>(List.of(
+                constructor.newInstance(43, 67, 6),
+                constructor.newInstance(54, 130, 19),
+                constructor.newInstance(209, 233, 6),
+                curved,
+                constructor.newInstance(299, 323, 6)));
+        var cleanup = OmrScoreInterpreter.class.getDeclaredMethod("removeCompressedOverlappingStaffAliases",
+                List.class, byte[].class, int.class, int.class);
+        cleanup.setAccessible(true);
+        cleanup.invoke(null, staffs, gray, WIDTH, HEIGHT);
+        return staffs.size();
+    }
 }

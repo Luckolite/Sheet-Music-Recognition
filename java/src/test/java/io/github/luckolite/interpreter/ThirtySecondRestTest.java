@@ -82,4 +82,37 @@ public class ThirtySecondRestTest {
         }
         assertTrue(detect(gray).stream().noneMatch(r -> r.durationBeats() == .125));
     }
+
+    @Test
+    public void closingDividerOwnsTheRuleIntersections() throws ReflectiveOperationException {
+        byte[] gray = closingDividerRaster(false);
+        assertTrue(closingDividerOwns(gray));
+        for (int y = 87; y < 100; y++)
+            Arrays.fill(gray, y * W + 185, y * W + 190, (byte) 255);
+        assertFalse(closingDividerOwns(gray));
+    }
+
+    @Test
+    public void closingDividerPreservesTheIndependentThreeBulbGlyph() throws ReflectiveOperationException {
+        assertFalse(closingDividerOwns(closingDividerRaster(true)));
+    }
+
+    private byte[] closingDividerRaster(boolean rest) {
+        byte[] gray = raster(rest ? 3 : 0, rest);
+        for (int y = 60; y <= 124; y += 16)
+            Arrays.fill(gray, y * W + 189, y * W + 460, (byte) 255);
+        for (int y = 60; y <= 124; y++)
+            Arrays.fill(gray, y * W + 187, y * W + 189, (byte) 0);
+        return gray;
+    }
+
+    private boolean closingDividerOwns(byte[] gray) throws ReflectiveOperationException {
+        var proof = SixteenthRestDetector.class.getDeclaredMethod(
+                "closingDividerOwnsShortRest", byte[].class, int.class, int.class,
+                SixteenthRestDetector.Staff.class, int.class, int.class, int.class, int.class, float.class);
+        proof.setAccessible(true);
+        return (boolean) proof.invoke(null, gray, W, H,
+                new SixteenthRestDetector.Staff(60, 124, 16, 0, 1), 158, 196, 64, 127, 188f);
+    }
+
 }

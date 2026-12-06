@@ -92,6 +92,11 @@ final class PairedGraceBeamInk {
     /** Sloped double beams can retain a light seam even when a faint shaft stops optical tracing. */
     static ClosedDoubleBeam closedDownstemQuartet(byte[] gray, byte[] source, int width, int height,
             float[] xs, float[] ys, float gap) {
+        return closedDownstemQuartet(gray, source, width, height, xs, ys, gap, false);
+    }
+
+    static ClosedDoubleBeam closedDownstemQuartet(byte[] gray, byte[] source, int width, int height,
+            float[] xs, float[] ys, float gap, boolean widerOpening) {
         if (gray == null || source == null || gray.length != (long) width * height
                 || source.length != gray.length || xs.length != 4 || ys.length != 4
                 || gap < 11 || gap > 29) return null;
@@ -100,8 +105,12 @@ final class PairedGraceBeamInk {
         int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[3] - gap * .54f);
         if (right - left < gap * 4 || right - left > gap * 7 || left < gap
                 || right + gap >= width) return null;
-        for (int i = 1; i < xs.length; i++)
-            if (xs[i] - xs[i - 1] < gap * 1.06f || xs[i] - xs[i - 1] > gap * 2.75f) return null;
+        if (widerOpening && (xs[1] - xs[0] <= gap * 2.75f
+                || xs[2] - xs[1] > gap * 1.9f || xs[3] - xs[2] > gap * 1.9f)) return null;
+        for (int i = 1; i < xs.length; i++) {
+            float maxGap = gap * (widerOpening && i == 1 ? 3.4f : 2.75f);
+            if (xs[i] - xs[i - 1] < gap * 1.06f || xs[i] - xs[i - 1] > maxGap) return null;
+        }
         var normalized = downstemQuartetPlane(gray, width, height, xs, ys, gap, left, right);
         if (normalized == null || source == gray) return normalized;
         var original = downstemQuartetPlane(source, width, height, xs, ys, gap, left, right);

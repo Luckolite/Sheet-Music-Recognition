@@ -3527,6 +3527,9 @@ final class SixteenthRestDetector {
                         || centerX >= region.right()
                         || printedStaffCenter < region.top()
                         || printedStaffCenter > region.bottom()) continue;
+                if (thirtySecond && quarterBudget == null
+                        && closingDividerOwnsShortRest(gray, width, height, staff,
+                                left, right, minY, maxY, region.right() * width)) return;
                 if ((m > 0 && region.equals(measures.get(m - 1)))
                         || (m + 1 < measures.size() && region.equals(measures.get(m + 1)))) return;
                 if (farRaised) {
@@ -6713,4 +6716,55 @@ final class SixteenthRestDetector {
             this.bounds = bounds;
         }
     }
+    /** Prove a closing divider from its shaft and terminating staff rules. */
+    private static boolean closingDividerOwnsShortRest(byte[] ink, int width, int height,
+            Staff staff, int left, int right, int minY, int maxY, float closingX) {
+        float gap = staff.gap();
+        if (gap < 8 || gap > 32 || closingX - (left + right) * .5f > gap * .92f) return false;
+        int reach = Math.round(gap * 1.22f), shoulder = Math.round(gap * .36f);
+        int outside = Math.round(gap * .65f), tolerance = Math.max(2, Math.round(gap * .20f));
+        int top = Math.round(staff.top()), bottom = Math.round(staff.bottom());
+        if (top - tolerance < 0 || bottom + tolerance >= height) return false;
+        for (int x = Math.max(left, Math.round(closingX - gap * .47f));
+                x <= Math.min(right, Math.round(closingX + gap * .25f)); x++) {
+            if (x - reach < 0 || x + outside >= width
+                    || !RestShaftEvidence.staffSpanningShaft(ink, width, height, x, x, top, bottom - 1)) continue;
+            int endingRules = 0;
+            for (int line = 0; line < 5; line++) {
+                int expected = Math.round(staff.top() + gap * line);
+                for (int y = expected - tolerance; y <= expected + tolerance; y++) {
+                    int incoming = 0, outgoing = 0;
+                    for (int col = x - reach; col <= x - shoulder; col++)
+                        if ((ink[y * width + col] & 255) < 172) incoming++;
+                    for (int col = x + shoulder; col <= x + outside; col++)
+                        if ((ink[y * width + col] & 255) < 172) outgoing++;
+                    if (incoming >= (reach - shoulder + 1) * .77f && outgoing <= 1) {
+                        endingRules++;
+                        break;
+                    }
+                }
+            }
+            if (endingRules < 4) continue;
+            int branch = 0;
+            boolean hasIndependentInk = false;
+            for (int y = minY; y <= maxY; y++) {
+                float nearest = staff.top() + Math.round((y - staff.top()) / gap) * gap;
+                int dark = 0;
+                if (Math.abs(y - nearest) > tolerance) {
+                    for (int col = left; col <= right; col++) {
+                        if (Math.abs(col - x) > shoulder && (ink[y * width + col] & 255) < 168) dark++;
+                    }
+                }
+                branch = dark >= Math.max(3, Math.round(gap * .22f)) ? branch + 1 : 0;
+                if (branch >= Math.max(2, Math.round(gap * .12f))) {
+                    hasIndependentInk = true;
+                    break;
+                }
+            }
+            if (!hasIndependentInk) return true;
+        }
+        return false;
+    }
+
+
 }

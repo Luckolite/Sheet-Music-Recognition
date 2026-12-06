@@ -71,6 +71,24 @@ public class ClosingBassDyadEighthsTest {
                 expected.set(1, firstUpper.withBeamAndStem(1, -1, 0));
                 assertEquals(expected, quarter);
             }
+            // The first and last upper heads share the rail despite a faded shaft in the
+            // already-beamed middle dyad. This proof also works when the opening was omitted.
+            int first = withOpening ? 1 : 0, last = first + 4;
+            var missing = new ArrayList<>(notes);
+            missing.set(first, notes.get(first).withBeamAndStem(0, -1, ScoreNoteEvent.DURATION_QUARTER));
+            missing.set(last, notes.get(last).withBeamAndStem(0, -1, ScoreNoteEvent.DURATION_QUARTER));
+            byte[] fadedMiddle = original.clone();
+            for (int y = 111; y < 133; y++)
+                Arrays.fill(fadedMiddle, y * W + 143, y * W + 154, (byte) 228);
+            byte[] detachedLast = prepared.clone();
+            for (int y = 123; y < 145; y++)
+                Arrays.fill(detachedLast, y * W + 203, y * W + 214, (byte) 246);
+            assertTrue(((List<?>) recover.invoke(null, printed, missing, detachedLast, fadedMiddle, W, H)).isEmpty());
+            assertEquals(0, missing.get(first).beamCount());
+            assertEquals(0, missing.get(last).beamCount());
+            assertEquals(2, ((List<?>) recover.invoke(null, printed, missing, prepared, fadedMiddle, W, H)).size());
+            assertEquals(notes, missing);
+
         }
     }
 

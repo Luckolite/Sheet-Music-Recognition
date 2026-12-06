@@ -1346,8 +1346,10 @@ final class OmrScoreInterpreter {
                 gray, annotationGray, width, height, heads, staffs, rejectedBeamHeads));
         rejectedBeamHeads.addAll(terminalTrebleBeamBodyAliases(
                 labels, gray, annotationGray, width, height, heads, staffs, rejectedBeamHeads));
+        var closedEighthOwners = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         var closedQuartetOwners = closedDoubleBeamQuartets(
-                labels, gray, annotationGray, width, height, heads, staffs, measures, rejectedBeamHeads);
+                labels, gray, annotationGray, width, height, heads, staffs, measures, rejectedBeamHeads,
+                closedEighthOwners);
         heads.removeAll(rejectedBeamHeads);
         if (gray != null) {
             var last = measures.get(measures.size() - 1);
@@ -3004,6 +3006,11 @@ final class OmrScoreInterpreter {
                 unbeamedDuration = 0;
                 admissions.add("CLOSED_DOUBLE_BEAM_QUARTET");
             }
+            if (!unpitched && closedEighthOwners.contains(head)) {
+                beamCount = 1;
+                unbeamedDuration = 0;
+                admissions.add("CLOSED_SINGLE_BEAM_PAIR");
+            }
             if (paleChordRhythmHeads.getOrDefault(head, head) != head)
                 admissions.add("BORROWED_CHORD_RHYTHM_HEAD");
             if (recoveredSingleBeamHeads.contains(head))
@@ -3304,9 +3311,13 @@ final class OmrScoreInterpreter {
                 }
                 boolean bassSpaceNatural = staff.index == 1 && beamCount == 1 && (step & 1) != 0
                         && writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY;
-                if (staff.count == 2 && step >= 1 && step <= 7 && !accidentalGraces.contains(head)
-                        && !writtenChoice.ambiguous()
-                        && (staff.index == 0 && beamCount == 2 || bassSpaceNatural)
+                boolean upperLedgerNatural = staff.index == 0 && step >= 10 && step <= 14
+                        && (step & 1) == 0 && beamCount >= 1 && beamCount <= 2
+                        && writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY;
+                boolean withinStaffNatural = step >= 1 && step <= 7
+                        && (staff.index == 0 && beamCount == 2 || bassSpaceNatural);
+                if (staff.count == 2 && (withinStaffNatural || upperLedgerNatural)
+                        && !accidentalGraces.contains(head) && !writtenChoice.ambiguous()
                         && (writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FLAT
                                 || writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY)) {
                     Component seed = writtenChoice.glyph() instanceof Component glyph ? glyph : null;
@@ -10404,7 +10415,7 @@ final class OmrScoreInterpreter {
             if (!pattern || widerSpacing && (restoredUpper != null || owners.subList(1, owners.size()).stream()
                     .anyMatch(i -> voiced.get(i).augmentationDots() != 0
                             || !fullBassDyadHead(gray, raw, width, height, printed.get(i).head, gap)))
-                    || !shallowBassDyadBeam(gray, raw, width, height, attacks, gap, widerSpacing, false)) continue;
+                    || !shallowBassDyadBeam(gray, raw, width, height, attacks, gap, widerSpacing, 0b111)) continue;
             for (int i : owners.subList(1, owners.size())) {
                 var note = voiced.get(i);
                 if (printed.get(i).head == restoredUpper) note = note.withArticulations(0);
@@ -10549,7 +10560,7 @@ final class OmrScoreInterpreter {
     }
 
     private static boolean shallowBassDyadBeam(byte[] gray, byte[] raw, int width, int height,
-            List<List<Component>> attacks, float gap, boolean widerSpacing, boolean terminalDyadAlreadyBeamed) {
+            List<List<Component>> attacks, float gap, boolean widerSpacing, int pairedShafts) {
         float lowest = (float) attacks.stream().mapToDouble(chord -> chord.get(1).centerY).max().orElseThrow();
         int top = Math.round(lowest + gap * 1.44f), bottom = Math.round(lowest + gap * 4.1f);
         if (top < 0 || bottom >= height) return false;
@@ -10576,9 +10587,8 @@ final class OmrScoreInterpreter {
             if (Math.abs(point.y() - first.y() - slope * (point.x() - first.x())) > gap * .13f) return false;
         for (int i = 0; i < attacks.size(); i++) {
             var chord = attacks.get(i);
-            // A confirmed closing dyad needs rail contact, even if its upper shaft faded.
-            var shaftOwners = terminalDyadAlreadyBeamed && i == attacks.size() - 1
-                    ? List.of(chord.get(1)) : chord;
+            // An established dyad needs rail contact even if its upper shaft faded.
+            var shaftOwners = (pairedShafts & (1 << i)) != 0 ? chord : List.of(chord.get(1));
             int anchor = chord.get(1).minX, radius = Math.round(gap * .20f), flank = Math.round(gap * .29f);
             boolean attached = false;
             for (int x = anchor - radius; x <= anchor + radius; x++) {
@@ -10614,50 +10624,58 @@ final class OmrScoreInterpreter {
             if (gap < 15 || gap > 26 || first.event.positionInMeasure() < .24f
                     || first.event.positionInMeasure() > .47f || voiced.get(closing.get(5)).positionInMeasure() < .72f)
                 continue;
+            boolean restoreQuarters = closing.stream().anyMatch(i -> voiced.get(i).beamCount() == 0);
+            boolean mixedBeams = closing.stream().anyMatch(i -> voiced.get(i).beamCount() == 2);
+            if (!restoreQuarters && !mixedBeams) continue;
             if (owners.size() == 7) {
                 var entrance = voiced.get(owners.get(0));
                 var openingHead = printed.get(owners.get(0)).head;
-                if (entrance.beamCount() != 1 || entrance.augmentationDots() != 0
-                        || entrance.stemDirection() != 1 || entrance.positionInMeasure() > .16f
-                        || openingHead.centerY - first.head.centerY < gap * 2.3f) continue;
+                if (entrance.positionInMeasure() > .16f || openingHead.centerY - first.head.centerY < gap * 2.3f
+                        || !restoreQuarters && (entrance.beamCount() != 1
+                                || entrance.augmentationDots() != 0 || entrance.stemDirection() != 1)) continue;
             }
-            int firstUpper = printed.get(closing.get(0)).head.centerY < printed.get(closing.get(1)).head.centerY
-                    ? closing.get(0) : closing.get(1);
-            var firstUpperNote = voiced.get(firstUpper);
-            boolean firstQuarter = owners.size() == 7 && firstUpperNote.beamCount() == 0
-                    && firstUpperNote.stemDirection() == -1
-                    && firstUpperNote.unbeamedDurationBeats() == ScoreNoteEvent.DURATION_QUARTER
-                    && voiced.get(closing.get(4)).beamCount() == 1 && voiced.get(closing.get(5)).beamCount() == 1;
-            boolean mixed = closing.stream().anyMatch(i -> voiced.get(i).beamCount() == 2);
-            if ((!mixed && !firstQuarter) || closing.stream().anyMatch(i -> {
+            if (closing.stream().anyMatch(i -> {
                 var note = voiced.get(i);
-                return !regularDenseBeamHead(note) || note.beamCount() > 2
-                        || note.beamCount() == 0 && (!firstQuarter || i != firstUpper)
-                        || note.augmentationDots() != 0 || note.stemDirection() > 0
-                        || !fullBassDyadHead(gray, raw, width, height, printed.get(i).head, gap);
+                return !regularDenseBeamHead(note) || note.beamCount() > 2 || note.stemDirection() > 0
+                        || !restoreQuarters && !fullBassDyadHead(gray, raw, width, height, printed.get(i).head, gap);
             })) continue;
             var attacks = new ArrayList<List<Component>>(3);
             float previous = Float.NaN;
-            boolean paired = true;
+            boolean paired = true, widerSpacing = false;
+            int pairedShafts = restoreQuarters ? 0 : 0b111;
             for (int i = 0; i < 6; i += 2) {
                 var a = printed.get(closing.get(i)).head;
                 var b = printed.get(closing.get(i + 1)).head;
-                var upper = a.centerY < b.centerY ? a : b;
-                var lower = upper == a ? b : a;
-                float heightGaps = (lower.centerY - upper.centerY) / gap;
-                float advance = (lower.centerX - previous) / gap;
-                if (Math.abs(lower.centerX - upper.centerX) > gap * .20f || heightGaps < 1.65f
-                        || heightGaps > 2.95f || i > 0 && (advance < 1.85f || advance > 3.75f)) {
+                boolean upperFirst = a.centerY < b.centerY;
+                var upper = upperFirst ? a : b;
+                var lower = upperFirst ? b : a;
+                var upperNote = voiced.get(closing.get(upperFirst ? i : i + 1));
+                var lowerNote = voiced.get(closing.get(upperFirst ? i + 1 : i));
+                boolean quarter = upperNote.beamCount() == 0;
+                if (lowerNote.beamCount() == 0 || quarter
+                        && (upperNote.unbeamedDurationBeats() != ScoreNoteEvent.DURATION_QUARTER
+                                || !fullBassDyadHead(gray, raw, width, height, upper, gap))) {
                     paired = false;
                     break;
                 }
+                float heightGaps = (lower.centerY - upper.centerY) / gap;
+                float advance = (lower.centerX - previous) / gap;
+                if (Math.abs(lower.centerX - upper.centerX) > gap * .20f || heightGaps < 1.65f
+                        || heightGaps > 2.95f
+                        || i > 0 && (advance < 1.85f || advance > (restoreQuarters ? 4.30f : 3.75f))) {
+                    paired = false;
+                    break;
+                }
+                if (quarter) pairedShafts |= 1 << (i / 2);
+                widerSpacing |= restoreQuarters && advance > 3.75f;
                 attacks.add(List.of(upper, lower));
                 previous = lower.centerX;
             }
-            if (!paired || !shallowBassDyadBeam(gray, raw, width, height, attacks, gap, false, firstQuarter)) continue;
+            if (!paired || !shallowBassDyadBeam(
+                    gray, raw, width, height, attacks, gap, widerSpacing, pairedShafts)) continue;
             for (int i : closing) {
-                if (firstQuarter && i != firstUpper) continue;
                 var note = voiced.get(i);
+                if (restoreQuarters && note.beamCount() != 0) continue;
                 if (note.beamCount() == 1 && note.stemDirection() == -1) continue;
                 voiced.set(i, note.withBeamAndStem(1, -1, 0));
                 recovered.add(printed.get(i).head);
@@ -19817,7 +19835,10 @@ final class OmrScoreInterpreter {
         for (int i = 0; i < staffs.size(); i++) gaps[i] = staffs.get(i).gap;
         float pageGap = median(gaps);
         var evidence = gray == null ? null : new java.util.IdentityHashMap<Staff, PrintedStaffAdmission.Evidence>();
+        boolean canCheckLocalScale = evidence != null && staffs.size() >= 4;
         staffs.removeIf(alias -> {
+            if (canCheckLocalScale && unsupportedStaffAtPrintedEdge(alias, staffs, evidence, gray, width, height))
+                return true;
             if (alias.gap >= pageGap * .6f) return false;
             float center = (alias.top + alias.bottom) * .5f;
             for (Staff printed : staffs) {
@@ -19840,6 +19861,33 @@ final class OmrScoreInterpreter {
             }
             return false;
         });
+    }
+
+    /** Local printed rules resolve small aliases even when they dominate a cropped row's median. */
+    private static boolean unsupportedStaffAtPrintedEdge(Staff alias, List<Staff> staffs,
+            java.util.IdentityHashMap<Staff, PrintedStaffAdmission.Evidence> evidence,
+            byte[] gray, int width, int height) {
+        float center = (alias.top + alias.bottom) * .5f;
+        for (Staff printed : staffs) {
+            if (alias.gap >= printed.gap * .5f || alias.pitchGap >= printed.pitchGap * .5f
+                    || Math.abs(center - (printed.top + printed.bottom) * .5f) > printed.gap * 2.85f
+                    || !staffBandsOverlap(alias, printed, width)) continue;
+            var narrow = evidence.computeIfAbsent(alias, staff -> staffRailEvidence(staff, gray, width, height));
+            if (narrow.alignedColumns() != 0) return false;
+            if (evidence.computeIfAbsent(printed, staff -> staffRailEvidence(staff, gray, width, height))
+                    .printed()) return true;
+        }
+        return false;
+    }
+
+    private static boolean staffBandsOverlap(Staff narrower, Staff wider, int width) {
+        for (int quarter = 1; quarter <= 3; quarter++) {
+            int x = width * quarter / 4;
+            float top = Math.max(staffRuleAt(narrower, 0, x, width), staffRuleAt(wider, 0, x, width));
+            float bottom = Math.min(staffRuleAt(narrower, 4, x, width), staffRuleAt(wider, 4, x, width));
+            if (bottom - top >= narrower.pitchGap * .6f) return true;
+        }
+        return false;
     }
 
     private static PrintedStaffAdmission.Evidence staffRailEvidence(
@@ -29268,8 +29316,9 @@ final class OmrScoreInterpreter {
     private static boolean railHasBassDyadOwners(byte[] labels, byte[] gray, byte[] raw, int width, int height,
             Component mask, List<Component> heads, float gap, boolean nearCoarseRules) {
         if (railHasBassDyadOwners(labels, gray, raw, width, height, mask, heads, gap, nearCoarseRules, false, -1)
-                || nearCoarseRules
-                        && railHasBassDyadOwners(labels, gray, raw, width, height, mask, heads, gap, true, true, -1))
+                || (nearCoarseRules || mask.maxX - mask.minX + 1 < gap * .64f)
+                        && railHasBassDyadOwners(
+                                labels, gray, raw, width, height, mask, heads, gap, nearCoarseRules, true, -1))
             return true;
         int leadingCap = leadingBassRailCap(gray, raw, width, height, mask, gap);
         return leadingCap >= 0
@@ -29279,7 +29328,10 @@ final class OmrScoreInterpreter {
     private static boolean railHasBassDyadOwners(byte[] labels, byte[] gray, byte[] raw, int width, int height,
             Component mask, List<Component> heads, float gap, boolean nearCoarseRules, boolean extendNearRail, int leadingCap) {
         int span = mask.maxX - mask.minX + 1, depth = mask.maxY - mask.minY + 1;
-        if (span < gap * .64f || span > gap * 3.75f || depth > gap * .89f) return false;
+        boolean narrow = span < gap * .64f;
+        if (span > gap * 3.75f || depth > gap * .89f
+                || narrow && (!extendNearRail || span < gap * .40f || depth > gap * .60f
+                        || mask.area > gap * gap * .23f)) return false;
         int y = Math.round(mask.centerY);
         var strip = pairedBassBeamStrip(gray, raw, width, height, Math.round(mask.centerX), y, gap);
         if (strip == null) return false;
@@ -29339,13 +29391,22 @@ final class OmrScoreInterpreter {
         if (leadingCap >= 0)
             return leadingBassRailHasOwners(gray, raw, width, height, mask, shafts, leadingCap, y, gap);
         if (extendNearRail) {
-            // Near a staff rule, demand three full dyads on the same rail. The third
-            // shaft can be farther from the mask than the two that bracket it.
+            // A small island at the middle shaft needs three full dyads on one rail,
+            // like an obscured strip near a staff rule. Retain any separate lower shaft.
+            if (narrow) {
+                int from = y + Math.round(gap * .63f), to = y + Math.round(gap * 1.76f);
+                if (mask.minX - flank < 0 || mask.maxX + flank >= width || to >= height) return false;
+                for (int x = mask.minX; x <= mask.maxX; x++) {
+                    if (bassShaftContrast(gray, raw, width, x, from, to,
+                            flank, true, .74f, gap * .24f)) return false;
+                }
+            }
             var dyads = shafts.entrySet().stream().filter(java.util.Map.Entry::getValue)
                     .map(java.util.Map.Entry::getKey).toList();
             for (int i = 0; i + 2 < dyads.size(); i++) {
                 int a = dyads.get(i), b = dyads.get(i + 1), c = dyads.get(i + 2);
                 if (a <= mask.centerX && c >= mask.centerX
+                        && (!narrow || Math.abs(b - mask.centerX) <= gap * .33f)
                         && b - a >= gap * 1.5f && c - b >= gap * 1.5f
                         && c - a <= gap * 10.3f
                         && continuousBassBeamStrip(gray, raw, width, height, a, c, y, gap)) return true;
@@ -43611,10 +43672,14 @@ final class OmrScoreInterpreter {
         boolean onSecondLedger = Math.abs(depth - 2f) <= .18f;
         if (gap < 13 || gap > 26 || !onSecondLedger && (depth < 2.50f || depth > 2.91f)
                 || head.maxX - head.minX + 1 < gap * .83f || head.maxX - head.minX + 1 > gap * 1.20f
-                || head.maxY - head.minY + 1 < gap * .74f || head.maxY - head.minY + 1 > Math.ceil(gap * 1.12f)
-                || !lowBassCore(gray, width, height, head, gap)
-                || !(onSecondLedger ? printedFilledOval(raw, width, head, gap)
-                        : lowBassCore(raw, width, height, head, gap))) return 0;
+                || head.maxY - head.minY + 1 < gap * .74f
+                || head.maxY - head.minY + 1 > Math.ceil(gap * (onSecondLedger ? 1.22f : 1.12f)))
+            return 0;
+        // A ledger through the head darkens the side samples used by the isolated-core check.
+        if (onSecondLedger
+                ? !printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap)
+                : !lowBassCore(gray, width, height, head, gap) || !lowBassCore(raw, width, height, head, gap))
+            return 0;
         int index = containingMeasureForStaff(measures, head.centerX / width, head.centerY / height,
                 owner, height);
         // This head is below the measure's nominal staff bounds.
@@ -58219,7 +58284,8 @@ final class OmrScoreInterpreter {
     /** Recover complete upper-staff quartets before the note clock sees their beam fragments. */
     private static java.util.Set<Component> closedDoubleBeamQuartets(
             byte[] labels, byte[] gray, byte[] source, int width, int height, List<Component> heads,
-            List<Staff> staffs, List<MeasureRegion> measures, List<Component> rejected) {
+            List<Staff> staffs, List<MeasureRegion> measures, List<Component> rejected,
+            java.util.Set<Component> closedEighthOwners) {
         var owners = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         if (gray == null || source == null || gray.length != source.length) return owners;
         var lanes = new HashMap<QuartetLane, List<Component>>();
@@ -58255,8 +58321,24 @@ final class OmrScoreInterpreter {
                 first = proveOpeningQuartetBesideOtherRhythm(labels, gray, source, width, height, attacks, gap);
                 next = null;
             }
-            if (first == null) continue;
-            for (var proof : next == null ? List.of(first) : List.of(first, next)) {
+            if (first == null && gray != source)
+                first = proveSpacedOpeningQuartet(gray, source, width, height, attacks, gap);
+            var proofs = first == null ? List.<ProvedQuartet>of()
+                    : next == null ? List.of(first) : List.of(first, next);
+            if (proofs.size() < 2) {
+                var high = proveHighQuartets(gray, source, width, height, lane.getKey().staff, attacks);
+                if (!high.isEmpty()) {
+                    var joined = new ArrayList<>(proofs);
+                    for (var proof : high)
+                        if (joined.stream().noneMatch(known -> known.owners.equals(proof.owners)))
+                            joined.add(proof);
+                    proofs = joined;
+                }
+            }
+            if (gray != source)
+                closeSingleBeamAfterQuartet(labels, gray, source, width, height, attacks, lane.getValue(),
+                        first, gap, closedEighthOwners, rejected);
+            for (var proof : proofs) {
                 owners.addAll(proof.owners);
                 for (var head : lane.getValue())
                     if (!owners.contains(head) && beamOwnsQuartetIsland(
@@ -58266,6 +58348,105 @@ final class OmrScoreInterpreter {
         }
         return owners;
     }
+
+    /** Extra room for an opening accidental does not split a physically continuous double beam. */
+    private static ProvedQuartet proveSpacedOpeningQuartet(byte[] prepared, byte[] original, int width, int height,
+            List<List<Component>> attacks, float gap) {
+        if (attacks.size() != 6 || attacks.stream().anyMatch(a -> a.size() != 1)
+                || Math.abs(attacks.get(4).get(0).centerY - attacks.get(5).get(0).centerY) > gap * .24f)
+            return null;
+        float[] xs = new float[4], ys = new float[4];
+        var owners = new ArrayList<Component>(4);
+        for (int i = 0; i < 4; i++) {
+            var head = attacks.get(i).get(0);
+            xs[i] = head.centerX;
+            ys[i] = head.centerY;
+            owners.add(head);
+        }
+        var beam = PairedGraceBeamInk.closedDownstemQuartet(prepared, original, width, height, xs, ys, gap, true);
+        if (beam == null) return null;
+        return new ProvedQuartet(beam, owners, xs[0] - gap * .8f, xs[3] - gap * .25f);
+    }
+
+    /** Prove a closing pair from each plane before treating a small interior head as beam ink. */
+    private static void closeSingleBeamAfterQuartet(byte[] labels, byte[] prepared, byte[] original,
+            int width, int height, List<List<Component>> attacks, List<Component> laneHeads,
+            ProvedQuartet opening, float gap, java.util.Set<Component> eighthOwners, List<Component> rejected) {
+        if (opening == null || attacks.size() != 6 || attacks.stream().anyMatch(a -> a.size() != 1)) return;
+        var first = attacks.get(4).get(0);
+        var last = attacks.get(5).get(0);
+        if (Math.abs(first.centerY - last.centerY) > gap * .24f) return;
+
+        float[] xs = new float[4], ys = new float[4];
+        for (int i = 0; i < 4; i++) {
+            xs[i] = attacks.get(i).get(0).centerX;
+            ys[i] = attacks.get(i).get(0).centerY;
+        }
+        boolean spaced = xs[1] - xs[0] > gap * 2.75f;
+        var rawOpening = PairedGraceBeamInk.closedDownstemQuartet(original, original, width, height,
+                xs, ys, gap, spaced);
+        if (rawOpening == null) return;
+        var pairXs = new float[] {first.centerX, last.centerX};
+        var pairYs = new float[] {first.centerY, last.centerY};
+        var raw = PairedGraceBeamInk.closedDownstemPair(original, width, height, pairXs, pairYs, gap,
+                rawOpening, xs[3], 1);
+        var ready = PairedGraceBeamInk.closedDownstemPair(prepared, width, height, pairXs, pairYs, gap,
+                opening.beam(), xs[3], 2);
+        if (raw == null || ready == null || Math.abs(raw.at(raw.left()) - ready.at(ready.left())) > gap * .17f
+                || Math.abs(raw.at(raw.right()) - ready.at(ready.right())) > gap * .17f) return;
+        eighthOwners.add(first);
+        eighthOwners.add(last);
+        for (var h : laneHeads) {
+            if (h != first && h != last && closingBeamOwnsIsland(labels, prepared, original, width, h, ready, raw, gap))
+                rejected.add(h);
+        }
+    }
+
+    private static boolean closingBeamOwnsIsland(byte[] labels, byte[] gray, byte[] raw, int width,
+            Component head, PairedGraceBeamInk.ClosedSingleBeam a, PairedGraceBeamInk.ClosedSingleBeam b, float gap) {
+        if (head.area > gap * gap * .56f || head.maxX - head.minX + 1 > gap * 1.13f
+                || head.maxY - head.minY + 1 > gap * .85f
+                || head.minX < a.left() + gap * .40f || head.maxX > a.right()) return false;
+        int ink = 0, owned = 0;
+        for (int row = head.minY; row <= head.maxY; row++) {
+            for (int x = head.minX; x <= head.maxX; x++) {
+                int at = row * width + x;
+                if (labels[at] != OmrMeasurePostProcessor.NOTEHEAD
+                        || (gray[at] & 255) >= 170 || (raw[at] & 255) >= 170) continue;
+                ink++;
+                if (Math.abs(row - a.at(x)) <= gap * .46f && Math.abs(row - b.at(x)) <= gap * .46f) owned++;
+            }
+        }
+        return ink >= head.area * .72f && owned >= ink * .93f;
+    }
+
+    /** Low semantic islands can split the attack list before a high quartet owns its rails. */
+    private static List<ProvedQuartet> proveHighQuartets(byte[] gray, byte[] raw, int width, int height,
+            Staff staff, List<List<Component>> attacks) {
+        if (gray == raw || staff.gap < 15 || staff.gap > 25) return List.of();
+        float top = staff.top, gap = staff.gap;
+        var high = new ArrayList<List<Component>>();
+        for (var attack : attacks) {
+            var candidates = attack.stream().filter(h -> h.centerY >= top - gap * 2.15f
+                    && h.centerY <= top + gap * 1.43f).toList();
+            if (candidates.size() > 1) return List.of();
+            if (!candidates.isEmpty()) high.add(candidates);
+        }
+        if (high.size() == attacks.size() && attacks.stream().allMatch(group -> group.size() == 1))
+            return List.of();
+        if (high.size() == 5) {
+            var beam = proveQuartet(raw, gray, width, height, high.subList(0, 4), gap);
+            return beam == null ? List.of() : List.of(beam);
+        }
+        if (high.size() != 8) return List.of();
+        var result = new ArrayList<ProvedQuartet>(2);
+        for (int start : new int[] {0, 4}) {
+            var beam = proveQuartet(raw, gray, width, height, high.subList(start, start + 4), gap);
+            if (beam != null) result.add(beam);
+        }
+        return result;
+    }
+
 
     /** A complete opening beam owns its own heads even when the bar ends with a different rhythm. */
     private static ProvedQuartet proveOpeningQuartetBesideOtherRhythm(
