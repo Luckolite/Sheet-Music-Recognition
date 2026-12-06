@@ -272,6 +272,9 @@ final class PrintedSlurRecognition {
                 originalInk, gray, width, height, ties);
         ownedPhrases = OpposedChordSlurs.append(ownedPhrases, score, physicalPage, heads, staffs,
                 originalInk, gray, width, height, ties);
+        if (!captured.limitReached())
+            ownedPhrases = PrintedSystemSlurJoins.appendSeparatedPortato(
+                    ownedPhrases, score, physicalPage, staffs, gray, originalInk, width, height, ties);
         var result = recoverDynamicContact(score, ownedPhrases, physicalPage, gray,
                 width, height, prepared.frames());
         return new Result(

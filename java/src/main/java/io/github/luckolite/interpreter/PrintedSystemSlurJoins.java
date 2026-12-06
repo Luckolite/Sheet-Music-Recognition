@@ -503,4 +503,222 @@ final class PrintedSystemSlurJoins {
         if (first < 0 || last - first > f.gap()) return -1;
         return right ? last : first;
     }
+
+    private record DotRow(int first, int last, float x, float y, float x2, float y2, float gap) {}
+    private record FadedArch(int left, int startY, int right, int endY, int hits, int drift) {}
+
+    /** Portato quarters can have one faint phrase arch on each side of a printed system break. */
+    static ScoreSlurSource appendSeparatedPortato(
+            ScoreSlurSource source, ScorePageInterpretation score, int page,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] prepared, byte[] raw,
+            int w, int h, Set<PrintedSlurOwners.Tie> tieOwners) {
+        if (raw == null || prepared == null || raw == prepared || raw.length != (long) w * h
+                || prepared.length != raw.length || score.measures().size() > 256) return source;
+        var spans = new ArrayList<>(source.spans());
+        var notes = score.notes();
+        var bars = score.measures();
+        for (int i = 0; i + 1 < bars.size(); i++) {
+            var a = bars.get(i);
+            var b = bars.get(i + 1);
+            if (a.left() - b.left() < .28f || b.top() <= a.bottom()) continue;
+            var before = portatoRow(i, a, notes, staffs, prepared, raw, w, h, tieOwners);
+            var after = portatoRow(i + 1, b, notes, staffs, prepared, raw, w, h, tieOwners);
+            if (before == null || after == null || Math.abs(before.gap - after.gap) > before.gap * .13f
+                    || notes.get(before.first).staffStep() != notes.get(after.first).staffStep()
+                    || notes.get(before.first).writtenAccidental() != notes.get(after.first).writtenAccidental()
+                    || notes.get(before.first).clefBottomDiatonic() >= 0
+                            && notes.get(after.first).clefBottomDiatonic() >= 0
+                            && notes.get(before.first).clefBottomDiatonic() != notes.get(after.first).clefBottomDiatonic()
+                    || after.y - before.y < before.gap * 14
+                    || spans.stream().anyMatch(s -> s.start().pageIndex() == page && s.end().pageIndex() == page
+                            && s.start().noteIndex() == before.first && s.end().noteIndex() == after.last))
+                continue;
+            int divider = portatoDivider(a, before, notes.get(before.last).staffStep(), raw, prepared, w, h);
+            if (divider < 0) continue;
+            float g = before.gap, next = after.gap;
+            var tail = fitPortatoArch(prepared, raw, w, h,
+                    Math.round(before.x + g * .56f), divider,
+                    Math.round(before.y - g * 2.22f), Math.round(before.y2 - g * 2.62f),
+                    g, true);
+            var lead = fitPortatoArch(prepared, raw, w, h,
+                    Math.round(b.left() * w - next * 2.45f), Math.round(after.x2 - next * .09f),
+                    Math.round(after.y - next * 2.45f), Math.round(after.y2 - next * 2.54f),
+                    next, false);
+            if (tail == null || lead == null
+                    || Math.abs((before.y2 - tail.endY) / g - (after.y - lead.startY) / next) > .50f)
+                continue;
+            spans.add(new ScoreSlurPages.Span("printed-page-" + page + "-portato-" + before.first + "-" + after.last,
+                    new ScoreSlurPages.Anchor(page, before.first), new ScoreSlurPages.Anchor(page, after.last),
+                    ScoreSlurSpan.Placement.ABOVE, ScoreSlurSpan.LineType.SOLID,
+                    List.of(portatoArc(page, tail, w, h), portatoArc(page, lead, w, h))));
+        }
+        return spans.size() == source.spans().size() ? source
+                : ScoreSlurSource.capture(spans, source.candidates(), List.of(new ScoreSlurPages.Page(page, notes.size())));
+    }
+
+    private static DotRow portatoRow(int bar, MeasureRegion region, List<ScoreNoteEvent> notes,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] prepared, byte[] raw,
+            int w, int h, Set<PrintedSlurOwners.Tie> ties) {
+        int a = -1, b = -1;
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            if (n.measureIndex() != bar || n.staffIndex() != 0) continue;
+            if (b >= 0 || n.staffCount() != 2 || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || n.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || n.stemDirection() >= 0 || n.beamCount() != 0 || n.unbeamedDurationBeats() != 1
+                    || n.augmentationDots() != 0 || n.tupletDivisor() != 1
+                    || n.tiedFromPrevious() || n.boundaryTies() != 0
+                    || n.articulations() != NoteArticulation.STACCATO) return null;
+            if (a < 0) a = i; else b = i;
+        }
+        if (b < 0) return null;
+        for (var tie : ties)
+            if (tie.startOwner() == a || tie.endOwner() == a || tie.startOwner() == b || tie.endOwner() == b)
+                return null;
+        var first = notes.get(a);
+        var last = notes.get(b);
+        if (first.positionInMeasure() > last.positionInMeasure()) {
+            int index = a; a = b; b = index;
+            var n = first; first = last; last = n;
+        }
+        if (first.staffStep() != last.staffStep() || first.writtenAccidental() != last.writtenAccidental()
+                || first.clefBottomDiatonic() != last.clefBottomDiatonic()) return null;
+        float x = (region.left() + (region.right() - region.left()) * first.positionInMeasure()) * w,
+                x2 = (region.left() + (region.right() - region.left()) * last.positionInMeasure()) * w;
+        float y = first.pageY() * h, y2 = last.pageY() * h, g = 0;
+        for (var staff : staffs) {
+            if (staff.index() != 0 || staff.count() != 2 || staff.gap() < 13 || staff.gap() > 28) continue;
+            float gap = staff.gap();
+            if (Math.abs(y + first.staffStep() * gap * .5f - staff.bottom()) > gap * 1.5f
+                    || Math.abs(y2 - y) > gap * .36f) continue;
+            if (g != 0) return null;
+            g = gap;
+        }
+        if (g == 0 || x2 - x < g * 4 || x2 - x > g * 6.8f
+                || !portatoHead(prepared, raw, w, h, a, x, y, first.staffStep(), g)
+                || !portatoHead(prepared, raw, w, h, b, x2, y2, last.staffStep(), g)) return null;
+        return new DotRow(a, b, x, y, x2, y2, g);
+    }
+
+    private static boolean portatoHead(byte[] prepared, byte[] raw, int w, int h,
+            int slot, float x, float y, int step, float gap) {
+        var head = new PrintedSlurOwners.GeometryHead(slot, x, y, 0, 2, false);
+        if (!PrintedSlurOwners.headBody(prepared, w, h, head, gap)
+                || !PrintedSlurOwners.headBody(raw, w, h, head, gap)
+                || !portatoDot(prepared, raw, w, h, x, y, gap)) return false;
+        float floor = y + step * gap * .5f;
+        for (float where : new float[] {x - gap * .53f, x, x + gap * .53f}) {
+            var a = PrintedDirectionStaff.printedRules(prepared, w, h, where, floor, gap);
+            var b = PrintedDirectionStaff.printedRules(raw, w, h, where, floor, gap);
+            if (a != null && b != null && Math.abs(a[0] - b[0]) < gap * .16f
+                    && Math.abs(floor - a[0]) < gap * .22f && Math.abs(a[1] - b[1]) < gap * .06f)
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean portatoDot(byte[] prepared, byte[] raw, int w, int h,
+            float headX, float headY, float gap) {
+        int left = Math.round(headX - gap * .12f), right = Math.round(headX + gap * .48f);
+        int top = Math.round(headY - gap * 1.91f), bottom = Math.round(headY - gap * 1.47f);
+        int flank = Math.round(gap * .25f);
+        if (left < 1 || right + 1 >= w || top - flank - 1 < 0 || bottom + flank + 1 >= h)
+            return false;
+        for (int y = top; y <= bottom; y++) {
+            for (int x = left; x <= right; x++) {
+                int count = 0;
+                for (int dy = -1; dy <= 1; dy++)
+                    for (int dx = -1; dx <= 1; dx++)
+                        if (portatoContrast(raw, w, x + dx, y + dy, flank) >= 24
+                                && portatoContrast(prepared, w, x + dx, y + dy, flank) >= 36) count++;
+                if (count >= 6) return true;
+            }
+        }
+        return false;
+    }
+
+    private static int portatoDivider(MeasureRegion bar, DotRow row, int step,
+            byte[] raw, byte[] prepared, int w, int h) {
+        int x0 = Math.round(bar.right()*w), center = Math.round(row.y2 + step * row.gap * .5f);
+        int top = center - Math.round(row.gap * 3.94f), bottom = center;
+        int radius = Math.round(row.gap * .52f), found = -1, best = 0;
+        if (top < 0 || bottom >= h || x0 - radius < 0 || x0 + radius >= w) return -1;
+        for (int x = x0 - radius; x <= x0 + radius; x++) {
+            int hits = 0;
+            for (int y = top; y <= bottom; y++)
+                if ((raw[y*w+x] & 255) < 180 && (prepared[y*w+x] & 255) < 150) hits++;
+            if (hits > best && hits >= (bottom - top + 1) * .82f) {
+                best = hits;
+                found = x;
+            }
+        }
+        return found;
+    }
+
+    private static FadedArch fitPortatoArch(byte[] prepared, byte[] raw, int w, int h,
+            int baseLeft, int baseRight, int baseStart, int baseEnd, float g, boolean outgoing) {
+        if (baseRight - baseLeft < g * 7 || baseRight - baseLeft > g * 11.3f) return null;
+        int yRange = Math.round(g * .23f), side = Math.round(g * .24f), step = Math.max(3,Math.round(g * .16f));
+        int flank = Math.round(g * .24f), yRadius = Math.max(2,Math.round(g * .14f));
+        int maxLift = Math.round(g * 1.51f), minLift = Math.round(g * .85f);
+        if (baseLeft - side < 0 || baseRight + side >= w
+                || Math.min(baseStart,baseEnd) - yRange - maxLift - flank - yRadius < 0
+                || Math.max(baseStart,baseEnd) + yRange + flank + yRadius >= h) return null;
+        FadedArch best = null;
+        for (int delta = -side; delta <= side; delta += Math.max(1,side)) {
+            int left = outgoing ? baseLeft + delta : baseLeft;
+            int right = outgoing ? baseRight : baseRight + delta;
+            int sampleCount = (right - left) / step + 1;
+            for (int a = baseStart - yRange; a <= baseStart + yRange; a += 2)
+                for (int b = baseEnd - yRange; b <= baseEnd + yRange; b += 2)
+                    for (int lift = minLift; lift <= maxLift; lift += 2) {
+                        int hits = 0, drift = 0, first = -1, last = -1, firstY = 0, lastY = 0, darkMiddle = 0;
+                        for (int i = 0; i < sampleCount; i++) {
+                            int x = left+i*step;
+                            float f = (x-left)/(float)(right-left);
+                            int line = Math.round(a+(b-a)*f-4*lift*f*(1-f));
+                            int miss = yRadius + 1, power = 0, witnessedY = 0;
+                            for(int dy = -yRadius; dy <= yRadius; dy++) {
+                                int y=line+dy;
+                                int q=portatoContrast(prepared,w,x,y,flank), r=portatoContrast(raw,w,x,y,flank);
+                                if (q < 23 || r < 12) continue;
+                                if (Math.abs(dy) < miss) {
+                                    miss = Math.abs(dy);
+                                    power = r;
+                                    witnessedY = y;
+                                }
+                            }
+                            if (miss > yRadius) continue;
+                            if (first < 0) {
+                                first = i;
+                                firstY = witnessedY;
+                            }
+                            last = i;
+                            lastY = witnessedY;
+                            hits++;
+                            drift+=miss;
+                            if (f > .26f && f < .72f && power >= 36) darkMiddle++;
+                        }
+                        if (hits < sampleCount*.68f || darkMiddle < sampleCount*.25f
+                                || first*step > g * (outgoing ? 1.75f : .65f)
+                                || (sampleCount-1-last)*step > g * (outgoing ? .66f : .60f)) continue;
+                        if (best == null || hits > best.hits || hits == best.hits && drift < best.drift)
+                            best = new FadedArch(left + first * step, firstY, left + last * step, lastY, hits, drift);
+                    }
+        }
+        return best;
+    }
+
+    private static int portatoContrast(byte[] ink,int w,int x,int y,int flank) {
+        int at = y*w+x, core = ink[at] & 255;
+        if (core > 216) return 0;
+        return Math.min(ink[at - flank * w] & 255, ink[at + flank * w] & 255) - core;
+    }
+
+    private static ScoreSlurSpan.ArcEvidence portatoArc(int page,FadedArch a,int w,int h) {
+        return new ScoreSlurSpan.ArcEvidence(page,a.left/(float)w,a.startY/(float)h,a.right/(float)w,a.endY/(float)h);
+    }
+
+
+
 }

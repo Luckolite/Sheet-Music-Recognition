@@ -614,6 +614,15 @@ public record ScoreNoteEvent(
                 0);
     }
 
+    ScoreNoteEvent withoutIncomingTie() {
+        if (!tiedFromPrevious) return this;
+        return new ScoreNoteEvent(measureIndex, positionInMeasure, staffStep, staffIndex, staffCount,
+                pageY, false, augmentationDots, beamCount, writtenAccidental, unbeamedDurationBeats,
+                tupletDivisor, followingRestBeats, articulations, clefBottomDiatonic, crossStaffBeam,
+                leadingRestBeats, compactOpening, octaveShift, boundaryTies, tupletNormalNotes,
+                stemDirection, kind, visualSize, harmonicSemitones, openStringTouch);
+    }
+
     public ScoreNoteEvent withBoundaryTies(int evidence) {
         return new ScoreNoteEvent(
                 measureIndex,
