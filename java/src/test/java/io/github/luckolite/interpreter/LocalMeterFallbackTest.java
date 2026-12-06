@@ -33,7 +33,8 @@ public class LocalMeterFallbackTest {
                         byte[].class,
                         int.class,
                         int.class,
-                        MeterChangeDetector.Crop.class);
+                        MeterChangeDetector.Crop.class,
+                        PortableMusicalOcr.MeterDigitCache.class);
         m.setAccessible(true);
         var reading =
                 m.invoke(
@@ -41,7 +42,8 @@ public class LocalMeterFallbackTest {
                         LocalMeterFontTest.page(52),
                         640,
                         300,
-                        new MeterChangeDetector.Crop(300, 94, 340, 165, 100 + shift, 14));
+                        new MeterChangeDetector.Crop(300, 94, 340, 165, 100 + shift, 14),
+                        new PortableMusicalOcr.MeterDigitCache());
         var unwrap = reading.getClass().getDeclaredMethod("reading");
         unwrap.setAccessible(true);
         reading = unwrap.invoke(reading);

@@ -68,6 +68,9 @@ public final class MusicalOcr {
             List<ScoreNoteEvent> notes,
             List<ScoreRestEvent> rests)
             throws Exception {
+        var digitCache = inference instanceof PortableOcr.RepeatableNumberInference stable
+                && stable.canReuseSystemNumberText()
+                ? new PortableMusicalOcr.MeterDigitCache() : null;
         var clockMeterSource =
                 AcceptedMeterHeaderBounds.source(labels, gray, width, height, measures);
         var clockMeterObservations = new ArrayList<ScoreMeterProducerSource.Observation>();
@@ -118,7 +121,7 @@ public final class MusicalOcr {
             }
             if (MeterCandidateSourcePolicy.ownedByRest(crop, measure, measures, rests, gray, width, height))
                 continue;
-            var bound = meterWithBounds(gray, width, height, crop);
+            var bound = meterWithBounds(gray, width, height, crop, digitCache);
             MeterReading reading = bound.reading();
             clockMeterObservations.add(
                     new ScoreMeterProducerSource.Observation(
@@ -284,12 +287,13 @@ public final class MusicalOcr {
     }
 
     private BoundMeterReading meterWithBounds(
-            byte[] gray, int width, int height, MeterChangeDetector.Crop crop) throws Exception {
-        MeterReading original = meterAt(gray, width, height, crop);
+            byte[] gray, int width, int height, MeterChangeDetector.Crop crop,
+            PortableMusicalOcr.MeterDigitCache digitCache) throws Exception {
+        MeterReading original = meterAt(gray, width, height, crop, digitCache);
         if (original.votes() >= 2) return new BoundMeterReading(original, crop);
         var refined = MeterCropStaff.refine(gray, width, height, crop);
         if (refined.equals(crop)) return new BoundMeterReading(original, crop);
-        MeterReading retry = meterAt(gray, width, height, refined);
+        MeterReading retry = meterAt(gray, width, height, refined, digitCache);
         if (retry.votes() >= 2
                 && (original.text().isBlank() || original.text().equals(retry.text())))
             return new BoundMeterReading(retry, refined);
@@ -298,15 +302,15 @@ public final class MusicalOcr {
 
     String readBoundaryMeterWithOcr(byte[] gray, int width, int height, MeterChangeDetector.Crop crop) {
         try {
-            var result = meterAt(gray, width, height, crop);
+            var result = meterAt(gray, width, height, crop, null);
             return result.votes() >= 2 ? result.text() : "";
         } catch (Exception ignored) {
             return "";
         }
     }
 
-    private MeterReading meterAt(byte[] gray, int width, int height, MeterChangeDetector.Crop crop)
-            throws Exception {
+    private MeterReading meterAt(byte[] gray, int width, int height, MeterChangeDetector.Crop crop,
+            PortableMusicalOcr.MeterDigitCache digitCache) throws Exception {
         int middle = Math.round(crop.firstLine() + crop.gap() * 2);
         int top = Math.max(0, crop.top()), bottom = Math.min(height, crop.bottom());
         if (middle <= top + 2 || middle >= bottom - 2) return new MeterReading("", 0);
@@ -323,9 +327,9 @@ public final class MusicalOcr {
         var upperEvidence = new HashSet<String>();
         var lowerEvidence = new HashSet<String>();
         for (int scale : new int[] {3, 4, 5}) {
-            String numerator = PortableMusicalOcr.digits(reader, cleaned, cropWidth, cropHeight, 0, middle - top, scale);
+            String numerator = PortableMusicalOcr.digits(reader, cleaned, cropWidth, cropHeight, 0, middle - top, scale, digitCache);
             String denominator =
-                    PortableMusicalOcr.digits(reader, cleaned, cropWidth, cropHeight, middle - top, cropHeight, scale);
+                    PortableMusicalOcr.digits(reader, cleaned, cropWidth, cropHeight, middle - top, cropHeight, scale, digitCache);
             upperReadings.add(numerator);
             lowerReadings.add(denominator);
             if (!numerator.isBlank()) upperEvidence.add(numerator);

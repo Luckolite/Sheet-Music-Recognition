@@ -3,6 +3,7 @@
 package io.github.luckolite.interpreter;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 
@@ -39,9 +40,45 @@ final class PortableMusicalOcr {
 
     static String digits(PortableOcr reader, int[] pixels, int width, int height, int top, int bottom, int scale)
             throws Exception {
+        return digits(reader, pixels, width, height, top, bottom, scale, null);
+    }
+
+    static String digits(PortableOcr reader, int[] pixels, int width, int height, int top, int bottom,
+            int scale, MeterDigitCache cache) throws Exception {
         var padded = MeterDigitPadding.pad(pixels, width, height, top, bottom);
-        OcrText text =
-                readPixels(reader, padded.pixels(), padded.width(), padded.height(), scale);
+        if (cache == null || padded.pixels().length > 65_536 || Thread.currentThread().isInterrupted())
+            return readDigit(reader, padded, scale);
+        return cache.read(reader, padded, scale);
+    }
+
+    /** Retains up to eight identical digit crops during a single meter scan. */
+    static final class MeterDigitCache {
+        private record Entry(int scale, MeterDigitPadding.Raster raster, String result) {}
+        private final List<Entry> entries = new ArrayList<>(8);
+
+        private String read(PortableOcr reader, MeterDigitPadding.Raster raster, int scale)
+                throws Exception {
+            for (int index = 0; index < entries.size(); index++) {
+                var entry = entries.get(index);
+                if (entry.scale() != scale || entry.raster().width() != raster.width()
+                        || entry.raster().height() != raster.height()
+                        || !Arrays.equals(entry.raster().pixels(), raster.pixels())) continue;
+                if (index != 0) {
+                    entries.remove(index);
+                    entries.add(0, entry);
+                }
+                return entry.result();
+            }
+            String result = readDigit(reader, raster, scale);
+            if (entries.size() == 8) entries.remove(7);
+            entries.add(0, new Entry(scale, raster, result));
+            return result;
+        }
+    }
+
+    private static String readDigit(PortableOcr reader, MeterDigitPadding.Raster padded, int scale)
+            throws Exception {
+        OcrText text = readPixels(reader, padded.pixels(), padded.width(), padded.height(), scale);
         var values = new HashSet<String>();
         for (var block : text.blocks())
             for (var line : block.lines()) {

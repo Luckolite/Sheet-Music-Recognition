@@ -15508,15 +15508,16 @@
       "standalone_normalized_sha256": "533aef9bad8e822356fb9d5e4339e956ee95687cbe5db0505791332f29cc9989"
     },
     "PortableMusicalOcr.java": {
+      "meter_digit_cache_review": "Shared exact-pixel, scale-keyed cache. Windows and standalone apply it only with repeatable inference; valid production digits matched uncached reads.",
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PortableMusicalOcr.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PortableMusicalOcr.java",
       "license": "Apache-2.0",
       "reviewed_app_commit": "3e6a18f83f5b708fd7376a26ab88711ea049255c",
       "reviewed_source_state": "committed-app-source",
       "parallel_interpreter_review": "Shared crop, meter-reading, ornament and technique operations across portable OCR consumers.",
-      "source_sha256": "c93e3ad7edf48673318a5c544d7aba0cd6b64d9e5dd994d47d942659ca02d31e",
-      "source_normalized_sha256": "c93e3ad7edf48673318a5c544d7aba0cd6b64d9e5dd994d47d942659ca02d31e",
-      "standalone_sha256": "adbb354b319ac071638922b744da2b890d9570a59cdacd68431bd4550d6c349b",
+      "source_sha256": "033449ef92f45b6b39a297b15faa898df34758bce4223a96490564b60d8f8d8d",
+      "source_normalized_sha256": "033449ef92f45b6b39a297b15faa898df34758bce4223a96490564b60d8f8d8d",
+      "standalone_sha256": "94689319ec23af8ddfcaf876d9c70a63d9fe1f12a62f6982e2d9dabd5ea8c054",
       "standalone_normalized_sha256": "d0d7f1c144628cc935bb6d53d8bde303060416397dfc0ef59d5884b702b1880d"
     },
     "StockSegmentationPolicy.java": {
