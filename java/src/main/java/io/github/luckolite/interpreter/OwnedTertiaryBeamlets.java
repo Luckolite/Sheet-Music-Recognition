@@ -71,6 +71,92 @@ final class OwnedTertiaryBeamlets {
         return result;
     }
 
+    /** Wide, closely spaced upstems can own three blurred rails separated by two pale slots. */
+    static List<Integer> recoverSpacedUpwardTriples(
+            byte[] prepared, byte[] raw, int width, int height, List<Head> heads) {
+        if (prepared == null || raw == null || prepared == raw || prepared.length != (long) width * height
+                || raw.length != prepared.length) return List.of();
+        var recovered = new ArrayList<Integer>();
+        for (int i = 0; i + 1 < heads.size(); i++) {
+            var a = heads.get(i);
+            var b = heads.get(i + 1);
+            float gap = (a.gap + b.gap) * .5f;
+            if (!upperShortHead(a) || !upperShortHead(b) || !sameStaff(a, b)
+                    || a.note.measureIndex() != b.note.measureIndex() || gap < 12 || gap > 24
+                    || b.x - a.x < gap * 1.45f || b.x - a.x > gap * 2.15f
+                    || Math.abs(a.y - b.y) > gap * 1.25f) continue;
+            var left = RepeatedTripleRailBass.traceInterruptedShaft(
+                    prepared, width, height, a.x, a.y, gap, 1, 2.5f, 6);
+            var right = RepeatedTripleRailBass.traceInterruptedShaft(
+                    prepared, width, height, b.x, b.y, gap, 1, 2.5f, 6);
+            if (left == null || right == null || Math.abs(left.endY() - right.endY()) > gap * .22f
+                    || right.x() - left.x() < gap * 1.4f || right.x() - left.x() > gap * 2.2f
+                    || !spacedTripleContour(prepared, width, height, left, right, gap)
+                    || !spacedTripleContour(raw, width, height, left, right, gap)) continue;
+            if (!recovered.contains(a.index)) recovered.add(a.index);
+            if (!recovered.contains(b.index)) recovered.add(b.index);
+        }
+        return recovered;
+    }
+
+    private static boolean upperShortHead(Head head) {
+        var n = head.note;
+        return n.kind() == ScoreNoteEvent.Kind.PITCHED && n.staffIndex() == 0
+                && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && n.staffStep() >= 8 && n.beamCount() == 2 && n.augmentationDots() == 0
+                && n.tupletDivisor() == 1 && !n.crossStaffBeam()
+                && (n.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static boolean spacedTripleContour(byte[] gray, int width, int height,
+            PairedTremoloInk.Stem left, PairedTremoloInk.Stem right, float gap) {
+        if (left.x() < 3 || right.x() + 3 >= width || left.endY() < 0 || right.endY() < 0
+                || Math.max(left.headY(), right.headY()) >= height
+                || left.headY() - left.endY() < gap * 3.05f
+                || right.headY() - right.endY() < gap * 3.05f) return false;
+        for (var stem : List.of(left, right)) {
+            for (float rail : new float[] {.35f, 1.25f, 2.18f}) {
+                int y = stem.endY() + Math.round(gap * rail);
+                if (y < 0 || y >= height || (gray[y * width + stem.x()] & 255) >= 145) return false;
+            }
+            int first = stem.endY() + Math.round(gap * 2.58f), last = stem.headY() - Math.round(gap * .22f);
+            int continuity = 0;
+            for (int y = first; y <= last; y++) {
+                int at = y * width + stem.x(), dark = 255;
+                for (int dx = -2; dx <= 2; dx++) dark = Math.min(dark, gray[at + dx] & 255);
+                if (dark < 197) continuity++;
+            }
+            if (continuity < (last - first + 1) * .68f) return false;
+        }
+        int span = right.x() - left.x();
+        for (float offset : new float[] {.27f, .49f, .71f}) {
+            int x = left.x() + Math.round(offset * span);
+            int tip = Math.round(left.endY() + offset * (right.endY() - left.endY()));
+            if (tip + Math.round(gap * 2.53f) >= height) return false;
+            int first = beamBandTone(gray, width, x, tip, gap, .29f, .52f, false);
+            int middle = beamBandTone(gray, width, x, tip, gap, 1.14f, 1.43f, false);
+            int last = beamBandTone(gray, width, x, tip, gap, 2.06f, 2.36f, false);
+            int gapA = beamBandTone(gray, width, x, tip, gap, .71f, 1.02f, true);
+            int gapB = beamBandTone(gray, width, x, tip, gap, 1.59f, 1.91f, true);
+            if (Math.max(first, Math.max(middle, last)) > 125 || gapA - Math.max(first, middle) < 49
+                    || gapB - Math.max(middle, last) < 40) return false;
+        }
+        return true;
+    }
+
+    private static int beamBandTone(byte[] gray, int width, int x, int tip, float gap,
+            float from, float through, boolean light) {
+        int first = tip + Math.round(gap * from), last = tip + Math.round(gap * through);
+        int best = light ? 0 : 255;
+        for (int y = first; y <= last; y++) {
+            int index = y * width + x, sum = 0;
+            for (int dx = -2; dx <= 2; dx++) sum += gray[index + dx] & 255;
+            best = light ? Math.max(best, sum / 5) : Math.min(best, sum / 5);
+        }
+        return best;
+    }
+
+
     /** Complete alternating dyads can own short third hooks inside a longer shared beam. */
     static List<Integer> recoverInteriorDyads(
             byte[] raw, byte[] normalized, int width, int height, List<Head> heads) {

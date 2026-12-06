@@ -722,6 +722,98 @@ final class CrossStaffBeamDetector {
         return bestY;
     }
 
+    /** An entire raised lower voice has its own beam, distinct from the concurrent treble rail. */
+    static boolean pairedOppositeVoiceRails(java.util.List<Head> treble, java.util.List<Head> bass,
+            byte[] prepared, byte[] original, int width, int height) {
+        var planes = new byte[][] {prepared, original};
+        return oppositeVoiceRail(treble, planes, width, height, 1)
+                && oppositeVoiceRail(bass, planes, width, height, -1);
+    }
+
+    private static boolean oppositeVoiceRail(java.util.List<Head> notes, byte[][] planes, int width, int height,
+            int direction) {
+        var first = notes.get(0);
+        var last = notes.get(notes.size() - 1);
+        float gap = first.gap;
+        int left = Math.round(first.x + direction * .50f * gap);
+        int right = Math.round(last.x + direction * .50f * gap);
+        int inset = Math.round(gap * .22f);
+        int from = Math.round(gap * 2.30f), to = Math.round(gap * 4.65f);
+        if (left < gap * 1.5f || right + gap * 1.5f >= width || right - left < gap * 8
+                || right - left > gap * 20) return false;
+        for (int a = from; a <= to; a++) {
+            int firstY = Math.round(first.y - direction * a);
+            if (firstY < gap * .75f || firstY + gap * .75f >= height) continue;
+            for (int b = from; b <= to; b++) {
+                int lastY = Math.round(last.y - direction * b);
+                if (lastY < gap * .75f || lastY + gap * .75f >= height
+                        || Math.abs(lastY - firstY) > (right - left) * .20f
+                        || !oppositeVoiceBeamCore(planes, width, left, right, firstY, lastY, inset, gap)) continue;
+                float slope = (lastY - firstY) / (float) (right - left);
+                boolean attached = true;
+                for (var head : notes) {
+                    if (!pairedVoiceShaft(planes, width, head, direction, left, firstY, slope)) {
+                        attached = false;
+                        break;
+                    }
+                }
+                if (attached) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean oppositeVoiceBeamCore(byte[][] planes, int width, int left, int right,
+            int firstY, int lastY, int inset, float gap) {
+        float slope = (lastY - firstY) / (float) (right - left);
+        int supported = 0, missing = 0, first = left + inset, last = right - inset;
+        for (int x = first; x <= last; x++) {
+            int at = Math.round(firstY + (x - left) * slope) * width + x;
+            boolean core = true;
+            for (var plane : planes) {
+                core &= (plane[at] & 255) < 160 && (plane[at - 2 * width] & 255) < 160
+                        && (plane[at + 2 * width] & 255) < 160;
+            }
+            if (core) {
+                supported++;
+                missing = 0;
+            } else if (++missing > gap * .45f) return false;
+        }
+        return supported >= (last - first + 1) * .93f;
+    }
+
+    private static boolean pairedVoiceShaft(byte[][] planes, int width, Head head, int direction,
+            int railLeft, int railY, float slope) {
+        float gap = head.gap;
+        int nearest = Math.round(gap * .22f), farthest = Math.round(gap * .70f);
+        int flank = Math.max(3, Math.round(gap * .28f));
+        for (int offset = nearest; offset <= farthest; offset++) {
+            int x = Math.round(head.x) + direction * offset;
+            int nearHead = Math.round(head.y - direction * gap * .57f);
+            int nearRail = Math.round(railY + (x - railLeft) * slope + direction * gap * .37f);
+            int top = Math.min(nearHead, nearRail), bottom = Math.max(nearHead, nearRail);
+            int run = bottom - top + 1;
+            if ((nearHead - nearRail) * direction < gap * 1.3f) continue;
+            int support = 0, missed = 0;
+            for (int y = top; y <= bottom; y++) {
+                int at = y * width + x;
+                if (voiceShaftContrast(planes[0], at, flank) && voiceShaftContrast(planes[1], at, flank)) {
+                    support++;
+                    missed = 0;
+                } else if (++missed > gap * .53f) break;
+            }
+            if (missed <= gap * .53f && support >= run * .79f) return true;
+        }
+        return false;
+    }
+
+    private static boolean voiceShaftContrast(byte[] ink, int at, int flank) {
+        int core = Math.min(ink[at] & 255, Math.min(ink[at - 1] & 255, ink[at + 1] & 255));
+        int paper = ((ink[at - flank] & 255) + (ink[at + flank] & 255)) / 2;
+        return core < 217 && paper - core >= 12;
+    }
+
+
     private static boolean bothRailDensities(byte[][] planes, int width, int left, int right,
             int firstY, int lastY, int from, int to, int offset, float fraction, boolean inkRequired) {
         float slope = (lastY - firstY) / (float) (right - left);
