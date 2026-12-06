@@ -72,7 +72,7 @@ public final class ScoreNoteTiming {
     }
 
     /** A dense written bass line can span the whole image of an unrecognized opening meter. */
-    private static OpeningBassClock openingBassClock(ScorePageInterpretation score) {
+    static OpeningBassClock openingBassClock(ScorePageInterpretation score) {
         if (score.firstMeasureNumber() > 1 || score.openingPickup() || score.measures().isEmpty()
                 || score.measures().get(0).cadenceQuarterBeats() != 0
                 || score.meterChanges().stream().anyMatch(meter -> meter.measureIndex() == 0)

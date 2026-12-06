@@ -6,7 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 
 public class OpeningBassClockTest {
     private static ScoreNoteEvent note(int staff, float position, int beams) {
@@ -30,7 +31,9 @@ public class OpeningBassClockTest {
 
     @Test public void alignedUpperPulsesKeepBassAttacksConsecutive() {
         var notes = notes();
-        try (var clock = ScoreNoteTiming.beginTimingSession(score(notes, List.of()))) {
+        var score = score(notes, List.of());
+        assertNotNull(ScoreNoteTiming.openingBassClock(score));
+        try (var clock = ScoreNoteTiming.beginTimingSession(score)) {
             for (int i = 0; i < 16; i++) {
                 var placement = ScoreNoteTiming.writtenPlacement(notes.get(i), notes, 4).orElseThrow();
                 assertEquals(i * .125, placement.onsetBeats(), 0);
@@ -60,12 +63,16 @@ public class OpeningBassClockTest {
     }
 
     private static void assertFallback(List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests) {
-        var lastBass = notes.stream().filter(note -> note.staffIndex() == 1)
-                .reduce((first, last) -> last).orElseThrow();
-        double fallback = ScoreNoteTiming.beatInMeasure(lastBass, notes, 4);
-        assertTrue(fallback > 2);
-        try (var clock = ScoreNoteTiming.beginTimingSession(score(notes, rests))) {
-            assertEquals(fallback, ScoreNoteTiming.beatInMeasure(lastBass, notes, 4), 0);
+        var score = score(notes, rests);
+        assertNull("The optical evidence must not authorize the opening bass clock",
+                ScoreNoteTiming.openingBassClock(score));
+        var bass = notes.stream().filter(note -> note.staffIndex() == 1).toList();
+        var fallback = bass.stream().map(note ->
+                ScoreNoteTiming.writtenPlacement(note, notes, 4).orElseThrow()).toList();
+        try (var clock = ScoreNoteTiming.beginTimingSession(score)) {
+            var contextual = bass.stream().map(note ->
+                    ScoreNoteTiming.writtenPlacement(note, notes, 4).orElseThrow()).toList();
+            assertEquals(fallback, contextual);
         }
     }
 }
