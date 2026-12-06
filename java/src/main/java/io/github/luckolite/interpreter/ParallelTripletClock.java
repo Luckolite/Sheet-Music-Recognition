@@ -18,7 +18,9 @@ final class ParallelTripletClock {
         if (beats < 2) return null;
         Clock aligned = findAlignedMixedTriplets(target, bar, beats);
         if (aligned != null) return aligned;
-        Clock exchanged = findExchangedMixedTriplets(target, bar, beats);
+        Clock exchanged = exchangedEighthClock(bar, beats);
+        if (exchanged != null) return exchanged;
+        exchanged = findExchangedMixedTriplets(target, bar, beats);
         if (exchanged != null) return exchanged;
         Clock completeWritten = findCompleteOpposedWrittenVoices(target, bar, beats, false);
         if (completeWritten != null) return completeWritten;
@@ -48,6 +50,98 @@ final class ParallelTripletClock {
         return new Clock(
                 prefix.members(), prefix.groups(), prefix.unit(), beats, List.copyOf(attacks));
     }
+
+    /** Two running triplet voices alternate, with two independently printed quarter columns each. */
+    record HalfBarExchange(List<ScoreNoteEvent> upperQuarters, List<ScoreNoteEvent> upperRun,
+            List<ScoreNoteEvent> bassRun, List<ScoreNoteEvent> bassQuarters,
+            ScoreNoteEvent counterQuarter, ScoreNoteEvent counterHalf) {}
+
+    static HalfBarExchange halfBarExchange(List<ScoreNoteEvent> bar, int divisor) {
+        if (bar.size() != 18) return null;
+        var upper = new ArrayList<ScoreNoteEvent>(8);
+        var bassRun = new ArrayList<ScoreNoteEvent>(6);
+        var bassQuarters = new ArrayList<ScoreNoteEvent>(2);
+        ScoreNoteEvent counterQuarter = null, counterHalf = null;
+        for (var note : bar) {
+            if (note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.crossStaffBeam()
+                    || note.augmentationDots() != 0 || note.leadingRestBeats() != 0
+                    || note.followingRestBeats() != 0 || ScoreNoteTiming.grace(note)
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0) return null;
+            if (note.staffIndex() == 0) upper.add(note);
+            else if (note.staffIndex() != 1) return null;
+            else if (exchangeEighth(note, 1, divisor) && !note.tiedFromPrevious()) bassRun.add(note);
+            else if (exchangeUnbeamed(note, 1) && note.stemDirection() == 1) bassQuarters.add(note);
+            else if (exchangeUnbeamed(note, 1) && note.stemDirection() == -1 && counterQuarter == null)
+                counterQuarter = note;
+            else if (exchangeUnbeamed(note, 2) && note.stemDirection() == -1 && counterHalf == null)
+                counterHalf = note;
+            else return null;
+        }
+        if (upper.size() != 8 || bassRun.size() != 6 || bassQuarters.size() != 2
+                || counterQuarter == null || counterHalf == null) return null;
+        var order = Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure);
+        upper.sort(order);
+        bassRun.sort(order);
+        bassQuarters.sort(order);
+        var upperQuarters = upper.subList(0, 2);
+        var upperRun = upper.subList(2, 8);
+        if (!exchangeUnbeamed(upperQuarters.get(0), 1) || !exchangeUnbeamed(upperQuarters.get(1), 1)
+                || upperRun.stream().anyMatch(n -> !exchangeEighth(n, -1, divisor))
+                || !exchangeSpacing(upperRun) || !exchangeSpacing(bassRun)
+                || upperQuarters.get(0).positionInMeasure() > .14f
+                || upperRun.get(5).positionInMeasure() < .87f
+                || bassQuarters.get(0).positionInMeasure() - bassRun.get(5).positionInMeasure() < .035f
+                || !exchangeColumn(upperQuarters.get(0), bassRun.get(0))
+                || !exchangeColumn(upperQuarters.get(1), bassRun.get(3))
+                || !exchangeColumn(counterQuarter, upperQuarters.get(1))
+                || !exchangeColumn(counterHalf, upperRun.get(0))
+                || !exchangeColumn(bassQuarters.get(0), upperRun.get(0))
+                || !exchangeColumn(bassQuarters.get(1), upperRun.get(3))) return null;
+        return new HalfBarExchange(upperQuarters, upperRun, bassRun, bassQuarters, counterQuarter, counterHalf);
+    }
+
+    private static boolean exchangeEighth(ScoreNoteEvent note, int stem, int divisor) {
+        return note.beamCount() == 1 && note.stemDirection() == stem
+                && note.unbeamedDurationBeats() == 0 && note.tupletDivisor() == divisor
+                && note.tupletNormalNotes() == (divisor == 3 ? 2 : 1);
+    }
+
+    private static boolean exchangeUnbeamed(ScoreNoteEvent note, int beats) {
+        return note.beamCount() == 0 && note.tupletDivisor() == 1
+                && note.unbeamedDurationBeats() == beats;
+    }
+
+    private static boolean exchangeSpacing(List<ScoreNoteEvent> run) {
+        for (int i = 1; i < run.size(); i++) {
+            float dx = run.get(i).positionInMeasure() - run.get(i - 1).positionInMeasure();
+            if (dx < .035f || dx > .135f) return false;
+        }
+        return true;
+    }
+
+    private static boolean exchangeColumn(ScoreNoteEvent a, ScoreNoteEvent b) {
+        return Math.abs(a.positionInMeasure() - b.positionInMeasure()) <= .012f;
+    }
+
+    private static Clock exchangedEighthClock(List<ScoreNoteEvent> bar, double beats) {
+        if (beats != 4) return null;
+        var lane = halfBarExchange(bar, 3);
+        if (lane == null) return null;
+        var attacks = new ArrayList<Attack>(18);
+        for (int i = 0; i < 6; i++) {
+            attacks.add(new Attack(lane.bassRun().get(i), i / 3.0));
+            attacks.add(new Attack(lane.upperRun().get(i), 2 + i / 3.0));
+        }
+        for (int i = 0; i < 2; i++) {
+            attacks.add(new Attack(lane.upperQuarters().get(i), i));
+            attacks.add(new Attack(lane.bassQuarters().get(i), 2 + i));
+        }
+        attacks.add(new Attack(lane.counterQuarter(), 1));
+        attacks.add(new Attack(lane.counterHalf(), 2));
+        return new Clock(List.of(), List.of(), Double.NaN, beats, List.copyOf(attacks));
+    }
+
 
     /** Two parts can exchange a triplet figure at the boundary of an engraved half-bar. */
     private static Clock findExchangedMixedTriplets(

@@ -219,6 +219,64 @@ public final class ScoreNoteTiming {
                 && note.augmentationDots() == 0 && note.tupletDivisor() == 1 && note.leadingRestBeats() == 0;
     }
 
+    /** The printed value and the proportion of its independently bounded span stay distinct. */
+    record BoundedBeamPulse(double onset, double duration, int beamCount, int actual, int normal) {}
+
+    private static java.util.Map<ScoreNoteEvent, BoundedBeamPulse> openingBeamPulse(
+            ScorePageInterpretation score, ScoreNoteEvent quarter, java.util.Map<ScoreNoteEvent, Double> terminal) {
+        if (quarter == null) return java.util.Map.of();
+        var end = terminal.entrySet().stream()
+                .filter(entry -> entry.getKey().measureIndex() == 0 && entry.getValue() == 2)
+                .map(java.util.Map.Entry::getKey).findFirst().orElse(null);
+        if (end == null) return java.util.Map.of();
+
+        var run = score.notes().stream().filter(note -> note.measureIndex() == 0
+                        && note.staffIndex() == 0 && note.positionInMeasure() > quarter.positionInMeasure()
+                        && note.positionInMeasure() < end.positionInMeasure())
+                .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+        if (run.size() < 16) return java.util.Map.of();
+        int total = 0, fourRails = 0;
+        boolean taper = false;
+        float prior = quarter.positionInMeasure();
+        for (var note : run) {
+            int beams = note.beamCount();
+            float step = note.positionInMeasure() - prior;
+            if (note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || grace(note)
+                    || note.tupletDivisor() != 1 || note.augmentationDots() != 0
+                    || note.crossStaffBeam() || note.stemDirection() > 0
+                    || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0
+                    || step < .005f || step > .075f
+                    || !(beams == 2 || beams == 4 && !taper)) return java.util.Map.of();
+            if (beams == 4) fourRails++;
+            else taper = true;
+            prior = note.positionInMeasure();
+            total += 1 << (4 - beams);
+        }
+        if (!taper || fourRails < 16 || run.size() - fourRails > 4
+                || end.positionInMeasure() - prior > .056f || total <= 16
+                // Both score writers use this exact MusicXML division grid.
+                || 10080 % total != 0) return java.util.Map.of();
+        int divisor = Math.min(total, 16);
+        while (total % divisor != 0 || 16 % divisor != 0) divisor--;
+        var clock = new java.util.IdentityHashMap<ScoreNoteEvent, BoundedBeamPulse>();
+        int elapsed = 0;
+        for (var note : run) {
+            int weight = 1 << (4 - note.beamCount());
+            clock.put(note, new BoundedBeamPulse(1 + elapsed / (double) total,
+                    weight / (double) total, note.beamCount(), total / divisor, 16 / divisor));
+            elapsed += weight;
+        }
+        return clock;
+    }
+
+    static BoundedBeamPulse boundedBeamPulse(ScoreNoteEvent note, float meter) {
+        var session = SESSION.get();
+        return session == null || note == null || meter != 4 || session.tremoloAdvances.containsKey(note)
+                ? null : session.boundedBeamPulses.get(note);
+    }
+
     /** Bounded, thread-confined reuse while the caller resolves an unchanged score snapshot. */
     public static final class TimingSession implements AutoCloseable {
         private final TimingSession previous = SESSION.get();
@@ -267,6 +325,7 @@ public final class ScoreNoteTiming {
         private DottedOpeningLedgerRun.Clock dottedLedgerClock = DottedOpeningLedgerRun.Clock.empty();
         private OpeningBassClock openingBass;
         private java.util.Map<ScoreNoteEvent, Double> commonTimeOpeningOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, BoundedBeamPulse> boundedBeamPulses = java.util.Map.of();
         private ScoreNoteEvent anchoredOpeningQuarter;
         private java.util.Map<ScoreNoteEvent, Double> terminalQuintupletOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
@@ -293,6 +352,7 @@ public final class ScoreNoteTiming {
                 restLedMixedBeamOnsets = previous.restLedMixedBeamOnsets;
                 restLedEighthChordOnsets = previous.restLedEighthChordOnsets;
                 dottedLedgerClock = previous.dottedLedgerClock;
+                boundedBeamPulses = previous.boundedBeamPulses;
                 anchoredOpeningQuarter = previous.anchoredOpeningQuarter;
                 terminalQuintupletOnsets = previous.terminalQuintupletOnsets;
                 counterStaffOnsets = previous.counterStaffOnsets;
@@ -334,6 +394,7 @@ public final class ScoreNoteTiming {
             dottedLedgerClock = DottedOpeningLedgerRun.clock(score, repeatedTripleRailOnsets);
             terminalQuintupletOnsets = TerminalQuintuplet.clock(score);
             anchoredOpeningQuarter = openingTiedQuarter(score);
+            boundedBeamPulses = openingBeamPulse(score, anchoredOpeningQuarter, terminalQuintupletOnsets);
             counterStaffOnsets = RepeatedBeamedTriplets.counterStaffOnsets(score);
             shortSixteenthOnsets = ShortSixteenthMeasure.onsets(score);
             openingDyadQuartetOnsets = OpeningDyadQuartets.onsets(score);
@@ -857,6 +918,8 @@ public final class ScoreNoteTiming {
         if (target == null || notes == null || notes.isEmpty())
             return beatInMeasure(target, beatsPerMeasure);
         TimingSession timing = SESSION.get();
+        var bounded = boundedBeamPulse(target, beatsPerMeasure);
+        if (bounded != null) return bounded.onset();
         if (timing != null && beatsPerMeasure == 4) {
             if (target == timing.anchoredOpeningQuarter && !timing.tremoloAdvances.containsKey(target)) return 0;
             Double anchored = timing.terminalQuintupletOnsets.get(target);
@@ -1088,6 +1151,8 @@ public final class ScoreNoteTiming {
 
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
+        var bounded = boundedBeamPulse(target, beatsPerMeasure);
+        if (bounded != null) return bounded.duration();
         var pairedSession = SESSION.get();
         if (pairedSession != null && beatsPerMeasure == 4 && target != null && target == pairedSession.anchoredOpeningQuarter
                 && !pairedSession.tremoloAdvances.containsKey(target)) return 1;

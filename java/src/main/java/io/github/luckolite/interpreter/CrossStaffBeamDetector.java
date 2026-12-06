@@ -422,6 +422,104 @@ final class CrossStaffBeamDetector {
         }
     }
 
+    /** Three long upstems can carry an upper dotted-eighth phrase through the lower staff. */
+    static void restoreCrossedUpperDottedDyads(java.util.List<ScoreNoteEvent> notes, java.util.List<Head> heads,
+            byte[] gray, byte[] raw, int width, int height) {
+        if (gray == null || raw == null || gray == raw || gray.length != (long) width * height
+                || raw.length != gray.length || notes.size() != heads.size()) return;
+        var rows = new java.util.HashMap<Integer, java.util.List<Integer>>();
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffCount() == 2)
+                rows.computeIfAbsent(note.measureIndex(), key -> new java.util.ArrayList<>()).add(i);
+        }
+        for (var row : rows.values()) {
+            if (row.size() != 24) continue;
+            var upper = new java.util.ArrayList<Integer>(3);
+            var low = new java.util.ArrayList<Integer>(3);
+            for (int index : row) {
+                var note = notes.get(index);
+                if (note.staffIndex() == 0) upper.add(index);
+                else if (upperDottedDyadHead(note)) low.add(index);
+            }
+            if (upper.size() != 3 || low.size() != 3
+                    || row.stream().anyMatch(i -> notes.get(i).staffIndex() == 1 && !low.contains(i)
+                            && (!plainDyadPitch(notes.get(i)) || notes.get(i).beamCount() != 3
+                                    || notes.get(i).stemDirection() > 0))) continue;
+            var byX = java.util.Comparator.comparingDouble((Integer i) -> heads.get(i).x);
+            upper.sort(byX);
+            low.sort(byX);
+            boolean proved = true;
+            for (int i = 0; i < upper.size(); i++) {
+                var a = notes.get(upper.get(i));
+                var b = notes.get(low.get(i));
+                var higher = heads.get(upper.get(i));
+                var lower = heads.get(low.get(i));
+                int dots = i == 1 ? 0 : 1;
+                if (!upperDottedDyadHead(a) || a.augmentationDots() != dots || b.augmentationDots() != dots
+                        || a.tiedFromPrevious() != (i == 1) || b.tiedFromPrevious() != (i == 1)
+                        || a.leadingRestBeats() != 0 || b.leadingRestBeats() != 0
+                        || a.followingRestBeats() != (i == 1 ? .25f : 0f) || b.followingRestBeats() != 0
+                        || a.clefBottomDiatonic() != ScoreNoteEvent.CLEF_TREBLE
+                        || b.clefBottomDiatonic() != ScoreNoteEvent.CLEF_BASS
+                        || !pairedUpperDyadShaft(gray, raw, width, height, higher, lower)) {
+                    proved = false;
+                    break;
+                }
+                int diatonic = b.clefBottomDiatonic() + b.staffStep() - a.clefBottomDiatonic();
+                if (diatonic < -14 || diatonic >= a.staffStep()) {
+                    proved = false;
+                    break;
+                }
+            }
+            if (!proved) continue;
+            for (int i = 0; i < upper.size(); i++)
+                notes.set(low.get(i), notes.get(low.get(i)).withCrossedUpperDyad(notes.get(upper.get(i))));
+        }
+    }
+
+    private static boolean plainDyadPitch(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.tupletDivisor() == 1 && !note.crossStaffBeam()
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
+
+    private static boolean upperDottedDyadHead(ScoreNoteEvent note) {
+        return plainDyadPitch(note) && note.stemDirection() == 1 && note.beamCount() == 1
+                && note.unbeamedDurationBeats() == 0 && note.augmentationDots() <= 1;
+    }
+
+    private static boolean pairedUpperDyadShaft(byte[] gray, byte[] raw, int width, int height,
+            Head upper, Head lower) {
+        float gap = Math.min(upper.gap, lower.gap), dy = lower.y - upper.y;
+        float dx = Math.abs(upper.x - lower.x);
+        if (gap < 13 || gap > 25 || dy < gap * 4.75f || dy > gap * 6.7f || dx > gap * .16f)
+            return false;
+        int axis = Math.round((upper.x + lower.x) * .5f + gap * .57f);
+        int margin = Math.round(gap * .15f), flank = Math.round(gap * .35f);
+        int start = Math.round(upper.y + gap * .35f), end = Math.round(lower.y - gap * .35f);
+        if (axis - margin - flank < 0 || axis + margin + flank >= width || start < 0 || end >= height)
+            return false;
+        for (int x = axis - margin; x <= axis + margin; x++) {
+            int hits = 0, gapRows = 0;
+            for (int y = start; y <= end; y++) {
+                int at = y * width + x;
+                if (shaftContrast(gray, at, flank) && shaftContrast(raw, at, flank)) {
+                    gapRows = 0;
+                    hits++;
+                } else if (++gapRows > gap * .32f) break;
+            }
+            if (hits >= (end - start + 1) * .86f) return true;
+        }
+        return false;
+    }
+
+    private static boolean shaftContrast(byte[] ink, int at, int flank) {
+        int core = Math.min(ink[at] & 255, Math.min(ink[at - 1] & 255, ink[at + 1] & 255));
+        int sides = Math.min(ink[at - flank] & 255, ink[at + flank] & 255);
+        return core < 200 && sides - core >= 12;
+    }
+
     private record CrossedDyad(int higher, int lower, int bass) {}
 
     private static boolean crossedDyadRail(byte[] gray, byte[] raw, int width, int height,

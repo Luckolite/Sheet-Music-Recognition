@@ -454,6 +454,11 @@ public final class Main {
                 }
                 event.put("durationBeats", duration);
                 event.put("durationFallback", estimated);
+                var bounded = ScoreNoteTiming.boundedBeamPulse(note, beats[bar]);
+                if (bounded != null && !estimated && Math.abs(bounded.duration() - duration) < 1e-9
+                        && Math.abs(startBeat - starts[bar] - bounded.onset()) < 1e-9)
+                    event.put("boundedBeamPulse",
+                            Map.of("beamCount", bounded.beamCount(), "actual", bounded.actual(), "normal", bounded.normal()));
                 if (!cadences[bar]
                         && ScoreNoteTiming.hasImplicitDottedTriplet(note, score.notes(), beats[bar])) {
                     event.put("tupletActualNotes", 3);

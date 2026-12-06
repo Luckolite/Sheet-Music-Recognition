@@ -63,6 +63,17 @@ def ticks(value):
 
 
 def note_type(node, duration, event=None):
+    pulse = event.get('boundedBeamPulse') if event else None
+    if pulse:
+        count, actual, normal = (pulse[k] for k in ('beamCount', 'actual', 'normal'))
+        value = DIVISIONS // (1 << count)
+        if duration * actual != value * normal:
+            return
+        element(node, 'type', '64th' if count == 4 else '16th')
+        modification = element(node, 'time-modification')
+        element(modification, 'actual-notes', actual)
+        element(modification, 'normal-notes', normal)
+        return
     actual = event.get('tupletActualNotes', 1) if event else 1
     normal = event.get('tupletNormalNotes', 1) if event else 1
     if (type(actual) is not int or type(normal) is not int or actual not in (1,2,3,4,5,6,7,9)
@@ -1791,6 +1802,16 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             owner = n.get('sourceNoteIndex')
             actual, normal = n.get('tupletActualNotes'), n.get('tupletNormalNotes', 1)
             tuplet_source = source_notes[owner] if type(owner) is int and 0 <= owner < len(source_notes) else {}
+            pulse = n.get('boundedBeamPulse')
+            if pulse is not None:
+                if (not isinstance(pulse, dict) or set(pulse) != {'beamCount', 'actual', 'normal'}
+                        or any(type(value) is not int for value in pulse.values())
+                        or pulse['beamCount'] not in (2, 4)
+                        or not 1 <= pulse['normal'] < pulse['actual'] <= DIVISIONS
+                        or not tuplet_source or tuplet_source.get('beamCount') != pulse['beamCount']
+                        or tuplet_source.get('augmentationDots') != 0 or tuplet_source.get('tupletDivisor') != 1
+                        or duration * pulse['actual'] != (DIVISIONS >> pulse['beamCount']) * pulse['normal']):
+                    raise ValueError('Unbound normalized beam-note duration')
             events[-1]['retainedTupletRatio'] = (
                 actual in (2, 3, 4, 5, 6, 7, 9) and actual != normal
                 and (tuplet_source.get('tupletDivisor', actual), tuplet_source.get('tupletNormalNotes', normal))

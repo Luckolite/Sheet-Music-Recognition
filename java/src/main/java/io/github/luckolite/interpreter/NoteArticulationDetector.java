@@ -35,17 +35,25 @@ final class NoteArticulationDetector {
         }
     }
 
-    /** Two registered ledger strokes belonging to the head, in original page coordinates. */
-    record LedgerRows(float outer, float inner) {
+    /** Registered ledger strokes, ordered from the head toward the staff. */
+    record LedgerRows(float outer, float inner, float third, float fourth) {
+        LedgerRows(float outer, float inner) {
+            this(outer, inner, Float.NaN, Float.NaN);
+        }
+
         private boolean contains(float y, float gap) {
-            return Math.abs(y - outer) <= gap * .17f || Math.abs(y - inner) <= gap * .17f;
+            float tolerance = gap * .17f;
+            return Math.abs(y - outer) <= tolerance || Math.abs(y - inner) <= tolerance
+                    || Math.abs(y - third) <= tolerance || Math.abs(y - fourth) <= tolerance;
         }
     }
 
     private static boolean ownedLedgerDash(Anchor note, Glyph glyph) {
-        return note.ownedLedgers != null && Math.abs(note.x - glyph.x()) <= note.gap * .52f
-                && glyph.bottom - glyph.top + 1 <= note.gap * .32f
-                && note.ownedLedgers.contains(glyph.y(), note.gap);
+        if (note.ownedLedgers == null || Math.abs(note.x - glyph.x()) > note.gap * .52f
+                || !note.ownedLedgers.contains(glyph.y(), note.gap)) return false;
+        // Semantic fringes can thicken a broad, optically registered ledger.
+        float maximumThickness = glyph.right - glyph.left + 1 >= note.gap * 1.2f ? .39f : .32f;
+        return glyph.bottom - glyph.top + 1 <= note.gap * maximumThickness;
     }
 
     record Glyph(int left, int top, int right, int bottom, int count, int[] pixels) {
@@ -1778,7 +1786,9 @@ final class NoteArticulationDetector {
                                                 labels))) continue;
                         if (raw
                                 && candidate == NoteArticulation.STACCATO
-                                && embeddedTextDot(glyph, context, note.gap, labels)) continue;
+                                && (embeddedTextDot(glyph, context, note.gap, labels)
+                                    || pairedItalicTextDot(glyph, context, note.gap, labels,
+                                            gray, annotationGray, width, height))) continue;
                         if (raw && candidate == NoteArticulation.STACCATO
                                 && PrintedFingeringDigits.ownsTwoTerminal(
                                         gray, width, height, note.x, note.y, note.gap,
@@ -2964,6 +2974,99 @@ final class NoteArticulationDetector {
             if (count >= 4 && left && right) return true;
         }
         return false;
+    }
+
+    /** Two dotted italic letters and their connecting word body can resemble a staccato pair. */
+    private static boolean pairedItalicTextDot(Glyph target, List<Glyph> glyphs, float gap,
+            byte[] labels, byte[] prepared, byte[] original, int width, int height) {
+        if (original == null || original == prepared || original.length != prepared.length
+                || gap < 12 || gap > 28 || !smallLetterDot(target, gap, labels)) return false;
+        for (var peer : glyphs) {
+            float between = Math.abs(target.x() - peer.x());
+            if (between < 1.85f * gap || between > 2.85f * gap
+                    || Math.abs(target.y() - peer.y()) > .13f * gap
+                    || !smallLetterDot(peer, gap, labels)
+                    || !pairedLetterDotCore(target, prepared, original) || !pairedLetterDotCore(peer, prepared, original))
+                continue;
+            var left = target.x() < peer.x() ? target : peer;
+            var right = left == target ? peer : target;
+            int from = Math.round(left.x() - .65f * gap), to = (int) (right.x() + .13f * gap);
+            int top = Math.max(left.bottom, right.bottom) + Math.round(gap * .10f);
+            int bottom = top + Math.round(gap * 1.22f);
+            if (from >= 0 && to < width && top >= 0 && bottom < height
+                    && dottedLetterBodies(prepared, labels, width, from, to, top, bottom, left.x(), right.x(), gap)
+                    && dottedLetterBodies(original, labels, width, from, to, top, bottom, left.x(), right.x(), gap))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean smallLetterDot(Glyph dot, float gap, byte[] labels) {
+        int width = dot.right - dot.left + 1, height = dot.bottom - dot.top + 1;
+        if (width < .20f * gap || width > .45f * gap || height < .20f * gap || height > .45f * gap
+                || dot.count < width * height * .55f) return false;
+        int notation = 0;
+        for (int pixel : dot.pixels)
+            if (italicWordNotation(labels[pixel])) notation++;
+        return notation <= dot.count * .25f;
+    }
+
+    private static boolean italicWordNotation(int tag) {
+        return tag == OmrMeasurePostProcessor.STAFF || tag == OmrMeasurePostProcessor.NOTEHEAD
+                || tag == OmrMeasurePostProcessor.STEM_OR_REST || tag == OmrMeasurePostProcessor.CLEF_OR_KEY;
+    }
+
+    private static boolean pairedLetterDotCore(Glyph dot, byte[] prepared, byte[] original) {
+        int shared = 0;
+        for (int pixel : dot.pixels)
+            if ((prepared[pixel] & 255) < 154 && (original[pixel] & 255) < 154) shared++;
+        return shared >= dot.count * .62f;
+    }
+
+    private static boolean dottedLetterBodies(byte[] ink, byte[] labels, int width, int from, int to,
+            int top, int bottom, float leftDot, float rightDot, float gap) {
+        int[] starts = new int[3], ends = new int[3];
+        int runs = 0, start = -1;
+        for (int x = from; x <= to + 1; x++) {
+            int dark = 0;
+            if (x <= to)
+                for (int y = top; y <= bottom; y++)
+                    if ((ink[y * width + x] & 255) < 154) dark++;
+            if (dark >= gap * .30f) {
+                if (start < 0) start = x;
+            } else if (start >= 0) {
+                if (runs == starts.length) return false;
+                starts[runs] = start;
+                ends[runs++] = x - 1;
+                start = -1;
+            }
+        }
+        if (runs != 3 || ends[1] - starts[1] + 1 < 1.04f * gap
+                || ends[1] - starts[1] + 1 > 1.65f * gap
+                || starts[1] - ends[0] > .38f * gap || starts[2] - ends[1] > .38f * gap)
+            return false;
+        return italicLetterBelowDot(ink, labels, width, starts[0], ends[0], top, bottom, leftDot, gap)
+                && italicLetterBelowDot(ink, labels, width, starts[2], ends[2], top, bottom, rightDot, gap);
+    }
+
+    private static boolean italicLetterBelowDot(byte[] ink, byte[] labels, int width, int left,
+            int right, int top, int bottom, float dot, float gap) {
+        float shift = dot - (left + right) * .5f;
+        if (right - left + 1 < gap * .32f || right - left + 1 > gap * .64f
+                || shift < .12f * gap || shift > .40f * gap) return false;
+        int upper = 0, lower = 0, upperX = 0, lowerX = 0, notation = 0;
+        int band = Math.round(gap * .43f);
+        for (int y = top; y <= bottom; y++)
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x;
+                if ((ink[at] & 255) >= 154) continue;
+                if (italicWordNotation(labels[at])) notation++;
+                if (y < top + band) { upper++; upperX += x - left; }
+                if (y > bottom - band) { lower++; lowerX += x - left; }
+            }
+        if (upper < gap * .8f || lower < gap * .8f || notation > gap * .28f) return false;
+        float lean = upperX / (float) upper - lowerX / (float) lower;
+        return lean >= .085f * gap && lean <= .38f * gap;
     }
 
     /** An angular fragment inside a continuous word is still a letter. */

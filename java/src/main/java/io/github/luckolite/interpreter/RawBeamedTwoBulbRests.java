@@ -366,6 +366,112 @@ final class RawBeamedTwoBulbRests {
 
 
 
+    /** Recover a small two-hook rest suspended above an independently proved double beam. */
+    static List<ScoreRestEvent> recoverCompactBeamRests(
+            List<ScoreRestEvent> rests, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            List<SixteenthRestDetector.Staff> staffs, byte[] labels, byte[] prepared,
+            byte[] original, int width, int height) {
+        if (original == null || prepared == original || original.length != (long) width * height
+                || prepared.length != original.length || labels.length != original.length) return rests;
+        var notesByBar = new HashMap<Integer, List<ScoreNoteEvent>>();
+        for (var note : notes)
+            if (note.staffIndex() == 0 && note.staffCount() == 2
+                    && note.measureIndex() >= 0 && note.measureIndex() < bars.size())
+                notesByBar.computeIfAbsent(note.measureIndex(), key -> new ArrayList<>()).add(note);
+        List<ScoreRestEvent> result = null;
+        for (var entry : notesByBar.entrySet()) {
+            int measure = entry.getKey();
+            var bar = bars.get(measure);
+            float left = bar.left() * width, span = (bar.right() - bar.left()) * width;
+            var attacks = entry.getValue();
+            attacks.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+            for (int i = 1; i < attacks.size(); i++) {
+                var a = attacks.get(i - 1);
+                var b = attacks.get(i);
+                if (a.staffStep() != b.staffStep() || !compactBeamEndpoints(a, b)) continue;
+                float x1 = left + a.positionInMeasure() * span, x2 = left + b.positionInMeasure() * span;
+                float y1 = a.pageY() * height, y2 = b.pageY() * height;
+                float middle = (x1 + x2) / 2;
+                for (var staff : staffs) {
+                    if (staff.index() != 0 || staff.count() != 2) continue;
+                    float[] frame = staff.pitchTrack() == null ? null : staff.pitchTrack().at(middle);
+                    float bottom = frame == null ? staff.bottom() : frame[0];
+                    float gap = frame == null ? staff.gap() : frame[1];
+                    if (!compactRestFrame(x1, y1, x2, y2, a.staffStep(), bottom, gap)) continue;
+                    if (rests.stream().anyMatch(rest -> rest.measureIndex() == measure && rest.staffIndex() == 0
+                            && rest.positionInMeasure() > a.positionInMeasure()
+                            && rest.positionInMeasure() < b.positionInMeasure())) break;
+                    var glyph = compactRestBetweenBeamEndpoints(
+                            labels, prepared, original, width, height, x1, y1, x2, y2, a.staffStep(), bottom, gap);
+                    if (glyph == null) break;
+                    if (result == null) result = new ArrayList<>(rests);
+                    float x = (glyph.upper().x() + glyph.lower().x()) / 2;
+                    result.add(new ScoreRestEvent(measure, (x - left) / span,
+                            (glyph.top() + glyph.bottom()) / (2f * height),
+                            (glyph.bottom() - glyph.top() + 1f) / height, 0, 2, .25));
+                    break;
+                }
+            }
+        }
+        if (result == null) return rests;
+        result.sort(Comparator.comparingInt(ScoreRestEvent::measureIndex)
+                .thenComparingDouble(ScoreRestEvent::positionInMeasure));
+        return List.copyOf(result);
+    }
+
+    static boolean compactBeamEndpoints(ScoreNoteEvent a, ScoreNoteEvent b) {
+        return a.beamCount() == 2 && b.beamCount() == 2 && !a.crossStaffBeam() && !b.crossStaffBeam()
+                && a.stemDirection() <= 0 && b.stemDirection() <= 0
+                && a.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && b.visualSize() == ScoreNoteEvent.VisualSize.FULL;
+    }
+
+    private static boolean compactRestFrame(
+            float x1, float y1, float x2, float y2, int step, float bottom, float gap) {
+        return gap >= 12 && gap <= 28 && x2 - x1 >= 3.1f * gap && x2 - x1 <= 4.1f * gap
+                && Math.abs(y1 - y2) <= .32f * gap
+                && Math.abs((y1 + y2) / 2 - (bottom - step * gap / 2)) <= .50f * gap;
+    }
+
+    static Glyph compactRestBetweenBeamEndpoints(
+            byte[] labels, byte[] prepared, byte[] original, int width, int height,
+            float x1, float y1, float x2, float y2, int step, float bottom, float gap) {
+        if (!compactRestFrame(x1, y1, x2, y2, step, bottom, gap)) return null;
+        float middle = (x1 + x2) / 2;
+        var glyph = compactTwoBulbRest(labels, prepared, original, width, height,
+                Math.round(middle - .93f * gap), Math.round(middle + .77f * gap),
+                bottom - 1.65f * gap, gap, Math.round(x2 - .65f * gap));
+        if (glyph == null || glyph.bottom() < y1 + 1.4f * gap || glyph.bottom() > y1 + 2.3f * gap
+                || !compactRestBeam(prepared, width, height, x1, x2, glyph.bottom(), gap)
+                || !compactRestBeam(original, width, height, x1, x2, glyph.bottom(), gap)) return null;
+        return glyph;
+    }
+
+    /** Thick, slightly sloped rails may touch in some columns but retain a pale separator. */
+    private static boolean compactRestBeam(byte[] plane, int width, int height,
+            float leftHead, float rightHead, int tail, float gap) {
+        int from = Math.round(leftHead - .05f * gap), to = Math.round(rightHead - .78f * gap);
+        float center = (from + to) / 2f;
+        if (from < 0 || to >= width || tail < gap || tail + 3 * gap >= height || to <= from) return false;
+        int columns = to - from + 1;
+        for (float slope : new float[] {-.16f, -.08f, 0, .08f, .16f}) {
+            for (float offset : new float[] {.58f, .73f, .88f}) {
+                int paired = 0, divided = 0;
+                for (int x = from; x <= to; x++) {
+                    float phase = tail + offset * gap + (x - center) * slope;
+                    int upper = plane[Math.round(phase) * width + x] & 255;
+                    int lower = plane[Math.round(phase + .88f * gap) * width + x] & 255;
+                    if (Math.max(upper, lower) >= 153) continue;
+                    paired++;
+                    int divider = plane[Math.round(phase + .46f * gap) * width + x] & 255;
+                    if (divider - Math.max(upper, lower) >= 35) divided++;
+                }
+                if (paired >= .88f * columns && divided >= .48f * columns) return true;
+            }
+        }
+        return false;
+    }
+
     /** Recover a sixteenth rest close to the barline, before a distant double-beamed attack. */
     static List<ScoreRestEvent> recoverBarlineSixteenths(
             List<ScoreRestEvent> rests, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
@@ -547,6 +653,11 @@ final class RawBeamedTwoBulbRests {
     /** Short rest tails can fade where the rest crosses a printed staff line. */
     static Glyph compactTwoBulbRest(byte[] labels, byte[] prepared, byte[] original, int width,
             int height, int left, int right, float centerY, float gap) {
+        return compactTwoBulbRest(labels, prepared, original, width, height, left, right, centerY, gap, width);
+    }
+
+    private static Glyph compactTwoBulbRest(byte[] labels, byte[] prepared, byte[] original,
+            int width, int height, int left, int right, float centerY, float gap, int lastDotX) {
         int top = Math.round(centerY - gap * 1.7f), bottom = Math.round(centerY + gap * 1.6f);
         int flank = Math.round(gap * .52f);
         if (prepared == original || gap < 12 || gap > 28 || left - flank < 0
@@ -554,9 +665,16 @@ final class RawBeamedTwoBulbRests {
                 || top < 0 || bottom >= height) return null;
         var ready = compactCores(prepared, width, left, top, right, bottom, gap, new Budget(90_000));
         var raw = compactCores(original, width, left, top, right, bottom, gap * .79f, new Budget(90_000));
+        List<Core> lowerHooks = ready;
+        if (lastDotX < width) {
+            lowerHooks = new ArrayList<>(ready);
+            for (var smaller : compactCores(prepared, width, left, top, right, bottom, gap * .79f,
+                    new Budget(90_000)))
+                if (ready.stream().noneMatch(core -> sameBulb(core, smaller, gap))) lowerHooks.add(smaller);
+        }
         Glyph chosen = null;
         for (var upper : ready) {
-            for (var lower : ready) {
+            for (var lower : lowerHooks) {
                 float fall = lower.y - upper.y, inset = upper.x - lower.x;
                 if (fall < gap * .48f || fall > gap * .96f || inset < gap * .12f
                         || inset > gap * .40f || raw.stream().noneMatch(c -> sameBulb(c, upper, gap))
@@ -565,8 +683,8 @@ final class RawBeamedTwoBulbRests {
                 if (end < 0) continue;
                 var glyph = new Glyph(Math.round(lower.x - gap * .32f), Math.round(upper.y - gap * .34f),
                         Math.round(upper.x + gap * .55f), end, upper, lower);
-                if (dot(prepared, width, height, glyph, gap, new Budget(75_000), true)
-                        && dot(original, width, height, glyph, gap, new Budget(75_000), true)) continue;
+                if (dot(prepared, width, height, glyph, gap, new Budget(75_000), true, lastDotX)
+                        && dot(original, width, height, glyph, gap, new Budget(75_000), true, lastDotX)) continue;
                 if (chosen != null) return null;
                 chosen = glyph;
             }
@@ -1076,6 +1194,11 @@ final class RawBeamedTwoBulbRests {
 
     private static boolean dot(byte[] g, int w, int h, Glyph body, float gap, Budget budget,
             boolean ignoreStaffRule) {
+        return dot(g, w, h, body, gap, budget, ignoreStaffRule, w);
+    }
+
+    private static boolean dot(byte[] g, int w, int h, Glyph body, float gap, Budget budget,
+            boolean ignoreStaffRule, int lastDotX) {
         int radius = Math.max(1, Math.round(gap * .12f));
         if (!budget.take((long) Math.ceil(gap * gap * (16 + gap * 6)))) return true;
         for (int y = Math.max(radius, Math.round(body.upper.y - gap * .3f));
@@ -1083,7 +1206,7 @@ final class RawBeamedTwoBulbRests {
                 y++) {
             if (ignoreStaffRule && exactRuleRow(g, w, h, y, body.right, gap)) continue;
             for (int x = Math.max(radius, Math.round(body.right + gap * .25f));
-                    x <= Math.min(w - 1 - radius, Math.round(body.right + gap));
+                    x <= Math.min(lastDotX, Math.min(w - 1 - radius, Math.round(body.right + gap)));
                     x++) {
                 if ((g[y * w + x] & 255) >= 170) continue;
                 boolean filled = true;

@@ -88,21 +88,34 @@ final class ScoreWrittenVoiceClocks {
     /** Repeated coincident dotted/shorter values prove two beamed rhythms, rather than
      * one isolated missing chord dot. Keep the existing dense-onset spacing guard. */
     private static boolean hasRepeatedDottedVoice(List<RhythmGroup> groups) {
-        int mixed = 0;
+        int mixed = 0, opposed = 0;
         List<ScoreNoteEvent> voice = new ArrayList<>();
         for (RhythmGroup group : groups) voice.addAll(group.notes);
         for (RhythmGroup group : groups) {
-            boolean different = false;
+            boolean different = false, counterChord = false;
             for (ScoreNoteEvent dotted : group.notes) {
                 if (dotted.beamCount() == 0 || dotted.augmentationDots() == 0) continue;
+                int counterEighths = 0, lowerHeads = 0;
+                boolean upperDottedSixteenth = dotted.stemDirection() == 1
+                        && dotted.beamCount() == 2 && dotted.augmentationDots() == 1;
                 for (ScoreNoteEvent moving : group.notes) {
-                    if (moving.beamCount() > 0
-                            && moving.augmentationDots() == 0
-                            && ScoreNoteTiming.advanceDurationBeats(moving) < ScoreNoteTiming.advanceDurationBeats(dotted)
-                            && independentVoiceOnset(dotted, moving, voice)) different = true;
+                    boolean lower = upperDottedSixteenth && dotted.staffStep() > moving.staffStep();
+                    boolean shorter = moving.beamCount() > 0 && moving.augmentationDots() == 0
+                            && ScoreNoteTiming.advanceDurationBeats(moving)
+                                    < ScoreNoteTiming.advanceDurationBeats(dotted);
+                    if (!(lower || shorter) || !independentVoiceOnset(dotted, moving, voice)) continue;
+                    if (lower) {
+                        lowerHeads++;
+                        if (moving.stemDirection() == -1 && moving.beamCount() == 1
+                                && moving.augmentationDots() == 0) counterEighths++;
+                    }
+                    different |= shorter;
                 }
+                counterChord |= counterEighths >= 2 && counterEighths == lowerHeads;
             }
-            if (different && ++mixed >= 2) return true;
+            if (different) mixed++;
+            if (counterChord) opposed++;
+            if (mixed >= 2 || opposed >= 2) return true;
         }
         return false;
     }

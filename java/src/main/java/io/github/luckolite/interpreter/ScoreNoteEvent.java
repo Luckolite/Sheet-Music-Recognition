@@ -686,6 +686,16 @@ public record ScoreNoteEvent(
                 0);
     }
 
+    /** The lower head sits on the bass staff, while the printed shared shaft owns its upper voice. */
+    ScoreNoteEvent withCrossedUpperDyad(ScoreNoteEvent upper) {
+        int step = clefBottomDiatonic + staffStep - upper.clefBottomDiatonic;
+        return new ScoreNoteEvent(measureIndex, upper.positionInMeasure, step, upper.staffIndex, staffCount,
+                pageY, tiedFromPrevious, augmentationDots, beamCount, writtenAccidental, unbeamedDurationBeats,
+                tupletDivisor, upper.followingRestBeats, articulations, upper.clefBottomDiatonic, false,
+                upper.leadingRestBeats, compactOpening, octaveShift, boundaryTies, tupletNormalNotes,
+                stemDirection, kind, visualSize, harmonicSemitones, openStringTouch);
+    }
+
     ScoreNoteEvent withCrossedBassDyad(ScoreNoteEvent bass) {
         int bassClef = bass.clefBottomDiatonic == CLEF_UNKNOWN ? CLEF_BASS : bass.clefBottomDiatonic;
         int step = clefBottomDiatonic + staffStep - bassClef;

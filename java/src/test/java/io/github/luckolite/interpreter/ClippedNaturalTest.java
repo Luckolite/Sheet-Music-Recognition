@@ -76,4 +76,12 @@ public class ClippedNaturalTest {
     public void absentPixelsCannotProveNatural() {
         assertEquals(ScoreNoteEvent.ACCIDENTAL_SHARP, decode(true, true, false));
     }
+
+    @Test public void cropFullyClippedByHeadIsRejected() {
+        int width = 120, height = 100;
+        byte[] gray = new byte[width * height];
+        Arrays.fill(gray, (byte) 255);
+        assertFalse(OmrScoreInterpreter.provesBoundedNaturalInk(
+                gray, width, height, 100, 50, 20, 88, 96));
+    }
 }
