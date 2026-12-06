@@ -643,8 +643,8 @@ final class ScoreDynamicsDetector {
         return ForteInkShape.matches(mask, w, 0, w - 1, 0, h - 1, Math.min(gap, w * .53f));
     }
 
-    /** An italic piano glyph immediately before opening wedge arms can be split from those arms. */
-    private static void recoverWedgeOpeningPiano(
+    /** A freestanding italic piano glyph needs an opening chord or adjacent wedge jaws. */
+    private static void recoverOpeningPiano(
             List<ScoreDynamicChange> levels, List<PrintedHairpinArrival.Level> arrivals,
             List<PlayingTechniqueDetector.Word> words, List<GrandStaffDynamics.Pair> shared,
             List<MeasureRegion> measures, List<ScoreNoteEvent> notes, byte[] prepared, byte[] original,
@@ -666,21 +666,46 @@ final class ScoreDynamicsDetector {
         if (x < left + w * .6f || x - right > gap * .52f) return;
         for (var note : notes)
             if (note.measureIndex() == at.measure && note.staffIndex() == owner.index()
-                    && note.staffCount() == owner.count() && note.positionInMeasure() < at.position
+                    && note.staffCount() == owner.count()
+                    && (at.position - note.positionInMeasure()) * (bar.right() - bar.left()) * width
+                            > owner.gap() * .22f
                     && note.kind() == ScoreNoteEvent.Kind.PITCHED
                     && (note.articulations() & NoteOrnament.GRACE) == 0) return;
         if (!clearBeforePiano(prepared, width, left, top, h, gap)
                 || !clearBeforePiano(original, width, left, top, h, gap)
                 || !italicPianoBowl(prepared, width, left, top, w, h)
-                || !italicPianoBowl(original, width, left, top, w, h)
-                || !openPrintedJaws(prepared, width, right, top, bottom, gap)
-                || !openPrintedJaws(original, width, right, top, bottom, gap)) return;
+                || !italicPianoBowl(original, width, left, top, w, h)) return;
+        if (!openingPianoChord(notes, owner, at, (bar.right() - bar.left()) * width)
+                && !(openPrintedJaws(prepared, width, right, top, bottom, gap)
+                        && openPrintedJaws(original, width, right, top, bottom, gap))) return;
         var word = new PlayingTechniqueDetector.Word("p", left / (float) width, top / (float) height,
                 (right + 1) / (float) width, (bottom + 1) / (float) height);
         if (words.stream().anyMatch(old -> Float.isFinite(level(old.text()))
                 && CompoundDynamicEvidence.overlaps(old, word))) return;
         if (addChange(levels, owner, at, at, level("p"), 0, true))
             arrivals.add(new PrintedHairpinArrival.Level(word, owner, at.measure, at.position, true));
+    }
+
+    private static boolean openingPianoChord(List<ScoreNoteEvent> notes,
+            PlayingTechniqueDetector.Staff owner, Slot at, float measureWidth) {
+        int upperStep = Integer.MIN_VALUE;
+        boolean upperChord = false, lowerQuarter = false;
+        for (var note : notes) {
+            if (note.measureIndex() != at.measure || note.staffCount() != owner.count()
+                    || Math.abs(note.positionInMeasure() - at.position) * measureWidth > owner.gap() * .22f
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || note.beamCount() != 0 || note.unbeamedDurationBeats() != 1
+                    || note.augmentationDots() != 0 || note.tupletDivisor() != 1
+                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            if (note.staffIndex() == owner.index()) {
+                if (upperStep != Integer.MIN_VALUE && upperStep != note.staffStep()) upperChord = true;
+                upperStep = note.staffStep();
+            } else if (note.staffIndex() == owner.index() + 1) {
+                lowerQuarter = true;
+            }
+        }
+        return upperChord && lowerQuarter;
     }
 
     private static boolean clearBeforePiano(byte[] gray, int width, int left, int top, int h, float gap) {
@@ -918,7 +943,7 @@ final class ScoreDynamicsDetector {
                     recoverCurvedForte(result, arrivalLevels, words, staffs, measures, notes, gray, original,
                             width, height, left, right, top, bottom, n);
                 if (paperProposals && originalRaster && w < h)
-                    recoverWedgeOpeningPiano(result, arrivalLevels, words, shared, measures, notes,
+                    recoverOpeningPiano(result, arrivalLevels, words, shared, measures, notes,
                             gray, original, width, height, left, right, top, bottom, n);
                 var owner = directionFloors.componentOwner(top, bottom);
                 if (owner == null
