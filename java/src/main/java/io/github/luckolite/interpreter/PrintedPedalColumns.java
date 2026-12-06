@@ -30,6 +30,18 @@ final class PrintedPedalColumns {
                 if (Math.abs(mark.right() - r) <= gap * .65f
                         && barline(gray, width, height, r, staff))
                     candidates.add(new PedalBracketAnchors.Hook(i + 1, 0, 0, 0));
+                else if (PrintedPedalGlyphs.isPedalRosette(gray, width,
+                        mark.left(), mark.top(), mark.right(), mark.bottom())) {
+                    float x = (mark.left() + mark.right() - 1) * .5f;
+                    float tolerance = Math.max(.000001f, Math.min(gap * .06f, 1.5f) / (r - l));
+                    for (var n : score.notes())
+                        if (n.measureIndex() == i && n.staffIndex() == staff.index()
+                                && n.staffCount() == staff.count() && !n.tiedFromPrevious()
+                                && n.kind() == ScoreNoteEvent.Kind.PITCHED
+                                && (n.articulations() & NoteOrnament.GRACE) == 0
+                                && Math.abs(l + n.positionInMeasure() * (r - l) - x) <= gap * .4f)
+                            candidates.add(new PedalBracketAnchors.Hook(i, 1, n.positionInMeasure(), tolerance));
+                }
             } else {
                 float tolerance = Math.max(.000001f, Math.min(gap * .06f, 1.5f) / (r - l));
                 for (var n : score.notes())

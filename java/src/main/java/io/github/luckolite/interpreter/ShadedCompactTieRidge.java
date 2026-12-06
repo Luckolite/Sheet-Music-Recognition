@@ -230,6 +230,57 @@ final class ShadedCompactTieRidge {
         return false;
     }
 
+    /** A complete lower bow, separated by white space from the bottom rule. */
+    static boolean detachedBelowBottomRule(byte[] gray, int width, int height,
+            int left, int right, float centerY, float gap) {
+        if (gray == null || gray.length != (long) width * height || left < 0 || right >= width
+                || right - left < gap * 1.6f || right - left > gap * 2.7f) return false;
+        int top = Math.round(centerY + gap * 1.19f);
+        int bottom = Math.round(centerY + gap * 2.1f);
+        int rule = Math.round(centerY + gap * .95f);
+        if (rule < 3 || bottom + 2 >= height) return false;
+        int span = right - left + 1, ruleColumns = 0, missed = 0, hole = 0;
+        float previous = Float.NaN;
+        float[] heightSum = new float[3];
+        int[] hits = new int[3];
+        for (int i = 0; i < span; i++) {
+            int x = left + i;
+            int paperAbove = gray[(top - 1) * width + x] & 255;
+            int paperBelow = gray[(bottom + 2) * width + x] & 255;
+            int paper = Math.max(paperAbove, paperBelow);
+            int darkest = 255;
+            for (int y = rule - 2; y <= rule + 2; y++)
+                darkest = Math.min(darkest, gray[y * width + x] & 255);
+            if (darkest + 30 <= paperAbove) ruleColumns++;
+            int ink = 0, mass = 0, moment = 0;
+            for (int y = top; y <= bottom; y++) {
+                int weight = Math.max(0, paper - (gray[y * width + x] & 255) - 24);
+                if (weight == 0) continue;
+                ink++;
+                mass += weight;
+                moment += y * weight;
+            }
+            if (mass == 0 || ink > gap * .36f) {
+                missed++;
+                if (++hole > Math.max(2, gap * .10f)) return false;
+                continue;
+            }
+            float center = moment / (float) mass;
+            if (Float.isFinite(previous) && Math.abs(center - previous) > (hole + 1) * gap * .12f)
+                return false;
+            hole = 0;
+            previous = center;
+            int third = i * 3 / span;
+            heightSum[third] += center;
+            hits[third]++;
+        }
+        if (ruleColumns < span * .86f || missed > span * .12f
+                || hits[0] == 0 || hits[1] == 0 || hits[2] == 0) return false;
+        float middle = heightSum[1] / hits[1];
+        return middle - heightSum[0] / hits[0] >= gap * .058f
+                && middle - heightSum[2] / hits[2] >= gap * .058f;
+    }
+
     private static float mean(float[] values, int start, int end) {
         float sum = 0;
         for (int i = start; i < end; i++) sum += values[i];

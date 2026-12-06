@@ -304,7 +304,122 @@ final class PrintedPedalGlyphs {
             if (match.kind() > 0 && match.score() >= minimumScore)
                 marks.add(new Mark(match.kind(), l, t, r, b, match.score()));
         }
+        if (minimumScore >= .60f) recoverSeparatedPedalGlyphs(gray, width, gap, parts, marks, components);
         return List.copyOf(marks);
+    }
+
+    /** Ornate pedal starts have two upper curls and a separately printed terminal period. */
+    private void recoverSeparatedPedalGlyphs(byte[] gray, int width, float gap,
+            List<Part> parts, List<Mark> marks, PrintedInkComponents components) {
+        int remaining = 64;
+        for (var body : parts) {
+            int h = body.b - body.t, w = body.r - body.l;
+            if (h >= gap * 1.55f && h <= gap * 2.55f && w >= h * .78f && w <= h * 1.18f
+                    && isPedalRosette(gray, width, body.l, body.t, body.r, body.b)) {
+                var match = templates.templateMatch(gray, width,
+                        new PortableNoteOrnaments.Bounds(body.l, body.t, body.r, body.b));
+                if (match.kind() == 2 && match.score() >= .44f && match.margin() >= .27f)
+                    retainSeparatedGlyph(marks, new Mark(2, body.l, body.t, body.r, body.b, match.score()));
+                continue;
+            }
+            if (h < gap * 1.65f || h > gap * 2.45f || w < h * 1.42f || w > h * 1.88f
+                    || body.ink < w * h * .31f || body.ink > w * h * .64f) continue;
+            if (--remaining < 0) return;
+            Part period = null;
+            for (var part : parts) {
+                int pw = part.r - part.l, ph = part.b - part.t;
+                if (part.l < body.r || part.l - body.r > gap * .22f
+                        || Math.abs(part.b - body.b) > h * .12f
+                        || pw < gap * .21f || ph < gap * .21f || pw > gap * .47f || ph > gap * .47f
+                        || Math.abs(pw - ph) > gap * .16f || part.ink < pw * ph * .52f) continue;
+                if (period != null) {
+                    period = null;
+                    break;
+                }
+                period = part;
+            }
+            if (period == null || !hasOrnatePedalCurls(gray, width, body, components)) continue;
+            var match = templates.templateMatch(gray, width,
+                    new PortableNoteOrnaments.Bounds(body.l, body.t, period.r, Math.max(body.b, period.b)));
+            if (match.kind() != 1 || match.score() < .36f || match.margin() < .24f) continue;
+            retainSeparatedGlyph(marks, new Mark(1, body.l, body.t, period.r,
+                    Math.max(body.b, period.b), match.score()));
+        }
+    }
+
+    private static void retainSeparatedGlyph(List<Mark> marks, Mark candidate) {
+        if (marks.stream().noneMatch(mark -> mark.kind() == candidate.kind()
+                && mark.left() < candidate.right() && mark.right() > candidate.left()
+                && mark.top() < candidate.bottom() && mark.bottom() > candidate.top()))
+            marks.add(candidate);
+    }
+
+    /** The release flower has eight separated petals around a compact center. */
+    static boolean isPedalRosette(byte[] gray, int width, int left, int top, int right, int bottom) {
+        float size = Math.min(right - left, bottom - top);
+        if (size < 12 || Math.abs((right - left) - (bottom - top)) > size * .19f) return false;
+        float cx = (left + right - 1) * .5f, cy = (top + bottom - 1) * .5f;
+        boolean[] dark = new boolean[RosetteRays.COUNT];
+        int coverage = 0;
+        for (int i = 0; i < dark.length; i++) {
+            int hits = 0;
+            for (int offset = -1; offset <= 1; offset++) {
+                float radius = size * (.32f + offset * .02f);
+                int x = Math.round(cx + RosetteRays.X[i] * radius);
+                int y = Math.round(cy + RosetteRays.Y[i] * radius);
+                if ((gray[y * width + x] & 255) < 151) hits++;
+            }
+            if (hits >= 2) {
+                dark[i] = true;
+                coverage++;
+            }
+        }
+        int petals = 0, first = -1, prior = -1;
+        for (int i = 0; i < dark.length; i++) {
+            if (!dark[i] || dark[(i + dark.length - 1) % dark.length]) continue;
+            if (first < 0) first = i;
+            if (prior >= 0 && (i - prior < 8 || i - prior > 16)) return false;
+            prior = i;
+            petals++;
+        }
+        return petals == 8 && first + dark.length - prior >= 8 && first + dark.length - prior <= 16
+                && coverage >= 37 && coverage <= 78;
+    }
+
+    private static final class RosetteRays {
+        static final int COUNT = 96;
+        static final float[] X = new float[COUNT], Y = new float[COUNT];
+
+        static {
+            for (int i = 0; i < COUNT; i++) {
+                double angle = 2 * Math.PI * i / COUNT;
+                X[i] = (float) Math.cos(angle);
+                Y[i] = (float) Math.sin(angle);
+            }
+        }
+    }
+
+    private static boolean hasOrnatePedalCurls(byte[] gray, int width, Part body,
+            PrintedInkComponents components) {
+        int w = (int) ((body.r - body.l) * .43f);
+        int h = (int) ((body.b - body.t) * .39f);
+        byte[] paper = new byte[w * h];
+        for (int threshold : new int[] {165, 145, 125}) {
+            for (int y = 0; y < h; y++)
+                for (int x = 0; x < w; x++)
+                    paper[y * w + x] = (byte) ((gray[(body.t + y) * width + body.l + x] & 255) >= threshold
+                            ? 0 : 255);
+            var curl = new int[2];
+            boolean complete = components.scan(paper, w, 0, 0, w, h, 145, (l, t, r, b, ink) -> {
+                if (l == 0 || r == w || t == 0 || b == h || ink < 7 || ink > h * w * .22f) return true;
+                float center = (l + r) * .5f / w;
+                if (center >= .20f && center <= .43f) curl[0]++;
+                if (center >= .50f && center <= .80f) curl[1]++;
+                return true;
+            });
+            if (complete && curl[0] == 1 && curl[1] == 1) return true;
+        }
+        return false;
     }
 
     /** A bounded, already shape-supported faded symbol may recover local paper/ink contrast. */

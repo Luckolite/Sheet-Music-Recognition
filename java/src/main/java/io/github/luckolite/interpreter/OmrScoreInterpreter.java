@@ -57749,6 +57749,9 @@ final class OmrScoreInterpreter {
                     && currentIndex + 1 < result.size())
                 tied = hasDisplacedLowerChordTie(labels, gray, width, height,
                         result.get(previousIndex), current, result.get(previousIndex + 1), result.get(currentIndex + 1));
+            if (!tied && previousIndex >= 0)
+                tied = hasDetachedLowestChordTie(
+                        guideGray, annotationGray, width, height, result, previousIndex, currentIndex);
             if (tied && previousIndex >= 0) {
                 var previous = result.get(previousIndex);
                 float gap = (previous.staffGap + current.staffGap) * .5f;
@@ -58049,6 +58052,41 @@ final class OmrScoreInterpreter {
     }
 
     /** Reuses the complete curve proof after independently corroborated rule contrast removal. */
+    private static boolean hasDetachedLowestChordTie(
+            byte[] gray, byte[] raw, int width, int height, List<DetectedNote> notes,
+            int beforeIndex, int afterIndex) {
+        var before = notes.get(beforeIndex);
+        var after = notes.get(afterIndex);
+        if (raw == null || raw == gray
+                || before.event.measureIndex() != after.event.measureIndex()
+                || before.event.staffStep() != 2 || after.event.staffStep() != 2) return false;
+        float gap = (before.staffGap + after.staffGap) * .5f;
+        float span = after.head.centerX - before.head.centerX;
+        if (gap < 8 || span < gap * 2.8f || span > gap * 3.65f
+                || Math.abs(after.head.centerY - before.head.centerY) > gap * .12f) return false;
+        // The second arc must have a separate, already tied upper chord member.
+        boolean upperTie = false;
+        for (int i = afterIndex - 1; i > beforeIndex; i--) {
+            var upper = notes.get(i);
+            if (after.head.centerX - upper.head.centerX > gap * .3f) break;
+            if (upper.event.tiedFromPrevious()
+                    && upper.event.staffIndex() == after.event.staffIndex()
+                    && upper.event.staffStep() > after.event.staffStep() + 3
+                    && samePrintedOnset(upper, after)) {
+                upperTie = true;
+                break;
+            }
+        }
+        if (!upperTie) return false;
+        int left = Math.max(before.head.maxX - Math.round(gap * .15f),
+                Math.round(before.head.centerX + gap * .34f));
+        int right = Math.min(after.head.minX - Math.round(gap * .18f),
+                Math.round(after.head.centerX - gap * .55f));
+        float center = (before.head.centerY + after.head.centerY) * .5f;
+        return ShadedCompactTieRidge.detachedBelowBottomRule(gray, width, height, left, right, center, gap)
+                && ShadedCompactTieRidge.detachedBelowBottomRule(raw, width, height, left, right, center, gap);
+    }
+
     /** A displaced down-stem second can cap a low bow just above the upper staff rule. */
     private static boolean hasDisplacedLowerChordTie(
             byte[] labels, byte[] gray, int width, int height,
