@@ -1523,6 +1523,14 @@ final class ScoreDynamicsDetector {
                     && old.endMeasureIndex() + old.endPosition() > from.measure + from.position)) continue;
             addChange(scoped, owner, from, to, 0, shape.direction(), common);
         }
+        if (paperProposals) {
+            var terminal = terminalDiminuendos(shared, measures, notes, ownershipGray, original, width, height);
+            if (!terminal.isEmpty()) {
+                var combined = new ArrayList<>(flatClosingShapes);
+                combined.addAll(terminal);
+                flatClosingShapes = combined;
+            }
+        }
         for (var shape : flatClosingShapes) {
             boolean common = shared.stream().anyMatch(pair -> pair.upper().equals(shape.owner()));
             boolean occupied = scoped.stream().anyMatch(old -> old.direction() == -1
@@ -1756,6 +1764,51 @@ final class ScoreDynamicsDetector {
         }
         return result;
     }
+
+    private static List<FlatClosing> terminalDiminuendos(List<GrandStaffDynamics.Pair> shared,
+            List<MeasureRegion> bars, List<ScoreNoteEvent> notes,
+            byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original
+                || prepared.length != (long) width * height || original.length != prepared.length)
+            return List.of();
+        var result = new ArrayList<FlatClosing>();
+        for (var pair : shared) {
+            var upper = pair.upper();
+            var lower = pair.lower();
+            float gap = upper.gap();
+            if (upper.index() != 0 || upper.count() != 2 || gap < 12 || gap > 25
+                    || lower.top() - upper.bottom() < gap * 8 || lower.top() - upper.bottom() > gap * 12)
+                continue;
+            int index = -1;
+            for (int i = 0; i < bars.size(); i++) {
+                var bar = bars.get(i);
+                if (bar.top() * height <= (upper.top() + upper.bottom()) * .5f
+                        && bar.bottom() * height >= (lower.top() + lower.bottom()) * .5f
+                        && (index < 0 || bar.right() > bars.get(index).right())) index = i;
+            }
+            if (index < 0) continue;
+            var bar = bars.get(index);
+            float left = bar.left() * width, span = (bar.right() - bar.left()) * width;
+            if (span < gap * 14 || span > gap * 27) continue;
+            float first = 1, last = 0;
+            int attacks = 0;
+            for (var note : notes) {
+                if (note.measureIndex() != index || note.staffIndex() != upper.index()
+                        || note.staffCount() != upper.count() || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+                first = Math.min(first, note.positionInMeasure());
+                last = Math.max(last, note.positionInMeasure());
+                attacks++;
+            }
+            if (attacks < 5 || first > .20f || last < .86f
+                    || !ShadedHairpinFragments.provesTerminalDiminuendo(prepared, original, width, height,
+                            upper, lower, Math.round(left + first * span), Math.round(left + last * span),
+                            Math.round(bar.right() * width))) continue;
+            result.add(new FlatClosing(new Slot(index, first), new Slot(index, 1), upper));
+        }
+        return result;
+    }
+
 
     private static boolean closingQuarterHead(ScoreNoteEvent note, int measure) {
         return note.measureIndex() == measure && note.staffIndex() == 0 && note.staffCount() == 2

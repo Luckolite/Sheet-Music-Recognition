@@ -2277,7 +2277,11 @@ final class OmrScoreInterpreter {
                     ? expandedTrebleLedgerDyad(gray, annotationGray, width, height, head, physicalStaff, staff, heads)
                     : 0;
             int paleOpeningUpperStep = 0;
+            boolean pairedLowerLedgerSpace = !unpitched && physicalStaff != null
+                    && pairedDownstemFirstLedgerSpace(labels, gray, annotationGray, width, height,
+                            head, physicalStaff, staff, heads, measures);
             if (crossedFlaggedStem == 0
+                    && !pairedLowerLedgerSpace
                     && !paleBassFlag
                     && pairedUpperLedgerStep == 0
                     && gray != null
@@ -2448,6 +2452,7 @@ final class OmrScoreInterpreter {
                     : longLedgerTie != null ? -7 : highBass != null ? highBass.step()
                     : bassSpaceHead || fadedLedgerBeamPeer != null || ledgerQuarter != null ? 13
                     : sharedUpperLedger != null ? -4
+                    : pairedLowerLedgerSpace ? -3
                     : pairedUpperLedgerStep != 0 ? pairedUpperLedgerStep
                     : openingLedgerStep != 0 ? openingLedgerStep
                     : paleOpeningUpperStep != 0 ? paleOpeningUpperStep
@@ -5207,6 +5212,8 @@ final class OmrScoreInterpreter {
                 rests.addAll(recovered);
             }
         }
+        voicedNotes = restoreOpposedBassQuarterChords(voicedNotes, clockFinalHeads, rawHeadComponents,
+                rests, measures, gray, annotationGray, width, height);
         var capturedAnalysis =
                 new Analysis(
                         voicedNotes,
@@ -21512,6 +21519,102 @@ final class OmrScoreInterpreter {
                 && pairedLowerLedgerSpace(gray, raw, width, height, head, bottom, gap, 1)
                 && !hasOuterLowerLedgerWing(gray, raw, width, height, head, gap)
                 && !hasOuterLowerLedgerWing(raw, gray, width, height, head, gap);
+    }
+
+    /** Two full downstem heads repeat the space below independently printed first ledgers. */
+    private static boolean pairedDownstemFirstLedgerSpace(byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component head, Staff physical, Staff owner, List<Component> heads, List<MeasureRegion> measures) {
+        float gap = physical.gap;
+        float depth = (head.centerY - physical.bottom) / gap;
+        if (owner.count != 2 || owner.index != 0 || gap < 12 || gap > 24
+                || depth < 1.78f || depth > 2.35f || !sameRaster(gray, raw) || gray == raw) return false;
+        DownstemLedgerSpace own = downstemFirstLedgerProof(gray, raw, width, height, head, physical.bottom, gap);
+        if (own == null) return false;
+        int measure = containingMeasureForStaff(measures, head.centerX / width, head.centerY / height, owner, height);
+        if (measure < 0) return false;
+        for (var peer : heads) {
+            float separation = Math.abs(peer.centerX - head.centerX) / gap;
+            if (separation < 2.7f || separation > 5.25f
+                    || Math.abs(peer.centerY - head.centerY) > .22f * gap
+                    || containingMeasureForStaff(measures, peer.centerX / width, peer.centerY / height, owner, height)
+                            != measure) continue;
+            float[] peerFrame = localStaffPitch(labels, gray, width, height, owner, peer);
+            DownstemLedgerSpace other = downstemFirstLedgerProof(gray, raw, width, height, peer,
+                    peerFrame[0], peerFrame[1]);
+            if (other != null && Math.abs(own.staffRow - other.staffRow) < .22f * gap
+                    && Math.abs(own.ledgerRow - other.ledgerRow) < .22f * gap) return true;
+        }
+        return false;
+    }
+
+    private static DownstemLedgerSpace downstemFirstLedgerProof(byte[] gray, byte[] raw, int width, int height,
+            Component head, float bottom, float gap) {
+        var a = downstemFirstLedgerProof(gray, width, height, head, bottom, gap);
+        var b = downstemFirstLedgerProof(raw, width, height, head, bottom, gap);
+        boolean outer = hasOuterLowerLedgerWing(gray, raw, width, height, head, gap)
+                || hasOuterLowerLedgerWing(raw, gray, width, height, head, gap);
+        return a != null && b != null && Math.abs(a.staffRow - b.staffRow) <= .12f * gap
+                && Math.abs(a.ledgerRow - b.ledgerRow) <= .12f * gap && Math.abs(a.shaftX - b.shaftX) <= .17f * gap
+                && !outer ? a : null;
+    }
+
+    private static DownstemLedgerSpace downstemFirstLedgerProof(byte[] ink, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!printedFilledOval(ink, width, head, gap)) return null;
+        int x = Math.round(head.centerX);
+        float rule = printedLedgerLine(ink, width, height, head, bottom, gap, false);
+        if (!Float.isFinite(rule) || !locallyInterruptedStaffRule(ink, width, height, x, Math.round(rule), gap))
+            return null;
+        float ledger = printedLedgerLine(ink, width, height, head, rule + 1.17f * gap, gap, true);
+        if (!(ledger - rule >= .99f * gap && ledger - rule <= 1.32f * gap
+                && ledger < head.minY && head.centerY - ledger >= .62f * gap && head.centerY - ledger <= 1.02f * gap
+                && shortLedgerRule(ink, width, Math.round(ledger), head, gap))) return null;
+        int stem = firstLedgerDownstem(ink, width, height, head, gap);
+        return stem < 0 ? null : new DownstemLedgerSpace(rule, ledger, stem);
+    }
+
+    private record DownstemLedgerSpace(float staffRow, float ledgerRow, int shaftX) {}
+
+    /** A crossing chord can interrupt the long rule between its near and far witnesses. */
+    private static boolean locallyInterruptedStaffRule(byte[] ink, int width, int height,
+            int center, int y, float gap) {
+        int reach = Math.round(3.55f * gap), radius = Math.round(.11f * gap);
+        if (center < reach || center + reach >= width || y < radius || y + radius >= height)
+            return false;
+        for (int side : new int[] {-1, 1}) {
+            for (float start : new float[] {.90f, 2.70f}) {
+                int first = Math.round(start * gap);
+                int last = Math.round((start < 1 ? 1.23f : 3.55f) * gap);
+                int hits = 0;
+                for (int offset = first; offset <= last; offset++) {
+                    int x = center + side * offset;
+                    if (grayInk(ink, width, x, x, y - radius, y + radius, 180) > 0) hits++;
+                }
+                if (hits < .8f * (last - first + 1)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static int firstLedgerDownstem(byte[] ink, int width, int height, Component head, float gap) {
+        int y = Math.round(head.centerY), search = Math.round(.17f * gap), flank = Math.round(.28f * gap);
+        int limit = rawStemRows(height, y, 1, Math.round(3.7f * gap));
+        int bestEnd = y, axis = -1;
+        for (int x = head.minX - search; x <= head.minX + search; x++) {
+            if (x < flank || x + flank >= width || (ink[y * width + x] & 255) >= 170) continue;
+            int end = rawStemEnd(ink, width, x, y, 1, limit, Math.round(.46f * gap), 200);
+            if (end - y < 1.8f * gap || end - y > 3.4f * gap || end <= bestEnd) continue;
+            int first = end - Math.round(.95f * gap), last = end - Math.round(.22f * gap), hits = 0;
+            for (int row = first; row <= last; row++) {
+                int at = row * width + x, value = ink[at] & 255;
+                if (value < 195 && (ink[at - flank] & 255) >= value + 22
+                        && (ink[at + flank] & 255) >= value + 22) hits++;
+            }
+            if (hits < .80f * (last - first + 1)) continue;
+            bestEnd = end;
+            axis = x;
+        }
+        return axis;
     }
 
     /** A stretched first-ledger space can be mistaken for an absent second ledger. */
@@ -61405,6 +61508,139 @@ final class OmrScoreInterpreter {
         return core < 221 && paper - core >= contrast;
     }
 
+
+
+    /** Opposed shafts can place two printed bass quarter chords entirely beside the treble staff. */
+    private static List<ScoreNoteEvent> restoreOpposedBassQuarterChords(
+            List<ScoreNoteEvent> notes, List<Component> heads, List<Component> physicalHeads,
+            List<ScoreRestEvent> rests, List<MeasureRegion> bars,
+            byte[] prepared, byte[] original, int width, int height) {
+        if (notes.size() != heads.size() || original == prepared || !sameRaster(prepared, original)) return notes;
+        List<ScoreNoteEvent> repaired = null;
+        for (int measure = 0; measure < bars.size(); measure++) {
+            int index = measure;
+            var closing = rests.stream().filter(rest -> rest.measureIndex() == index).toList();
+            if (closing.size() != 2) continue;
+            var upper = closing.get(0);
+            var lower = closing.get(1);
+            if (upper.staffIndex() == 1) {
+                var swap = upper;
+                upper = lower;
+                lower = swap;
+            }
+            if (!closingQuarterOnStaff(upper, 0) || !closingQuarterOnStaff(lower, 1)) continue;
+            var bar = bars.get(measure);
+            int restX = restGlyphX(lower, bar, width);
+            float gap = (upper.pageHeight() + lower.pageHeight()) * height / 6f;
+            if (gap < 12 || gap > 25 || Math.abs(restGlyphX(upper, bar, width) - restX) > gap * .35f)
+                continue;
+            var left = new ArrayList<Integer>(5);
+            var right = new ArrayList<Integer>(5);
+            float split = (lower.positionInMeasure() + .05f) * .5f;
+            boolean eligible = true;
+            for (int i = 0; i < notes.size(); i++) {
+                var note = notes.get(i);
+                if (note.measureIndex() != measure) continue;
+                if (note.staffCount() != 2 || note.staffIndex() != 0
+                        || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                        || note.clefBottomDiatonic() != ScoreNoteEvent.CLEF_TREBLE
+                        || note.tupletDivisor() != 1 || note.boundaryTies() != 0 || note.tiedFromPrevious()
+                        || note.positionInMeasure() >= lower.positionInMeasure()) {
+                    eligible = false;
+                    break;
+                }
+                (note.positionInMeasure() < split ? left : right).add(i);
+            }
+            if (!eligible || !notes.stream().anyMatch(n -> n.staffIndex() == 1
+                    && n.clefBottomDiatonic() == ScoreNoteEvent.CLEF_BASS
+                    && Math.abs(n.measureIndex() - index) == 1)) continue;
+            var a = opposedQuarterChordOwners(notes, heads, physicalHeads, left, gap, prepared, original, width, height);
+            var b = opposedQuarterChordOwners(notes, heads, physicalHeads, right, gap, prepared, original, width, height);
+            if (a.isEmpty() || b.isEmpty() || a.size() + b.size() < 3) continue;
+            float firstX = heads.get(a.get(0)).centerX, secondX = heads.get(b.get(0)).centerX;
+            if (secondX - firstX < gap * 2.3f || secondX - firstX > gap * 6
+                    || restX - secondX < gap * 2.2f || restX - secondX > gap * 5.8f) continue;
+            if (repaired == null) repaired = new ArrayList<>(notes);
+            for (int i : a) repaired.set(i, notes.get(i).withCrossedBassQuarter()
+                    .withBeamDotsAndStem(0, 0, -1, 1).withFollowingRest(0));
+            for (int i : b) repaired.set(i, notes.get(i).withCrossedBassQuarter()
+                    .withBeamDotsAndStem(0, 0, -1, 1).withFollowingRest(1));
+        }
+        return repaired == null ? notes : repaired;
+    }
+
+    private static boolean closingQuarterOnStaff(ScoreRestEvent rest, int staff) {
+        return rest.staffCount() == 2 && rest.staffIndex() == staff
+                && rest.kind() == ScoreRestEvent.Kind.LITERAL
+                && rest.durationBeats() == 1 && rest.positionInMeasure() >= .65f;
+    }
+
+    private static List<Integer> opposedQuarterChordOwners(List<ScoreNoteEvent> notes, List<Component> heads,
+            List<Component> physical, List<Integer> group, float gap,
+            byte[] prepared, byte[] original, int width, int height) {
+        if (group.size() < 4 || group.size() > 5) return List.of();
+        group.sort(Comparator.comparingDouble(i -> heads.get(i).centerY));
+        var top = heads.get(group.get(0));
+        for (int i : group)
+            if (Math.abs(heads.get(i).centerX - top.centerX) > gap * .43f) return List.of();
+        for (int i = 0; i < 3; i++) {
+            var n = notes.get(group.get(i));
+            if (n.staffStep() < 4 || n.beamCount() != 0 || n.augmentationDots() != 0
+                    || n.unbeamedDurationBeats() != 1 || n.stemDirection() != 1) return List.of();
+        }
+        int qIndex = group.get(3);
+        var q = notes.get(qIndex);
+        var high = heads.get(qIndex);
+        if (q.staffStep() < 0 || q.staffStep() > 3 || q.stemDirection() > 0
+                || q.augmentationDots() != 0 || q.beamCount() > 1
+                || q.beamCount() == 0 && q.unbeamedDurationBeats() != 1) return List.of();
+        boolean recognizedLow = group.size() == 5;
+        if (recognizedLow && notes.get(group.get(4)).staffStep() > -2) return List.of();
+        var low = recognizedLow ? heads.get(group.get(4)) : physical.stream()
+                .filter(h -> Math.abs(h.centerX - high.centerX) <= gap * .36f
+                        && h.centerY - high.centerY >= gap * 2.35f && h.centerY - high.centerY <= gap * 3.35f)
+                .min(Comparator.comparingDouble(h -> Math.abs(h.centerX - high.centerX))).orElse(null);
+        if (low == null || low.centerY - high.centerY < gap * 2.35f || low.centerY - high.centerY > gap * 3.35f
+                || !FilledSparseBeamHead.completeInterior(prepared, width, height, low.centerX, low.centerY, gap)
+                || !FilledSparseBeamHead.completeInterior(original, width, height, low.centerX, low.centerY, gap)
+                || !separateOpposedQuarterShafts(prepared, original, width, height, top, high, low, gap))
+            return List.of();
+        return recognizedLow ? List.of(qIndex, group.get(4)) : List.of(qIndex);
+    }
+
+    private static boolean separateOpposedQuarterShafts(byte[] prepared, byte[] original, int width, int height,
+            Component top, Component high, Component low, float gap) {
+        int topX = Math.round(top.centerX), highX = Math.round(high.centerX), lowX = Math.round(low.centerX);
+        int near = Math.round(gap * .34f), far = Math.round(gap * .74f), flank = Math.round(gap * .27f);
+        int upStart = Math.round(top.centerY - gap * 2.08f), upEnd = Math.round(top.centerY - gap * .71f);
+        int middleStart = Math.round(high.centerY + gap * .62f), middleEnd = low.minY - Math.round(gap * .39f);
+        int downStart = low.maxY + Math.round(gap * .27f), downEnd = low.maxY + Math.round(gap * 1.74f);
+        if (Math.min(lowX, highX) - far - flank < 0 || topX + far + flank >= width
+                || upStart < 0 || downEnd + 2 >= height || middleEnd - middleStart < gap * .52f) return false;
+        if (!pairedOpeningShaft(prepared, original, width, topX + near, topX + far,
+                        upStart, upEnd, flank, true, .72f)
+                || !pairedOpeningShaft(prepared, original, width, highX - far, highX - near,
+                        middleStart, middleEnd, flank, true, .78f)) return false;
+        for (int x = lowX - far; x <= lowX - near; x++) {
+            if (pairedOpeningShaft(prepared, original, width, x, x, downStart, downEnd, flank, true, .80f)
+                    && clearQuarterShaftFoot(prepared, original, width, x, downEnd, gap)) return true;
+        }
+        return false;
+    }
+
+    private static boolean clearQuarterShaftFoot(byte[] prepared, byte[] original, int width, int x, int end, float gap) {
+        int near = Math.round(gap * .27f), far = Math.round(gap * .92f);
+        if (x - far < 0 || x + far >= width) return false;
+        int occupied = 0;
+        for (int y = end - Math.round(gap * .54f); y <= end + 2; y++)
+            for (int dx = -far; dx <= far; dx++) {
+                if (Math.abs(dx) < near) continue;
+                int at = y * width + x + dx;
+                if ((prepared[at] & 255) < 177 && (original[at] & 255) < 177) occupied++;
+            }
+        return occupied <= gap * .8f;
+    }
 
     private static boolean provedBassTailAlias(Component head, ScoreNoteEvent note,
             CrossStaffBeamDetector.AlignedBassTail optical, List<SixteenthRestDetector.Staff> staffs,

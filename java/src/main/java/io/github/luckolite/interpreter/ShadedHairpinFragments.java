@@ -329,6 +329,103 @@ final class ShadedHairpinFragments {
         return false;
     }
 
+    /** Long closing wedges may reach the last attack despite broken ink in both arms. */
+    static boolean provesTerminalDiminuendo(byte[] prepared, byte[] original, int width, int height,
+            PlayingTechniqueDetector.Staff upper, PlayingTechniqueDetector.Staff lower,
+            int openingAttack, int closingAttack, int divider) {
+        float gap = upper.gap();
+        int first = openingAttack + Math.round(gap * .35f);
+        int last = closingAttack + Math.round(gap * .12f);
+        if (first < 0 || divider < last || divider + gap >= width
+                || divider - last > gap * 1.45f || last - first < gap * 13 || last - first > gap * 24)
+            return false;
+        if (!heavyDivider(prepared, width, divider, upper, lower, 80)
+                || !heavyDivider(original, width, divider, upper, lower, 145)) return false;
+        int firstRow = Math.round(Math.max(upper.bottom() + gap * 3.7f, lower.top() - 5.8f * gap));
+        int lastRow = Math.round(lower.top() - gap * 3.8f);
+        int flank = Math.round(gap * .51f), radius = Math.round(gap * .17f);
+        int minOpening = Math.round(gap * 1.25f), maxOpening = Math.round(gap * 1.73f);
+        int maxDrift = Math.round(gap * .59f);
+        if (firstRow - flank < 0 || lastRow + maxOpening + maxDrift + flank >= height) return false;
+        for (int y = firstRow; y <= lastRow; y++) {
+            if (!terminalArm(prepared, width, first, y, flank, radius, gap)
+                    || !terminalArm(original, width, first, y, flank, radius, gap)) continue;
+            for (int opening = minOpening; opening <= maxOpening; opening++) {
+                if (!terminalArm(prepared, width, first, y + opening, flank, radius, gap)
+                        || !terminalArm(original, width, first, y + opening, flank, radius, gap)) continue;
+                for (int end = y - maxDrift; end <= y + maxDrift; end++) {
+                    if (!terminalArm(prepared, width, last, end, flank, radius, gap)
+                            || !terminalArm(original, width, last, end, flank, radius, gap)
+                            || !terminalAperture(original, width, first, last, y, y + opening, end, gap, true)
+                            || !terminalAperture(prepared, width, first, last, y, y + opening, end, gap, false))
+                        continue;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private static boolean terminalArm(byte[] gray, int width, int x, int y, int flank, int radius, float gap) {
+        int paper = flatPaper(gray, width, x, y, y, flank);
+        return paper >= 153 && thinInk(gray, width, x, y, paper, radius, flank, gap);
+    }
+
+    private static boolean terminalAperture(byte[] gray, int width, int first, int last,
+            int top, int bottom, int tip, float gap, boolean raw) {
+        int radius = Math.round(gap * .17f), flank = Math.round(gap * .51f);
+        int count = 0, upper = 0, lower = 0, brokenUpper = 0, brokenLower = 0, visible = 0, clear = 0;
+        int openAtStart = 0, closedAtEnd = 0;
+        int openingLength = Math.round(gap * .7f);
+        for (int x = first; x <= last; x += 2) {
+            float p = (x - first) / (float) (last - first);
+            int a = Math.round(top + (tip - top) * p), b = Math.round(bottom + (tip - bottom) * p);
+            boolean u = terminalArm(gray, width, x, a, flank, radius, gap);
+            boolean l = terminalArm(gray, width, x, b, flank, radius, gap);
+            count++;
+            if (u) upper++;
+            if (l) lower++;
+            brokenUpper = u ? 0 : brokenUpper + 2;
+            brokenLower = l ? 0 : brokenLower + 2;
+            if (Math.max(brokenUpper, brokenLower) > gap * (raw ? 1.75f : 3.15f)) return false;
+            if (b - a >= gap * .58f) {
+                visible++;
+                int paper = flatPaper(gray, width, x, a, b, flank);
+                if ((gray[((a + b) / 2) * width + x] & 255) >= paper - 18) clear++;
+            }
+            if (u && l && x - first <= openingLength) openAtStart++;
+            if (u && l && last - x <= openingLength) closedAtEnd++;
+        }
+        return openAtStart * 2 >= openingLength * .8f && closedAtEnd * 2 >= openingLength * .8f
+                && Math.min(upper, lower) >= count * (raw ? .80f : .715f)
+                && visible >= count * .54f && clear >= visible * .83f;
+    }
+
+    private static boolean heavyDivider(byte[] gray, int width, int divider,
+            PlayingTechniqueDetector.Staff upper, PlayingTechniqueDetector.Staff lower, int threshold) {
+        float gap = upper.gap();
+        int radius = Math.round(gap);
+        int first = Math.round(upper.bottom() + gap), last = Math.round(lower.top() - gap);
+        if (last <= first) return false;
+        int hits = 0;
+        for (int i = 0; i < 7; i++) {
+            int offset = (first + i * (last - first) / 6) * width;
+            int x = Math.max(0, divider - radius), bound = Math.min(width - 1, divider + radius);
+            while (x < bound && (gray[offset + x] & 255) >= threshold) x++;
+            int a = x;
+            while (x < bound && (gray[offset + x] & 255) < threshold) x++;
+            int b = x;
+            while (x < bound && (gray[offset + x] & 255) >= threshold) x++;
+            int c = x;
+            while (x < bound && (gray[offset + x] & 255) < threshold) x++;
+            if (b > a && b - a <= gap * .34f && c - b >= gap * .10f && c - b <= gap * .55f
+                    && x - c >= gap * .37f) hits++;
+        }
+        return hits >= 5;
+    }
+
+
+
     private static int flatPaper(byte[] gray, int width, int x, int top, int bottom, int flank) {
         return Math.max(gray[(top - flank) * width + x] & 255, gray[(bottom + flank) * width + x] & 255);
     }
