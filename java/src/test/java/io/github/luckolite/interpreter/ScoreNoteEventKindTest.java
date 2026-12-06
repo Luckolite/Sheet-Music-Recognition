@@ -161,6 +161,7 @@ public class ScoreNoteEventKindTest {
         assertCopy(source, source.withStaffStep(source.staffStep() + 1), Map.of("staffStep", source.staffStep() + 1));
         assertCopy(source, source.withBeamAndStem(3, -1), Map.of("beamCount", 3, "stemDirection", -1));
         assertCrossedBassCopy(source);
+        assertCrossedUpperCopy(source.withCrossStaffBeam());
         assertRhythmCopies(source);
         var touch = new ScoreNoteEvent.OpenStringTouch(4, .5f, 0);
         assertCopy(pitched, pitched.withHarmonicSemitones(24), Map.of("harmonicSemitones", 24));
@@ -183,6 +184,7 @@ public class ScoreNoteEventKindTest {
                         "withBeamAndStem",
                         "withBeamDotsAndStem",
                         "withCrossedBassDyad",
+                        "withCrossedUpperDyad",
                         "withTupletRatio",
                         "withBoundaryTies",
                         "withOctaveShift",
@@ -228,6 +230,7 @@ public class ScoreNoteEventKindTest {
                 source.withArticulations(NoteArticulation.TENUTO),
                 Map.of("articulations", NoteArticulation.TENUTO));
         assertCrossedBassCopy(source.withCrossStaffBeam());
+        assertCrossedUpperCopy(source.withCrossStaffBeam());
         assertRhythmCopies(source);
     }
 
@@ -291,11 +294,15 @@ public class ScoreNoteEventKindTest {
     }
 
     private static ScoreNoteEvent unpitched() {
+        return unpitched(1);
+    }
+
+    private static ScoreNoteEvent unpitched(int staff) {
         return new ScoreNoteEvent(
                 3,
                 .61f,
                 8,
-                1,
+                staff,
                 2,
                 .42f,
                 true,
@@ -353,6 +360,19 @@ public class ScoreNoteEventKindTest {
                         "crossStaffBeam", false,
                         "tupletNormalNotes", 2,
                         "stemDirection", -1));
+    }
+
+    private static void assertCrossedUpperCopy(ScoreNoteEvent source) throws Exception {
+        var upper = unpitched(0).withClef(ScoreNoteEvent.CLEF_TREBLE)
+                .withPositionInMeasure(.75f).withFollowingRest(.25f).withLeadingRest(.5f);
+        assertCopy(source, source.withCrossedUpperDyad(upper), Map.of(
+                "positionInMeasure", .75f,
+                "staffStep", source.clefBottomDiatonic() + source.staffStep() - ScoreNoteEvent.CLEF_TREBLE,
+                "staffIndex", 0,
+                "followingRestBeats", .25f,
+                "clefBottomDiatonic", ScoreNoteEvent.CLEF_TREBLE,
+                "crossStaffBeam", false,
+                "leadingRestBeats", .5f));
     }
 
     private static void assertCopy(
