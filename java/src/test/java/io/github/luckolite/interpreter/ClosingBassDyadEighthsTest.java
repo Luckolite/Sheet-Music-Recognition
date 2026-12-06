@@ -51,7 +51,26 @@ public class ClosingBassDyadEighthsTest {
 
             assertEquals(1, ((List<?>)recover.invoke(null, printed, notes, prepared, original, W,H)).size());
             assertEquals(1, notes.get(middle).beamCount());
-            if (withOpening) assertEquals(1, notes.get(0).stemDirection());
+            if (withOpening) {
+                assertEquals(1, notes.get(0).stemDirection());
+                var firstUpper = notes.get(1).withBeamAndStem(0, -1, ScoreNoteEvent.DURATION_QUARTER);
+                var quarter = new ArrayList<>(notes);
+                quarter.set(1, firstUpper);
+
+                byte[] fadedTail = original.clone();
+                for (int y = 123; y < 145; y++)
+                    Arrays.fill(fadedTail, y * W + 203, y * W + 214, (byte) 228);
+                byte[] detachedFirst = prepared.clone();
+                for (int y = 123; y < 145; y++)
+                    Arrays.fill(detachedFirst, y * W + 83, y * W + 94, (byte) 246);
+                assertTrue(((List<?>) recover.invoke(null, printed, quarter, detachedFirst, fadedTail, W, H)).isEmpty());
+                assertEquals(firstUpper, quarter.get(1));
+
+                assertEquals(1, ((List<?>) recover.invoke(null, printed, quarter, prepared, fadedTail, W, H)).size());
+                var expected = new ArrayList<>(notes);
+                expected.set(1, firstUpper.withBeamAndStem(1, -1, 0));
+                assertEquals(expected, quarter);
+            }
         }
     }
 

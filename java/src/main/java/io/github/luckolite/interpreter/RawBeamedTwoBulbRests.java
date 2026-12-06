@@ -650,6 +650,25 @@ final class RawBeamedTwoBulbRests {
                 && Math.abs(raw.bottom - clean.bottom) <= .30f * gap;
     }
 
+    /** Preserve a rest whose optical tail was segmented as an accidental. */
+    static Glyph restAboveClosedDownstemTrio(byte[] labels, byte[] prepared, byte[] original,
+            int width, int height, float[] xs, float[] ys, float gap) {
+        if (xs.length != 3 || ys.length != 3 || xs[1] - xs[0] < gap * 2.65f
+                || xs[1] - xs[0] > gap * 3.35f || xs[2] - xs[1] < gap * 1.25f
+                || xs[2] - xs[1] > gap * 1.80f || Math.abs(ys[0] - ys[1]) > gap * .23f
+                || ys[2] - ys[1] < gap * .35f || ys[2] - ys[1] > gap * .83f) return null;
+        int left = Math.round(xs[0] + gap * .48f), right = Math.round(xs[1] - gap * .60f);
+        if (left < gap || right + gap >= width) return null;
+        var glyph = compactTwoBulbRest(labels, prepared, original, width, height, left, right,
+                ys[0] + gap * .46f, gap, right, true);
+        if (glyph == null || Math.abs(glyph.upper.y - ys[0]) > gap * .28f
+                || glyph.bottom - ys[0] < gap * 1.45f || glyph.bottom - ys[0] > gap * 2.14f) return null;
+        var rails = PairedGraceBeamInk.closedDownstemRestTrio(prepared, original, width, height, xs, ys, gap);
+        if (rails == null) return null;
+        float paper = rails.top() + rails.offset(glyph.lower.x) - glyph.bottom;
+        return paper >= gap * .34f && paper <= gap * 1.0f ? glyph : null;
+    }
+
     /** Short rest tails can fade where the rest crosses a printed staff line. */
     static Glyph compactTwoBulbRest(byte[] labels, byte[] prepared, byte[] original, int width,
             int height, int left, int right, float centerY, float gap) {
@@ -658,6 +677,13 @@ final class RawBeamedTwoBulbRests {
 
     private static Glyph compactTwoBulbRest(byte[] labels, byte[] prepared, byte[] original,
             int width, int height, int left, int right, float centerY, float gap, int lastDotX) {
+        return compactTwoBulbRest(labels, prepared, original, width, height, left, right,
+                centerY, gap, lastDotX, false);
+    }
+
+    private static Glyph compactTwoBulbRest(byte[] labels, byte[] prepared, byte[] original,
+            int width, int height, int left, int right, float centerY, float gap, int lastDotX,
+            boolean allowAccidentalTail) {
         int top = Math.round(centerY - gap * 1.7f), bottom = Math.round(centerY + gap * 1.6f);
         int flank = Math.round(gap * .52f);
         if (prepared == original || gap < 12 || gap > 28 || left - flank < 0
@@ -679,7 +705,7 @@ final class RawBeamedTwoBulbRests {
                 if (fall < gap * .48f || fall > gap * .96f || inset < gap * .12f
                         || inset > gap * .40f || raw.stream().noneMatch(c -> sameBulb(c, upper, gap))
                         || raw.stream().noneMatch(c -> sameBulb(c, lower, gap))) continue;
-                int end = sharedCompactTail(labels, prepared, original, width, height, lower, gap);
+                int end = sharedCompactTail(labels, prepared, original, width, height, lower, gap, allowAccidentalTail);
                 if (end < 0) continue;
                 var glyph = new Glyph(Math.round(lower.x - gap * .32f), Math.round(upper.y - gap * .34f),
                         Math.round(upper.x + gap * .55f), end, upper, lower);
@@ -693,7 +719,7 @@ final class RawBeamedTwoBulbRests {
     }
 
     private static int sharedCompactTail(byte[] labels, byte[] prepared, byte[] raw, int width,
-            int height, Core lower, float gap) {
+            int height, Core lower, float gap, boolean allowAccidentalTail) {
         int left = Math.round(lower.x + gap * .18f), right = Math.round(lower.x + gap * .68f);
         int first = Math.round(lower.y + gap * .19f), last = Math.round(lower.y + gap);
         int flank = Math.max(3, Math.round(gap * .39f));
@@ -703,7 +729,8 @@ final class RawBeamedTwoBulbRests {
             int best = -1, strength = 0;
             for (int x = left; x <= right; x++) {
                 int at = y * width + x, tag = labels[at];
-                if (tag != OmrMeasurePostProcessor.STEM_OR_REST && tag != OmrMeasurePostProcessor.SYMBOL) continue;
+                if (tag != OmrMeasurePostProcessor.STEM_OR_REST && tag != OmrMeasurePostProcessor.SYMBOL
+                        && !(allowAccidentalTail && tag == OmrMeasurePostProcessor.CLEF_OR_KEY)) continue;
                 int a = tailContrast(prepared, at, flank), b = tailContrast(raw, at, flank);
                 if (a >= 27 && b >= 14 && a + b > strength) {
                     strength = a + b;

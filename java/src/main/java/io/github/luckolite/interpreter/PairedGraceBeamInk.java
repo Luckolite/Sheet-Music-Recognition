@@ -111,6 +111,29 @@ final class PairedGraceBeamInk {
                 ? normalized : null;
     }
 
+    /** A local rest can sit above a shorter downstem group with a faded terminal rail. */
+    static ClosedDoubleBeam closedDownstemRestTrio(byte[] prepared, byte[] original,
+            int width, int height, float[] xs, float[] ys, float gap) {
+        if (prepared == null || original == null || prepared == original
+                || prepared.length != (long) width * height || original.length != prepared.length
+                || xs.length != 3 || ys.length != 3 || gap < 14 || gap > 27) return null;
+        int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[2] - gap * .54f);
+        if (left < gap || right + gap >= width || right - left < gap * 3.9f
+                || right - left > gap * 5.4f) return null;
+        var ready = downstemQuartetPlane(prepared, width, height, xs, ys, gap, left, right);
+        if (ready == null) return null;
+        var raw = downstemQuartetPlane(original, width, height, xs, ys, gap, left, right);
+        if (raw == null || Math.abs(raw.slope - ready.slope) > .08f
+                || Math.abs(raw.top - ready.top) > gap * .20f
+                || Math.abs(raw.bottom - ready.bottom) > gap * .20f) return null;
+        int readyInner = Math.round(ready.top + (ready.bottom - ready.top) * .25f);
+        int rawInner = Math.round(raw.top + (raw.bottom - raw.top) * .25f);
+        return quartetShaftsReach(prepared, width, xs, ys, gap, ready.axis, ready.slope, readyInner, 3)
+                && quartetShaftsReach(original, width, xs, ys, gap, raw.axis, raw.slope, rawInner, 3)
+                ? ready : null;
+    }
+
+
     /** A closed printed quartet can survive preparation with a thinner, intermittent seam. */
     static boolean corroboratesNarrowedQuartetSeam(byte[] gray, int width, int height,
             float[] xs, float[] ys, float gap, ClosedDoubleBeam raw) {
