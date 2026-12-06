@@ -111,6 +111,34 @@ final class PairedGraceBeamInk {
                 ? normalized : null;
     }
 
+    /** A closed printed quartet can survive preparation with a thinner, intermittent seam. */
+    static boolean corroboratesNarrowedQuartetSeam(byte[] gray, int width, int height,
+            float[] xs, float[] ys, float gap, ClosedDoubleBeam raw) {
+        if (raw == null || gray == null || gray.length != (long) width * height) return false;
+        int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[3] - gap * .54f);
+        int inner = raw.top + Math.round((raw.bottom - raw.top) * .25f);
+        int outer = raw.bottom - Math.round((raw.bottom - raw.top) * .25f);
+        if (!closedQuartetRails(gray, width, left, right, gap, raw.axis, raw.slope, inner, outer, 150)
+                || !quartetShaftsReach(gray, width, xs, ys, gap, raw.axis, raw.slope, inner)) return false;
+        int trim = Math.round(gap * .22f);
+        for (int i = 1; i < xs.length; i++) {
+            int start = Math.round(xs[i - 1] - gap * .54f) + trim;
+            int end = Math.round(xs[i] - gap * .54f) - trim;
+            int separators = 0;
+            for (int x = start; x <= end; x++) {
+                int shift = Math.round(raw.offset(x));
+                int a = (gray[(inner + shift) * width + x] & 255);
+                int b = (gray[(outer + shift) * width + x] & 255);
+                int light = 0;
+                for (int row = inner + trim; row <= outer - trim; row++)
+                    light = Math.max(light, gray[(row + shift) * width + x] & 255);
+                if (light >= Math.max(a, b) + 30) separators++;
+            }
+            if (separators < (end - start + 1) * .41f) return false;
+        }
+        return true;
+    }
+
     record ClosedSingleBeam(int left, int right, float axis, float slope, int row) {
         float at(float x) { return row + (x - axis) * slope; }
     }
