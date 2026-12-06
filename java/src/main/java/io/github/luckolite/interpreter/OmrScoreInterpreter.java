@@ -3283,6 +3283,19 @@ final class OmrScoreInterpreter {
                                 natural, head, 1, 1, false);
                     }
                 }
+                if (staff.count == 2 && staff.index == 0 && beamCount == 2 && step >= 1 && step <= 7
+                        && !accidentalGraces.contains(head) && !writtenChoice.ambiguous()
+                        && (writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FLAT
+                                || writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY)) {
+                    Component seed = writtenChoice.glyph() instanceof Component glyph ? glyph : null;
+                    Component natural = naturalInBeamedStaffPair(gray, annotationGray, width, height,
+                            head, heads, localAccidentals, seed, accidentalGap);
+                    if (natural != null) {
+                        sourceProvedNaturals.put(head, natural);
+                        writtenChoice = new WrittenAccidentalChoice(ScoreNoteEvent.ACCIDENTAL_NATURAL,
+                                natural, head, 1, 1, false);
+                    }
+                }
                 writtenAccidentalChoices.put(head, writtenChoice);
                 writtenAccidental = writtenChoice.accidental();
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY && !writtenChoice.ambiguous()
@@ -10168,7 +10181,7 @@ final class OmrScoreInterpreter {
                     || (voiced.get(opening).articulations() & NoteOrnament.GRACE) != 0) continue;
             var attacks = new ArrayList<List<Component>>(3);
             float lastX = first.head.centerX;
-            boolean pattern = true;
+            boolean pattern = true, widerSpacing = false;
             Component restoredUpper = null;
             for (int i = 1; i < owners.size(); i += 2) {
                 var one = printed.get(owners.get(i)).head;
@@ -10179,7 +10192,10 @@ final class OmrScoreInterpreter {
                 var lowerNote = voiced.get(owners.get(oneLower ? i : i + 1));
                 var upperNote = voiced.get(owners.get(oneLower ? i + 1 : i));
                 float dx = lower.centerX - lastX, dy = lower.centerY - upper.centerY;
-                if (dx < gap * 1.85f || dx > gap * 3.65f || dy < gap * 1.35f || dy > gap * 3.05f
+                // Accidental clearance can spread the shorter values without breaking their beam.
+                float maxAdvance = i == 3 ? 6.25f : i == 5 ? 4.25f : 3.65f;
+                widerSpacing |= dx > gap * 3.65f;
+                if (dx < gap * 1.85f || dx > gap * maxAdvance || dy < gap * 1.35f || dy > gap * 3.05f
                         || Math.abs(lower.centerX - upper.centerX) > gap * .20f
                         || lower.centerY > first.head.centerY - gap * 2.35f) {
                     pattern = false;
@@ -10207,7 +10223,10 @@ final class OmrScoreInterpreter {
                 attacks.add(List.of(upper, lower));
                 lastX = lower.centerX;
             }
-            if (!pattern || !shallowBassDyadBeam(gray, raw, width, height, attacks, gap)) continue;
+            if (!pattern || widerSpacing && (restoredUpper != null || owners.subList(1, owners.size()).stream()
+                    .anyMatch(i -> voiced.get(i).augmentationDots() != 0
+                            || !fullBassDyadHead(gray, raw, width, height, printed.get(i).head, gap)))
+                    || !shallowBassDyadBeam(gray, raw, width, height, attacks, gap, widerSpacing)) continue;
             for (int i : owners.subList(1, owners.size())) {
                 var note = voiced.get(i);
                 if (printed.get(i).head == restoredUpper) note = note.withArticulations(0);
@@ -10263,17 +10282,20 @@ final class OmrScoreInterpreter {
     }
 
     private static boolean shallowBassDyadBeam(byte[] gray, byte[] raw, int width, int height,
-            List<List<Component>> attacks, float gap) {
+            List<List<Component>> attacks, float gap, boolean widerSpacing) {
         float lowest = (float) attacks.stream().mapToDouble(chord -> chord.get(1).centerY).max().orElseThrow();
         int top = Math.round(lowest + gap * 1.44f), bottom = Math.round(lowest + gap * 4.1f);
         if (top < 0 || bottom >= height) return false;
+        float maximumThickness = widerSpacing ? 1.13f : 1.04f;
         var samples = new ArrayList<InclinedRailPoint>(6);
+        float[] fractions = widerSpacing ? new float[] {.15f, .30f, .50f, .70f, .85f}
+                : new float[] {.25f, .50f, .75f};
         for (int i = 1; i < attacks.size(); i++) {
             float from = attacks.get(i - 1).get(1).minX, to = attacks.get(i).get(1).minX;
-            for (float position : new float[] {.25f, .50f, .75f}) {
+            for (float position : fractions) {
                 int x = Math.round(from + (to - from) * position);
-                float prepared = singleBassRailAt(gray, width, x, top, bottom, gap);
-                float original = singleBassRailAt(raw, width, x, top, bottom, gap);
+                float prepared = singleBassRailAt(gray, width, x, top, bottom, gap, maximumThickness);
+                float original = singleBassRailAt(raw, width, x, top, bottom, gap, maximumThickness);
                 if (!Float.isFinite(prepared) || !Float.isFinite(original)
                         || Math.abs(prepared - original) > gap * .15f) return false;
                 samples.add(new InclinedRailPoint(x, (prepared + original) * .5f));
@@ -10513,6 +10535,11 @@ final class OmrScoreInterpreter {
     }
 
     private static float singleBassRailAt(byte[] ink, int width, int x, int top, int bottom, float gap) {
+        return singleBassRailAt(ink, width, x, top, bottom, gap, 1.04f);
+    }
+
+    private static float singleBassRailAt(
+            byte[] ink, int width, int x, int top, int bottom, float gap, float maximumThickness) {
         if (x < 0 || x >= width) return Float.NaN;
         float center = Float.NaN;
         for (int y = top; y <= bottom;) {
@@ -10524,7 +10551,7 @@ final class OmrScoreInterpreter {
             while (y <= bottom && (ink[y * width + x] & 255) < 155) y++;
             int thickness = y - start;
             if (thickness < gap * .33f) continue;
-            if (Float.isFinite(center) || thickness > gap * 1.04f || start == top || y > bottom)
+            if (Float.isFinite(center) || thickness > gap * maximumThickness || start == top || y > bottom)
                 return Float.NaN;
             center = (start + y - 1) * .5f;
         }
@@ -29869,6 +29896,99 @@ final class OmrScoreInterpreter {
         markPairedGraces(labels, gray, width, height, detected, events);
         markBeamOwnedGracePrefixes(labels, gray, width, height, detected, events);
         markSlashedGracePrefixes(labels, gray, width, height, detected, events, source);
+        markTriplyBeamedGracePairs(gray, source, width, height, detected, events);
+    }
+
+
+    /** Two reduced notes with an independently printed three-rail cap form a grace pair. */
+    private static void markTriplyBeamedGracePairs(byte[] prepared, byte[] original, int width, int height,
+            List<DetectedNote> notes, List<ScoreNoteEvent> events) {
+        if (prepared == original || !sameRaster(prepared, original)) return;
+        for (int i = 1; i + 2 < notes.size(); i++) {
+            var a = notes.get(i);
+            var e = events.get(i);
+            float gap = a.staffGap;
+            if (gap < 12 || gap > 27 || e.kind() != ScoreNoteEvent.Kind.PITCHED || e.beamCount() < 2
+                    || e.tupletDivisor() != 1 || !reducedTripleGraceHead(a, gap)) continue;
+            int j = adjacentGraceVoiceIndex(notes, i, 1);
+            int from = adjacentGraceVoiceIndex(notes, i, -1);
+            if (j < 0 || from < 0) continue;
+            int after = adjacentGraceVoiceIndex(notes, j, 1);
+            if (after < 0) continue;
+            var b = notes.get(j);
+            var next = events.get(j);
+            if (next.kind() != ScoreNoteEvent.Kind.PITCHED || next.beamCount() < 2
+                    || next.tupletDivisor() != 1 || !reducedTripleGraceHead(b, gap)
+                    || b.head.centerX - a.head.centerX < gap * 1.08f
+                    || b.head.centerX - a.head.centerX > gap * 1.85f
+                    || Math.abs(b.head.centerY - a.head.centerY) > gap * .90f) continue;
+            var previous = notes.get(from);
+            var principal = notes.get(after);
+            float area = Math.max(a.head.area, b.head.area);
+            if (previous.head.area < area * 1.85f || principal.head.area < area * 1.85f
+                    || !gapBetweenGraceOnsets(previous, a, gap) || !gapBetweenGraceOnsets(b, principal, gap)
+                    || !pairedTripleGraceRails(prepared, original, width, height, a.head, b.head, gap)) continue;
+            events.set(i, asEngravedGrace(e, 3).withBeamDotsAndStem(3, 0, 1, 0));
+            events.set(j, asEngravedGrace(next, 3).withBeamDotsAndStem(3, 0, 1, 0));
+        }
+    }
+
+    private static boolean reducedTripleGraceHead(DetectedNote head, float gap) {
+        return head.head.area <= gap * gap * .56f && head.head.maxX - head.head.minX + 1 <= gap * .80f
+                && head.head.maxY - head.head.minY + 1 <= gap * .92f;
+    }
+
+    private static boolean gapBetweenGraceOnsets(DetectedNote a, DetectedNote b, float gap) {
+        return b.head.centerX - a.head.centerX >= gap * .88f && b.head.centerX - a.head.centerX <= gap * 2.5f;
+    }
+
+    private static boolean pairedTripleGraceRails(byte[] prepared, byte[] original, int width, int height,
+            Component a, Component b, float gap) {
+        int blank = Math.round(gap * .24f);
+        var pa = attachedRawStem(prepared, width, height, a, gap * .65f, blank, 205);
+        var pb = attachedRawStem(prepared, width, height, b, gap * .65f, blank, 205);
+        var ra = attachedRawStem(original, width, height, a, gap * .65f, blank, 205);
+        var rb = attachedRawStem(original, width, height, b, gap * .65f, blank, 205);
+        if (pa == null || pb == null || ra == null || rb == null
+                || pa[2] != -1 || pb[2] != -1 || ra[2] != -1 || rb[2] != -1
+                || Math.abs(pa[0] - ra[0]) > gap * .15f || Math.abs(pb[0] - rb[0]) > gap * .15f
+                || Math.abs(pa[1] - ra[1]) > gap * .18f || Math.abs(pb[1] - rb[1]) > gap * .18f
+                || Math.abs(pa[1] - pb[1]) > gap * .52f) return false;
+        int supported = 0;
+        int radius = Math.max(1, Math.round(gap * .13f));
+        for (float fraction : new float[] {.20f, .34f, .49f, .66f, .81f}) {
+            int x = Math.round(pa[0] + (pb[0] - pa[0]) * fraction);
+            float base = pa[1] + (pb[1] - pa[1]) * fraction;
+            if (tripleGraceRailColumn(prepared, width, height, x, base, gap, radius)
+                    && tripleGraceRailColumn(original, width, height, x, base, gap, radius))
+                supported++;
+        }
+        return supported >= 4;
+    }
+
+    private static boolean tripleGraceRailColumn(byte[] ink, int width, int height, int x,
+            float base, float gap, int radius) {
+        int[] depth = new int[3], core = new int[3];
+        for (int i = 0; i < 3; i++) {
+            int y = Math.round(base + gap * (.14f + i * .377f));
+            if (y - radius < 0 || y + radius >= height) return false;
+            core[i] = 180;
+            for (int row = y - radius; row <= y + radius; row++) {
+                int pixel = ink[row * width + x] & 255;
+                if (pixel < core[i]) {
+                    core[i] = pixel;
+                    depth[i] = row;
+                }
+            }
+            if (core[i] >= 170) return false;
+            if (i == 0) continue;
+            if (depth[i] - depth[i - 1] < gap * .24f || depth[i] - depth[i - 1] > gap * .54f) return false;
+            int valley = 0;
+            for (int row = depth[i - 1] + 1; row < depth[i]; row++)
+                valley = Math.max(valley, ink[row * width + x] & 255);
+            if (valley - Math.max(core[i - 1], core[i]) < 13) return false;
+        }
+        return true;
     }
 
     /** A beamed descending grace run can need a longer third shaft to reach the same two rails. */
@@ -39312,13 +39432,18 @@ final class OmrScoreInterpreter {
 
     private static boolean offsetNaturalWing(byte[] gray, byte[] raw, int width,
             int spine, int opposite, int flank, int top, int bottom) {
+        return offsetNaturalWing(gray, raw, width, spine, opposite, flank, top, bottom, .60f);
+    }
+
+    private static boolean offsetNaturalWing(byte[] gray, byte[] raw, int width,
+            int spine, int opposite, int flank, int top, int bottom, float minimumSupport) {
         int hits = 0;
         for (int y = top; y <= bottom; y++) {
             int row = y * width;
             if (naturalSpineContrast(gray, row, spine, opposite, flank) >= 23
                     && naturalSpineContrast(raw, row, spine, opposite, flank) >= 10) hits++;
         }
-        return hits >= (bottom - top + 1) * .60f;
+        return hits >= (bottom - top + 1) * minimumSupport;
     }
 
     private static int naturalSpineContrast(byte[] ink, int row, int x, int other, int flank) {
@@ -39357,6 +39482,60 @@ final class OmrScoreInterpreter {
         }
         return paper >= (bottom - top + 1) * .60f;
     }
+
+    /** Read a narrow natural whose short bars leave only a flat or split mask component. */
+    private static Component naturalInBeamedStaffPair(byte[] gray, byte[] raw, int width, int height,
+            Component head, List<Component> heads, List<AccidentalCandidate> candidates,
+            Component prior, float gap) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 14 || gap > 24) return null;
+        int x = Math.round(head.centerX), y = Math.round(head.centerY);
+        int first = x - Math.round(gap * 1.35f), last = x - Math.round(gap * .89f);
+        int flank = Math.max(3, Math.round(gap * .18f));
+        int top = y - Math.round(gap * 1.36f), bottom = y + Math.round(gap * 1.18f);
+        if (first < 2 * flank || head.minX + flank >= width || top < 0 || bottom >= height) return null;
+        for (var peer : heads)
+            if (peer != head && peer.minX <= head.minX + gap * .20f && peer.maxX >= first
+                    && Math.abs(peer.centerY - head.centerY) <= gap * .45f) return null;
+        int slender = Math.max(5, Math.round(gap * .23f)), wide = Math.round(gap * .41f);
+        for (int left = first; left <= last; left++) {
+            for (int right = left + slender; right <= left + wide; right++) {
+                int clear = head.minX - right;
+                if (clear < gap * .17f || clear > gap * .60f) continue;
+                Component seed = naturalPairSeed(candidates, prior, left, right, y, gap);
+                if (seed == null
+                        || !offsetNaturalWing(gray, raw, width, left, right, flank,
+                                top, y - Math.round(gap * .72f), .48f)
+                        || !offsetNaturalWing(gray, raw, width, right, left, flank,
+                                y + Math.round(gap * .65f), bottom)
+                        || !splitNaturalBar(gray, raw, width, left, right, flank,
+                                y - Math.round(gap * .65f), y - Math.round(gap * .28f))
+                        || !splitNaturalBar(gray, raw, width, left, right, flank,
+                                y + Math.round(gap * .16f), y + Math.round(gap * .58f))
+                        || !splitNaturalPaper(gray, raw, width, left, right,
+                                y - Math.round(gap * .10f), y + Math.round(gap * .10f))) continue;
+                return seed;
+            }
+        }
+        return null;
+    }
+
+    private static Component naturalPairSeed(List<AccidentalCandidate> candidates, Component prior,
+            int left, int right, int y, float gap) {
+        Component best = null;
+        for (var candidate : candidates) {
+            if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY) continue;
+            var glyph = candidate.component;
+            if (prior != null && glyph != prior || glyph.minX > left + gap * .14f
+                    || glyph.maxX < right - gap * .14f || glyph.maxX - glyph.minX + 1 > gap * .91f
+                    || glyph.maxY < y - gap * .6f || glyph.minY > y + gap * .63f
+                    || glyph.maxY - glyph.minY + 1 < gap * .6f
+                    || Math.abs(glyph.centerX - (left + right) * .5f) > gap * .17f) continue;
+            if (best == null || glyph.area > best.area) best = glyph;
+        }
+        return best;
+    }
+
+
 
     /** Read the offset spines and two detached bars when staff rules cross a narrow natural. */
     private static Component naturalCrossedByStaffLines(
