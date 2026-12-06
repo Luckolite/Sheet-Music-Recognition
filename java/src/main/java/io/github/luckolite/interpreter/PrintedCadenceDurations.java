@@ -74,6 +74,14 @@ final class PrintedCadenceDurations extends PrintedCadenceEvidence {
             float duration = chord.get(0).unbeamedDurationBeats();
             var measure = score.measures().get(i);
             var next = i + 1 < count ? score.measures().get(i + 1) : null;
+            if (i > 0 && next == null && !meter[i] && measure.cadenceQuarterBeats() == 0
+                    && opposedTerminalQuarter(gray, annotationGray, width, height, score.measures().get(i - 1),
+                            measure, chord, staffs)) {
+                regions.set(i, new MeasureRegion(measure.left(), measure.right(),
+                        measure.top(), measure.bottom(), 1));
+                changed = true;
+                continue;
+            }
             if (i > 0 && next != null && chord.size() == 11
                     && !rests[i - 1] && !rests[i + 1]
                     && commonTimeOnBothSides(score, i)
@@ -839,6 +847,101 @@ final class PrintedCadenceDurations extends PrintedCadenceEvidence {
         float outer = right + gap * .35f;
         return completeCadence(gray, width, rightStaff, left, outer, first, last,
                 outer, false, true, hasAccidental);
+    }
+
+    /** Both opposed quarter voices fill one closed, otherwise empty attack column. */
+    private static boolean opposedTerminalQuarter(byte[] gray, byte[] raw, int width, int height,
+            MeasureRegion before, MeasureRegion bar, List<ScoreNoteEvent> chord,
+            List<PlayingTechniqueDetector.Staff> staffs) {
+        if (gray == null || raw == null || gray == raw || gray.length != (long) width * height
+                || raw.length != gray.length || chord.size() < 2 || chord.size() > 8) return false;
+        var up = new ArrayList<ScoreNoteEvent>();
+        var down = new ArrayList<ScoreNoteEvent>();
+        for (var note : chord) {
+            if (note.staffCount() != 2 || note.staffIndex() != 1
+                    || !exactCadenceValue(note, 1, 0) || !ordinaryWideQuarter(note)
+                    || note.stemDirection() == 0 || NoteOrnament.tremoloBeams(note.articulations()) != 0)
+                return false;
+            (note.stemDirection() > 0 ? up : down).add(note);
+        }
+        if (up.isEmpty() || down.isEmpty()) return false;
+        var upper = staffWithinBar(staffs, bar, height, 0);
+        var lower = staffWithinBar(staffs, bar, height, 1);
+        if (upper == null || lower == null || upper.bottom() >= lower.top()) return false;
+        float gap = lower.gap();
+        float left = bar.left() * width, right = bar.right() * width, span = right - left;
+        if (gap < 10 || gap > 26 || span < gap * 4 || span > gap * 13
+                || Math.abs(bar.top() - before.top()) * height > gap * .42f
+                || Math.abs(bar.bottom() - before.bottom()) * height > gap * .42f
+                || left - before.right() * width < 0 || left - before.right() * width > gap * 1.8f)
+            return false;
+        float first = width, last = 0;
+        float lowestUpper = 0, highestLower = height;
+        for (var note : chord) {
+            float x = left + span * note.positionInMeasure(), y = note.pageY() * height;
+            first = Math.min(first, x);
+            last = Math.max(last, x);
+            if (note.stemDirection() > 0) lowestUpper = Math.max(lowestUpper, y);
+            else highestLower = Math.min(highestLower, y);
+            if (!FilledSparseBeamHead.completeInterior(gray, width, height, x, y, gap)
+                    || !FilledSparseBeamHead.completeInterior(raw, width, height, x, y, gap)) return false;
+        }
+        if (last - first > gap * .28f || first - left < gap * 1.5f || right - last < gap * 1.5f
+                || highestLower - lowestUpper < gap * .6f) return false;
+        float opening = (before.right() * width + left) * .5f;
+        var prepared = opposedQuarterEdges(gray, width, height, upper, lower, opening, right, first, last);
+        var original = opposedQuarterEdges(raw, width, height, upper, lower, opening, right, first, last);
+        return prepared != null && original != null
+                && Math.abs(prepared.opening() - original.opening()) <= gap * .25f
+                && Math.abs(prepared.closing() - original.closing()) <= gap * .25f
+                && quarterShaft(gray, width, height, left, span, gap, 1, up)
+                && quarterShaft(raw, width, height, left, span, gap, 1, up)
+                && quarterShaft(gray, width, height, left, span, gap, -1, down)
+                && quarterShaft(raw, width, height, left, span, gap, -1, down);
+    }
+
+    private static PlayingTechniqueDetector.Staff staffWithinBar(
+            List<PlayingTechniqueDetector.Staff> staffs, MeasureRegion bar, int height, int index) {
+        for (var staff : staffs) {
+            if (staff.index() == index && staff.count() == 2 && staff.top() >= 0 && staff.bottom() < height
+                    && staff.top() >= bar.top() * height - staff.gap()
+                    && staff.bottom() <= bar.bottom() * height + staff.gap()) return staff;
+        }
+        return null;
+    }
+
+    private record OpposedQuarterEdges(int opening, int closing) {}
+
+    private static OpposedQuarterEdges opposedQuarterEdges(byte[] ink, int width, int height,
+            PlayingTechniqueDetector.Staff upper, PlayingTechniqueDetector.Staff lower,
+            float opening, float closing, float first, float last) {
+        float gap = lower.gap();
+        float paper = opening + gap * 2.3f;
+        var upperRules = localCadenceStaff(ink, width, height, upper, paper);
+        var lowerRules = localCadenceStaff(ink, width, height, lower, paper);
+        if (upperRules == null || lowerRules == null) return null;
+        int upperStart = boundaryColumn(ink, width, upperRules, opening, true, false);
+        int lowerStart = boundaryColumn(ink, width, lowerRules, opening, true, false);
+        // The geometry follows the outer edge of the heavy rule. The pale thin
+        // rule must still cross all four spaces with a distinct lighter gap.
+        float doubleRule = closing - gap * .48f;
+        int upperEnd = boundaryColumn(ink, width, upperRules, doubleRule, false, false, 128);
+        int lowerEnd = boundaryColumn(ink, width, lowerRules, doubleRule, false, false, 128);
+        if (upperStart < 0 || lowerStart < 0 || upperEnd < 0 || lowerEnd < 0
+                || Math.abs(upperStart - lowerStart) > gap * .25f
+                || Math.abs(upperEnd - lowerEnd) > gap * .25f
+                || upperStart >= first || lowerStart >= first || upperEnd <= last || lowerEnd <= last
+                || !emptyOutsideChord(ink, width, upperRules, upperStart, upperEnd, first, last, false)
+                || !emptyOutsideChord(ink, width, lowerRules, lowerStart, lowerEnd, first, last, false)) return null;
+        return new OpposedQuarterEdges(lowerStart, lowerEnd);
+    }
+
+    private static PlayingTechniqueDetector.Staff localCadenceStaff(
+            byte[] ink, int width, int height, PlayingTechniqueDetector.Staff staff, float x) {
+        var rules = PrintedDirectionStaff.printedRules(ink, width, height, x, staff.bottom(), staff.gap());
+        if (rules == null || rules[0] - 4 * rules[1] < 0 || rules[0] >= height) return null;
+        return new PlayingTechniqueDetector.Staff(
+                rules[0] - 4 * rules[1], rules[0], rules[1], staff.index(), staff.count());
     }
 
     static boolean emptyOutsideChord(

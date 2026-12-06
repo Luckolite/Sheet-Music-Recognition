@@ -126,6 +126,24 @@ public class CompactAugmentationDotTest {
     }
 
     @Test
+    public void nearbyFaintFleckDoesNotMakeASingleDotDouble() throws Exception {
+        var d = new Drawing(1);
+        d.dot(81, 60, 4);
+        for (int y = 56; y <= 58; y++)
+            for (int x = 71; x <= 74; x++)
+                if (y == 57 || x == 72 || x == 73) d.gray[y * d.width + x] = (byte) 118;
+        assertEquals(1, d.count());
+    }
+
+    @Test
+    public void twoCloselySpacedInkBodiesStillCountAsDoubleDots() throws Exception {
+        var d = new Drawing(1);
+        d.dot(72, 60, 3);
+        d.dot(81, 60, 4);
+        assertEquals(2, d.count());
+    }
+
+    @Test
     public void analysisPreservesTheDrawing() throws Exception {
         var d = new Drawing(1);
         d.dot(69, 60, 3);

@@ -56,6 +56,45 @@ final class ShadedHollowPocket {
         return closedPocket(gray, width, left, top, right, bottom, threshold, originalArea);
     }
 
+    /** Locate the enclosed counter when a touching hollow head's mask covers only its left rim. */
+    static float belowRuleCenter(byte[] gray, int width, int height, float x, float rule, float gap) {
+        int left = Math.round(x - gap * .62f), right = Math.round(x + gap * 1.15f);
+        int top = Math.round(rule) - 1, bottom = Math.round(rule + gap * 1.4f);
+        if (gray == null || gray.length != (long) width * height
+                || gap < 8 || gap > 48 || left < 0 || right >= width || top < 0 || bottom >= height)
+            return Float.NaN;
+        int w = right - left + 1, h = bottom - top + 1;
+        int seedX = Math.round(x + gap * .45f) - left;
+        int seedY = Math.round(rule + gap * .46f) - top;
+        if ((gray[(top + seedY) * width + left + seedX] & 255) < 195) return Float.NaN;
+        int[] queue = new int[w * h];
+        boolean[] visited = new boolean[queue.length];
+        queue[0] = seedY * w + seedX;
+        visited[queue[0]] = true;
+        int count = 1, sumX = 0, sumY = 0;
+        for (int i = 0; i < count; i++) {
+            int point = queue[i], px = point % w, py = point / w;
+            if (px == 0 || px == w - 1 || py == 0 || py == h - 1) return Float.NaN;
+            sumX += px;
+            sumY += py;
+            for (int yy = py - 1; yy <= py + 1; yy++)
+                for (int xx = px - 1; xx <= px + 1; xx++) {
+                    if (xx != px && yy != py) continue;
+                    int next = yy * w + xx;
+                    if (visited[next]) continue;
+                    visited[next] = true;
+                    if ((gray[(top + yy) * width + left + xx] & 255) >= 195)
+                        queue[count++] = next;
+                }
+        }
+        float centerX = left + sumX / (float) count;
+        float centerY = top + sumY / (float) count;
+        return count >= gap * gap * .035f && count <= gap * gap * .23f
+                && centerX - x >= gap * .24f && centerX - x <= gap * .67f
+                && centerY - rule >= gap * .28f && centerY - rule <= gap * .66f
+                ? centerY : Float.NaN;
+    }
+
     private static boolean closedPocket(
             byte[] gray,
             int width,

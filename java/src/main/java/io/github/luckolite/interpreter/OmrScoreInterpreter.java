@@ -2512,6 +2512,9 @@ final class OmrScoreInterpreter {
             if (!unpitched && staff.count == 2 && staff.index == 0 && step == -6 && sameRaster(gray, annotationGray)
                     && pairedLowerLedgerSpace(gray, annotationGray, width, height, head, localPitch[0], localGap, 2))
                 step = -5;
+            if (!unpitched && step == -2 && staff.count == 2 && staff.index == 1
+                    && ruledHalfChordColumns.containsKey(head)
+                    && hollowBelowBassRule(gray, annotationGray, width, height, head, localPitch)) step = -1;
             Staff rhythmStaff = beamStaffFrame(staff, localPitch, width);
             int beamCount =
                     unpitched
@@ -22388,6 +22391,22 @@ final class OmrScoreInterpreter {
                 && head.centerY - stem[1] >= gap * 2.15f && head.centerY - stem[1] <= gap * 3.25f;
     }
 
+    private static boolean hollowBelowBassRule(
+            byte[] gray, byte[] raw, int width, int height, Component head, float[] frame) {
+        float gap = frame[1];
+        if (gray == raw || !sameRaster(gray, raw) || gap < 8 || gap > 48) return false;
+        var prepared = PrintedDirectionStaff.printedRules(gray, width, height, head.centerX, frame[0], gap);
+        var original = PrintedDirectionStaff.printedRules(raw, width, height, head.centerX, frame[0], gap);
+        if (prepared == null || original == null
+                || Math.abs(prepared[0] - original[0]) > gap * .10f
+                || Math.abs(prepared[1] - original[1]) > gap * .10f) return false;
+        float a = ShadedHollowPocket.belowRuleCenter(
+                gray, width, height, head.centerX, prepared[0], prepared[1]);
+        float b = ShadedHollowPocket.belowRuleCenter(
+                raw, width, height, head.centerX, original[0], original[1]);
+        return Math.abs(a - b) <= gap * .13f;
+    }
+
     /** A clipped mask can cover only one rim of an isolated low member of a written half chord. */
     private static boolean terminalBassHalfChordMember(
             byte[] labels, byte[] gray, byte[] original, int width, int height,
@@ -41234,7 +41253,7 @@ final class OmrScoreInterpreter {
         boolean expanded = smaller >= 1.04f * staffGap
                 || (smaller >= .98f * staffGap && larger >= 1.13f * staffGap
                     && firstSpacing + secondSpacing >= 2.13f * staffGap);
-        return expanded && larger <= 1.34f * staffGap
+        return expanded && larger <= 1.36f * staffGap
                 ? new float[] {centered, inner, top, next} : null;
     }
 
@@ -43630,6 +43649,15 @@ final class OmrScoreInterpreter {
                 spacing >= gap * .18f
                         && spacing <= gap * 1.45f
                         && Math.abs(second.centerY - first.centerY) <= gap * .40f;
+        // A faint fleck touching the edge of the dot slot can survive core extraction.
+        if (doubleDot && !hollowHead && gray != null
+                && spacing <= gap * .54f
+                && second.centerX - head.maxX <= gap * 1.55f
+                && first.area * 5 <= second.area
+                && Math.max(first.maxX - first.minX + 1, first.maxY - first.minY + 1) <= gap * .24f
+                && Math.min(second.maxX - second.minX + 1, second.maxY - second.minY + 1) >= gap * .38f
+                && minimumBodyInk(gray, width, first, 0) >= minimumBodyInk(gray, width, second, 0) + 48)
+            return 1;
         if (doubleDot
                 && !hollowHead
                 && gray != null

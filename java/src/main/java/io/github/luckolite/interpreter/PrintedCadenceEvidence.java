@@ -256,8 +256,12 @@ abstract class PrintedCadenceEvidence {
     }
 
     static boolean exactCadenceRhythm(ScoreNoteEvent note, float duration, int beams) {
+        return note.staffIndex() == 0 && note.staffCount() == 1
+                && exactCadenceValue(note, duration, beams);
+    }
+
+    static boolean exactCadenceValue(ScoreNoteEvent note, float duration, int beams) {
         return note.kind() == ScoreNoteEvent.Kind.PITCHED
-                && note.staffIndex() == 0 && note.staffCount() == 1
                 && note.unbeamedDurationBeats() == duration
                 && note.beamCount() == beams && note.augmentationDots() == 0
                 && note.tupletDivisor() == 1 && !note.crossStaffBeam()
@@ -288,6 +292,12 @@ abstract class PrintedCadenceEvidence {
     static int boundaryColumn(
             byte[] gray, int width, PlayingTechniqueDetector.Staff staff,
             float boundary, boolean nextHasMeter, boolean terminal) {
+        return boundaryColumn(gray, width, staff, boundary, nextHasMeter, terminal, 95);
+    }
+
+    static int boundaryColumn(
+            byte[] gray, int width, PlayingTechniqueDetector.Staff staff,
+            float boundary, boolean nextHasMeter, boolean terminal, int strokeDarkness) {
         float gap = staff.gap();
         int left = Math.max(0, Math.round(boundary - gap));
         int right = Math.min(width - 1, Math.round(boundary + gap));
@@ -312,7 +322,7 @@ abstract class PrintedCadenceEvidence {
             boolean crossesStaff = spaces == 0b1111;
             darkness[x - left] = sum / (float) samples;
             if (nextHasMeter && crossesStaff && Math.abs(x - boundary) <= gap * .65f) return x;
-            strokes[x - left] = crossesStaff && darkness[x - left] < 95;
+            strokes[x - left] = crossesStaff && darkness[x - left] < strokeDarkness;
             interrupted[x - left] = terminal && (spaces == 0b1101 || spaces == 0b1011)
                     && darkness[x - left] < 95;
         }
