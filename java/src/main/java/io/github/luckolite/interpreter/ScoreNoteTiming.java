@@ -178,6 +178,47 @@ public final class ScoreNoteTiming {
         return onsets;
     }
 
+    /** The first two literal bass quarter columns pin the tied upper quarter to beat zero. */
+    static ScoreNoteEvent openingTiedQuarter(ScorePageInterpretation score) {
+        if (score.firstMeasureNumber() > 1 || score.openingPickup()) return null;
+        var rests = score.rests().stream().filter(rest -> rest.measureIndex() == 0).toList();
+        if (rests.size() != 1) return null;
+        var rest = rests.get(0);
+        if (rest.staffIndex() != 1 || rest.staffCount() != 2 || rest.isFullMeasure() || rest.durationBeats() != .5)
+            return null;
+        var order = Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure);
+        var upper = score.notes().stream().filter(note -> note.measureIndex() == 0
+                        && note.staffIndex() == 0 && !ScoreNoteTiming.grace(note)).sorted(order).limit(2).toList();
+        if (upper.size() != 2) return null;
+        var quarter = upper.get(0);
+        var next = upper.get(1);
+        if (!quarterColumn(quarter) || quarter.tiedFromPrevious()
+                || quarter.followingRestBeats() != 0 || !next.tiedFromPrevious() || next.beamCount() != 4
+                || next.kind() != ScoreNoteEvent.Kind.PITCHED || next.staffCount() != 2 || next.crossStaffBeam()
+                || next.diatonicPitchIdentity() != quarter.diatonicPitchIdentity()
+                || next.positionInMeasure() <= quarter.positionInMeasure()
+                || next.positionInMeasure() >= rest.positionInMeasure()) return null;
+        var bass = score.notes().stream().filter(note -> note.measureIndex() == 0 && note.staffIndex() == 1
+                        && !ScoreNoteTiming.grace(note) && note.positionInMeasure() < rest.positionInMeasure()).toList();
+        int atOpening = 0, atContinuation = 0;
+        for (var note : bass) {
+            if (!quarterColumn(note)) return null;
+            if (Math.abs(note.positionInMeasure() - quarter.positionInMeasure()) <= .007
+                    && note.followingRestBeats() == 0) atOpening++;
+            else if (Math.abs(note.positionInMeasure() - next.positionInMeasure()) <= .007
+                    && note.followingRestBeats() == .5) atContinuation++;
+            else return null;
+        }
+        return atOpening >= 2 && atContinuation >= 2 ? quarter : null;
+    }
+
+    private static boolean quarterColumn(ScoreNoteEvent note) {
+        return note.staffCount() == 2 && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && !note.crossStaffBeam()
+                && note.beamCount() == 0 && note.unbeamedDurationBeats() == 1
+                && note.augmentationDots() == 0 && note.tupletDivisor() == 1 && note.leadingRestBeats() == 0;
+    }
+
     /** Bounded, thread-confined reuse while the caller resolves an unchanged score snapshot. */
     public static final class TimingSession implements AutoCloseable {
         private final TimingSession previous = SESSION.get();
@@ -226,6 +267,7 @@ public final class ScoreNoteTiming {
         private DottedOpeningLedgerRun.Clock dottedLedgerClock = DottedOpeningLedgerRun.Clock.empty();
         private OpeningBassClock openingBass;
         private java.util.Map<ScoreNoteEvent, Double> commonTimeOpeningOnsets = java.util.Map.of();
+        private ScoreNoteEvent anchoredOpeningQuarter;
         private java.util.Map<ScoreNoteEvent, Double> terminalQuintupletOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> shortSixteenthOnsets = java.util.Map.of();
@@ -251,6 +293,7 @@ public final class ScoreNoteTiming {
                 restLedMixedBeamOnsets = previous.restLedMixedBeamOnsets;
                 restLedEighthChordOnsets = previous.restLedEighthChordOnsets;
                 dottedLedgerClock = previous.dottedLedgerClock;
+                anchoredOpeningQuarter = previous.anchoredOpeningQuarter;
                 terminalQuintupletOnsets = previous.terminalQuintupletOnsets;
                 counterStaffOnsets = previous.counterStaffOnsets;
                 shortSixteenthOnsets = previous.shortSixteenthOnsets;
@@ -290,6 +333,7 @@ public final class ScoreNoteTiming {
             restLedEighthChordOnsets = RestLedEighthChords.onsets(score);
             dottedLedgerClock = DottedOpeningLedgerRun.clock(score, repeatedTripleRailOnsets);
             terminalQuintupletOnsets = TerminalQuintuplet.clock(score);
+            anchoredOpeningQuarter = openingTiedQuarter(score);
             counterStaffOnsets = RepeatedBeamedTriplets.counterStaffOnsets(score);
             shortSixteenthOnsets = ShortSixteenthMeasure.onsets(score);
             openingDyadQuartetOnsets = OpeningDyadQuartets.onsets(score);
@@ -814,6 +858,7 @@ public final class ScoreNoteTiming {
             return beatInMeasure(target, beatsPerMeasure);
         TimingSession timing = SESSION.get();
         if (timing != null && beatsPerMeasure == 4) {
+            if (target == timing.anchoredOpeningQuarter && !timing.tremoloAdvances.containsKey(target)) return 0;
             Double anchored = timing.terminalQuintupletOnsets.get(target);
             if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
         }
@@ -1044,6 +1089,8 @@ public final class ScoreNoteTiming {
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
         var pairedSession = SESSION.get();
+        if (pairedSession != null && beatsPerMeasure == 4 && target != null && target == pairedSession.anchoredOpeningQuarter
+                && !pairedSession.tremoloAdvances.containsKey(target)) return 1;
         if (pairedSession != null && beatsPerMeasure == 4
                 && pairedSession.terminalQuintupletOnsets.containsKey(target)
                 && !pairedSession.tremoloAdvances.containsKey(target)) return TerminalQuintuplet.WRITTEN_DURATION;
