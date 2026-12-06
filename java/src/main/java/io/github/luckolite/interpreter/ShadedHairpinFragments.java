@@ -261,6 +261,50 @@ final class ShadedHairpinFragments {
         return List.copyOf(result);
     }
 
+
+    /** A joined tip and two separated arms can survive when their component labels are fragmented. */
+    static boolean provesAttackBoundCrescendo(byte[] prepared, byte[] original, int width, int height,
+            PlayingTechniqueDetector.Staff upper, PlayingTechniqueDetector.Staff lower,
+            int openingAttack, int closingAttack) {
+        if (prepared == null || original == null || prepared == original
+                || prepared.length != (long) width * height || original.length != prepared.length) return false;
+        float gap = upper.gap();
+        int first = openingAttack + Math.round(gap * .52f), last = openingAttack + Math.round(gap * .95f);
+        int right = closingAttack - Math.round(gap * .60f);
+        int from = Math.round(Math.max(upper.bottom() + gap * 4.2f, lower.top() - gap * 5.5f));
+        int through = Math.round(Math.min(upper.bottom() + gap * 6.3f, lower.top() - gap * 3.8f));
+        int flank = Math.round(gap * .51f), radius = Math.round(gap * .17f);
+        if (first < 0 || right >= width || right - last < gap * 12 || right - first > gap * 22
+                || from - gap * 1.7f < 0 || through + gap * 2.5f >= height) return false;
+        int riseMin = Math.round(gap * .27f), riseMax = Math.round(gap * .87f);
+        int dropMin = Math.round(gap * .66f), dropMax = Math.round(gap * 1.40f);
+        for (int left = first; left <= last; left++) {
+            for (int tip = from; tip <= through; tip++) {
+                if (!terminalArm(prepared, width, left, tip, flank, radius, gap)
+                        || !terminalArm(original, width, left, tip, flank, radius, gap)) continue;
+                for (int top = tip - riseMax; top <= tip - riseMin; top += 2) {
+                    if (!terminalArm(prepared, width, right, top, flank, radius, gap)
+                            || !terminalArm(original, width, right, top, flank, radius, gap)) continue;
+                    var a = ray(upper, left, right, tip, top);
+                    for (int bottom = tip + dropMin; bottom <= tip + dropMax; bottom += 2) {
+                        if (bottom - top > gap * 2.1f
+                                || !terminalArm(prepared, width, right, bottom, flank, radius, gap)
+                                || !terminalArm(original, width, right, bottom, flank, radius, gap)) continue;
+                        var b = ray(upper, left, right, tip, bottom);
+                        if (interruptedArms(a, b, original, width, height)
+                                && interruptedArms(a, b, prepared, width, height)) return true;
+                    }
+                }
+            }
+        }
+        return false;
+    }
+
+    private static Rail ray(PlayingTechniqueDetector.Staff staff, int left, int right, int tip, int end) {
+        double slope = (end - tip) / (double) (right - left);
+        return new Rail(staff, left, right, slope, tip - slope * left);
+    }
+
     private static boolean interruptedArms(Rail upper, Rail lower, byte[] gray, int width, int height) {
         double gap = upper.staff().gap();
         int left = upper.left(), right = upper.right(), len = right - left + 1;

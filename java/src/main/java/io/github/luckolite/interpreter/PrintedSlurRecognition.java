@@ -114,6 +114,9 @@ final class PrintedSlurRecognition {
             var source = captured.limitReached() ? captured.source()
                     : PairedBeamQuartetSlurs.append(captured.source(), score, physicalPage, heads, staffs,
                             prepared, originalInk, gray, width, height, Set.of(), true);
+            if (!captured.limitReached())
+                source = PairedBeamQuartetSlurs.appendAboveDoubleBeams(source, score, physicalPage, heads,
+                        staffs, originalInk, gray, labels, width, height, Set.of(), true);
             var result = captured.limitReached() || source.candidates().isEmpty() && captured.pageEdges().isEmpty()
                     ? score : score.withSlurSource(source);
             return Optional.of(
@@ -254,6 +257,8 @@ final class PrintedSlurRecognition {
                 originalInk, gray, labels, width, height, ties);
         source = PairedBeamQuartetSlurs.append(source, score, physicalPage, heads, staffs, prepared,
                 originalInk, gray, width, height, ties, false);
+        source = PairedBeamQuartetSlurs.appendAboveDoubleBeams(source, score, physicalPage, heads,
+                staffs, originalInk, gray, labels, width, height, ties, false);
         var ownedPhrases = promoteEqualPitchPhrases(
                 source, score.notes(), physicalPage, written, pitches, ties);
         ownedPhrases = BeamedPairSlurs.append(ownedPhrases, score, physicalPage, heads, prepared.frames(),
@@ -264,6 +269,8 @@ final class PrintedSlurRecognition {
             ownedPhrases = ShortStaffCapSlurs.appendInner(ownedPhrases, score, physicalPage, pairedFrames,
                     originalInk, gray, labels, width, height, ties);
         ownedPhrases = LongTerminalPhrase.append(ownedPhrases, score, physicalPage, prepared.frames(),
+                originalInk, gray, width, height, ties);
+        ownedPhrases = OpposedChordSlurs.append(ownedPhrases, score, physicalPage, heads, staffs,
                 originalInk, gray, width, height, ties);
         var result = recoverDynamicContact(score, ownedPhrases, physicalPage, gray,
                 width, height, prepared.frames());

@@ -643,6 +643,107 @@ final class ScoreDynamicsDetector {
         return ForteInkShape.matches(mask, w, 0, w - 1, 0, h - 1, Math.min(gap, w * .53f));
     }
 
+    /** An italic piano glyph immediately before opening wedge arms can be split from those arms. */
+    private static void recoverWedgeOpeningPiano(
+            List<ScoreDynamicChange> levels, List<PrintedHairpinArrival.Level> arrivals,
+            List<PlayingTechniqueDetector.Word> words, List<GrandStaffDynamics.Pair> shared,
+            List<MeasureRegion> measures, List<ScoreNoteEvent> notes, byte[] prepared, byte[] original,
+            int width, int height, int left, int right, int top, int bottom, int inkCount) {
+        int w = right - left + 1, h = bottom - top + 1;
+        if (original == null || original == prepared || original.length != prepared.length
+                || w < h * .61f || w > h * .85f || inkCount < w * h * .38f || inkCount > w * h * .63f
+                || shared.isEmpty()) return;
+        var owner = GrandStaffDynamics.between(shared, top, bottom);
+        if (owner == null || owner.index() != 0 || owner.count() != 2) return;
+        float gap = owner.gap();
+        if (gap < 11 || gap > 26 || h < gap * 1.65f || h > gap * 2.45f
+                || top - owner.bottom() < gap * 3 || top - owner.bottom() > gap * 6
+                || left < gap || right + gap * 1.45f >= width || bottom + gap * .3f >= height) return;
+        var at = slot(right / (float) width, owner, measures, notes, width, height);
+        if (at == null || onsetKind(at, owner, notes) != 2 || at.position > .20f) return;
+        var bar = measures.get(at.measure);
+        float x = (bar.left() + at.position * (bar.right() - bar.left())) * width;
+        if (x < left + w * .6f || x - right > gap * .52f) return;
+        for (var note : notes)
+            if (note.measureIndex() == at.measure && note.staffIndex() == owner.index()
+                    && note.staffCount() == owner.count() && note.positionInMeasure() < at.position
+                    && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                    && (note.articulations() & NoteOrnament.GRACE) == 0) return;
+        if (!clearBeforePiano(prepared, width, left, top, h, gap)
+                || !clearBeforePiano(original, width, left, top, h, gap)
+                || !italicPianoBowl(prepared, width, left, top, w, h)
+                || !italicPianoBowl(original, width, left, top, w, h)
+                || !openPrintedJaws(prepared, width, right, top, bottom, gap)
+                || !openPrintedJaws(original, width, right, top, bottom, gap)) return;
+        var word = new PlayingTechniqueDetector.Word("p", left / (float) width, top / (float) height,
+                (right + 1) / (float) width, (bottom + 1) / (float) height);
+        if (words.stream().anyMatch(old -> Float.isFinite(level(old.text()))
+                && CompoundDynamicEvidence.overlaps(old, word))) return;
+        if (addChange(levels, owner, at, at, level("p"), 0, true))
+            arrivals.add(new PrintedHairpinArrival.Level(word, owner, at.measure, at.position, true));
+    }
+
+    private static boolean clearBeforePiano(byte[] gray, int width, int left, int top, int h, float gap) {
+        int first = left - Math.round(gap * .72f), last = left - Math.round(gap * .12f);
+        int dark = 0, rows = 0;
+        for (int y = top + Math.round(h * .12f); y <= top + Math.round(h * .83f); y++) {
+            if (rowTone(gray, width, y, first, last, false) < 145) dark++;
+            rows++;
+        }
+        return dark <= rows * .13f;
+    }
+
+    private static boolean italicPianoBowl(byte[] gray, int width, int left, int top, int w, int h) {
+        int a = left + Math.round(w * .28f), b = left + Math.round(w * .46f);
+        int c = left + Math.round(w * .50f), d = left + Math.round(w * .68f);
+        int e = left + Math.round(w * .74f), f = left + Math.round(w * .90f);
+        int open = 0, count = 0;
+        for (int y = top + Math.round(h * .22f); y <= top + Math.round(h * .48f); y++) {
+            int leftArm = rowTone(gray, width, y, a, b, false);
+            int rightArm = rowTone(gray, width, y, e, f, false);
+            int hole = rowTone(gray, width, y, c, d, true);
+            if (Math.max(leftArm, rightArm) < 135 && hole >= 149
+                    && hole - Math.max(leftArm, rightArm) >= 52) open++;
+            count++;
+        }
+        if (open < count * .68f) return false;
+        int upper = top + Math.round(h * .09f), lower = top + Math.round(h * .55f);
+        if (rowTone(gray, width, upper, c, d, true) >= 141
+                || rowTone(gray, width, lower, c, d, true) >= 145) return false;
+        int descender = 0, stem = left + Math.round(w * .16f);
+        for (int y = top + Math.round(h * .68f); y <= top + Math.round(h * .88f); y++)
+            if (rowTone(gray, width, y, stem, b, false) < 139
+                    && rowTone(gray, width, y, d, f, false) >= 177) descender++;
+        return descender >= h * .16f;
+    }
+
+    private static boolean openPrintedJaws(byte[] gray, int width, int right, int top, int bottom, float gap) {
+        int first = right + Math.round(gap * .34f), last = right + Math.round(gap * 1.08f);
+        int upper = top + Math.round(gap * .46f), lower = bottom - Math.round(gap * .11f);
+        int hits = 0;
+        for (int x = first; x <= last; x++) {
+            int a = 255, b = 255;
+            for (int dy = -2; dy <= 2; dy++) {
+                a = Math.min(a, gray[(upper + dy) * width + x] & 255);
+                b = Math.min(b, gray[(lower + dy) * width + x] & 255);
+            }
+            int paper = gray[((upper + lower) / 2) * width + x] & 255;
+            if (a < 176 && b < 176 && paper - Math.max(a, b) >= 35) hits++;
+        }
+        return hits >= (last - first + 1) * .72f;
+    }
+
+    private static int rowTone(byte[] gray, int width, int y, int first, int last, boolean light) {
+        int v = light ? 0 : 255;
+        for (int x = first; x <= last; x++) {
+            int tone = gray[y * width + x] & 255;
+            v = light ? Math.max(v, tone) : Math.min(v, tone);
+        }
+        return v;
+    }
+
+
+
     private static int nextDirectionInk(byte[] gray, int start) {
         int p = start;
         while (PackedRasterBytes.PREFER_PACKED_DIRECTION_SCAN && p <= gray.length - Long.BYTES) {
@@ -816,6 +917,9 @@ final class ScoreDynamicsDetector {
                 if (paperProposals && w < h * .6f)
                     recoverCurvedForte(result, arrivalLevels, words, staffs, measures, notes, gray, original,
                             width, height, left, right, top, bottom, n);
+                if (paperProposals && originalRaster && w < h)
+                    recoverWedgeOpeningPiano(result, arrivalLevels, words, shared, measures, notes,
+                            gray, original, width, height, left, right, top, bottom, n);
                 var owner = directionFloors.componentOwner(top, bottom);
                 if (owner == null
                         && w >= minimumGap * 3
@@ -1539,6 +1643,8 @@ final class ScoreDynamicsDetector {
                     && old.endMeasureIndex() + old.endPosition() > shape.start().measure + shape.start().position);
             if (!occupied) addChange(scoped, shape.owner(), shape.start(), shape.end(), 0, -1, common);
         }
+        if (paperProposals && original != null && original != ownershipGray)
+            recoverAttackBoundCrescendos(scoped, shared, measures, notes, ownershipGray, original, width, height);
         joinOpenPairs(scoped, openPairs, staffs, measures, width, height);
         if (paperProposals) for (var pair : openPairs.entrySet()) {
             var change = pair.getKey();
@@ -1763,6 +1869,51 @@ final class ScoreDynamicsDetector {
             }
         }
         return result;
+    }
+
+
+    private static void recoverAttackBoundCrescendos(List<ScoreDynamicChange> changes,
+            List<GrandStaffDynamics.Pair> shared, List<MeasureRegion> bars, List<ScoreNoteEvent> notes,
+            byte[] prepared, byte[] original, int width, int height) {
+        for (var pair : shared) {
+            var upper = pair.upper();
+            var lower = pair.lower();
+            float gap = upper.gap();
+            if (upper.index() != 0 || upper.count() != 2 || gap < 12 || gap > 25
+                    || lower.top() - upper.bottom() < gap * 8 || lower.top() - upper.bottom() > gap * 12)
+                continue;
+            for (int m = 0; m < bars.size(); m++) {
+                var bar = bars.get(m);
+                float span = (bar.right() - bar.left()) * width;
+                if (span < gap * 15 || span > gap * 27
+                        || bar.top() * height > (upper.top() + upper.bottom()) * .5f
+                        || bar.bottom() * height < (lower.top() + lower.bottom()) * .5f) continue;
+                float first = 1, last = 0;
+                int upperAttacks = 0, lowerAttacks = 0;
+                for (var note : notes) {
+                    if (note.measureIndex() != m || note.staffCount() != 2
+                            || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.beamCount() != 1
+                            || note.augmentationDots() != 0 || (note.articulations() & NoteOrnament.GRACE) != 0)
+                        continue;
+                    if (note.staffIndex() == 0 && note.stemDirection() == 1) {
+                        first = Math.min(first, note.positionInMeasure());
+                        last = Math.max(last, note.positionInMeasure());
+                        upperAttacks++;
+                    } else if (note.staffIndex() == 1 && note.stemDirection() == -1) lowerAttacks++;
+                }
+                if (upperAttacks < 5 || upperAttacks > 8 || lowerAttacks < 4 || lowerAttacks > 8
+                        || first > .22f || last < .84f) continue;
+                float left = bar.left() * width;
+                if (!ShadedHairpinFragments.provesAttackBoundCrescendo(prepared, original, width, height,
+                        upper, lower, Math.round(left + first * span), Math.round(left + last * span))) continue;
+                var from = new Slot(m, first);
+                var to = new Slot(m, last);
+                if (changes.stream().anyMatch(old -> old.direction() == 1 && sameDynamicPart(old, upper, true)
+                        && old.measureIndex() + old.positionInMeasure() < to.measure + to.position
+                        && old.endMeasureIndex() + old.endPosition() > from.measure + from.position)) continue;
+                addChange(changes, upper, from, to, 0, 1, true);
+            }
+        }
     }
 
     private static List<FlatClosing> terminalDiminuendos(List<GrandStaffDynamics.Pair> shared,
