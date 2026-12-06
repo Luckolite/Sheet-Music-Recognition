@@ -242,7 +242,8 @@ public final class ScoreExpressionDetector {
                         && (v.sourceId().equals(LEDGER_CAPTION)
                             || v.sourceId().equals(SOURCE) && (SuddenDynamicText.parse(v.printedText()).isPresent()
                                 || ExpressiveDirectionText.isShortBowCaption(v.printedText())
-                                || "segue".equalsIgnoreCase(v.printedText()))));
+                                || "segue".equalsIgnoreCase(v.printedText())
+                                || ScoreDynamicsDetector.ownsHairpinCaption(event))));
     }
 
     public static boolean tempoDirection(Kind kind) {

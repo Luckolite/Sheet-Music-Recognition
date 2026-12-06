@@ -281,6 +281,44 @@ final class ShadedCompactTieRidge {
                 && middle - heightSum[2] / hits[2] >= gap * .058f;
     }
 
+    /** Raised short arc that enters the upper shoulder of a hollow target. */
+    static boolean intoHollowShoulder(byte[] gray, int width, int height,
+            int left, int right, float y, float gap) {
+        int span = right - left + 1;
+        int top = Math.round(y - gap * .89f);
+        int contact = right + Math.round(gap * .16f);
+        int contactBottom = Math.round(y - gap * .27f);
+        if (left < 0 || contact >= width || top < 0 || contactBottom >= height
+                || span < gap * 1.15f || span > gap * 1.65f) return false;
+        float[] sum = new float[3];
+        int[] count = new int[3];
+        float prior = Float.NaN;
+        for (int i = 0; i < span; i++) {
+            int bottom = Math.round(y - gap * (i < span / 3 ? .37f : .56f));
+            int x = left + i, mass = 0, moment = 0, thickness = 0;
+            for (int row = top; row <= bottom; row++) {
+                int weight = Math.max(0, 195 - (gray[row * width + x] & 255));
+                if (weight == 0) continue;
+                thickness++;
+                mass += weight;
+                moment += row * weight;
+            }
+            if (mass < 12 || thickness > gap * .41f) return false;
+            float center = moment / (float) mass;
+            if (Float.isFinite(prior) && Math.abs(prior - center) > gap * .12f) return false;
+            prior = center;
+            int section = i * 3 / span;
+            sum[section] += center;
+            count[section]++;
+        }
+        if (sum[0] / count[0] - sum[1] / count[1] < gap * .076f
+                || Math.abs(sum[2] / count[2] - sum[1] / count[1]) > gap * .10f) return false;
+        int shoulderInk = 0;
+        for (int row = Math.round(y - gap * .52f); row <= contactBottom; row++)
+            if ((gray[row * width + contact] & 255) < 176) shoulderInk++;
+        return shoulderInk >= gap * .12f;
+    }
+
     private static float mean(float[] values, int start, int end) {
         float sum = 0;
         for (int i = start; i < end; i++) sum += values[i];

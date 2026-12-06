@@ -8,6 +8,13 @@ import java.util.*;
 final class ScoreDynamicsDetector {
     private ScoreDynamicsDetector() {}
 
+    private static final String HAIRPIN_CAPTION = "printed-hairpin-caption:";
+
+    static boolean ownsHairpinCaption(ScoreExpressiveEvent event) {
+        return event.kind() == ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION
+                && event.eventId().startsWith(HAIRPIN_CAPTION);
+    }
+
     static List<PlayingTechniqueDetector.Staff> alignStaffs(
             List<PlayingTechniqueDetector.Staff> staffs, List<ScoreNoteEvent> notes, int height) {
         List<PlayingTechniqueDetector.Staff> result = new ArrayList<>();
@@ -443,7 +450,7 @@ final class ScoreDynamicsDetector {
         if (text == null) return List.of();
         var matcher =
                 java.util.regex.Pattern.compile(
-                                "^(ppp|pp|p|mf|mp|fff|ff|f)(crescendo|cresc|diminuendo|dim|decrescendo|decresc)[.,:;]?$")
+                                "^(ppp|pp|p|mf|mp|fff|ff|f)(crescendo|cresc|diminuendo|dimin|dim|decrescendo|decresc)[.,:;]?$")
                         .matcher(text.trim().toLowerCase(Locale.ROOT));
         return matcher.matches() ? List.of(matcher.group(1), matcher.group(2)) : List.of();
     }
@@ -452,7 +459,7 @@ final class ScoreDynamicsDetector {
         if (text == null) return 0;
         return switch (text.toLowerCase(Locale.ROOT).replaceAll("[.,:;]$", "")) {
             case "cresc", "crescendo" -> 1;
-            case "dim", "diminuendo", "decresc", "decrescendo" -> -1;
+            case "dim", "dimin", "diminuendo", "decresc", "decrescendo" -> -1;
             default -> 0;
         };
     }
@@ -687,6 +694,7 @@ final class ScoreDynamicsDetector {
         List<CompleteOpposedHairpinPair.Shape> completeOpposedShapes = List.of();
         List<CompleteFaintHairpinArms.Shape> completeFaintShapes = List.of();
         Map<ScoreDynamicChange, PlayingTechniqueDetector.Word> lexicalWords = new HashMap<>();
+        Map<String, ScoreExpressiveEvent> hairpinCaptions = new LinkedHashMap<>();
         float minimumGap = Float.MAX_VALUE, maximumGap = 0;
         for (var staff : staffs)
             if (Float.isFinite(staff.gap()) && staff.gap() > 0) {
@@ -1288,14 +1296,34 @@ final class ScoreDynamicsDetector {
                                     || c.measureIndex() == end.measure
                                             && c.positionInMeasure() < end.position))
                         end = new Slot(c.measureIndex(), c.positionInMeasure());
-                boolean duplicate = false;
+                ScoreDynamicChange duplicate = null;
                 for (var c : result)
                     if (c.direction() == direction
                             && c.measureIndex() == a.measure
                             && c.staffIndex() == owner.index()
-                            && Math.abs(c.positionInMeasure() - a.position) < .025f)
-                        duplicate = true;
-                if (!duplicate && (end.measure > a.measure || end.position > a.position)) {
+                            && Math.abs(c.positionInMeasure() - a.position) < .025f) {
+                        duplicate = c;
+                        break;
+                    }
+                if (duplicate != null && printedEnd == null
+                        && duplicate.staffCount() == owner.count()
+                        && !lexicalWords.containsKey(duplicate)
+                        && word.text().strip().matches("(?i)dimin[.]?")
+                        && onsetKind(new Slot(duplicate.measureIndex(), duplicate.positionInMeasure()),
+                                owner, notes) == 2) {
+                    // Keep the literal caption at the proved wedge start without adding another ramp.
+                    String target = ExpressionColumns.target(duplicate.measureIndex(), owner.index(),
+                            owner.count(), duplicate.positionInMeasure(), false);
+                    String id = HAIRPIN_CAPTION + target;
+                    hairpinCaptions.putIfAbsent(id, new ScoreExpressiveEvent(id,
+                            ScoreExpressiveEvent.Kind.UNRESOLVED_DIRECTION,
+                            Optional.empty(), Optional.empty(), ScoreExpressiveEvent.Scope.UNRESOLVED,
+                            owner.index(), owner.count(), Optional.of(target),
+                            ScoreExpressiveEvent.Strength.UNSPECIFIED, "",
+                            List.of(new ScoreExpressiveEvent.Evidence(ScoreExpressionDetector.SOURCE, 0,
+                                    word.left(), owner.index(), owner.count(), word.text().strip()))));
+                }
+                if (duplicate == null && (end.measure > a.measure || end.position > a.position)) {
                     var change =
                             new ScoreDynamicChange(
                                     a.measure,
@@ -1315,7 +1343,7 @@ final class ScoreDynamicsDetector {
         // A keyboard brace inside an ensemble shares only its two staves, not the
         // soloist or every other part. Materialize those lanes in the existing wire format.
         List<ScoreDynamicChange> scoped = new ArrayList<>();
-        List<ScoreExpressiveEvent> events = new ArrayList<>();
+        List<ScoreExpressiveEvent> events = new ArrayList<>(hairpinCaptions.values());
         for (var c : result) {
             int first = scoped.size();
             if (c.sharedStaffs() && c.staffCount() > 2) {

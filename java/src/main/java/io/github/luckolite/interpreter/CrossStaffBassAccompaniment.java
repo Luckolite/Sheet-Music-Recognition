@@ -80,7 +80,8 @@ final class CrossStaffBassAccompaniment {
             Head partner = null;
             for (var peer : heads) {
                 if (peer.note.staffIndex() != 1 || Math.abs(peer.x - bass.x) > .23f * gap
-                        || bass.y - peer.y < .72f * gap || bass.y - peer.y > 1.68f * gap) continue;
+                        || bass.y - peer.y < .72f * gap || bass.y - peer.y > 2.42f * gap) continue;
+                if (bass.y - peer.y > 1.68f * gap && !sharedDownstem(peer, bass, gray, raw, width, gap)) continue;
                 if (partner != null) { partner = null; break; }
                 partner = peer;
             }
@@ -100,6 +101,14 @@ final class CrossStaffBassAccompaniment {
             if (match != null) pairs.add(match);
         }
         return pairs;
+    }
+
+    private static boolean sharedDownstem(Head upper, Head lower, byte[] gray, byte[] raw, int width, float gap) {
+        int axis = Math.round((upper.x + lower.x) * .5f - .53f * gap);
+        int radius = Math.round(.17f * gap), flank = Math.round(.26f * gap);
+        if (axis - radius - flank < 0 || axis + radius + flank >= width) return false;
+        return shaft(gray, raw, width, axis, Math.round(upper.y + .5f * gap),
+                Math.round(lower.y - .42f * gap), radius, flank);
     }
 
     private static boolean distinctRepeatedPairs(List<Pair> pairs, float gap) {

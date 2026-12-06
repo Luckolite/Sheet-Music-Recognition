@@ -11,7 +11,7 @@ def _lexical_caption(score, measure, pos, staff, count, direction):
     identity = f'lexical-dynamic:{measure}:{field}:{staff}:{count}:{direction}'
     kind = 'CRESCENDO' if direction > 0 else 'DIMINUENDO'
     permitted = (('crescendo', 'cresc') if direction > 0
-                 else ('diminuendo', 'dim', 'decrescendo', 'decresc'))
+                 else ('diminuendo', 'dimin', 'dim', 'decrescendo', 'decresc'))
 
     def valid(text):
         if not isinstance(text, str):

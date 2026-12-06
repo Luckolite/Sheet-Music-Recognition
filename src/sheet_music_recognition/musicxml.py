@@ -259,7 +259,9 @@ def expression_direction(measure, mark, offset, *, playback_bpm=None):
         and row.get('staffIndex') == mark.get('staffIndex')
         and row.get('staffCount') == mark.get('staffCount')
         for row in mark.get('evidence', []))
-    below = caption or below_bow_caption or kind in ('PEDAL_DOWN', 'PEDAL_UP')
+    hairpin_caption = (kind == 'UNRESOLVED_DIRECTION'
+                       and (mark.get('eventId') or '').startswith('printed-hairpin-caption:'))
+    below = caption or below_bow_caption or hairpin_caption or kind in ('PEDAL_DOWN', 'PEDAL_UP')
     direction = element(measure, 'direction', placement='below' if below else 'above')
     type_node = element(direction, 'direction-type')
     if mark.get('_hairpin'):

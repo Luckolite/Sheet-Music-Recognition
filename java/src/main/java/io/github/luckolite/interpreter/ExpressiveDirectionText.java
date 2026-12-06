@@ -65,7 +65,7 @@ public final class ExpressiveDirectionText {
                     rule(Kind.TEMPO_PRIMO, "tempo\\s+(?:primo|i)"),
                     rule(Kind.SAME_TEMPO, "l\\s*['’]?\\s*istesso\\s+tempo|istesso\\s+tempo"),
                     rule(Kind.CRESCENDO, "crescendo|cresc\\.?"),
-                    rule(Kind.DIMINUENDO, "diminuendo|dim\\.?|decrescendo|decresc\\.?"),
+                    rule(Kind.DIMINUENDO, "diminuendo|dimin\\.?|dim\\.?|decrescendo|decresc\\.?"),
                     rule(Kind.SFORZANDO_PIANO, "sfp"),
                     rule(Kind.SFORZATO, "sfz|sforzato|^\\s*fz\\s*$"),
                     rule(Kind.SFORZANDO, "sf|sforzando"),

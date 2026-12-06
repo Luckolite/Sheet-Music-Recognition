@@ -669,6 +669,34 @@ final class NoteArticulationDetector {
     /** The same independently proved roof that shelters a dot also preserves its hold symbol. */
     static List<FermataMark> fermataMarks(
             byte[] labels, byte[] gray, int width, int height, List<Anchor> notes) {
+        return fermataMarks(labels, gray, width, height, notes, width * .025f, height * .018f);
+    }
+
+    /** Prove an inverted fermata locally, without scanning the remaining staves. */
+    static FermataMark invertedAtShaft(byte[] labels, byte[] gray, int width, int height,
+            float x, float y, float gap, int tip) {
+        int left = Math.round(x - gap * 2.65f), right = Math.round(x + gap * 2.65f);
+        int top = Math.round(y - gap * .25f), bottom = Math.round(tip + gap * 1.1f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height || top >= bottom) return null;
+        int cols = right - left + 1, rows = bottom - top + 1;
+        byte[] dotLabels = new byte[cols * rows], dotInk = new byte[cols * rows];
+        for (int row = 0; row < rows; row++) {
+            System.arraycopy(labels, (top + row) * width + left, dotLabels, row * cols, cols);
+            System.arraycopy(gray, (top + row) * width + left, dotInk, row * cols, cols);
+        }
+        for (var mark : fermataMarks(dotLabels, dotInk, cols, rows,
+                List.of(new Anchor(x - left, y - top, gap, 0)), gap * .65f, gap * .65f)) {
+            if (!mark.inverted() || Math.abs(mark.x() + left - x) > gap * .23f
+                    || mark.y() + top - y < gap * 1.45f
+                    || tip - mark.y() - top < gap * .85f || tip - mark.y() - top > gap * 1.65f)
+                continue;
+            return new FermataMark(0, mark.x() + left, mark.y() + top, true);
+        }
+        return null;
+    }
+
+    private static List<FermataMark> fermataMarks(byte[] labels, byte[] gray, int width, int height,
+            List<Anchor> notes, float maxDotWidth, float maxDotHeight) {
         if (notes.isEmpty()
                 || labels == null
                 || gray == null
@@ -677,7 +705,6 @@ final class NoteArticulationDetector {
         long[] remaining = ArticulationGlyphFlood.articulationInk(gray, true);
         var scratch = new GlyphFloodScratch(gray.length);
         int[] queue = scratch.queue;
-        float maxDotWidth = width * .025f, maxDotHeight = height * .018f;
         List<FermataMark> result = new ArrayList<>();
         for (int seed = 0; seed < gray.length; seed++) {
             int word = seed >>> 6;
