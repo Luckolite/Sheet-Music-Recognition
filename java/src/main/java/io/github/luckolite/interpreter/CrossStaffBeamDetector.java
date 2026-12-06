@@ -354,7 +354,7 @@ final class CrossStaffBeamDetector {
      * diatonic pitch, but clock each dyad with the lower end of its own beam.
      */
     static void restoreCrossedBassDyads(java.util.List<ScoreNoteEvent> notes,
-            java.util.List<Head> heads, byte[] gray, int width, int height) {
+            java.util.List<Head> heads, byte[] gray, byte[] raw, int width, int height) {
         if (gray == null || gray.length != (long) width * height || notes.size() != heads.size()) return;
         var byMeasure = new java.util.LinkedHashMap<Integer, java.util.List<Integer>>();
         for (int i = 0; i < notes.size(); i++) {
@@ -402,7 +402,7 @@ final class CrossStaffBeamDetector {
                     }
                     if (higher < 0 || third) continue;
                     if (--candidates < 0) return;
-                    if (!crossedDyadRail(gray, width, height, heads.get(higher), lowHead, bottom)) continue;
+                    if (!crossedDyadRail(gray, raw, width, height, heads.get(higher), lowHead, bottom)) continue;
                     if (match != null) {
                         match = null;
                         break;
@@ -424,7 +424,7 @@ final class CrossStaffBeamDetector {
 
     private record CrossedDyad(int higher, int lower, int bass) {}
 
-    private static boolean crossedDyadRail(byte[] gray, int width, int height,
+    private static boolean crossedDyadRail(byte[] gray, byte[] raw, int width, int height,
             Head high, Head low, Head bass) {
         float gap = bass.gap;
         int left = Math.round((high.x + low.x) * .5f - .54f * gap);
@@ -443,9 +443,12 @@ final class CrossStaffBeamDetector {
                 float slope = (b - a) / (float) span;
                 int entrance = Math.round(a - slope * inset), exit = Math.round(b + slope * inset);
                 if (!shaftRemnant(gray, width, left, Math.round(high.y + .7f * gap), entrance - thickness,
-                                side, gap, true)
-                        || !shaftRemnant(gray, width, right, exit + thickness, Math.round(bass.y - .65f * gap),
-                                side, gap, false)) continue;
+                                side, gap, true)) continue;
+                int tip = exit + thickness, foot = Math.round(bass.y - .65f * gap);
+                if (!shaftRemnant(gray, width, right, tip, foot, side, gap, false)
+                        && !fadedCrossedDyadShaft(gray, raw, width, left, right, tip, foot,
+                                Math.round(high.y + .7f * gap), entrance - thickness,
+                                from, to, a, slope, side, gap)) continue;
                 int thick = 0, body = 0;
                 for (int x = from; x <= to; x++) {
                     int y = Math.round(a + slope * (x - from));
@@ -457,6 +460,47 @@ final class CrossStaffBeamDetector {
         }
         return false;
     }
+
+    /** Both scans must trace the same pale upstroke between the owned beam and lower head. */
+    private static boolean fadedCrossedDyadShaft(byte[] gray, byte[] raw, int width, int left, int right,
+            int tip, int foot, int upperHead, int upperTip, int from, int to, int beamY,
+            float slope, int side, float gap) {
+        int flank = Math.max(3, Math.round(gap * .28f));
+        if (raw == null || raw == gray || raw.length != gray.length || foot - tip < 1.5f * gap
+                || right - side - flank < 0 || right + side + flank >= width
+                || !shaftRemnant(raw, width, left, upperHead, upperTip, side, gap, true)) return false;
+        for (int x = right - side; x <= right + side; x++)
+            if (paleShaftContrast(gray, raw, width, x, tip, foot, flank, gap)) {
+                int dark = 0;
+                for (int column = from; column <= to; column++) {
+                    int y = Math.round(beamY + slope * (column - from));
+                    if (dyadRailPoint(raw, width, column, y, 2)) dark++;
+                }
+                return dark >= (to - from + 1) * .80f;
+            }
+        return false;
+    }
+
+    private static boolean paleShaftContrast(byte[] gray, byte[] raw, int width, int x,
+            int tip, int foot, int flank, float gap) {
+        int length = foot - tip, hits = 0, run = 0;
+        int maxGap = Math.round(gap * .50f);
+        for (int y = tip; y < foot; y++) {
+            int pixel = y * width + x;
+            if (paleStrokeAt(gray, pixel, flank) && paleStrokeAt(raw, pixel, flank)) {
+                hits++;
+                run = 0;
+            } else if (++run > maxGap) return false;
+        }
+        return hits >= length * .70f;
+    }
+
+    private static boolean paleStrokeAt(byte[] ink, int pixel, int flank) {
+        int core = Math.min(ink[pixel] & 255, Math.min(ink[pixel - 1] & 255, ink[pixel + 1] & 255));
+        int paper = Math.min(ink[pixel - flank] & 255, ink[pixel + flank] & 255);
+        return core < 215 && paper - core >= 12;
+    }
+
 
     private static boolean dyadRailPoint(byte[] gray, int width, int x, int y, int thickness) {
         return (gray[y * width + x] & 255) < 160

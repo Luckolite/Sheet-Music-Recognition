@@ -10,6 +10,48 @@ import static io.github.luckolite.interpreter.OmrMeasurePostProcessor.NOTEHEAD;
 final class GrandStaffBarlineInk {
     private GrandStaffBarlineInk() {}
 
+    /** A thin common bar crosses an outer lower rule that stops at the bar's outer side. */
+    static boolean closesLowerTopRule(byte[] gray, byte[] raw, int width, int height,
+            int minX, int maxX, float centerY, float closing, float gap) {
+        if (raw == null || raw.length != gray.length) return false;
+        int reach = Math.round(gap * 2.4f), inset = Math.round(gap * .72f);
+        int outside = Math.round(gap * .55f), margin = Math.round(gap * .37f);
+        int y = Math.round(centerY);
+        if (y - reach - 3 < 0 || y + reach + 3 >= height) return false;
+        for (int x = minX + 2; x <= maxX - 2; x++) {
+            if (x - reach < 0 || x + outside >= width || Math.abs(x - closing) > gap * .24f
+                    || x - minX > gap * .50f || maxX - x > gap * .50f) continue;
+            for (int row = y - 3; row <= y + 1; row++)
+                if (closesLowerTopRule(gray, width, x, row, reach, inset, margin, outside)
+                        && closesLowerTopRule(raw, width, x, row, reach, inset, margin, outside)) return true;
+        }
+        return false;
+    }
+
+    private static boolean closesLowerTopRule(byte[] ink, int width, int x, int y,
+            int reach, int inset, int margin, int outside) {
+        for (int direction : new int[] {-1, 1}) {
+            int axis = 0;
+            for (int offset = inset; offset <= reach; offset++)
+                if ((ink[(y + direction * offset) * width + x] & 255) < 170) axis++;
+            if (axis < (reach - inset + 1) * .90f) return false;
+        }
+        int incoming = 0;
+        for (int column = x - reach; column <= x - inset; column++)
+            if (ruleInkNear(ink, width, column, y)) incoming++;
+        if (incoming < (reach - inset + 1) * .85f) return false;
+        for (int column = x + margin; column <= x + outside; column++)
+            if (ruleInkNear(ink, width, column, y)) return false;
+        return true;
+    }
+
+    private static boolean ruleInkNear(byte[] ink, int width, int column, int y) {
+        return (ink[(y - 1) * width + column] & 255) < 158
+                || (ink[y * width + column] & 255) < 158
+                || (ink[(y + 1) * width + column] & 255) < 158;
+    }
+
+
     /** Off-rule branches cannot belong to a thin independent bar, even if the model omitted a head. */
     static boolean grandThinAxis(
             byte[] gray,

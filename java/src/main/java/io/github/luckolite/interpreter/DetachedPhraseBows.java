@@ -27,12 +27,19 @@ final class DetachedPhraseBows {
     static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
             List<? extends PrintedSlurPageCapture.Frame<?>> frames, List<ScoreNoteEvent> notes,
             byte[] raw, byte[] gray, int width, int height) {
-        return add(previous, page, frames, notes, raw, gray, width, height, List.of());
+        return add(previous, page, frames, notes, raw, gray, width, height, List.of(), Set.of());
     }
 
     static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
             List<? extends PrintedSlurPageCapture.Frame<?>> frames, List<ScoreNoteEvent> notes,
             byte[] raw, byte[] gray, int width, int height, List<MeasureRegion> measures) {
+        return add(previous, page, frames, notes, raw, gray, width, height, measures, Set.of());
+    }
+
+    static PrintedSlurPageCapture.Result add(PrintedSlurPageCapture.Result previous, int page,
+            List<? extends PrintedSlurPageCapture.Frame<?>> frames, List<ScoreNoteEvent> notes,
+            byte[] raw, byte[] gray, int width, int height, List<MeasureRegion> measures,
+            Set<PrintedSlurOwners.Tie> ties) {
         if (previous.limitReached() || raw == null || raw == gray || raw.length != gray.length)
             return previous;
         var current = previous.source();
@@ -42,6 +49,7 @@ final class DetachedPhraseBows {
                 if (span.start().pageIndex() == page && span.end().pageIndex() == page)
                     occupied.add(new Owners(span.start().noteIndex(), span.end().noteIndex(),
                             span.placement() == ScoreSlurSpan.Placement.ABOVE));
+        var spans = new ArrayList<>(current.spans());
         var candidates = new ArrayList<>(current.candidates());
         var statuses = new EnumMap<PrintedSlurOwners.Status, Integer>(PrintedSlurOwners.Status.class);
         statuses.putAll(previous.statuses());
@@ -90,6 +98,7 @@ final class DetachedPhraseBows {
                         var bow = wideChordBow
                                 ? agreeChordCore(raw, gray, width, height, frame.track(), first, last, gap, side)
                                 : agree(raw, gray, width, height, frame.track(), first, last, gap, side, LEVELS);
+                        boolean isolatedBow = bow != null && !wideChordBow;
                         // Faint components can fragment a clear arc. Use them only after the regular fit fails.
                         if (bow == null && !wideChordBow)
                             bow = agree(raw, gray, width, height, frame.track(), first, last, gap, side, FAINT_LEVELS);
@@ -121,14 +130,26 @@ final class DetachedPhraseBows {
                         var span = binding.span().orElseThrow();
                         if (span.start().noteIndex() != first.owner() || span.end().noteIndex() != last.owner())
                             continue;
-                        candidates.add(span);
+                        var resolved = isolatedBow && j == i + 1
+                                && first instanceof PrintedSlurOwners.Head start
+                                && last instanceof PrintedSlurOwners.Head end
+                                && ownsDescendingBow(bow, start, end, a, b, gap)
+                                ? PrintedSlurOwners.resolveBinding(binding, List.of(start, end), ties).span()
+                                : Optional.<ScoreSlurPages.Span>empty();
+                        if (resolved.isPresent()) {
+                            spans.add(resolved.orElseThrow());
+                            statuses.merge(PrintedSlurOwners.Status.RESOLVED, 1, Integer::sum);
+                        } else {
+                            candidates.add(span);
+                            statuses.merge(binding.status(), 1, Integer::sum);
+                        }
                         occupied.add(owners);
-                        statuses.merge(binding.status(), 1, Integer::sum);
                     }
                 }
             }
         }
-        if (candidates.size() == current.candidates().size()) return previous;
+        if (spans.size() == current.spans().size() && candidates.size() == current.candidates().size())
+            return previous;
         var origins = current.noteOrigins();
         if (origins.stream().allMatch(Optional::isEmpty)) {
             var retained = new ArrayList<Optional<ScoreSlurPages.Anchor>>(notes.size());
@@ -136,8 +157,31 @@ final class DetachedPhraseBows {
                 retained.add(Optional.of(new ScoreSlurPages.Anchor(page, owner)));
             origins = retained;
         }
-        var source = new ScoreSlurSource(current.spans(), origins, candidates);
+        var source = new ScoreSlurSource(spans, origins, candidates);
         return new PrintedSlurPageCapture.Result(source, statuses, false, previous.declined(), previous.pageEdges());
+    }
+
+    /** An isolated arch over two adjacent upper heads can own both attacks on this page. */
+    private static boolean ownsDescendingBow(PrintedSlurContours.Bow bow,
+            PrintedSlurOwners.Head start, PrintedSlurOwners.Head end,
+            ScoreNoteEvent first, ScoreNoteEvent last, float gap) {
+        int descent = first.staffStep() - last.staffStep();
+        if (!bow.above() || bow.asymmetric() || bow.rmsInGaps() > .055f
+                || bow.bendInGaps() < .55f || bow.bendInGaps() > .95f
+                || start.grace() || end.grace() || start.voice() != end.voice()
+                || first.beamCount() != 1 || last.beamCount() != 1
+                || first.stemDirection() != -1 || last.stemDirection() != -1
+                || first.staffStep() < 8 || last.staffStep() < 6 || descent < 1 || descent > 4
+                || last.tiedFromPrevious()) return false;
+        float span = (end.x() - start.x()) / gap;
+        return span >= 3 && span <= 4.8f
+                && centeredAbove(bow.start(), start, gap)
+                && centeredAbove(bow.end(), end, gap);
+    }
+
+    private static boolean centeredAbove(PrintedSlurContours.Point tip, PrintedSlurOwners.Head head, float gap) {
+        float rise = (head.y() - tip.y()) / gap;
+        return Math.abs(tip.x() - head.x()) <= gap * .22f && rise >= .70f && rise <= 1.30f;
     }
 
     private static PrintedSlurContours.Bow agree(byte[] raw, byte[] gray, int width, int height,

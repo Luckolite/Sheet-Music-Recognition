@@ -9,15 +9,25 @@ final class WideTripleBeamInk {
     private WideTripleBeamInk() {}
 
     static int count(byte[] gray, int w, int h, int[] a, int[] b, float gap) {
-        return count(gray, w, h, a, b, gap, 3);
+        return count(gray, w, h, a, b, gap, 3, .75f);
     }
 
     /** Four complete aligned cores, proved away from each attached shaft. */
     static int countFour(byte[] gray, int w, int h, int[] a, int[] b, float gap) {
-        return count(gray, w, h, a, b, gap, 4);
+        return count(gray, w, h, a, b, gap, 4, .75f);
     }
 
-    private static int count(byte[] gray, int w, int h, int[] a, int[] b, float gap, int expected) {
+    static boolean provesInclinedDownstemTriple(byte[] gray, int w, int h, int[] a, int[] b, float gap) {
+        return count(gray, w, h, a, b, gap, 3, 1.05f) == 3
+                && !hasInclinedFourthRail(gray, w, h, a, b, gap);
+    }
+
+    static boolean hasInclinedFourthRail(byte[] gray, int w, int h, int[] a, int[] b, float gap) {
+        return count(gray, w, h, a, b, gap, 4, 1.05f) == 4;
+    }
+
+    private static int count(
+            byte[] gray, int w, int h, int[] a, int[] b, float gap, int expected, float maxRise) {
         if (gray == null
                 || w < 3
                 || h < 3
@@ -41,7 +51,7 @@ final class WideTripleBeamInk {
         int span = Math.abs(a[0] - b[0]);
         if (span < gap * (expected == 4 ? 1.2f : 3)
                 || span > gap * (expected == 4 ? MAX_FOUR_RAIL_SPAN_GAPS : 4)
-                || Math.abs(a[1] - b[1]) > gap * .75f) return 0;
+                || Math.abs(a[1] - b[1]) > gap * maxRise) return 0;
         int[] thresholds = new int[3], darkestTones = new int[3];
         int prepared = 0;
         float inside = expected == 4 ? 3.4f : 2.4f;

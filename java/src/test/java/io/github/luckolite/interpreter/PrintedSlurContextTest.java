@@ -85,6 +85,34 @@ public class PrintedSlurContextTest {
                         .soundingPitch());
     }
 
+    @Test
+    public void unresolvedTripletPitchDoesNotRejectThePage() {
+        var triplet = new ScoreNoteEvent(0, .25f, 2, 0, 1, .4f, false, 0, 0,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 1f).withTupletRatio(3, 2);
+        var score = new ScorePageInterpretation(List.of(new MeasureRegion(.2f, .8f, .2f, .6f)),
+                List.of(triplet)).withMeterChanges(List.of(new ScoreMeterChange(0, 6, 8)));
+        byte[] original = new byte[10000];
+        assertSame(score, TupletBracketSlurs.recover(score, 0, original, original.clone(),
+                new byte[original.length], 100, 100));
+    }
+
+    @Test
+    public void onlyResolvedMidiPitchesBecomeExplicitOwners() {
+        var known = note(.25f).withClef(30);
+        var unknown = note(.45f);
+        var unpitched = note(.65f).withClef(30).withKind(ScoreNoteEvent.Kind.UNPITCHED);
+        var tooHigh = note(.75f).withClef(69).withOctaveShift(2);
+        var notes = List.of(known, unknown, unpitched, tooHigh);
+        var pitches = PrintedSlurContext.soundingPitches(notes, List.of(new ScoreKeyChange(0, 0)));
+        assertEquals(Map.of(0, ScoreTiePitchGuard.midi(known, List.of(new ScoreKeyChange(0, 0)))), pitches);
+        assertTrue(PrintedSlurContext.soundingPitches(notes, List.of()).isEmpty());
+    }
+
+    @Test(expected = IllegalArgumentException.class)
+    public void invalidExplicitPitchRemainsRejected() {
+        heads(List.of(note(.25f)), Map.of(0, ordinary(0)), Map.of(), Map.of(0, Integer.MIN_VALUE));
+    }
+
     @Test(expected = IllegalArgumentException.class)
     public void staleOwnerMapCannotBeReusedForAnotherNoteList() {
         heads(List.of(note(.25f)), Map.of(0, ordinary(0)), Map.of(1, 1), Map.of(0, 60));

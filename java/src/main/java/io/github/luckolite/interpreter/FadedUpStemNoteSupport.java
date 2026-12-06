@@ -33,16 +33,21 @@ final class FadedUpStemNoteSupport {
             int b,
             float gap,
             Budget budget) {
-        return proves(labels, gray, w, h, l, t, r, b, gap, budget, -1);
+        return proves(labels, gray, w, h, l, t, r, b, gap, budget, -1, false);
     }
 
     static boolean provesDownStemEndingInBeam(byte[] labels, byte[] gray, int w, int h,
             int l, int t, int r, int b, float gap, Budget budget) {
-        return proves(labels, gray, w, h, l, t, r, b, gap, budget, 1);
+        return proves(labels, gray, w, h, l, t, r, b, gap, budget, 1, false);
+    }
+
+    static boolean provesFadedDownStemBeamJoin(byte[] labels, byte[] gray, int w, int h,
+            int l, int t, int r, int b, float gap, Budget budget) {
+        return proves(labels, gray, w, h, l, t, r, b, gap, budget, 1, true);
     }
 
     private static boolean proves(byte[] labels, byte[] gray, int w, int h,
-            int l, int t, int r, int b, float gap, Budget budget, int direction) {
+            int l, int t, int r, int b, float gap, Budget budget, int direction, boolean fadedJoin) {
         if (labels == null
                 || gray == null
                 || budget == null
@@ -135,6 +140,8 @@ final class FadedUpStemNoteSupport {
                             && ((value < 205 && paper - value >= 24)
                                     || (stem && paper - value >= 12))) ink = true;
                 }
+                boolean beamRow = direction > 0 && distance >= gap * 2.5f
+                        && wideDarkInk(gray, w, x, y, paperStep);
                 if (ink) {
                     supportRows++;
                     if (model) semanticRows++;
@@ -144,16 +151,19 @@ final class FadedUpStemNoteSupport {
                 } else {
                     segments += segment / minimumSegment;
                     segment = 0;
-                    if (++blanks > maximumGap) break;
+                    if (++blanks > maximumGap
+                            && !(fadedJoin && distance >= gap * 2.5f && supportRows >= gap * 1.8f
+                                    && semanticRows >= gap * 1.2f
+                                    && (blanks <= maximumGap + Math.max(2, Math.round(gap * .14f))
+                                            || beamRow))) break;
                 }
                 int complete = segments + segment / minimumSegment;
-                darkBeamRows = direction > 0 && distance >= gap * 2.5f
-                        && wideDarkInk(gray, w, x, y, paperStep) ? darkBeamRows + 1 : 0;
+                darkBeamRows = beamRow ? darkBeamRows + 1 : 0;
                 if (Math.abs(root - lastInk) >= gap * 2.5f
                         && complete >= 3
                         && supportRows >= gap * 1.8f
                         && semanticRows >= Math.max(6, Math.round(gap * .72f))
-                        && (direction < 0 || darkBeamRows >= 3)) return true;
+                        && (direction < 0 || darkBeamRows >= (fadedJoin ? 5 : 3))) return true;
             }
         }
         return false;

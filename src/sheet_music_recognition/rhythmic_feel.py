@@ -11,6 +11,7 @@ from .tie_owners import releasing_links, sound_lanes
 from .typed_events import event_kind
 
 _SOURCE = 'printed-eighth-feel'
+_OPENING_SOURCE = 'printed-opening-eighth-feel'
 _SWING = re.compile(
     r'(?:swing\s+(?:8ths?|eighths?)(?:\s+[a-z♩♪♫.]?\s*=\s*\d{2,3})?'
     r'|rock\s+swing|(?:back|return)\s+to\s+swing)[.!]?')
@@ -24,9 +25,14 @@ def _feel(event):
         return None
     qualifier = event.get('qualifierText')
     for evidence in event.get('evidence', ()):
-        if evidence.get('sourceId') != _SOURCE:
+        source = evidence.get('sourceId')
+        if source not in (_SOURCE, _OPENING_SOURCE):
             continue
         caption = evidence.get('printedText', '').strip().lower()
+        if source == _OPENING_SOURCE:
+            if qualifier == 'eighth-feel-v1:swing' and caption == 'swing':
+                return True
+            continue
         if qualifier == 'eighth-feel-v1:swing' and _SWING.fullmatch(caption):
             return True
         if qualifier == 'eighth-feel-v1:straight' and _STRAIGHT.fullmatch(caption):

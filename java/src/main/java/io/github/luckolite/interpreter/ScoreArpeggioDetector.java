@@ -725,7 +725,20 @@ public final class ScoreArpeggioDetector {
         for (int x = left; x <= right; x++) {
             if (Math.min(Math.abs(x - o.measureLeft), Math.abs(x - o.measureRight)) > gap * .8f)
                 continue;
-            if (straightShaft(ink, width, x, Math.min(top, y), Math.max(bottom, y))) return true;
+            if (!straightShaft(ink, width, x, Math.min(top, y), Math.max(bottom, y))) continue;
+            // A tight wave can share one dark column throughout the staff. Between
+            // independently placed rails, a barline also stays narrow at that column.
+            int flank = Math.max(2, (int) Math.ceil(gap * .25f));
+            if (x - flank < 0 || x + flank >= width) continue;
+            int clearRows = 0, narrowRows = 0;
+            for (int row = top; row <= bottom; row++) {
+                int rule = Math.round((row - o.staff.top()) / gap);
+                if (Math.abs(row - (o.staff.top() + rule * gap)) <= gap * .18f) continue;
+                clearRows++;
+                if (!traceDark(ink, width, x - flank, row)
+                        && !traceDark(ink, width, x + flank, row)) narrowRows++;
+            }
+            if (clearRows > 0 && 4 * narrowRows >= 3 * clearRows) return true;
         }
         return false;
     }
@@ -769,6 +782,12 @@ public final class ScoreArpeggioDetector {
                     && y < height
                     && straightShaft(ink, width, sx, Math.min(first, y), Math.max(last, y)))
                 return true;
+            if (stem < 0 && left >= sx + .45f * gap
+                    && y > o.staff.bottom() && y >= bottom + .45f * gap
+                    && o.heads.stream().allMatch(n -> n.beamCount() == 1)
+                    && chordComponentOwned(ink, width, height, left, right, y, sx, o,
+                            sx, Math.round(sx + 1.9f * gap),
+                            Math.round(o.staff.bottom()) + 1, Math.round(bottom + 3.7f * gap))) return true;
             for (var head : o.heads)
                 if (Math.abs(y - head.pageY() * height) <= gap * .7f
                         && headComponentOwned(
@@ -801,6 +820,13 @@ public final class ScoreArpeggioDetector {
         int minX = (int) Math.ceil(o.headX - gap * .9f),
                 maxX = (int) Math.floor(o.headX + gap * .8f);
         int minY = (int) Math.ceil(headY - gap * .7f), maxY = (int) Math.floor(headY + gap * .7f);
+        return chordComponentOwned(ink, width, height, left, right, y, shaft, o, minX, maxX, minY, maxY);
+    }
+
+    /** The complete run must reach the proved shaft without traveling along any staff rail. */
+    private static boolean chordComponentOwned(byte[] ink, int width, int height, int left, int right,
+            int y, int shaft, ColumnOwner o, int minX, int maxX, int minY, int maxY) {
+        float gap = o.staff.gap();
         if (minX < 0
                 || maxX >= width
                 || minY < 0

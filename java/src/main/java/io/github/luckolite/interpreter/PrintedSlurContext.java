@@ -10,6 +10,16 @@ final class PrintedSlurContext {
 
     private PrintedSlurContext() {}
 
+    /** Exposes only resolved MIDI pitches as explicit slur-owner evidence. */
+    static Map<Integer, Integer> soundingPitches(List<ScoreNoteEvent> notes, List<ScoreKeyChange> keys) {
+        var result = new HashMap<Integer, Integer>();
+        for (int owner = 0; owner < notes.size(); owner++) {
+            int pitch = ScoreTiePitchGuard.midi(notes.get(owner), keys);
+            if (pitch >= 0 && pitch <= 127) result.put(owner, pitch);
+        }
+        return result;
+    }
+
     static List<PrintedSlurOwners.Head> heads(
             List<ScoreNoteEvent> notes,
             List<MeasureRegion> measures,

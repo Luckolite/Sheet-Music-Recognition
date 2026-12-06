@@ -25,23 +25,27 @@ final class BeamedPairSlurs {
         var pending = new ArrayList<>(source.candidates());
         var notes = score.notes();
         long remaining = 400_000;
-        int refits = 20;
+        long upperPairRemaining = 100_000;
+        int refits = 20, upperPairRefits = 8;
         for (int i = 0; i + 1 < heads.size(); i++) {
             var a = heads.get(i);
             var first = notes.get(a.owner());
-            boolean above = first.stemDirection() == -1 && first.beamCount() == 2;
-            int distance = above ? 2 : 1;
-            if (i + distance >= heads.size() || !owner(a, first, above)) continue;
+            boolean above = first.stemDirection() == -1;
+            boolean upperPair = above && first.beamCount() == 1;
+            int distance = above && !upperPair ? 2 : 1;
+            if (i + distance >= heads.size() || !owner(a, first, above, upperPair)) continue;
             var b = heads.get(i + distance);
             var last = notes.get(b.owner());
-            if (!owner(b, last, above) || first.measureIndex() != last.measureIndex()
+            if (!owner(b, last, above, upperPair) || first.measureIndex() != last.measureIndex()
                     || b.owner() != a.owner() + distance || a.voice() != b.voice() || a.attack() >= b.attack()
                     || b.soundingPitch() == a.soundingPitch() || last.tiedFromPrevious()
                     || ties.contains(new PrintedSlurOwners.Tie(a.owner(), b.owner()))
                     || spans.stream().anyMatch(s -> s.start().pageIndex() == page
                             && s.start().noteIndex() == a.owner())) continue;
             int rise = last.staffStep() - first.staffStep();
-            if (above ? !monotone(notes, a, heads.get(i + 1), b, rise)
+            if (upperPair) {
+                if (first.staffStep() < 2 || first.staffStep() > 4 || rise != 2) continue;
+            } else if (above ? !monotone(notes, a, heads.get(i + 1), b, rise)
                     : Math.abs(rise) < 2 || Math.abs(rise) > 5) continue;
 
             var track = tracksFor(frames, a, b);
@@ -49,7 +53,8 @@ final class BeamedPairSlurs {
             float gap = track == null
                     ? (bar.bottom() - bar.top()) * height / 8.5f : track.at(a.x())[1];
             float span = (b.x() - a.x()) / gap;
-            if (gap < 11 || gap > 19 || (above ? span < 6.6f || span > 10.6f : span < 3.15f || span > 4.25f))
+            if (gap < 11 || gap > 19 || (above && !upperPair
+                    ? span < 6.6f || span > 10.6f : span < 3.15f || span > 4.25f))
                 continue;
             float floorA = a.y() + first.staffStep() * gap * .5f;
             float floorB = b.y() + last.staffStep() * gap * .5f;
@@ -58,18 +63,29 @@ final class BeamedPairSlurs {
             int bottom = Math.round(Math.max(a.y(), b.y()) + gap * (above ? .22f : 2.65f));
             if (left < 0 || right >= width || top < 0 || bottom >= height || top >= bottom) continue;
             int w = right - left + 1, h = bottom - top + 1;
-            remaining -= 2L * w * h;
-            if (remaining < 0) return source;
-            if (track == null) {
-                if (refits-- == 0) return source;
+            long area = 2L * w * h;
+            if (upperPair) {
+                if (area > upperPairRemaining || upperPairRefits == 0) continue;
+                upperPairRemaining -= area;
+                upperPairRefits--;
+            } else {
+                remaining -= area;
+                if (remaining < 0) return source;
+            }
+            if (track == null || upperPair) {
+                if (!upperPair && refits-- == 0) return source;
                 track = localRules(original, prepared, width, height, a.x(), b.x(), floorA, floorB, gap);
                 if (track == null) continue;
             }
             if (Math.abs(track.at(a.x())[0] - floorA) > gap * .4f
                     || Math.abs(track.at(b.x())[0] - floorB) > gap * .4f) continue;
-            var raw = read(original, labels, width, left, top, w, h, track, a, b, gap, above);
+            if (upperPair && !pairedHeadBodies(original, prepared, width, height, a, b, gap))
+                continue;
+            var raw = upperPair ? readUpperPair(original, labels, width, left, top, w, h, track, a, b, gap)
+                    : read(original, labels, width, left, top, w, h, track, a, b, gap, above);
             if (raw == null) continue;
-            var ready = read(prepared, labels, width, left, top, w, h, track, a, b, gap, above);
+            var ready = upperPair ? readUpperPair(prepared, labels, width, left, top, w, h, track, a, b, gap)
+                    : read(prepared, labels, width, left, top, w, h, track, a, b, gap, above);
             if (!OuterRuleSlurInk.sameStroke(raw, ready)) continue;
             var lane = heads.subList(Math.max(0, i - 2), Math.min(heads.size(), i + distance + 3));
             String id = "printed-page-" + page + "-masked-beamed-arc-" + a.owner();
@@ -85,10 +101,10 @@ final class BeamedPairSlurs {
                 spans, pending, List.of(new ScoreSlurPages.Page(page, notes.size())));
     }
 
-    private static boolean owner(PrintedSlurOwners.Head head, ScoreNoteEvent note, boolean above) {
+    private static boolean owner(PrintedSlurOwners.Head head, ScoreNoteEvent note, boolean above, boolean upperPair) {
         return !head.grace() && head.staffCount() == 1 && head.soundingPitch() >= 0
                 && note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
-                && !note.crossStaffBeam() && note.beamCount() == (above ? 2 : 1)
+                && !note.crossStaffBeam() && note.beamCount() == (above && !upperPair ? 2 : 1)
                 && note.stemDirection() == (above ? -1 : 1)
                 && (note.articulations() & NoteArticulation.STACCATO) == 0;
     }
@@ -98,7 +114,7 @@ final class BeamedPairSlurs {
         var first = notes.get(a.owner());
         var interior = notes.get(mid.owner());
         return Math.abs(rise) == 4 && interior.staffStep() - first.staffStep() == rise / 2
-                && owner(mid, interior, true) && interior.measureIndex() == first.measureIndex()
+                && owner(mid, interior, true, false) && interior.measureIndex() == first.measureIndex()
                 && mid.voice() == a.voice() && mid.attack() > a.attack() && mid.attack() < b.attack()
                 && Math.abs(mid.x() - (a.x() + b.x()) * .5f) <= (b.x() - a.x()) * .05f;
     }
@@ -170,6 +186,12 @@ final class BeamedPairSlurs {
     static List<PrintedSlurContours.ForeignRun> railColumns(RawNumeralComponents.Component part,
             int stride, int left, int top, byte[] ink, byte[] labels, int width, StaffPitchTrack track,
             float gap, float bandWidth, boolean allowRailTail) {
+        return railColumns(part, stride, left, top, ink, labels, width, track, gap, bandWidth, allowRailTail, false);
+    }
+
+    private static List<PrintedSlurContours.ForeignRun> railColumns(RawNumeralComponents.Component part,
+            int stride, int left, int top, byte[] ink, byte[] labels, int width, StaffPitchTrack track,
+            float gap, float bandWidth, boolean allowRailTail, boolean upperRuleFork) {
         int n = part.right - part.left + 1;
         int[] low = new int[n], high = new int[n], counts = new int[n];
         Arrays.fill(low, Integer.MAX_VALUE);
@@ -180,10 +202,17 @@ final class BeamedPairSlurs {
             counts[x]++;
         }
         var cols = new ArrayList<PrintedSlurContours.ForeignRun>(n);
-        int maxWidth = Math.round(gap * bandWidth), skipped = 0;
+        int maxWidth = Math.round(gap * bandWidth), skipped = 0, forks = 0;
         for (int i = 0; i < n; i++) {
             int x = left + part.left + i;
             if (counts[i] == 0) return List.of();
+            if (upperRuleFork && counts[i] != high[i] - low[i] + 1 && i >= n * .58f && i < n * .96f) {
+                int lower = lowerArmStart(ink, labels, width, x, low[i], high[i], counts[i], track, gap);
+                if (lower < 0) return List.of();
+                low[i] = lower;
+                counts[i] = high[i] - lower + 1;
+                forks++;
+            }
             if (counts[i] != high[i] - low[i] + 1 || counts[i] > maxWidth) {
                 if (i == 0 || (i == n - 1 && !allowRailTail) || ++skipped > n * .095f
                         || high[i] - low[i] + 1 > gap * .65f
@@ -192,6 +221,7 @@ final class BeamedPairSlurs {
             }
             cols.add(new PrintedSlurContours.ForeignRun(x, List.of(new PrintedSlurContours.RawBand(low[i], high[i]))));
         }
+        if (upperRuleFork && forks < 3) return List.of();
         for (int i = 1; i < cols.size(); i++) {
             var a = cols.get(i - 1);
             var b = cols.get(i);
@@ -223,6 +253,77 @@ final class BeamedPairSlurs {
         float phase = (staff[0] - y) / staff[1];
         int rule = Math.round(phase);
         return rule >= 0 && rule <= 4 && Math.abs(y - (staff[0] - rule * staff[1])) <= gap * .31f;
+    }
+
+
+    private static boolean pairedHeadBodies(byte[] raw, byte[] prepared, int width, int height,
+            PrintedSlurOwners.Head first, PrintedSlurOwners.Head last, float gap) {
+        return PrintedSlurOwners.headBody(raw, width, height, first, gap)
+                && PrintedSlurOwners.headBody(raw, width, height, last, gap)
+                && PrintedSlurOwners.headBody(prepared, width, height, first, gap)
+                && PrintedSlurOwners.headBody(prepared, width, height, last, gap);
+    }
+
+    /** Both wings return from the top staff rule. Follow the lower arm after the rule forks away. */
+    private static PrintedSlurContours.Bow readUpperPair(byte[] ink, byte[] labels, int width,
+            int left, int top, int w, int h, StaffPitchTrack track, PrintedSlurOwners.Head a,
+            PrintedSlurOwners.Head b, float gap) {
+        PrintedSlurContours.Bow accepted = null;
+        for (var part : OuterRuleSlurInk.symbolComponents(ink, labels, width, left, top, w, h).components()) {
+            if (part.left == 0 || part.right == w - 1 || part.top == 0 || part.bottom == h - 1
+                    || Math.abs(part.left + left - a.x()) > gap * .34f
+                    || Math.abs(part.right + left - b.x()) > gap * .34f) continue;
+            var columns = railColumns(part, w, left, top, ink, labels, width, track, gap, .60f, false, true);
+            var bow = PrintedSlurContours.fitPixelCells(columns, track);
+            if (bow == null || !bow.above() || bow.asymmetric() || bow.rmsInGaps() > .086f
+                    || bow.bendInGaps() < .54f || bow.bendInGaps() > 1.25f
+                    || !nearHead(bow.start(), a, gap, true) || !nearHead(bow.end(), b, gap, true)) continue;
+            float start = topRuleDepth(bow.start(), track), end = topRuleDepth(bow.end(), track);
+            float crest = Float.POSITIVE_INFINITY;
+            for (var point : bow.points()) crest = Math.min(crest, topRuleDepth(point, track));
+            if (start < gap * 1.30f || start > gap * 1.9f || end < gap * .34f || end > gap * .82f
+                    || Math.abs(crest) > gap * .27f) continue;
+            if (accepted != null) return null;
+            accepted = bow;
+        }
+        return accepted;
+    }
+
+    private static float topRuleDepth(PrintedSlurContours.Point point, StaffPitchTrack track) {
+        var staff = track.at(point.x());
+        return point.y() - (staff[0] - 4 * staff[1]);
+    }
+
+    private static int lowerArmStart(byte[] ink, byte[] labels, int width, int x, int low, int high,
+            int count, StaffPitchTrack track, float gap) {
+        var staff = track.at(x);
+        float rule = staff[0] - 4 * staff[1];
+        if (Math.abs(low - rule) > gap * .14f) return -1;
+        int split = low;
+        while (split <= high && core(ink, labels, width, x, split)) split++;
+        if (split - low > gap * .25f) return -1;
+        int lower = split;
+        while (lower <= high && !core(ink, labels, width, x, lower)) lower++;
+        if (lower > high || lower - rule < gap * .16f || count != split - low + high - lower + 1)
+            return -1;
+        // The discarded upper stroke must continue horizontally beyond the fork.
+        int extent = Math.round(gap * .75f), hits = 0;
+        for (int dx = 1; dx <= extent && x + dx < width; dx++) {
+            var field = track.at(x + dx);
+            int y = Math.round(field[0] - 4 * field[1]);
+            if (y < 1 || y + 1 >= ink.length / width) continue;
+            for (int dy = -1; dy <= 1; dy++)
+                if ((ink[(y + dy) * width + x + dx] & 255) <= INK_LIMIT) {
+                    hits++;
+                    break;
+                }
+        }
+        return hits >= extent * .8f ? lower : -1;
+    }
+
+    private static boolean core(byte[] ink, byte[] labels, int width, int x, int y) {
+        int at = y * width + x;
+        return labels[at] == OmrMeasurePostProcessor.SYMBOL && (ink[at] & 255) <= INK_LIMIT;
     }
 
     private static boolean nearHead(PrintedSlurContours.Point point, PrintedSlurOwners.Head head,

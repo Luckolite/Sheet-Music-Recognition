@@ -448,6 +448,7 @@ final class PrintedExpressionRecognition {
                                                         direction.printedText()))));
             }
         }
+        PrintedMovementHeading.addOpeningOrdinal(events, staffs, gray, width, height);
         return PrintedTempoSpans.apply(
                 ScoreExpressionDetector.resolve(score.withExpressiveEvents(events), Float.NaN),
                 words,

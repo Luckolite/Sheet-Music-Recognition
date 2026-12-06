@@ -10,6 +10,43 @@ final class RhythmicFeelBarline {
 
     record Binding(int measure, PlayingTechniqueDetector.Staff staff, float distance) {}
 
+    static Binding bindOpeningCaption(
+            List<MeasureRegion> measures, List<PlayingTechniqueDetector.Staff> staffs,
+            List<PlayingTechniqueDetector.Word> words, PlayingTechniqueDetector.Word word,
+            int width, int height) {
+        if (measures.isEmpty()) return null;
+        var opening = measures.get(0);
+        float left = word.left() * width;
+        float right = word.right() * width;
+        float barLeft = opening.left() * width;
+        if (right > barLeft) return null;
+        for (var staff : staffs) {
+            float center = (staff.top() + staff.bottom()) * .5f / height;
+            if (staff.index() != 0 || center < opening.top() || center > opening.bottom()) continue;
+            float rise = staff.top() - word.bottom() * height;
+            if (rise < staff.gap() * .5f || rise > staff.gap() * 6
+                    || barLeft - left > staff.gap() * 9.5f
+                    || !isolatedCaption(words, word, staff.gap() / width)) continue;
+            return new Binding(0, staff, barLeft - left + rise);
+        }
+        return null;
+    }
+
+    private static boolean isolatedCaption(
+            List<PlayingTechniqueDetector.Word> words, PlayingTechniqueDetector.Word word, float gap) {
+        float center = (word.top() + word.bottom()) * .5f;
+        for (var other : words) {
+            if (other == null || other.text() == null || other.text().isBlank()
+                    || "Swing".equalsIgnoreCase(other.text().strip())) continue;
+            float height = Math.min(word.bottom() - word.top(), other.bottom() - other.top());
+            float otherCenter = (other.top() + other.bottom()) * .5f;
+            if (height <= 0 || Math.abs(center - otherCenter) > height * .35f) continue;
+            if (other.right() >= word.left() - gap * 1.75f
+                    && other.left() <= word.right() + gap * 1.75f) return false;
+        }
+        return true;
+    }
+
     static Binding bind(
             List<MeasureRegion> measures, List<PlayingTechniqueDetector.Staff> staffs,
             PlayingTechniqueDetector.Word word, int width, int height) {

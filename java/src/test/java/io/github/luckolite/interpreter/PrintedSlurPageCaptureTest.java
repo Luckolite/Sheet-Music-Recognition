@@ -78,6 +78,46 @@ public class PrintedSlurPageCaptureTest {
     }
 
     @Test
+    public void detachedUpperBowOwnsTwoDescendingAttacksOnlyWithIndependentInkAndNoTie() {
+        var track = StaffPitchTrack.fromVerifiedSamples(
+                List.of(new float[] {0, 145, 16}, new float[] {W - 1, 145, 16}));
+        var heads = List.of(new PrintedSlurOwners.Head(0, 44, 65, 0, 1, 0, 0, 81),
+                new PrintedSlurOwners.Head(1, 106, 81, 0, 1, 0, 100, 77));
+        var frame = new PrintedSlurPageCapture.Frame<>(0, 20, W - 1, H - 1, track, heads);
+        byte[] gray = new byte[W * H];
+        Arrays.fill(gray, (byte) 255);
+        for (var head : heads) {
+            int x = Math.round(head.x()), y = Math.round(head.y());
+            for (int row = y - 4; row <= y + 4; row++)
+                Arrays.fill(gray, row * W + x - 6, row * W + x + 7, (byte) 0);
+        }
+        byte[] noBow = gray.clone();
+        for (int x = 43; x <= 105; x++) {
+            double fraction = (x - 43) / 62.0;
+            int y = (int) Math.round(49 + 16 * fraction - 46 * fraction * (1 - fraction));
+            for (int row = y - 1; row <= y + 1; row++) gray[row * W + x] = 20;
+        }
+        var notes = List.of(beamedNote(.20f, 10), beamedNote(.60f, 8));
+        var empty = new PrintedSlurPageCapture.Result(ScoreSlurSource.empty(2), Map.of(), false);
+        var result = DetachedPhraseBows.add(empty, 9, List.of(frame), notes, gray.clone(), gray, W, H);
+        assertEquals(1, result.source().spans().size());
+        assertTrue(result.source().candidates().isEmpty());
+        var arc = result.source().spans().get(0);
+        assertEquals(new ScoreSlurPages.Anchor(9, 0), arc.start());
+        assertEquals(new ScoreSlurPages.Anchor(9, 1), arc.end());
+        assertSame(empty, DetachedPhraseBows.add(empty, 9, List.of(frame), notes, noBow, gray, W, H));
+        var tied = DetachedPhraseBows.add(empty, 9, List.of(frame), notes, gray.clone(), gray, W, H,
+                List.of(), Set.of(new PrintedSlurOwners.Tie(0, 1)));
+        assertTrue(tied.source().spans().isEmpty());
+    }
+
+    private static ScoreNoteEvent beamedNote(float position, int step) {
+        return new ScoreNoteEvent(0, position, step, 0, 1, .35f, false, 0, 1,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 0, 1, 0, 0, 30, false, 0, false,
+                0, 0, 1, -1);
+    }
+
+    @Test
     public void crossBarPhraseRequiresVisibleInkOnBothSidesOfAnObservedBarline() {
         var track = StaffPitchTrack.fromVerifiedSamples(
                 List.of(new float[] {0, 126, 12}, new float[] {W - 1, 126, 12}));

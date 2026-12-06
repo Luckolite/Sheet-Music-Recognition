@@ -178,6 +178,47 @@ public final class ScoreNoteTiming {
         return onsets;
     }
 
+    /** The first two literal bass quarter columns pin the tied upper quarter to beat zero. */
+    static ScoreNoteEvent openingTiedQuarter(ScorePageInterpretation score) {
+        if (score.firstMeasureNumber() > 1 || score.openingPickup()) return null;
+        var rests = score.rests().stream().filter(rest -> rest.measureIndex() == 0).toList();
+        if (rests.size() != 1) return null;
+        var rest = rests.get(0);
+        if (rest.staffIndex() != 1 || rest.staffCount() != 2 || rest.isFullMeasure() || rest.durationBeats() != .5)
+            return null;
+        var order = Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure);
+        var upper = score.notes().stream().filter(note -> note.measureIndex() == 0
+                        && note.staffIndex() == 0 && !ScoreNoteTiming.grace(note)).sorted(order).limit(2).toList();
+        if (upper.size() != 2) return null;
+        var quarter = upper.get(0);
+        var next = upper.get(1);
+        if (!quarterColumn(quarter) || quarter.tiedFromPrevious()
+                || quarter.followingRestBeats() != 0 || !next.tiedFromPrevious() || next.beamCount() != 4
+                || next.kind() != ScoreNoteEvent.Kind.PITCHED || next.staffCount() != 2 || next.crossStaffBeam()
+                || next.diatonicPitchIdentity() != quarter.diatonicPitchIdentity()
+                || next.positionInMeasure() <= quarter.positionInMeasure()
+                || next.positionInMeasure() >= rest.positionInMeasure()) return null;
+        var bass = score.notes().stream().filter(note -> note.measureIndex() == 0 && note.staffIndex() == 1
+                        && !ScoreNoteTiming.grace(note) && note.positionInMeasure() < rest.positionInMeasure()).toList();
+        int atOpening = 0, atContinuation = 0;
+        for (var note : bass) {
+            if (!quarterColumn(note)) return null;
+            if (Math.abs(note.positionInMeasure() - quarter.positionInMeasure()) <= .007
+                    && note.followingRestBeats() == 0) atOpening++;
+            else if (Math.abs(note.positionInMeasure() - next.positionInMeasure()) <= .007
+                    && note.followingRestBeats() == .5) atContinuation++;
+            else return null;
+        }
+        return atOpening >= 2 && atContinuation >= 2 ? quarter : null;
+    }
+
+    private static boolean quarterColumn(ScoreNoteEvent note) {
+        return note.staffCount() == 2 && note.kind() == ScoreNoteEvent.Kind.PITCHED
+                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL && !note.crossStaffBeam()
+                && note.beamCount() == 0 && note.unbeamedDurationBeats() == 1
+                && note.augmentationDots() == 0 && note.tupletDivisor() == 1 && note.leadingRestBeats() == 0;
+    }
+
     /** Bounded, thread-confined reuse while the caller resolves an unchanged score snapshot. */
     public static final class TimingSession implements AutoCloseable {
         private final TimingSession previous = SESSION.get();
@@ -226,6 +267,8 @@ public final class ScoreNoteTiming {
         private DottedOpeningLedgerRun.Clock dottedLedgerClock = DottedOpeningLedgerRun.Clock.empty();
         private OpeningBassClock openingBass;
         private java.util.Map<ScoreNoteEvent, Double> commonTimeOpeningOnsets = java.util.Map.of();
+        private ScoreNoteEvent anchoredOpeningQuarter;
+        private java.util.Map<ScoreNoteEvent, Double> terminalQuintupletOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> shortSixteenthOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> openingDyadQuartetOnsets = java.util.Map.of();
@@ -250,6 +293,8 @@ public final class ScoreNoteTiming {
                 restLedMixedBeamOnsets = previous.restLedMixedBeamOnsets;
                 restLedEighthChordOnsets = previous.restLedEighthChordOnsets;
                 dottedLedgerClock = previous.dottedLedgerClock;
+                anchoredOpeningQuarter = previous.anchoredOpeningQuarter;
+                terminalQuintupletOnsets = previous.terminalQuintupletOnsets;
                 counterStaffOnsets = previous.counterStaffOnsets;
                 shortSixteenthOnsets = previous.shortSixteenthOnsets;
                 openingDyadQuartetOnsets = previous.openingDyadQuartetOnsets;
@@ -287,6 +332,8 @@ public final class ScoreNoteTiming {
             restLedMixedBeamOnsets = RestLedMixedBeamRun.onsets(score);
             restLedEighthChordOnsets = RestLedEighthChords.onsets(score);
             dottedLedgerClock = DottedOpeningLedgerRun.clock(score, repeatedTripleRailOnsets);
+            terminalQuintupletOnsets = TerminalQuintuplet.clock(score);
+            anchoredOpeningQuarter = openingTiedQuarter(score);
             counterStaffOnsets = RepeatedBeamedTriplets.counterStaffOnsets(score);
             shortSixteenthOnsets = ShortSixteenthMeasure.onsets(score);
             openingDyadQuartetOnsets = OpeningDyadQuartets.onsets(score);
@@ -616,7 +663,9 @@ public final class ScoreNoteTiming {
             List<ScoreNoteEvent> metrical,
             ScoreNoteEvent principal,
             int index,
+            int attack,
             int count,
+            int members,
             boolean trailing,
             boolean bothSides) {
         private GracePlayback {
@@ -649,13 +698,7 @@ public final class ScoreNoteTiming {
                                     && !grace(target)
                             || prefix.contains(target)))
                 prefixContext =
-                        new GracePlayback(
-                                metrical,
-                                note,
-                                prefix.indexOf(target),
-                                prefix.size(),
-                                false,
-                                false);
+                        graceGroup(metrical, note, prefix, target, false);
             prefix.clear();
             prior = note;
         }
@@ -663,13 +706,38 @@ public final class ScoreNoteTiming {
                 && prior != null
                 && (prefix.contains(target) || prior.equals(target))) {
             if (prefixContext != null && prior.equals(target))
-                return new GracePlayback(metrical, prior, -1, prefixContext.count, false, true);
-            return new GracePlayback(
-                    metrical, prior, prefix.indexOf(target), prefix.size(), true, false);
+                return new GracePlayback(metrical, prior, -1, -1, prefixContext.count, 1, false, true);
+            return graceGroup(metrical, prior, prefix, target, true);
         }
         return prefixContext != null
                 ? prefixContext
-                : new GracePlayback(metrical, null, -1, 0, false, false);
+                : new GracePlayback(metrical, null, -1, -1, 0, 1, false, false);
+    }
+
+    /** Chord members share a grace attack while retaining distinct source ordinals. */
+    private static GracePlayback graceGroup(List<ScoreNoteEvent> metrical, ScoreNoteEvent principal,
+            List<ScoreNoteEvent> prefix, ScoreNoteEvent target, boolean trailing) {
+        int index = prefix.indexOf(target), attack = -1, count = 0, members = 1;
+        for (int first = 0; first < prefix.size(); count++) {
+            int end = first + 1;
+            while (end < prefix.size() && sameGraceColumn(prefix.get(end - 1), prefix.get(end))) end++;
+            if (first <= index && index < end) {
+                attack = count;
+                members = end - first;
+            }
+            first = end;
+        }
+        return new GracePlayback(metrical, principal, index, attack, count, members, trailing, false);
+    }
+
+    static boolean sameGraceColumn(ScoreNoteEvent a, ScoreNoteEvent b) {
+        return grace(a) && grace(b) && a.measureIndex() == b.measureIndex()
+                && a.staffIndex() == b.staffIndex() && a.staffCount() == b.staffCount()
+                && a.positionInMeasure() == b.positionInMeasure() && a.staffStep() != b.staffStep()
+                && a.beamCount() == b.beamCount() && a.augmentationDots() == b.augmentationDots()
+                && a.unbeamedDurationBeats() == b.unbeamedDurationBeats()
+                && a.tupletDivisor() == b.tupletDivisor()
+                && a.tupletNormalNotes() == b.tupletNormalNotes();
     }
 
     private static double graceBudget(GracePlayback context, float beats) {
@@ -723,7 +791,7 @@ public final class ScoreNoteTiming {
             ordinal = context.index;
             if (after) onset += principalDuration;
             duration = advanceDurationBeats(target);
-            steal = 100 * graceBudget(context, beats) / context.count / principalDuration;
+            steal = 100 * graceBudget(context, beats) / context.count / context.members / principalDuration;
         } else {
             onset = metricalBeatAfterGrace(target, notes, metrical, beats);
             duration = resolvedWrittenDurationBeats(target, metrical, beats);
@@ -789,6 +857,11 @@ public final class ScoreNoteTiming {
         if (target == null || notes == null || notes.isEmpty())
             return beatInMeasure(target, beatsPerMeasure);
         TimingSession timing = SESSION.get();
+        if (timing != null && beatsPerMeasure == 4) {
+            if (target == timing.anchoredOpeningQuarter && !timing.tremoloAdvances.containsKey(target)) return 0;
+            Double anchored = timing.terminalQuintupletOnsets.get(target);
+            if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
+        }
         if (timing != null && timing.openingDuple != null) {
             Double anchored = timing.openingDuple.beats().get(target);
             if (anchored != null && anchored < beatsPerMeasure) return anchored;
@@ -860,9 +933,9 @@ public final class ScoreNoteTiming {
                 double duration =
                         resolvedWrittenDurationBeats(
                                 grace.principal, grace.metrical, beatsPerMeasure);
-                return onset + duration - budget + budget * grace.index / grace.count;
+                return onset + duration - budget + budget * grace.attack / grace.count;
             }
-            return onset + (grace.index < 0 ? budget : budget * grace.index / grace.count);
+            return onset + (grace.index < 0 ? budget : budget * grace.attack / grace.count);
         }
         double safeBeats = Math.max(.125, Math.min(128, beatsPerMeasure));
         var sixteenths = opposedSixteenthPlacement(target, notes, safeBeats);
@@ -1016,6 +1089,11 @@ public final class ScoreNoteTiming {
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
         var pairedSession = SESSION.get();
+        if (pairedSession != null && beatsPerMeasure == 4 && target != null && target == pairedSession.anchoredOpeningQuarter
+                && !pairedSession.tremoloAdvances.containsKey(target)) return 1;
+        if (pairedSession != null && beatsPerMeasure == 4
+                && pairedSession.terminalQuintupletOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return TerminalQuintuplet.WRITTEN_DURATION;
         if (pairedSession != null && pairedSession.openingDuple != null
                 && Double.isFinite(pairedSession.openingDuple.pickup())
                 && pairedSession.openingDuple.beats().containsKey(target))

@@ -1170,6 +1170,8 @@ public final class SheetInterpreter {
                 finalInterpretation, inheritedMeter, words, gray, annotationGray, width, height);
         finalInterpretation = ClosedArpeggioTriplets.restore(
                 finalInterpretation, inheritedMeter, gray, annotationGray, width, height);
+        finalInterpretation = RepeatedBeamedTriplets.restoreClosedBassTriplets(
+                finalInterpretation, inheritedMeter, labels, gray, annotationGray, width, height);
         finalInterpretation = ClosedMixedBeamClock.restore(
                 finalInterpretation, inheritedMeter, words, gray, annotationGray, width, height);
         finalInterpretation = InlineStraightOctaveTriples.restoreChromaticClock(
@@ -1324,6 +1326,7 @@ public final class SheetInterpreter {
         var continued = RepeatedBeamedTriplets.apply(finalPage, labels, annotationGray, width, height, inheritedMeter);
         continued = RepeatedBeamedTriplets.carryAcrossStaffs(
                 continued, labels, gray, annotationGray, width, height, inheritedMeter);
+        continued = TerminalQuintuplet.apply(continued, labels, gray, annotationGray, width, height, physicalPage);
         continued = PrintedTabCapo.capture(continued, tabs, tabWords, width, height, physicalPage);
         continued = CenteredWholeMeasureRest.recover(continued, labels, gray, annotationGray, width, height);
         var complete = PrintedCadenceDurations.restoreCompoundAfterCadenza(

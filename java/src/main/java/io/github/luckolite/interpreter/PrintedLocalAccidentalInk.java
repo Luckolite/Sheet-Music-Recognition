@@ -64,6 +64,13 @@ final class PrintedLocalAccidentalInk {
         return proved;
     }
 
+    /** A ledger head can sit close to the natural's lower right spine. */
+    static boolean provesCloseNatural(byte[] raw, byte[] gray, int width, int height,
+            float x, float y, float gap, float clearance) {
+        return agree(raw, gray, width, height, x, y, gap, clearance, 1.95f, .80f,
+                ScoreNoteEvent.ACCIDENTAL_NATURAL);
+    }
+
     private static boolean eligible(ScoreNoteEvent note) {
         int sign = note.writtenAccidental();
         return note.staffCount() == 1 && note.kind() == ScoreNoteEvent.Kind.PITCHED

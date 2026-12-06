@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "cases": [
+    {
+      "id": "angled-accidentals",
+      "cohort": "synthetic-smoke",
+      "condition": "engraved",
+      "work": "angled-accidentals",
+      "image": {
+        "file": "angled-accidentals.png",
+        "sha256": "9e01c19dbea120f8277ff02c5e83bed06ba3d73ed811c459475e36b461e2122f"
+      },
+      "reference": {
+        "file": "angled-accidentals.musicxml",
+        "sha256": "1e740fc054b5d9634ec654b88701a1a809004547044b5d7accb44ad038275349"
+      }
+    },
+    {
+      "id": "clean-melody",
+      "cohort": "synthetic-smoke",
+      "condition": "engraved",
+      "work": "clean-melody",
+      "image": {
+        "file": "clean-melody.png",
+        "sha256": "b5f477d7d28e05da63c424a621c087f211c8537c5e9a859196efb8fd9537bece"
+      },
+      "reference": {
+        "file": "clean-melody.musicxml",
+        "sha256": "5ab31cc4de73db42a777ff4897636c2726fbd1c1925a1829d671b061d672d3bd"
+      }
+    },
+    {
+      "id": "faint-ledgers",
+      "cohort": "synthetic-smoke",
+      "condition": "engraved",
+      "work": "faint-ledgers",
+      "image": {
+        "file": "faint-ledgers.png",
+        "sha256": "00787fe5798028e7fb789ba5b40bb4030d482aeb50d45ca9bcb5a42542e78274"
+      },
+      "reference": {
+        "file": "faint-ledgers.musicxml",
+        "sha256": "83621bcc35b7ab4d46f18e3a945097207f4cbc1bcb6c4e33899748907513eadb"
+      }
+    },
+    {
+      "id": "piano-chords",
+      "cohort": "synthetic-smoke",
+      "condition": "engraved",
+      "work": "piano-chords",
+      "image": {
+        "file": "piano-chords.png",
+        "sha256": "879ee89053454e8a8ecd8d9a35b14002308b0f30b45ffab38dfbbae2f4acbb81"
+      },
+      "reference": {
+        "file": "piano-chords.musicxml",
+        "sha256": "9afb6b8394d259fa7f582ffa0214078607abfd172b258bb462f59f1e5316556c"
+      }
+    }
+  ]
+}

@@ -71,6 +71,76 @@ class MusicXmlGraceTests(unittest.TestCase):
                 self.assertEqual([[('1', 'begin'), ('2', 'begin')], [('1', 'end'), ('2', 'end')]],
                                  [[(b.get('number'), b.text) for b in n.findall('beam')] for n in graces])
 
+    @staticmethod
+    def grace_chord(after=False):
+        doc = document(after)
+        page = doc['pages'][0]
+        a, b = page['events'][:2]
+        for source in page['score']['notes'][:2]:
+            source['positionInMeasure'] = .15
+        b['startBeat'] = a['startBeat']
+        a['writtenPlacement']['stealPercent'] = 2
+        b['writtenPlacement']['stealPercent'] = 4.25
+        return doc
+
+    def test_grace_chord_writes_one_steal_without_losing_a_head(self):
+        for after in (False, True):
+            with self.subTest(after=after):
+                notes = self.export(self.grace_chord(after)).findall('.//note[pitch]')
+                grace = [n for n in notes if n.find('grace') is not None]
+                metrical = notes[0] if after else notes[-1]
+                side = 'previous' if after else 'following'
+                self.assertEqual([None, ''], [n.findtext('chord') for n in grace])
+                self.assertEqual(['6.25', None], [n.find('grace').get(f'steal-time-{side}') for n in grace])
+                self.assertEqual([None, '1'], [n.findtext('pitch/alter') for n in grace])
+                self.assertEqual(['32nd', '32nd'], [n.findtext('type') for n in grace])
+                self.assertEqual([None, None], [n.findtext('duration') for n in grace])
+                self.assertEqual(str(4*DIVISIONS), metrical.findtext('duration'))
+
+    def test_legacy_clock_or_source_difference_keeps_independent_graces(self):
+        for difference in ('unison', 'onset', 'written duration', 'source position', 'missing source position'):
+            with self.subTest(difference=difference):
+                doc = self.grace_chord()
+                page = doc['pages'][0]
+                first, second = page['events'][:2]
+                if difference == 'unison':
+                    second['midi'] = first['midi']
+                elif difference == 'onset':
+                    second['startBeat'] += 1e-6
+                elif difference == 'written duration':
+                    second['writtenPlacement']['durationBeats'] += 1e-6
+                elif difference == 'source position':
+                    page['score']['notes'][1]['positionInMeasure'] += 1e-6
+                else:
+                    for head in page['score']['notes'][:2]:
+                        del head['positionInMeasure']
+                grace = self.export(doc).findall('.//note[grace]')
+                self.assertEqual([None, None], [n.findtext('chord') for n in grace])
+                self.assertEqual(['2', '4.25'], [n.find('grace').get('steal-time-following') for n in grace])
+
+    def test_retained_grace_beam_advances_by_attack_and_uses_the_leading_head(self):
+        doc = self.grace_chord()
+        page = doc['pages'][0]
+        source = dict(page['score']['notes'][0], positionInMeasure=.25)
+        page['score']['notes'].insert(2, source)
+        event = copy.deepcopy(page['events'][0])
+        event.update(startBeat=.125, midi=63)
+        event['writtenPlacement']['ordinal'] = 2
+        page['events'].insert(2, event)
+        origins = [dict(pageIndex=0, noteIndex=i) for i in range(4)]
+        for i, event in enumerate(page['events']):
+            event['sourceNoteIndex'] = i
+            if i < 3:
+                event['writtenPlacement']['principalIndex'] = 3
+        page['score']['beamSource'] = dict(
+            noteOrigins=origins, detachedColumns=[], groups=[dict(
+                id='beamed-grace-chord', columns=[dict(members=origins[:2]), dict(members=origins[2:3])],
+                bridges=[3], hooks=[])])
+        grace = self.export(doc).findall('.//note[grace]')
+        self.assertEqual([None, '', None], [n.findtext('chord') for n in grace])
+        self.assertEqual([['begin', 'begin'], [], ['end', 'end']],
+                         [[beam.text for beam in note.findall('beam')] for note in grace])
+
     def test_playback_clocks_are_never_overwritten(self):
         doc=document();before=copy.deepcopy(doc['pages'][0]['events']);self.export(doc)
         self.assertEqual(before,doc['pages'][0]['events'])

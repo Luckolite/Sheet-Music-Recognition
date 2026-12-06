@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate retained written grace ownership separately from playback budgets."""
 from collections import defaultdict
+from itertools import groupby
 import math
 from .typed_events import event_kind
 from .articulation_export import GRACE_SLASH, source_flags
@@ -92,3 +93,24 @@ def order(event):
     if not event.get('grace', False):
         return event['start'], 0
     return event['start'], event['graceOrdinal'] - (2000000 if event['afterGrace'] else 1000000)
+
+
+def attacks(notes):
+    """Group only consecutive source heads that prove the same grace attack."""
+    def shared_clock(note):
+        position, onset = note.get('graceSourcePosition'), note.get('startBeat')
+        if any(type(value) not in (int, float) or not math.isfinite(value) for value in (position, onset)):
+            return None
+        return (note['principalSourceIdentity'], note['afterGrace'], position,
+                note['writtenPlacement']['durationBeats'], onset)
+
+    ordered = sorted(notes, key=lambda note: note['graceOrdinal'])
+    for clock, run in groupby(ordered, key=shared_clock):
+        heads = tuple(run)
+        pitches = {head['midi'] for head in heads}
+        first = heads[0]['graceOrdinal']
+        if (clock is not None and len(pitches) == len(heads)
+                and all(head['graceOrdinal'] == first + i for i, head in enumerate(heads))):
+            yield heads
+        else:
+            yield from ((head,) for head in heads)

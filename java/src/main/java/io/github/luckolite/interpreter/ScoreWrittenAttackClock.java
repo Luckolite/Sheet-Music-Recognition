@@ -97,17 +97,14 @@ final class ScoreWrittenAttackClock {
                 ScoreWrittenVoiceClocks.startsAtBarline(target, notes, groups, durations, safeBeats, firstPosition);
         boolean fillsMeasure = ScoreRhythmGeometry.fillsMeasure(durations, safeBeats);
         boolean overfillsMeasure = ScoreRhythmGeometry.overfillsMeasure(durations, safeBeats);
-        double positionPerBeat = ScoreRhythmGeometry.learnedPositionPerBeat(groups, durations, safeBeats);
         double firstSpatial = ScoreRhythmGeometry.quantize(firstPosition * safeBeats, grid);
-        boolean underDetectedMeasure =
-                ScoreRhythmGeometry.underDetectedMeasure(
-                        groups,
-                        durations,
-                        safeBeats,
-                        grid,
-                        systemHeaderShift,
-                        startsAtBarline,
-                        firstSpatial);
+        boolean missingWrittenTime = ScoreRhythmGeometry.underDetectedMeasure(
+                groups, durations, safeBeats, grid, systemHeaderShift, startsAtBarline, firstSpatial);
+        double denseBeamPulse = missingWrittenTime && startsAtBarline
+                ? ScoreRhythmGeometry.denseBeamPositionPerBeat(groups, durations) : Double.NaN;
+        double positionPerBeat = Double.isFinite(denseBeamPulse) ? denseBeamPulse
+                : ScoreRhythmGeometry.learnedPositionPerBeat(groups, durations, safeBeats);
+        boolean underDetectedMeasure = missingWrittenTime && !Double.isFinite(denseBeamPulse);
         // The final note may sustain through the barline, but every remaining attack must
         // begin before it. Reserve the written intervals up to that final attack.
         double[] timeToLastAttack = new double[groups.size()];

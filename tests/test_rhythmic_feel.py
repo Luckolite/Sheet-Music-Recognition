@@ -47,3 +47,18 @@ class RhythmicFeelTests(unittest.TestCase):
         _, messages, _ = performance_events(doc)
         attacks = [tick for tick, _, message in messages if message[0] & 0xf0 == 0x90]
         self.assertEqual([0, 240, 480, 720, 1200, 1440, 1600, 1760], attacks)
+
+    def test_midi_bare_swing_requires_opening_caption_evidence(self):
+        opening = _command(0, 'swing', 'Swing')
+        _, straight, _ = performance_events(_score([opening]))
+        opening['evidence'][0]['sourceId'] = 'printed-opening-eighth-feel'
+        _, swung, _ = performance_events(_score([opening]))
+
+        def first_pair(messages):
+            return [(tick, message[0] & 0xf0, message[1]) for tick, _, message in messages
+                    if message[0] & 0xf0 in (0x80, 0x90) and message[1] in (60, 61)]
+
+        self.assertEqual([(0, 0x90, 60), (240, 0x80, 60), (240, 0x90, 61), (480, 0x80, 61)],
+                         first_pair(straight))
+        self.assertEqual([(0, 0x90, 60), (320, 0x80, 60), (320, 0x90, 61), (480, 0x80, 61)],
+                         first_pair(swung))

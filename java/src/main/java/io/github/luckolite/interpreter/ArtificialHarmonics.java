@@ -458,10 +458,10 @@ final class ArtificialHarmonics {
                     ? shaftPairedFourth(gray, w, h, x, y, gap, n, m, notes) : null;
             if (pairedHalfEighth && shaftTouch != pairedTouch) shaftTouch = null;
             boolean shaftPairedTouch = shaftTouch != null;
-            // Raw shared-shaft evidence also applies to a single printed beam. For an
-            // unlabelled touch, require a full stopped eighth and keep the optical proof.
+            // A grace beam can enclose a pocket beside its shaft. A grace note needs
+            // independent diamond evidence before the apparent touch can change its pitch.
             boolean rawTouch = pairedTouch == null && shaftTouch == null && !strictDiamond
-                    && !symbolTouch && !ruleCrossedTouch
+                    && !symbolTouch && !ruleCrossedTouch && (n.articulations() & NoteOrnament.GRACE) == 0
                     && (n.beamCount() >= 2
                             || n.beamCount() == 1 && n.unbeamedDurationBeats() == 0
                                     && n.visualSize() == ScoreNoteEvent.VisualSize.FULL

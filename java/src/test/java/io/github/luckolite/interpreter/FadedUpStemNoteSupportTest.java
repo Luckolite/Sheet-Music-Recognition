@@ -94,6 +94,33 @@ public class FadedUpStemNoteSupportTest {
         assertTrue(mirroredDownProof(page));
     }
 
+    @Test
+    public void fadedDownstemJoinRequiresAThickTerminalBeamWithinTheGap() {
+        assertTrue(gappedDownProof(10, 6));
+        assertFalse(gappedDownProof(15, 6));
+        assertFalse(gappedDownProof(10, 2));
+    }
+
+    private static boolean gappedDownProof(int interruption, int railHeight) {
+        Page page = new Page(22, false, false);
+        int end = 190 - Math.round(3.5f * page.gap);
+        for (int y = end + railHeight; y < end + railHeight + interruption; y++)
+            for (int x = page.r; x <= page.r + 2; x++) {
+                page.labels[y * W + x] = 0;
+                page.gray[y * W + x] = (byte) 255;
+            }
+        for (int y = end; y < end + railHeight; y++)
+            for (int x = page.r - 15; x <= page.r + 18; x++) page.put(x, y, 5, 65);
+        byte[] labels = new byte[W * H], gray = new byte[W * H];
+        for (int i = 0; i < W * H; i++) {
+            labels[i] = page.labels[W * H - 1 - i];
+            gray[i] = page.gray[W * H - 1 - i];
+        }
+        return FadedUpStemNoteSupport.provesFadedDownStemBeamJoin(labels, gray, W, H,
+                W - 1 - page.r, H - 1 - page.b, W - 1 - page.l, H - 1 - page.t, page.gap,
+                new FadedUpStemNoteSupport.Budget(262144));
+    }
+
     private static boolean mirroredDownProof(Page page) {
         byte[] labels = new byte[W * H], gray = new byte[W * H];
         for (int i = 0; i < W * H; i++) {

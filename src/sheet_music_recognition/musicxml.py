@@ -1161,8 +1161,10 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
         element(node, 'cue')
         element(node, 'chord')
     if grace is not None:
-        marker = element(node, 'grace', **{
-            ('steal-time-previous' if grace['afterGrace'] else 'steal-time-following'): grace['stealPercent']})
+        marker = element(node, 'grace')
+        if not chord:
+            marker.set('steal-time-previous' if grace['afterGrace'] else 'steal-time-following',
+                       str(grace['stealPercent']))
         if grace.get('graceSlash'):
             marker.set('slash', 'yes')
     if chord and not written_harmonic:
@@ -1910,6 +1912,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 events[-1].update(grace=True, graceOrdinal=placement['ordinal'], afterGrace=placement['after'],
                                   graceSlash=placement['slash'],
                                   stealPercent=placement['steal'], graceWrittenDuration=duration,
+                                  graceSourcePosition=source_notes[note_index].get('positionInMeasure'),
                                   principalSourceIdentity=first_event+placement['principal'])
         string_continuations.extend(printed_string_export.continuations(
             page, events[first_event:], bars[first_bar:]))
@@ -2360,22 +2363,29 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 n['voice'] = owner['voice']
                 grace_groups[n['principalSourceIdentity'], n['afterGrace']].append(n)
         def emit_graces(measure, bar_index, chord, after, anchor, flats):
-            pending = [g for n in chord if anchor == (n['end'] if after else n['start'])
-                       for g in grace_groups.get((n['sourceIdentity'], after), ())]
-            pending.sort(key=lambda g: (g['graceOrdinal'], g['sourceIdentity']))
-            for position, g in enumerate(pending):
-                emitted = emit_note(measure, g['graceWrittenDuration'], g['voice'], g, flats=flats,
-                                    articulation_flags=g['retainedArticulations'], grace=g, bow_direction=g.get('retainedBow'))
-                octave_owned[emitted] = 0 if event_kind(g) == 'UNPITCHED' else g.get('octaveShift', 0)
-                if g['hasSourceAccidental']:
-                    accidental_source_marks.add(emitted)
-                owner = g['sourceIdentity']
-                if owner in requested_slur_owners:
-                    slur_attacks[owner] = emitted
-                if owner in beamed_owners:
-                    rendered_beam_columns[frozenset({owner})] = beam_export.WrittenColumn(
-                        emitted, part_id, bar_index, g['voice'], anchor, anchor,
-                        (g['principalSourceIdentity'], after, position))
+            pending = [attack for n in chord if anchor == (n['end'] if after else n['start'])
+                       for attack in grace_export.attacks(grace_groups.get((n['sourceIdentity'], after), ()))]
+            pending.sort(key=lambda attack: (attack[0]['graceOrdinal'], attack[0]['sourceIdentity']))
+            for position, attack in enumerate(pending):
+                lead = attack[0]
+                lead_grace = lead
+                if len(attack) > 1:
+                    lead_grace = dict(lead, stealPercent=math.fsum(g['stealPercent'] for g in attack))
+                for member, g in enumerate(attack):
+                    emitted = emit_note(measure, g['graceWrittenDuration'], g['voice'], g, flats=flats,
+                                        chord=member > 0, articulation_flags=g['retainedArticulations'],
+                                        grace=g if member else lead_grace, bow_direction=g.get('retainedBow'))
+                    octave_owned[emitted] = 0 if event_kind(g) == 'UNPITCHED' else g.get('octaveShift', 0)
+                    if g['hasSourceAccidental']:
+                        accidental_source_marks.add(emitted)
+                    owner = g['sourceIdentity']
+                    if owner in requested_slur_owners:
+                        slur_attacks[owner] = emitted
+                    if not member and owner in beamed_owners:
+                        owners = frozenset(head['sourceIdentity'] for head in attack)
+                        rendered_beam_columns[owners] = beam_export.WrittenColumn(
+                            emitted, part_id, bar_index, lead['voice'], anchor, anchor,
+                            (lead['principalSourceIdentity'], after, position))
         sounding = [n for n in notes if not n.get('grace', False)]
         next_note = 0
         present = []

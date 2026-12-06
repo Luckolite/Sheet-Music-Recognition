@@ -41,6 +41,59 @@ final class InnerBeamShaftEnd {
     }
 
 
+    /** Contrast at the open flank separates two rails that fuse near their terminal shaft. */
+    static boolean provesClosedPairedCap(byte[] gray, byte[] raw, int width, float gap,
+            int[] mask, int[] previous, int[] last) {
+        if (Math.abs(last[1] - previous[1]) > (last[0] - previous[0]) * .23f) return false;
+        int dark = 0;
+        for (int pixel : mask) {
+            int x = pixel % width, y = pixel / width;
+            float depth = tip(previous, last, x) - y;
+            if (x < last[0] - gap * .95f || x > last[0] + gap * .14f
+                    || depth < gap * .30f || depth > gap * 1.52f) return false;
+            if ((raw[pixel] & 255) < 158 && (gray[pixel] & 255) < 158) dark++;
+        }
+        if (dark < mask.length * .94f) return false;
+        int padding = Math.max(3, Math.round(gap * .23f));
+        int radius = Math.max(2, Math.round(gap * .14f));
+        int first = previous[0] + padding, end = last[0] - padding;
+        for (int outer = Math.round(gap * .25f); outer <= gap * .56f; outer++) {
+            for (int separation = Math.round(gap * .70f); separation <= gap * 1.05f; separation++) {
+                int inner = outer + separation;
+                if (closedRailFlanks(raw, width, previous, last, first, end, radius, outer, inner)
+                        && closedRailFlanks(gray, width, previous, last, first, end, radius, outer, inner))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean closedRailFlanks(byte[] ink, int width, int[] previous, int[] last,
+            int first, int end, int radius, int outer, int inner) {
+        int covered = 0, separated = 0, continuing = 0;
+        int midpoint = (first + end) / 2;
+        for (int x = first; x <= end; x++) {
+            float endpoint = tip(previous, last, x);
+            if (thick(ink, width, x, endpoint - outer, radius)
+                    && thick(ink, width, x, endpoint - inner, radius)) covered++;
+            if (x > midpoint) continue;
+            int seam = tone(ink, width, x, Math.round(endpoint - (outer + inner) * .5f));
+            int darkerBand = Math.max(tone(ink, width, x, Math.round(endpoint - outer)),
+                    tone(ink, width, x, Math.round(endpoint - inner)));
+            if (seam >= darkerBand + 37) separated++;
+        }
+        int flank = last[0] - end;
+        for (int x = last[0] + flank; x <= last[0] + 3 * flank; x++) {
+            float endpoint = tip(previous, last, x);
+            if (thick(ink, width, x, endpoint - outer, radius)
+                    || thick(ink, width, x, endpoint - inner, radius)) continuing++;
+        }
+        return covered >= (end - first + 1) * .90f
+                && separated >= (midpoint - first + 1) * .70f
+                && continuing <= 1;
+    }
+
+
     private static boolean proves(
             byte[] raw,
             int width,

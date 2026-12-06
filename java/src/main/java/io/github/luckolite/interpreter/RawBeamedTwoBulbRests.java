@@ -544,6 +544,69 @@ final class RawBeamedTwoBulbRests {
                 && Math.abs(raw.bottom - clean.bottom) <= .30f * gap;
     }
 
+    /** Short rest tails can fade where the rest crosses a printed staff line. */
+    static Glyph compactTwoBulbRest(byte[] labels, byte[] prepared, byte[] original, int width,
+            int height, int left, int right, float centerY, float gap) {
+        int top = Math.round(centerY - gap * 1.7f), bottom = Math.round(centerY + gap * 1.6f);
+        int flank = Math.round(gap * .52f);
+        if (prepared == original || gap < 12 || gap > 28 || left - flank < 0
+                || right + flank >= width || right - left < gap || right - left > gap * 2.7f
+                || top < 0 || bottom >= height) return null;
+        var ready = compactCores(prepared, width, left, top, right, bottom, gap, new Budget(90_000));
+        var raw = compactCores(original, width, left, top, right, bottom, gap * .79f, new Budget(90_000));
+        Glyph chosen = null;
+        for (var upper : ready) {
+            for (var lower : ready) {
+                float fall = lower.y - upper.y, inset = upper.x - lower.x;
+                if (fall < gap * .48f || fall > gap * .96f || inset < gap * .12f
+                        || inset > gap * .40f || raw.stream().noneMatch(c -> sameBulb(c, upper, gap))
+                        || raw.stream().noneMatch(c -> sameBulb(c, lower, gap))) continue;
+                int end = sharedCompactTail(labels, prepared, original, width, height, lower, gap);
+                if (end < 0) continue;
+                var glyph = new Glyph(Math.round(lower.x - gap * .32f), Math.round(upper.y - gap * .34f),
+                        Math.round(upper.x + gap * .55f), end, upper, lower);
+                if (dot(prepared, width, height, glyph, gap, new Budget(75_000), true)
+                        && dot(original, width, height, glyph, gap, new Budget(75_000), true)) continue;
+                if (chosen != null) return null;
+                chosen = glyph;
+            }
+        }
+        return chosen;
+    }
+
+    private static int sharedCompactTail(byte[] labels, byte[] prepared, byte[] raw, int width,
+            int height, Core lower, float gap) {
+        int left = Math.round(lower.x + gap * .18f), right = Math.round(lower.x + gap * .68f);
+        int first = Math.round(lower.y + gap * .19f), last = Math.round(lower.y + gap);
+        int flank = Math.max(3, Math.round(gap * .39f));
+        if (left - flank < 0 || right + flank >= width || first < 0 || last >= height) return -1;
+        int accepted = 0, end = -1, previous = -1;
+        for (int y = first; y <= last; y++) {
+            int best = -1, strength = 0;
+            for (int x = left; x <= right; x++) {
+                int at = y * width + x, tag = labels[at];
+                if (tag != OmrMeasurePostProcessor.STEM_OR_REST && tag != OmrMeasurePostProcessor.SYMBOL) continue;
+                int a = tailContrast(prepared, at, flank), b = tailContrast(raw, at, flank);
+                if (a >= 27 && b >= 14 && a + b > strength) {
+                    strength = a + b;
+                    best = x;
+                }
+            }
+            if (best < 0) continue;
+            if (previous >= 0 && (best > previous + (accepted < 2 ? 3 : 2)
+                    || best < previous - Math.round(gap * .30f)
+                    || y - end > gap * .22f)) return -1;
+            previous = best;
+            end = y;
+            accepted++;
+        }
+        return accepted >= gap * .44f && end - lower.y >= gap * .66f ? end : -1;
+    }
+
+    private static int tailContrast(byte[] ink, int at, int flank) {
+        return Math.max(ink[at - flank] & 255, ink[at + flank] & 255) - (ink[at] & 255);
+    }
+
     private static Glyph detachedQuarterProposal(byte[] ink, int w, int h, float x, float y, float height, float gap) {
         int left = Math.round(x - gap), right = Math.round(x + gap);
         int top = Math.round(y - height / 2 - .62f * gap), bottom = Math.round(y + height / 2 + .22f * gap);

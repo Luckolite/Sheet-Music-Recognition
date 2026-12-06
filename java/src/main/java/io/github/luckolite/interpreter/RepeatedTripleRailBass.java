@@ -309,15 +309,30 @@ final class RepeatedTripleRailBass {
             float gap = staffGap(score, owners, xs, ys);
             if (!(gap >= 12 && gap <= 24)) continue;
             float bottom = bassStaffBottom(score, owners, ys, gap);
-            for (int i = 2; i + 1 < owners.size(); i++) {
+            for (int i = 2; i < owners.size(); i++) {
                 int index = owners.get(i);
                 var note = notes.get(index);
                 if (!interruptedDownstemOwner(note) || !unambiguousBassOwner(note.withBeamAndStem(3, -1))
                         || score.beamSource().noteOrigins().get(index).isPresent()
                         || !terminalRailOwner(notes.get(owners.get(i - 2)))
-                        || !terminalRailOwner(notes.get(owners.get(i - 1)))
-                        || !terminalRailOwner(notes.get(owners.get(i + 1)))) continue;
-                float first = xs[i - 1] - xs[i - 2], second = xs[i] - xs[i - 1], following = xs[i + 1] - xs[i];
+                        || !terminalRailOwner(notes.get(owners.get(i - 1)))) continue;
+                float first = xs[i - 1] - xs[i - 2], second = xs[i] - xs[i - 1];
+                if (i + 1 == owners.size()) {
+                    float closing = box.right() * width - xs[i];
+                    if (closing < gap * .25f || closing > gap * 1.6f) continue;
+                    int prior = i - 1;
+                    boolean bridgedLedger = i >= 3 && notes.get(owners.get(prior)).staffStep() >= 14
+                            && ys[i] - ys[prior] >= gap * 1.45f
+                            && terminalRailOwner(notes.get(owners.get(i - 3)))
+                            && second >= gap * 1.1f && second <= gap * 2.3f;
+                    if (followsClosingTriplePair(gray, raw, width, height, xs, ys, prior, i, bottom, gap)
+                            || bridgedLedger && followsClosingTriplePair(
+                                    gray, raw, width, height, xs, ys, prior - 1, i, bottom, gap))
+                        edits.add(index);
+                    continue;
+                }
+                if (!terminalRailOwner(notes.get(owners.get(i + 1)))) continue;
+                float following = xs[i + 1] - xs[i];
                 if (Math.min(first, Math.min(second, following)) < gap
                         || Math.max(first, Math.max(second, following)) > 2.6f * gap
                         || Math.abs(first - second) > .45f * gap) continue;
@@ -366,6 +381,109 @@ final class RepeatedTripleRailBass {
         }
         return true;
     }
+
+    /** The closing stem can still own three rails across a head omitted from the lane. */
+    private static boolean closingTripleRails(byte[] ink, int width, int height, float[] xs, float[] ys,
+            int prior, int end, float bottom, float gap) {
+        var first = bassStem(ink, width, height, xs[prior - 1], ys[prior - 1], gap, -1);
+        var before = bassStem(ink, width, height, xs[prior], ys[prior], gap, -1);
+        var tail = traceInterruptedShaft(ink, width, height, xs[end], ys[end], gap, -1);
+        if (first == null || before == null || tail == null) return false;
+        int[] rules = staffRules(ink, width, height, xs, bottom, gap);
+        if (!provesDarkRailBridge(ink, width, height, first, before, rules, gap, -1)
+                || !provesDarkRailBridge(ink, width, height, before, tail, rules, gap, -1)) return false;
+        int[] bands = new int[6];
+        int attachment = tail.x() - Math.max(3, Math.round(gap * .30f));
+        if (!railColumn(ink, width, height, attachment, tail.endY(), rules, gap, -1, 145, bands)
+                && !railColumn(ink, width, height, attachment, tail.endY(), rules, gap, -1, 100, bands))
+            return false;
+        int left = tail.x() + Math.round(gap * .30f), right = tail.x() + Math.round(gap * .70f);
+        if (right >= width) return false;
+        for (int band = 0; band < bands.length; band += 2) {
+            int row = tail.endY() - (bands[band] + bands[band + 1] - 1) / 2;
+            int paper = 0;
+            for (int x = left; x <= right; x++)
+                if ((ink[row * width + x] & 255) >= 155) paper++;
+            if (paper < (right - left + 1) * .85f) return false;
+        }
+        return true;
+    }
+
+
+    /** The usual closure proof can use an earlier solid shaft beside a proved high ledger. */
+    private static boolean followsClosingTriplePair(byte[] gray, byte[] raw, int width, int height,
+            float[] xs, float[] ys, int prior, int end, float bottom, float gap) {
+        float spacing = xs[prior] - xs[prior - 1], span = xs[end] - xs[prior];
+        return spacing >= gap * 1.2f && spacing <= gap * 2.5f
+                && span >= spacing * 1.65f && span <= spacing * 2.45f
+                && closingTripleRails(raw, width, height, xs, ys, prior, end, bottom, gap)
+                && closingTripleRails(gray, width, height, xs, ys, prior, end, bottom, gap);
+    }
+
+    /** Two independently owned neighbouring downstems establish the expected rail floor. */
+    static boolean provesInterruptedLedgerBracket(byte[] gray, byte[] raw, int width, int height,
+            float leftX, float leftY, float x, float y, int leftEdge, float rightX, float rightY,
+            float bottom, float gap) {
+        var a = bassStem(gray, width, height, leftX, leftY, gap, -1);
+        var b = bassStem(gray, width, height, rightX, rightY, gap, -1);
+        var c = bassStem(raw, width, height, leftX, leftY, gap, -1);
+        var d = bassStem(raw, width, height, rightX, rightY, gap, -1);
+        if (a == null || b == null || c == null || d == null
+                || Math.abs(a.x() - c.x()) > gap * .2f || Math.abs(b.x() - d.x()) > gap * .2f
+                || Math.abs(a.endY() - c.endY()) > gap * .22f || Math.abs(b.endY() - d.endY()) > gap * .22f)
+            return false;
+        float[] xs = {leftX, x, rightX};
+        int[] preparedRules = staffRules(gray, width, height, xs, bottom, gap);
+        int[] originalRules = staffRules(raw, width, height, xs, bottom, gap);
+        int flank = Math.max(3, Math.round(gap * .30f));
+        int reach = Math.max(2, Math.round(gap * .15f));
+        for (int shaft = leftEdge - reach; shaft <= leftEdge + reach; shaft++) {
+            if (shaft - flank < 0 || shaft + flank >= width
+                    || shaft <= Math.max(a.x(), c.x()) || shaft >= Math.min(b.x(), d.x())) continue;
+            int preparedTip = interpolatedTip(a, b, shaft), originalTip = interpolatedTip(c, d, shaft);
+            if (Math.abs(preparedTip - originalTip) > gap * .2f
+                    || preparedTip - y < gap * 6.25f || preparedTip - y > gap * 9.5f) continue;
+            int start = Math.round(y + gap * .55f);
+            int stop = Math.round(Math.min(preparedTip, originalTip) - gap * 2.55f);
+            if (start < 0 || stop >= height || !sharedPaleLedgerShaft(gray, raw, width, shaft, start, stop, flank, gap))
+                continue;
+            var prepared = new PairedTremoloInk.Stem(shaft, Math.round(y), preparedTip);
+            var printed = new PairedTremoloInk.Stem(shaft, Math.round(y), originalTip);
+            if (provesDarkRailBridge(gray, width, height, a, prepared, preparedRules, gap, -1)
+                    && provesDarkRailBridge(gray, width, height, prepared, b, preparedRules, gap, -1)
+                    && provesDarkRailBridge(raw, width, height, c, printed, originalRules, gap, -1)
+                    && provesDarkRailBridge(raw, width, height, printed, d, originalRules, gap, -1)) return true;
+        }
+        return false;
+    }
+
+    private static int interpolatedTip(PairedTremoloInk.Stem first, PairedTremoloInk.Stem last, int x) {
+        return Math.round(first.endY() + (last.endY() - first.endY()) * (x - first.x())
+                / (float) (last.x() - first.x()));
+    }
+
+    private static boolean sharedPaleLedgerShaft(byte[] gray, byte[] raw, int width, int x,
+            int first, int last, int flank, float gap) {
+        int length = last - first + 1;
+        int third = length / 3, hits = 0, top = 0, bottom = 0, hole = 0;
+        for (int y = first; y <= last; y++) {
+            int pixel = y * width + x;
+            if (paleLedgerStroke(gray, pixel, flank) && paleLedgerStroke(raw, pixel, flank)) {
+                hits++;
+                if (y < first + third) top++;
+                if (y > last - third) bottom++;
+                hole = 0;
+            } else if (++hole > gap * 1.07f) return false;
+        }
+        return hits >= length * .70f && top >= third * .45f && bottom >= third * .75f;
+    }
+
+    private static boolean paleLedgerStroke(byte[] ink, int pixel, int flank) {
+        int core = Math.min(ink[pixel] & 255, Math.min(ink[pixel - 1] & 255, ink[pixel + 1] & 255));
+        int paper = Math.min(ink[pixel - flank] & 255, ink[pixel + flank] & 255);
+        return core < 215 && paper - core >= 12;
+    }
+
 
     private static boolean bracketsShaft(byte[] raster, int width, int height, float[] xs, float[] ys,
             int center, int direction, float staffBottom, float gap) {
