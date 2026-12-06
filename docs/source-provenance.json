@@ -8724,6 +8724,15 @@
       "shared_tempo_call_review": "Namespace-equivalent page continuation calls use the shared printed tempo span ownership.",
       "shared_expression_column_review": "Direct caller of the relocated expression ownership and rebasing code."
     },
+    "PrintedTempoInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoInk.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedTempoInk.java",
+      "license": "Apache-2.0",
+      "source_sha256": "d206f226c27090e1f68ea23aa88d810dcaadf0d2ac5bba64a1395f5b8b134cb7",
+      "source_normalized_sha256": "d206f226c27090e1f68ea23aa88d810dcaadf0d2ac5bba64a1395f5b8b134cb7",
+      "standalone_sha256": "ea66cdd22b3d747fa95a60f3a279b3c08e56b7e44ed52ffcf962bb47a24e061f",
+      "review_note": "Moves the complete-component tempo-ink scan from OmrScoreInterpreter. Preserve the existing scalar app/worker scan and standalone run queue."
+    },
     "PrintedTempoSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedTempoSpans.java",
       "source_sha256": "7c4b989b00422c9df927cc8e4040a440248bd181250ba0a7c56e7067a14ed41f",

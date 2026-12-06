@@ -8,7 +8,7 @@ from threading import Event
 import numpy as np
 
 from ._onnx_segmentation import WINDOW, OnnxTileSegmentation, _label_plane, _open_session, _read_model
-from .reader import _tile_edges, _tile_windows, tile_starts
+from ._tile_plan import tile_edges as _tile_edges, tile_windows as _tile_windows, tile_starts
 
 
 CROP_MODEL_SHA256 = "7cad41c135dfeb88db14465cae8c5b6e15476aff8f9da9b068f44280efc562ba"

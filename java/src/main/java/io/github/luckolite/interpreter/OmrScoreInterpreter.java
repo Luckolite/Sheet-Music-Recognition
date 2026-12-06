@@ -84,6 +84,83 @@ final class OmrScoreInterpreter {
                 new RawCourtesyBudget(64_000_000L, 16L * 1024 * 1024), rejectedLedgerRows);
     }
 
+    record Analysis(
+            List<ScoreNoteEvent> notes,
+            List<ScoreKeyChange> keyChanges,
+            List<ScoreRestEvent> rests,
+            ScoreTremoloSource tremoloSource,
+            ScoreClockProducerSource clockProducerSource,
+            ScoreClockContextSource clockContextSource) {
+
+        Analysis(
+                List<ScoreNoteEvent> notes,
+                List<ScoreKeyChange> keys,
+                List<ScoreRestEvent> rests,
+                ScoreTremoloSource tremolo,
+                ScoreClockProducerSource producer) {
+            this(
+                    notes,
+                    keys,
+                    rests,
+                    tremolo,
+                    producer,
+                    ScoreClockContextSource.unavailable(
+                            notes == null ? 0 : notes.size(),
+                            java.util.stream.Stream.concat(
+                                                    notes == null
+                                                            ? java.util.stream.Stream.empty()
+                                                            : notes.stream()
+                                                                    .map(
+                                                                            ScoreNoteEvent
+                                                                                    ::measureIndex),
+                                                    rests == null
+                                                            ? java.util.stream.Stream.empty()
+                                                            : rests.stream()
+                                                                    .map(
+                                                                            ScoreRestEvent
+                                                                                    ::measureIndex))
+                                            .mapToInt(Integer::intValue)
+                                            .max()
+                                            .orElse(-1)
+                                    + 1,
+                            rests == null ? 0 : rests.size()));
+        }
+
+        Analysis(
+                List<ScoreNoteEvent> notes,
+                List<ScoreKeyChange> keys,
+                List<ScoreRestEvent> rests,
+                ScoreTremoloSource source) {
+            this(
+                    notes,
+                    keys,
+                    rests,
+                    source,
+                    ScoreClockProducerSource.unavailable(notes == null ? 0 : notes.size()));
+        }
+
+        Analysis(
+                List<ScoreNoteEvent> notes, List<ScoreKeyChange> keys, List<ScoreRestEvent> rests) {
+            this(notes, keys, rests, ScoreTremoloSource.empty(notes == null ? 0 : notes.size()));
+        }
+
+        Analysis(List<ScoreNoteEvent> notes, List<ScoreKeyChange> keyChanges) {
+            this(notes, keyChanges, List.of());
+        }
+
+        Analysis {
+            notes = notes == null ? List.of() : List.copyOf(notes);
+            keyChanges = keyChanges == null ? List.of() : List.copyOf(keyChanges);
+            rests = rests == null ? List.of() : List.copyOf(rests);
+            java.util.Objects.requireNonNull(clockContextSource)
+                    .validateCounts(notes.size(), clockContextSource.measureCount(), rests.size());
+            clockProducerSource =
+                    clockProducerSource == null
+                            ? ScoreClockProducerSource.unavailable(notes.size())
+                            : clockProducerSource;
+        }
+    }
+
     record PageAnalysis(Analysis score, List<PlayingTechniqueDetector.Staff> physicalStaffs) {}
 
     interface DecodePreview {
@@ -7728,8 +7805,8 @@ final class OmrScoreInterpreter {
         float gap = staff.pitchGap, top = staff.pitchBottom - gap * 4;
         if (head.maxY >= top - gap * .1f || head.centerY < top - gap * 3.5f) return false;
         boolean countShape = false;
-        for (TempoInk glyph :
-                tempoInk(
+        for (PrintedTempoInk glyph :
+                PrintedTempoInk.scanCompleteComponents(
                         gray,
                         width,
                         height,
@@ -8076,8 +8153,8 @@ final class OmrScoreInterpreter {
         float gap = staff.pitchGap;
         if (head.maxX - head.minX + 1 > gap * 1.6f || head.maxY - head.minY + 1 > gap * 2.5f)
             return null;
-        for (TempoInk glyph :
-                tempoInk(
+        for (PrintedTempoInk glyph :
+                PrintedTempoInk.scanCompleteComponents(
                         gray,
                         width,
                         height,
@@ -8162,9 +8239,9 @@ final class OmrScoreInterpreter {
             for (int y = top; y < baseline; y++)
                 for (int x = left; x <= right; x++)
                     patch[(y - top) * rw + x - left] = gray[y * width + x];
-            List<TempoInk> glyphs = tempoInk(patch, rw, rh, 0, rw - 1, 0, rh - 1);
-            List<TempoInk> bodies = new ArrayList<>();
-            for (TempoInk c : glyphs)
+            List<PrintedTempoInk> glyphs = PrintedTempoInk.scanCompleteComponents(patch, rw, rh, 0, rw - 1, 0, rh - 1);
+            List<PrintedTempoInk> bodies = new ArrayList<>();
+            for (PrintedTempoInk c : glyphs)
                 if (c.height() > gap * .4f
                         && c.height() < gap * 1.1f
                         && c.width() > gap * .1f
@@ -8172,22 +8249,22 @@ final class OmrScoreInterpreter {
                         && baseline - (c.bottom + top) < gap * .22f) bodies.add(c);
             bodies.sort(Comparator.comparingInt(c -> c.left));
             for (int start = 0; start < bodies.size(); start++) {
-                List<TempoInk> word = new ArrayList<>();
+                List<PrintedTempoInk> word = new ArrayList<>();
                 word.add(bodies.get(start));
                 for (int i = start + 1; i < bodies.size(); i++) {
-                    TempoInk last = word.get(word.size() - 1), next = bodies.get(i);
+                    PrintedTempoInk last = word.get(word.size() - 1), next = bodies.get(i);
                     if (next.left - last.right > gap * .5f) break;
                     word.add(next);
                 }
                 if (word.size() < 3) continue;
                 boolean dotted = false, ascender = false, contains = false;
-                for (TempoInk c : word) {
+                for (PrintedTempoInk c : word) {
                     contains |=
                             head.centerX >= c.left + left - gap * .1f
                                     && head.centerX <= c.right + left + gap * .1f;
                     ascender |= c.height() > gap * .7f && c.width() < gap * .5f;
                     if (c.width() > gap * .4f) continue;
-                    for (TempoInk dot : glyphs)
+                    for (PrintedTempoInk dot : glyphs)
                         if (dot.height() >= 1
                                 && dot.height() < gap * .3f
                                 && dot.width() < gap * .3f
@@ -8218,8 +8295,8 @@ final class OmrScoreInterpreter {
                 || head.maxX - head.minX + 1 > gap * .9f
                 || head.maxY - head.minY + 1 > gap * .75f) return false;
         boolean smallBeat = false;
-        for (TempoInk glyph :
-                tempoInk(
+        for (PrintedTempoInk glyph :
+                PrintedTempoInk.scanCompleteComponents(
                         gray,
                         width,
                         height,
@@ -8239,8 +8316,8 @@ final class OmrScoreInterpreter {
             if (stem != null && stem[1] < head.minY - gap * .7f) smallBeat = true;
         }
         if (!smallBeat) return false;
-        List<TempoInk> ink =
-                tempoInk(
+        List<PrintedTempoInk> ink =
+                PrintedTempoInk.scanCompleteComponents(
                         gray,
                         width,
                         height,
@@ -8248,8 +8325,8 @@ final class OmrScoreInterpreter {
                         Math.round(head.maxX + gap * 7),
                         Math.round(staff.pitchBottom + gap * .3f),
                         Math.round(staff.pitchBottom + gap * 3.5f));
-        for (TempoInk upper : ink)
-            for (TempoInk lower : ink) {
+        for (PrintedTempoInk upper : ink)
+            for (PrintedTempoInk lower : ink) {
                 if (upper.top >= lower.top
                         || upper.width() < gap * .5f
                         || upper.width() > gap * 1.6f
@@ -8265,8 +8342,8 @@ final class OmrScoreInterpreter {
                         || lower.top - upper.bottom > gap * .5f
                         || lower.bottom - upper.top > gap
                         || upper.left - head.maxX > gap * 1.5f) continue;
-                List<TempoInk> digits = new ArrayList<>();
-                for (TempoInk text : ink)
+                List<PrintedTempoInk> digits = new ArrayList<>();
+                for (PrintedTempoInk text : ink)
                     if (text.left > lower.right + gap * .15f
                             && text.left < lower.right + gap * 4.5f
                             && text.height() > gap * .9f
@@ -8282,7 +8359,7 @@ final class OmrScoreInterpreter {
                         || digits.get(0).left > lower.right + gap * 1.5f) continue;
                 boolean aligned = true;
                 for (int i = 1; i < digits.size(); i++) {
-                    TempoInk a = digits.get(i - 1), b = digits.get(i);
+                    PrintedTempoInk a = digits.get(i - 1), b = digits.get(i);
                     aligned &=
                             b.left > a.right
                                     && b.left - a.right < gap * .75f
@@ -8306,8 +8383,8 @@ final class OmrScoreInterpreter {
         if (head.maxY > top + gap * .15f || y < top - gap * MAX_HEAD_LEDGER_GAPS) return false;
         int[] stem = attachedRawStem(gray, width, height, head, gap * .65f);
         if (stem == null || stem[1] > y - gap * 1.5f) return false;
-        List<TempoInk> glyphs =
-                tempoInk(
+        List<PrintedTempoInk> glyphs =
+                PrintedTempoInk.scanCompleteComponents(
                         gray,
                         width,
                         height,
@@ -8315,8 +8392,8 @@ final class OmrScoreInterpreter {
                         Math.round(x + gap * 5.5f),
                         Math.round(y - gap * 2),
                         Math.round(y + gap));
-        for (TempoInk upper : glyphs)
-            for (TempoInk lower : glyphs) {
+        for (PrintedTempoInk upper : glyphs)
+            for (PrintedTempoInk lower : glyphs) {
                 if (upper.top >= lower.top
                         || upper.width() < gap * .5f
                         || upper.width() > gap * 1.6f
@@ -8336,7 +8413,7 @@ final class OmrScoreInterpreter {
                 // This is shape evidence for following text, not OCR of the BPM value.
                 // Ordinary ledger rules are farther apart; connected beams are not two isolated
                 // strokes.
-                for (TempoInk text : glyphs) {
+                for (PrintedTempoInk text : glyphs) {
                     if (text.left > lower.right + gap * .15f
                             && text.left < lower.right + gap * 1.5f
                             && text.height() > gap * .75f
@@ -8347,87 +8424,6 @@ final class OmrScoreInterpreter {
                 }
             }
         return false;
-    }
-
-    private record TempoInk(int left, int right, int top, int bottom, int area) {
-        int width() {
-            return right - left + 1;
-        }
-
-        int height() {
-            return bottom - top + 1;
-        }
-    }
-
-    /**
-     * Complete printed components only; clipping a letter must not manufacture an equals stroke.
-     */
-    private static List<TempoInk> tempoInk(
-            byte[] gray, int width, int height, int left, int right, int top, int bottom) {
-        left = Math.max(0, left);
-        right = Math.min(width - 1, right);
-        top = Math.max(0, top);
-        bottom = Math.min(height - 1, bottom);
-        int rw = right - left + 1, rh = bottom - top + 1;
-        if (rw <= 0 || rh <= 0) return List.of();
-        TempoInkRuns runs = null;
-        List<TempoInk> result = new ArrayList<>();
-        for (int y0 = 0, row = top * width + left; y0 < rh; y0++, row += width) {
-            for (int x0 = 0, start = y0 * rw; x0 < rw; x0++, start++) {
-                if ((gray[row + x0] & 255) >= 155 || runs != null && runs.seen[start]) continue;
-                if (runs == null) runs = new TempoInkRuns(rw * rh);
-                runs.size = 0;
-                runs.enqueue(gray, row, y0 * rw, x0, rw);
-                int minX = x0, maxX = x0, maxY = y0, area = 0;
-                for (int take = 0; take < runs.size; take += 2) {
-                    int first = runs.queue[take], last = runs.queue[take + 1];
-                    int y = first / rw, localRow = y * rw, sourceRow = (top + y) * width + left;
-                    int xFirst = first - localRow, xLast = last - localRow;
-                    area += last - first + 1;
-                    minX = Math.min(minX, xFirst);
-                    maxX = Math.max(maxX, xLast);
-                    maxY = Math.max(maxY, y);
-                    // Include both diagonals to preserve eight-connected glyphs.
-                    int firstNeighbor = Math.max(0, xFirst - 1);
-                    int lastNeighbor = Math.min(rw - 1, xLast + 1);
-                    for (int step = -1; step <= 1; step += 2) {
-                        int neighborY = y + step;
-                        if (neighborY < 0 || neighborY >= rh) continue;
-                        int neighborRow = localRow + step * rw, neighborSource = sourceRow + step * width;
-                        for (int nx = firstNeighbor; nx <= lastNeighbor; nx++) {
-                            if (runs.seen[neighborRow + nx] || (gray[neighborSource + nx] & 255) >= 155)
-                                continue;
-                            nx = runs.enqueue(gray, neighborSource, neighborRow, nx, rw);
-                        }
-                    }
-                }
-                if (minX > 0 && maxX < rw - 1 && y0 > 0 && maxY < rh - 1)
-                    result.add(new TempoInk(left + minX, left + maxX, top + y0, top + maxY, area));
-            }
-        }
-        return result;
-    }
-
-    private static final class TempoInkRuns {
-        final boolean[] seen;
-        int[] queue = new int[64];
-        int size;
-
-        TempoInkRuns(int cropSize) {
-            seen = new boolean[cropSize];
-        }
-
-        int enqueue(byte[] gray, int sourceRow, int localRow, int seed, int width) {
-            int first = seed, last = seed;
-            // All discovered runs are marked in full, so this run cannot overlap a visited pixel.
-            while (first > 0 && (gray[sourceRow + first - 1] & 255) < 155) first--;
-            while (last + 1 < width && (gray[sourceRow + last + 1] & 255) < 155) last++;
-            java.util.Arrays.fill(seen, localRow + first, localRow + last + 1, true);
-            if (size == queue.length) queue = java.util.Arrays.copyOf(queue, Math.multiplyExact(size, 2));
-            queue[size++] = localRow + first;
-            queue[size++] = localRow + last;
-            return last;
-        }
     }
 
     private record OpeningCommonTime(Staff staff, int left, int right) {}
@@ -62987,83 +62983,6 @@ final class OmrScoreInterpreter {
             this.gap = gap;
             this.pitchBottom = bottom;
             this.pitchGap = gap;
-        }
-    }
-
-    record Analysis(
-            List<ScoreNoteEvent> notes,
-            List<ScoreKeyChange> keyChanges,
-            List<ScoreRestEvent> rests,
-            ScoreTremoloSource tremoloSource,
-            ScoreClockProducerSource clockProducerSource,
-            ScoreClockContextSource clockContextSource) {
-
-        Analysis(
-                List<ScoreNoteEvent> notes,
-                List<ScoreKeyChange> keys,
-                List<ScoreRestEvent> rests,
-                ScoreTremoloSource tremolo,
-                ScoreClockProducerSource producer) {
-            this(
-                    notes,
-                    keys,
-                    rests,
-                    tremolo,
-                    producer,
-                    ScoreClockContextSource.unavailable(
-                            notes == null ? 0 : notes.size(),
-                            java.util.stream.Stream.concat(
-                                                    notes == null
-                                                            ? java.util.stream.Stream.empty()
-                                                            : notes.stream()
-                                                                    .map(
-                                                                            ScoreNoteEvent
-                                                                                    ::measureIndex),
-                                                    rests == null
-                                                            ? java.util.stream.Stream.empty()
-                                                            : rests.stream()
-                                                                    .map(
-                                                                            ScoreRestEvent
-                                                                                    ::measureIndex))
-                                            .mapToInt(Integer::intValue)
-                                            .max()
-                                            .orElse(-1)
-                                    + 1,
-                            rests == null ? 0 : rests.size()));
-        }
-
-        Analysis(
-                List<ScoreNoteEvent> notes,
-                List<ScoreKeyChange> keys,
-                List<ScoreRestEvent> rests,
-                ScoreTremoloSource source) {
-            this(
-                    notes,
-                    keys,
-                    rests,
-                    source,
-                    ScoreClockProducerSource.unavailable(notes == null ? 0 : notes.size()));
-        }
-
-        Analysis(
-                List<ScoreNoteEvent> notes, List<ScoreKeyChange> keys, List<ScoreRestEvent> rests) {
-            this(notes, keys, rests, ScoreTremoloSource.empty(notes == null ? 0 : notes.size()));
-        }
-
-        Analysis(List<ScoreNoteEvent> notes, List<ScoreKeyChange> keyChanges) {
-            this(notes, keyChanges, List.of());
-        }
-
-        Analysis {
-            notes = notes == null ? List.of() : List.copyOf(notes);
-            keyChanges = keyChanges == null ? List.of() : List.copyOf(keyChanges);
-            rests = rests == null ? List.of() : List.copyOf(rests);
-            java.util.Objects.requireNonNull(clockContextSource)
-                    .validateCounts(notes.size(), clockContextSource.measureCount(), rests.size());
-            clockProducerSource =
-                    clockProducerSource == null
-                            ? ScoreClockProducerSource.unavailable(notes.size())
-                            : clockProducerSource;
         }
     }
 

@@ -8,7 +8,7 @@ from threading import Lock
 
 import numpy as np
 
-from .reader import _tile_edges, _tile_windows, tile_starts
+from ._tile_plan import tile_edges as _tile_edges, tile_windows as _tile_windows, tile_starts
 
 
 MODEL_SHA256 = "e436efe12ddc598add9540378d6772622a2ad9d7bdb1f9d4c0ab87e3144402a7"

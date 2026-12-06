@@ -22,6 +22,18 @@ _SHORT_DECODER_BUILDS = (
 )
 
 
+def release_inference_runtime(engine):
+    """Drop a cached inference runtime and release its optional page arena."""
+    try:
+        runtime = engine.runtime
+    except AttributeError:
+        return
+    del engine.runtime
+    release = getattr(runtime, "_release_page_arena", None)
+    if release is not None:
+        release()
+
+
 def java_executable():
     if os.environ.get('JAVA_HOME'):
         path = Path(os.environ['JAVA_HOME']) / 'bin' / ('java.exe' if os.name == 'nt' else 'java')

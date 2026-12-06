@@ -8,6 +8,8 @@ import zlib
 
 import numpy as np
 
+from ._tile_plan import affected_interval, repeated_tile_plan, sparse_pairs, tile_edges
+
 WINDOW = 272
 TIGHT_WINDOW = 224
 CORE_INSET = 16
@@ -82,14 +84,12 @@ def _owned_mask(profiles, region, rows, columns):
 
 
 def _owned_spans(gray, profiles, region, box):
-    from .reader import _affected_interval
-
     if box is None:
         ink = gray[region] != 255
-        rows = _affected_interval(ink.any(axis=1))
+        rows = affected_interval(ink.any(axis=1))
         if rows is None:
             return None, None
-        columns = _affected_interval(ink.any(axis=0))
+        columns = affected_interval(ink.any(axis=0))
     else:
         rows, columns = box
     visible = _owned_mask(profiles, region, rows, columns)
@@ -103,13 +103,12 @@ def _owned_spans(gray, profiles, region, box):
 
 def select(gray, rows, columns, edge, *, active_mode=None, active_column=None):
     """Cover every affected final owner, including all recipients of a cached tile."""
-    from .reader import _repeated_tile_plan, _sparse_pairs, _tile_edges
 
-    if min(gray.shape) < 320 or gray.size > MAX_PIXELS or len(rows) * len(columns) < 3 or edge is not _tile_edges():
+    if min(gray.shape) < 320 or gray.size > MAX_PIXELS or len(rows) * len(columns) < 3 or edge is not tile_edges():
         return None
     regions = [(row, column) for row in rows for column in columns]
-    decisions = list(_repeated_tile_plan(gray, rows, columns))
-    pairs, blank_tiles = _sparse_pairs(gray, regions, decisions)
+    decisions = list(repeated_tile_plan(gray, rows, columns))
+    pairs, blank_tiles = sparse_pairs(gray, regions, decisions)
     followers = {partner for partner, *_ in pairs.values()}
     axis = edge.max(axis=0)
     profiles = (_axis_profile(gray.shape[0], rows, axis),

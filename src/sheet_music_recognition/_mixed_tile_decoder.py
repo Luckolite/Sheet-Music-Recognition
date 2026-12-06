@@ -6,7 +6,8 @@ from dataclasses import dataclass
 import numpy as np
 
 from . import _tile_decoder as decoder
-from . import reader
+from ._tile_plan import affected_interval, repeated_tile_plan, sparse_pairs, tile_edges
+from .runtime import release_inference_runtime
 
 _MIN_NARROW_JOBS = 32
 _MIN_WIDE_JOBS = 8
@@ -57,13 +58,13 @@ def _fallback_phases(remaining):
 def _plan_page(gray, edge, rows, cols):
     h, w = gray.shape
     plan = decoder.select(gray, rows, cols, edge)
-    if edge is not reader._tile_edges() or (plan is not None and plan.mode != "joint"):
+    if edge is not tile_edges() or (plan is not None and plan.mode != "joint"):
         return None
     regions = [(row, column) for row in rows for column in cols]
     if plan is None:
         # The full graph covers jobs for which no compact window can prove every owner.
-        decisions = list(reader._repeated_tile_plan(gray, rows, cols))
-        pairs, _ = reader._sparse_pairs(gray, regions, decisions)
+        decisions = list(repeated_tile_plan(gray, rows, cols))
+        pairs, _ = sparse_pairs(gray, regions, decisions)
     else:
         decisions, pairs = plan.decisions, plan.pairs
     followers = {second for second, *_ in pairs.values()}
@@ -89,7 +90,7 @@ def _plan_page(gray, edge, rows, cols):
                 repeated[key] = earlier
             continue
         ink = gray_tile != 255
-        bounds = reader._affected_interval(ink.any(axis=1)), reader._affected_interval(ink.any(axis=0))
+        bounds = affected_interval(ink.any(axis=1)), affected_interval(ink.any(axis=0))
         job = _Job([(index, bounds)])
         jobs.append(job)
         if keep:
@@ -204,7 +205,7 @@ def predict(engine, gray, rows, columns, path, previous):
         for window, column, jobs in phases:
             recipe = (path, window, column)
             if previous != recipe:
-                reader._release_inference_runtime(engine)
+                release_inference_runtime(engine)
                 try:
                     if window == 320:
                         engine._initialize_model(path, True)
@@ -229,6 +230,6 @@ def predict(engine, gray, rows, columns, path, previous):
 
 
 def _reset(engine, path):
-    reader._release_inference_runtime(engine)
+    release_inference_runtime(engine)
     engine._pending_model = (path, True)
     engine._tile_layout = engine._mixed_tile_recipe = None

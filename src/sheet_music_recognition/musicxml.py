@@ -1,178 +1,26 @@
-from . import straight_slide, slide_numbering
 # Copyright 2026 Luckolite
 # SPDX-License-Identifier: Apache-2.0
 """MusicXML 4.0 concert-pitch export of the decoded performance (not source engraving)."""
 from bisect import bisect_left, bisect_right
 from collections import defaultdict
-from functools import lru_cache
-from itertools import accumulate
-from math import gcd
-from fractions import Fraction
 from decimal import Decimal
+from itertools import accumulate
 import math
-import struct
 from pathlib import Path
 import xml.etree.ElementTree as ET
-from .typed_events import event_kind, validate_unpitched, notation_order, display_position
-from .rest_kinds import rest_kind, full_measure_span
-from . import visual_size, cue_caption, bow_export, clef_export, articulation_export, ornament_export, grace_export, spelling_export, tremolo_export
-from . import guitar_export, fingering_export, printed_string_export
-from .natural_harmonic_notation import owner_index as natural_harmonic_owner_index
-from .fall_off_notation import owner_index as fall_off_owner_index
-from . import parenthesized_note_group
-from . import beam_export
+
+from . import (
+    articulation_export, beam_export, bow_export, clef_export, cue_caption, fingering_export,
+    grace_export, grand_staff_export, guitar_export, harmonic_export, ornament_export,
+    parenthesized_note_group, printed_string_export, slide_numbering, spelling_export,
+    straight_slide, tremolo_export, visual_size,
+)
 from .beam_source import checked as checked_beams
-from . import grand_staff_export
-
-DIVISIONS = 10080  # Exact common binary values and triplet/quintuplet/septuplet subdivisions.
-
-
-def _natural_harmonic_target(note):
-    """Mirror ScoreNaturalHarmonicNotation.target using the wire's float32 values."""
-    try:
-        measure, staff, count = note['measureIndex'], note['staffIndex'], note['staffCount']
-        step = note['staffStep']
-        position, page_y = float(note['positionInMeasure']), float(note['pageY'])
-    except (KeyError, TypeError, ValueError):
-        return None
-    if (event_kind(note) != 'PITCHED' or type(measure) is not int or measure < 0
-            or type(staff) is not int or type(count) is not int or count < 1 or not 0 <= staff < count
-            or type(step) is not int or not math.isfinite(position) or not 0 <= position <= 1
-            or not math.isfinite(page_y) or not 0 <= page_y <= 1):
-        return None
-    try:
-        pbits = struct.unpack('>I', struct.pack('>f', position))[0]
-        ybits = struct.unpack('>I', struct.pack('>f', page_y))[0]
-    except (OverflowError, struct.error):
-        return None
-    return (f'natural-harmonic-note-v1:{measure}:{staff}:{count}:'
-            f'{pbits:08x}:{step}:{ybits:08x}')
-
-
-def element(parent, tag, value=None, **attributes):
-    node = ET.SubElement(parent, tag, {key: str(value) for key, value in attributes.items()})
-    if value is not None:
-        node.text = str(value)
-    return node
-
-
-def ticks(value):
-    if not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
-        raise ValueError("MusicXML needs finite, nonnegative event times")
-    return round(value * DIVISIONS)
-
-
-def note_type(node, duration, event=None):
-    pulse = event.get('boundedBeamPulse') if event else None
-    if pulse:
-        count, actual, normal = (pulse[k] for k in ('beamCount', 'actual', 'normal'))
-        value = DIVISIONS // (1 << count)
-        if duration * actual != value * normal:
-            return
-        element(node, 'type', '64th' if count == 4 else '16th')
-        modification = element(node, 'time-modification')
-        element(modification, 'actual-notes', actual)
-        element(modification, 'normal-notes', normal)
-        return
-    actual = event.get('tupletActualNotes', 1) if event else 1
-    normal = event.get('tupletNormalNotes', 1) if event else 1
-    if (type(actual) is not int or type(normal) is not int or actual not in (1,2,3,4,5,6,7,9)
-            or not 1 <= normal <= 16 or actual == 1 and normal != 1
-            or actual == 9 and normal != 4):
-        raise ValueError('Unsupported explicit tuplet ratio')
-    if actual != 1:
-        for denominator, name in ((1,'whole'), (2,'half'), (4,'quarter'), (8,'eighth'),
-                                  (16,'16th'), (32,'32nd'), (64,'64th')):
-            base = DIVISIONS * 4 // denominator
-            for dots, scale in ((0,1), (1,1.5), (2,1.75)):
-                if abs(duration - base*scale*normal/actual) <= 1:
-                    element(node, 'type', name)
-                    for _ in range(dots):
-                        element(node, 'dot')
-                    modification = element(node, 'time-modification')
-                    element(modification, 'actual-notes', actual)
-                    element(modification, 'normal-notes', normal)
-                    return
-        return  # An explicit ratio must not silently become ordinary or a different tuplet.
-    for denominator, name in ((1, 'whole'), (2, 'half'), (4, 'quarter'), (8, 'eighth'),
-                              (16, '16th'), (32, '32nd'), (64, '64th')):
-        base = DIVISIONS * 4 // denominator
-        for dots, scale in ((0, 1), (1, 1.5), (2, 1.75)):
-            if abs(duration - base * scale) <= 1:
-                element(node, 'type', name)
-                for _ in range(dots):
-                    element(node, 'dot')
-                return
-        for actual, normal in ((3, 2), (5, 4), (7, 4)):
-            if abs(duration - base * normal / actual) <= 1:
-                element(node, 'type', name)
-                modification = element(node, 'time-modification')
-                element(modification, 'actual-notes', actual)
-                element(modification, 'normal-notes', normal)
-                return
-
-
-@lru_cache(maxsize=256)
-def exact_written_parts(duration, values):
-    """Fewest exact glyphs from a proved duration vocabulary; no clock rounding."""
-    if not values or duration <= 0:
-        return None
-    quantum = 0
-    for value in values:
-        quantum = gcd(quantum, value)
-    if duration % quantum:
-        return None
-    target = duration // quantum
-    units = tuple(value // quantum for value in values)
-    unreachable = target + 1
-    count, choice = [unreachable] * (target + 1), [0] * (target + 1)
-    count[0] = 0
-    for amount in range(1, target + 1):
-        for unit in units:
-            if unit <= amount and count[amount-unit] + 1 < count[amount]:
-                count[amount], choice[amount] = count[amount-unit] + 1, unit
-    if not choice[target]:
-        return None
-    parts = []
-    while target:
-        parts.append(choice[target] * quantum)
-        target -= choice[target]
-    return tuple(sorted(parts, reverse=True))
-
-
-def duration_parts(duration, events=()):
-    """Split exact composite spans while retaining each head's explicit ratio."""
-    heads = tuple(events) or (None,)
-    probes = []
-    for event in heads:
-        probe = ET.Element('note')
-        note_type(probe, duration, event)
-        probes.append(probe)
-    if all(probe.find('type') is not None for probe in probes):
-        return (duration,)
-    written_values = {Fraction(DIVISIONS * 4, denominator) * Fraction(numerator, 4)
-                      for denominator in (1, 2, 4, 8, 16, 32, 64)
-                      for numerator in (4, 6, 7)}
-    if any(event and event.get('tupletActualNotes', 1) != 1 for event in heads):
-        common = None
-        for event in heads:
-            actual = event.get('tupletActualNotes', 1) if event else 1
-            normal = event.get('tupletNormalNotes', 1) if event else 1
-            values = {int(value * normal / actual) for value in written_values
-                      if (value * normal / actual).denominator == 1}
-            common = values if common is None else common & values
-        parts = exact_written_parts(duration, tuple(sorted(common, reverse=True)))
-        return parts if parts is not None else (duration,)
-    # Keep the existing inferred-clock boundary: only ordinary 64th-grid spans split.
-    if duration % (DIVISIONS // 16):
-        return (duration,)
-    values = sorted((int(value) for value in written_values if value.denominator == 1), reverse=True)
-    parts, remaining = [], duration
-    while remaining:
-        value = next(v for v in values if v <= remaining)
-        parts.append(value)
-        remaining -= value
-    return tuple(parts)
+from .fall_off_notation import owner_index as fall_off_owner_index
+from .musicxml_notation import DIVISIONS, duration_parts, element, exact_written_parts, note_type, ticks
+from .natural_harmonic_notation import owner_index as natural_harmonic_owner_index
+from .rest_kinds import rest_kind, full_measure_span
+from .typed_events import event_kind, validate_unpitched, notation_order, display_position
 
 
 def _retain_printed_beam_voices(beams, groups, bar_starts, bar_ends):
@@ -322,814 +170,6 @@ def expression_direction(measure, mark, offset, *, playback_bpm=None):
         element(direction, 'sound', tempo=str(playback_bpm))
 
 
-def _pitch_element(note, spelling):
-    step, alter, octave = spelling
-    pitch = element(note, 'pitch')
-    element(pitch, 'step', step)
-    if alter:
-        element(pitch, 'alter', alter)
-    element(pitch, 'octave', octave)
-
-
-def _harmonic_role(note, kind, role):
-    notation = note.find('notations')
-    if notation is None:
-        notation = element(note, 'notations')
-    technical = notation.find('technical')
-    if technical is None:
-        technical = element(notation, 'technical')
-    harmonic = element(technical, 'harmonic', **{'print-object': 'no'})
-    element(harmonic, kind)
-    element(harmonic, role)
-    return technical
-
-
-def _written_open_harmonics(page, measure_starts, continuations, bars):
-    rows = page.get('printedOpenHarmonicChords', [])
-    if not rows:
-        return {}
-    if not isinstance(rows, list) or len(rows) > 3:
-        raise ValueError('Invalid printed open harmonic chords')
-    score = page['score']
-    regions, raw_notes = score['measures'], score['notes']
-    events = page['events']
-    width, height = page['width'], page['height']
-    result = defaultdict(list)
-    owners = set()
-    for row in rows:
-        index, offset, heads = (row.get(k) for k in ('measureIndex', 'quarterBeatOffset', 'heads'))
-        if (type(index) is not int or not 0 <= index < len(bars)
-                or index in continuations or index + 1 in continuations
-                or type(offset) is not int or offset != len(result[index])
-                or not isinstance(heads, list) or len(heads) != 2):
-            raise ValueError('Invalid printed open harmonic chord position')
-        region = regions[index]
-        chord = []
-        for head in heads:
-            step, midi, x, y = (head.get(k) for k in ('staffStep', 'writtenMidi', 'x', 'y'))
-            if (type(step) is not int or not 0 <= step <= 8 or type(midi) is not int
-                    or not 0 <= midi <= 127
-                    or type(x) not in (float, int) or type(y) not in (float, int)
-                    or not region['left'] < x / width < region['right']
-                    or not region['top'] < y / height < region['bottom']):
-                raise ValueError('Invalid printed open harmonic head')
-            octave, letter = divmod(30 + step, 7)
-            natural = (octave + 1) * 12 + (0, 2, 4, 5, 7, 9, 11)[letter]
-            alter = midi - natural
-            key = bars[index]['key']
-            key_order = (3, 0, 4, 1, 5, 2, 6) if key >= 0 else (6, 2, 5, 1, 4, 0, 3)
-            if alter != ((1 if key > 0 else -1) if letter in key_order[:abs(key)] else 0):
-                raise ValueError('Printed open harmonic head has inconsistent written spelling')
-            sound, owner = head.get('soundingMidi'), head.get('sourceNoteIndex')
-            if owner is not None:
-                if (type(owner) is not int or not 0 <= owner < min(len(raw_notes), len(events))
-                        or owner in owners or type(sound) is not int or not 0 <= sound <= 127):
-                    raise ValueError('Invalid open harmonic sounding owner')
-                event, native = events[owner], raw_notes[owner]
-                expected = dict(measureIndex=index, staffIndex=0, staffCount=1)
-                if (any(event.get(k) != v or native.get(k) != v for k, v in expected.items())
-                        or native.get('clefBottomDiatonic') != 30 or native.get('staffStep') != step
-                        or event.get('sourceNoteIndex') != owner or event.get('midi') != sound
-                        or event.get('writtenMidi') != midi or event.get('harmonicTouchMidi') != midi
-                        or (event.get('x'), event.get('y')) != (x, y)
-                        or ticks(event['startBeat']) != ticks(measure_starts[index] + offset)
-                        or ticks(event['durationBeats']) != DIVISIONS):
-                    raise ValueError('Open harmonic sounding owner does not match the written head')
-                owners.add(owner)
-            elif sound is not None:
-                raise ValueError('A neutral written harmonic cannot claim a sounding pitch')
-            chord.append((('CDEFGAB'[letter], alter, octave), sound))
-        if (heads[0]['x'] != heads[1]['x'] or heads[0]['y'] <= heads[1]['y']
-                or heads[0]['staffStep'] >= heads[1]['staffStep']):
-            raise ValueError('A printed open harmonic chord requires two ordered heads on one shaft')
-        result[index].append(chord)
-    for index, chords in result.items():
-        if (bars[index]['length'] != len(chords) * DIVISIONS
-                or any(row.get('measureIndex') == index for row in score.get('rests', ()))
-                or any(event.get('measureIndex') == index and owner not in owners
-                       for owner, event in enumerate(events))):
-            raise ValueError('Written open harmonic chords must fill one unoccupied bar')
-    if len(owners) not in (0, len(rows) * 2):
-        raise ValueError('Mixed neutral and sounding harmonic owners')
-    return result
-
-
-def _write_open_harmonics(measure, chords):
-    original = measure.findall('note')
-    sounding = chords[0][0][1] is not None
-    if sounding:
-        expected = [sound for chord in chords for _, sound in chord]
-        pitches = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
-        actual = [(int(n.findtext('pitch/octave')) + 1) * 12
-                  + pitches[n.findtext('pitch/step')] + int(n.findtext('pitch/alter', '0'))
-                  for n in original if n.find('pitch') is not None]
-        if (len(original) != len(expected) or actual != expected
-                or any(n.findtext('duration') != str(DIVISIONS) or n.findtext('voice') != '1'
-                       or (n.find('chord') is not None) != bool(i % 2)
-                       or n.find('tie') is not None or n.find('grace') is not None
-                       for i, n in enumerate(original))):
-            raise ValueError('Cannot identify the exact open harmonic playback carriers')
-    elif (len(original) != 1 or original[0].find('rest') is None
-          or original[0].findtext('duration') != str(DIVISIONS * len(chords))
-          or original[0].find('notations') is not None):
-        raise ValueError('Cannot replace a nonempty bar with neutral written harmonics')
-    if measure.find('backup') is not None or measure.find('forward') is not None:
-        raise ValueError('Open harmonic chords require an unambiguous bar clock')
-    at = list(measure).index(original[0])
-    for node in original:
-        measure.remove(node)
-    for i, chord in enumerate(chords):
-        if sounding:
-            for carrier in original[2*i:2*i+2]:
-                carrier.set('print-object', 'no')
-                _harmonic_role(carrier, 'natural', 'sounding-pitch')
-                measure.insert(at, carrier)
-                at += 1
-        for k, (spelling, _) in enumerate(chord):
-            note = ET.Element('note')
-            element(note, 'cue')
-            if sounding or k:
-                element(note, 'chord')
-            _pitch_element(note, spelling)
-            element(note, 'duration', DIVISIONS)
-            element(note, 'voice', 1)
-            element(note, 'type', 'quarter', size='full')
-            element(note, 'stem', 'up')
-            element(note, 'notehead', 'diamond', filled='no')
-            technical = _harmonic_role(note, 'natural', 'touching-pitch')
-            element(technical, 'fingering', '0', placement='above' if k else 'below')
-            measure.insert(at, note)
-            at += 1
-
-
-def _harmonic_spelling(diatonic, midi):
-    octave, letter = divmod(diatonic, 7)
-    alter = midi - ((octave + 1) * 12 + (0, 2, 4, 5, 7, 9, 11)[letter])
-    if not 0 <= octave <= 9 or not -2 <= alter <= 2:
-        raise ValueError('Harmonic has invalid written spelling')
-    return 'CDEFGAB'[letter], alter, octave
-
-
-def _closed_artificial_spelling(event, source, third):
-    base, touch, sound = (event.get(k) for k in ('writtenMidi', 'harmonicTouchMidi', 'midi'))
-    fifth = event.get('artificialHarmonicFifth') is True
-    interval, steps, transposition, sounding_steps = (
-        (7, 4, 19, 11) if fifth else (4, 2, 28, 16) if third else (5, 3, 24, 14))
-    if (any(type(x) is not int or not 0 <= x <= 127 for x in (base, touch, sound))
-            or touch - base != interval or sound - base != transposition
-            or event_kind(event) != 'PITCHED' or event.get('octaveShift', 0)
-            or event.get('clefInferred', False) or source is None
-            or event_kind(source) != 'PITCHED' or source.get('harmonicSemitones') != transposition
-            or any(event.get(k) != source.get(k) for k in ('measureIndex', 'staffIndex', 'staffCount'))):
-        raise ValueError('Artificial harmonic requires one retained stopped head and matching pitches')
-    diatonic = source['clefBottomDiatonic'] + source['staffStep']
-    return (_harmonic_spelling(diatonic, base), _harmonic_spelling(diatonic + steps, touch),
-            _harmonic_spelling(diatonic + sounding_steps, sound))
-
-
-def _beamed_fourth_triplet(event):
-    return (event.get('durationBeats') == 1 / 3
-            and event.get('tupletActualNotes') == 3 and event.get('tupletNormalNotes') == 2)
-
-
-def _dotted_beamed_fourth(event):
-    return event.get('durationBeats') == .375 and event.get('tupletActualNotes', 1) == 1
-
-
-def _third_hook_fourth(event):
-    return event.get('durationBeats') == .125 and event.get('tupletActualNotes', 1) == 1
-
-
-def _beamed_fourth_spelling(event, source, engraved):
-    triplet = _beamed_fourth_triplet(event)
-    dotted = _dotted_beamed_fourth(event)
-    written_clock = (source.get('beamCount') == 1 and source.get('tupletDivisor', 1) == 3
-                     and source.get('tupletNormalNotes', 1) == 2
-                     and source.get('augmentationDots', 0) == 0) if triplet else (
-                         (((dotted or event.get('durationBeats') == .25) and source.get('beamCount') == 2)
-                          or (_third_hook_fourth(event) and source.get('beamCount') == 3))
-                         and source.get('augmentationDots', 0) == int(dotted)
-                         and source.get('tupletDivisor', 1) == 1)
-    if (event.get('artificialHarmonicFourth') is not True
-            or event.get('artificialHarmonicThird') is True
-            or not written_clock
-            or event.get('durationFallback') or event.get('tiedFromPrevious')
-            or source.get('staffIndex') != 0 or source.get('staffCount') != 1
-            or source.get('clefBottomDiatonic') != 30
-            or type(source.get('stemDirection')) is not int or source['stemDirection'] not in (-1, 1)
-            or source.get('visualSize', 'FULL') != 'FULL'
-            or source.get('articulations', 0) not in (0, 4, 8, 12)  # Retain staccato and tenuto on the stopped head.
-            or any(source.get(k) for k in ('octaveShift', 'unbeamedDurationBeats',
-                                          'leadingRestBeats', 'followingRestBeats', 'crossStaffBeam',
-                                          'tiedFromPrevious', 'boundaryTies'))):
-        raise ValueError('Beamed artificial fourth requires a complete written sixteenth or eighth triplet')
-    if 'printedHarmonicTouchAccidental' not in event:
-        return None
-    mark = event['printedHarmonicTouchAccidental']
-    if type(mark) is not int or mark not in (-1, 0, 1) or mark != engraved[1][1]:
-        raise ValueError('Printed touching accidental disagrees with the written fourth')
-    return {-1: 'flat', 0: 'natural', 1: 'sharp'}[mark]
-
-
-def _ordinary_compound_quarter(note, stem=1):
-    return (event_kind(note) == 'PITCHED' and note.get('clefBottomDiatonic') == 30
-            and note.get('visualSize', 'FULL') == 'FULL' and note.get('beamCount') == 0
-            and note.get('unbeamedDurationBeats') == 1 and note.get('augmentationDots', 0) == 0
-            and note.get('tupletDivisor', 1) == 1 and note.get('stemDirection') == stem
-            and not any(note.get(k) for k in ('octaveShift', 'crossStaffBeam', 'articulations',
-                                              'boundaryTies', 'tiedFromPrevious')))
-
-
-def _upstem_compound_harmonic_bars(page):
-    events = page['events']
-    flagged = defaultdict(list)
-    for index, event in enumerate(events):
-        if event.get('compoundUpstemHarmonicBar') is True:
-            flagged[event['measureIndex']].append(index)
-    accepted = set()
-    spans = page['measureBeats']
-    starts = list(accumulate(spans, initial=0))
-    for bar, owners in flagged.items():
-        if (type(bar) is not int or not 0 <= bar < len(spans) or spans[bar] != 2
-                or bar in page.get('printedMeasureContinuations', ())
-                or bar + 1 in page.get('printedMeasureContinuations', ())
-                or len(owners) != 4
-                or any(rest['measureIndex'] == bar for rest in page['score'].get('rests', ()))
-                or any(e['measureIndex'] == bar and i not in owners for i, e in enumerate(events))):
-            raise ValueError('Compound upstem harmonics require a complete two-quarter bar')
-        for offset in (0, 1):
-            chord = [events[i] for i in owners if events[i]['startBeat'] == starts[bar] + offset]
-            natural = [e for e in chord if type(e.get('openStringMidi')) is int]
-            artificial = [e for e in chord if _compound_upstem_interval(e, offset)]
-            if len(chord) != 2 or len(natural) != 1 or len(artificial) != 1 or natural[0] is artificial[0]:
-                raise ValueError('Compound upstem harmonics require two opposite open and stopped pairs')
-        accepted.update(owners)
-    return accepted
-
-
-def _compound_upstem_interval(event, offset):
-    if event.get('artificialHarmonicThird') is True:
-        return False
-    fifth = event.get('artificialHarmonicFifth') is True
-    fourth = event.get('artificialHarmonicFourth') is True and event.get('compoundHarmonicFourth') is True
-    return fifth and not fourth if offset == 0 else fourth and not fifth
-
-
-def _compound_harmonic_fingering(event, natural, placement):
-    item = event.get('compoundHarmonicFingering')
-    if not isinstance(item, dict):
-        raise ValueError('Compound harmonic is missing its printed fingering')
-    base, touch, side = (item.get(k) for k in ('base', 'touch', 'placement'))
-    if (side != placement or type(base) is not int or type(touch) is not int
-            or (base != 0 if natural else base < 1) or not base < touch <= 4):
-        raise ValueError('Compound harmonic has an invalid printed fingering')
-    return base, touch, side
-
-
-def _compound_open_harmonics(page, source_notes, shared_terminal=(), upstem_bars=(), opening_fingers=None):
-    """Bind the recovered open-string attack to the printed shared shaft."""
-    events = page['events']
-    result = {}
-    fourth_partners = {}
-    fourth_touches = {}
-    for i, base in enumerate(events):
-        if i in shared_terminal:
-            continue
-        third = base.get('artificialHarmonicThird') is True
-        fourth = base.get('compoundHarmonicFourth') is True
-        mixed = base.get('mixedHarmonicQuarter') is True
-        fifth = base.get('artificialHarmonicFifth') is True
-        if not (third or fourth or fifth):
-            continue
-        upstem = i in upstem_bars
-        if (i >= len(source_notes) or base.get('sourceNoteIndex') != i
-                or sum((third, fourth, fifth)) != 1 or fifth and not upstem
-                or (base.get('artificialHarmonicFourth') is True) != fourth
-                or fifth and mixed):
-            raise ValueError('Invalid stopped compound harmonic owner')
-        stopped = source_notes[i]
-        touch = stopped.get('openStringTouch')
-        stem = stopped.get('stemDirection') if fourth or fifth else -1 if mixed else 1
-        if stem not in (-1, 1):
-            raise ValueError('Compound harmonic has no printed shaft direction')
-        matches = [
-            (j, event) for j, event in enumerate(events)
-            if j != i and type(event.get('openStringMidi')) is int
-            and type(event.get('x')) in (int, float) and type(base.get('x')) in (int, float)
-            and abs(event['x'] - base['x']) <= page['width'] * .002
-            and all(event.get(k) == base.get(k) for k in
-                    ('measureIndex', 'staffIndex', 'staffCount', 'startBeat', 'durationBeats'))
-        ]
-        if (not isinstance(touch, dict) or not _ordinary_compound_quarter(stopped, stem)
-                or len(matches) != 1 or base.get('durationBeats') != 1 or base.get('tiedFromPrevious')
-                or base.get('durationFallback')):
-            raise ValueError('Compound harmonic requires one retained open-string quarter')
-        j, event = matches[0]
-        if (j >= len(source_notes) or event.get('sourceNoteIndex') != j
-                or event.get('tiedFromPrevious') or event.get('durationFallback')
-                or event.get('clefInferred') or event_kind(event) != 'PITCHED' or j in result
-                or event.get('octaveShift', 0) or event.get('boundaryTies', 0)
-                or (base.get('mixedHarmonicQuarter') is True) != (event.get('mixedHarmonicQuarter') is True)):
-            raise ValueError('Invalid compound open-string harmonic owner')
-        note = source_notes[j]
-        steps = note.get('staffStep')
-        written, sound, open_string = (event.get(k) for k in ('writtenMidi', 'midi', 'openStringMidi'))
-        if (not _ordinary_compound_quarter(note, stem) or type(steps) is not int
-                or steps != touch.get('staffStep') or note.get('pageY') != touch.get('pageY')
-                or note.get('positionInMeasure') != stopped.get('positionInMeasure')
-                or type(event.get('y')) not in (int, float) or type(note.get('pageY')) not in (int, float)
-                or not abs(event['y'] - note['pageY'] * page['height']) <= .01
-                or note.get('writtenAccidental') != touch.get('writtenAccidental')
-                or note.get('clefBottomDiatonic') != stopped.get('clefBottomDiatonic')
-                or any(event.get(k) != note.get(k) for k in ('measureIndex', 'staffIndex', 'staffCount'))
-                or any(type(n) is not int or not 0 <= n <= 127 for n in (written, sound))
-                or written != event.get('harmonicTouchMidi')
-                or open_string not in (55, 62, 69, 76)
-                or sound - open_string != {4: 28, 5: 24, 7: 19, 9: 28}.get(written - open_string)):
-            raise ValueError('Compound open string has invalid printed or sounding pitch')
-        diatonic = note['clefBottomDiatonic'] + steps
-        sound_step = diatonic + {4: 14, 5: 11, 7: 7, 9: 11}[written - open_string]
-        if fourth or fifth:
-            separation = steps - stopped['staffStep']
-            opening_lower = base.get('openingLowerOpenFourth') is True
-            if opening_lower and (stem != 1 or separation != -2 or written - open_string != 4
-                    or not _accepted_lower_opening_fourth(page, i, j, shared_terminal)):
-                raise ValueError('Opening lower natural harmonic requires two complete upstem quarters')
-            lower = (fifth if upstem
-                     else (opening_lower or _terminal_lower_open_fourth(page, base, stopped, written, separation, stem)
-                           or _closed_lower_open_fourth(page, base, stopped, written, separation, stem)))
-            if ((upstem and (stem != 1 or j not in upstem_bars
-                            or (lower and (separation != -2 or written >= base['writtenMidi']))
-                            or (not lower and separation != 5)))
-                    or (not lower and (separation not in (5, 6) or written <= base['harmonicTouchMidi']))
-                    or mixed and (stem != -1 or separation != 6)
-                    or sound == base['midi']):
-                raise ValueError('Stopped harmonic does not share its printed shaft with the open string')
-            stem_name = 'up' if stem > 0 else 'down'
-            fourth_partners[i] = stem_name
-            fourth_touches[j] = stem_name, lower
-            if opening_lower and opening_fingers is not None:
-                # The source lower touching head has no printed open-string zero.
-                opening_fingers[j] = None
-                if 'compoundHarmonicFingering' in base:
-                    opening_fingers[i] = _compound_harmonic_fingering(base, False, 'above')
-        result[j] = _harmonic_spelling(diatonic, written), _harmonic_spelling(sound_step, sound)
-    return result, fourth_partners, fourth_touches
-
-def _accepted_lower_opening_fourth(page, stopped, natural, shared_quarters):
-    events = page['events']
-    onset = events[stopped]['startBeat']
-    bar = events[stopped]['measureIndex']
-    spans = page['measureBeats']
-    regions = page['score'].get('measures', ())
-    if (type(bar) is not int or not 0 < bar < len(spans) - 1 or len(regions) != len(spans)
-            or spans[bar] != 2 or regions[bar].get('cadenceQuarterBeats', 0)
-            or onset != sum(spans[:bar])
-            or bar in page.get('printedMeasureContinuations', ())
-            or bar + 1 in page.get('printedMeasureContinuations', ())
-            or any(rest['measureIndex'] == bar for rest in page['score'].get('rests', ()))):
-        return False
-    others = [i for i, event in enumerate(events) if event['measureIndex'] == bar and i not in (stopped, natural)]
-    return (len(others) == 2 and all(i in shared_quarters and events[i].get('sharedUpstemHarmonicQuarter') is True
-            and events[i]['startBeat'] == onset + 1 and events[i]['durationBeats'] == 1 for i in others)
-            and sum(events[i].get('artificialHarmonicThird') is True for i in others) == 1
-            and sum(events[i].get('artificialHarmonicFourth') is True for i in others) == 1)
-
-
-def _closed_lower_open_fourth(page, event, stopped, written, separation, stem):
-    """The two downstem quarters each have an independently retained lower open touch."""
-    bar = stopped.get('measureIndex')
-    spans = page['measureBeats']
-    regions = page['score'].get('measures', ())
-    if (event.get('closedDownstemCompoundBar') is not True or stem != -1 or separation != -2
-            or type(event.get('writtenMidi')) is not int or written >= event['writtenMidi']
-            or type(bar) is not int or not 0 < bar < len(spans) - 1 or len(regions) != len(spans)
-            or spans[bar] != 2 or regions[bar].get('cadenceQuarterBeats', 0)
-            or bar in page.get('printedMeasureContinuations', ())
-            or bar + 1 in page.get('printedMeasureContinuations', ())
-            or any(rest['measureIndex'] == bar for rest in page['score'].get('rests', ()))):
-        return False
-    attack = sum(spans[:bar])
-    owners = [member for member in page['events'] if member.get('measureIndex') == bar]
-    bases = [member for member in owners if member.get('closedDownstemCompoundBar') is True]
-    opens = [member for member in owners if type(member.get('openStringMidi')) is int]
-    if len(owners) == 4 and len(bases) == len(opens) == 1:
-        opening = [member for member in owners if member['startBeat'] == attack]
-        return (bar == len(spans) - 2 and spans[-1] == 1 and regions[-1].get('cadenceQuarterBeats') == 1
-                and bases == [event] and event['startBeat'] == opens[0]['startBeat'] == attack + 1
-                and len(opening) == 2 and all(member.get('sharedDownstemHarmonicQuarter') is True
-                    and member.get('openStringMidi') is None and member.get('durationBeats') == 1
-                    and member.get('staffIndex') == 0 and member.get('staffCount') == 1
-                    for member in opening)
-                and sum(member.get('artificialHarmonicThird') is True
-                        and member.get('artificialHarmonicFourth') is not True for member in opening) == 1
-                and sum(member.get('artificialHarmonicFourth') is True
-                        and member.get('artificialHarmonicThird') is not True for member in opening) == 1)
-    if len(owners) != 4 or len(bases) != 2 or len(opens) != 2:
-        return False
-    clocks = {attack, attack + 1}
-    return (all(member.get('staffIndex') == 0 and member.get('staffCount') == 1
-                and member.get('durationBeats') == 1 for member in owners)
-            and {member.get('startBeat') for member in bases} == clocks
-            and {member.get('startBeat') for member in opens} == clocks
-            and all(member.get('compoundHarmonicFourth') is True
-                    and member.get('artificialHarmonicFourth') is True
-                    and member.get('openStringMidi') is None for member in bases))
-
-
-def _terminal_lower_open_fourth(page, event, stopped, written, separation, stem):
-    """The lower touch of a closed final quarter carries its open fingering below."""
-    spans = page['measureBeats']
-    regions = page['score'].get('measures', ())
-    bar = stopped.get('measureIndex')
-    return (stem == -1 and separation == -2 and type(event.get('writtenMidi')) is int
-            and written < event['writtenMidi']
-            and type(bar) is int and bar >= 1 and bar + 1 == len(spans) == len(regions)
-            and spans[bar] == 1 and regions[bar].get('cadenceQuarterBeats') == 1
-            and event['startBeat'] == sum(spans[:bar])
-            and bar not in page.get('printedMeasureContinuations', ()))
-
-
-def _terminal_shared_artificial_harmonics(page, source_notes):
-    """Two stopped harmonic attacks can share the closed final quarter's upstem."""
-    spans = page['measureBeats']
-    regions = page['score'].get('measures', ())
-    bar = len(spans) - 1
-    if (bar < 1 or spans[bar] != 1 or len(regions) != len(spans)
-            or regions[bar].get('cadenceQuarterBeats') != 1
-            or bar in page.get('printedMeasureContinuations', ())
-            or any(rest['measureIndex'] == bar for rest in page['score'].get('rests', ()))):
-        return {}
-    events = [(i, event) for i, event in enumerate(page['events']) if event.get('measureIndex') == bar]
-    if len(events) != 2 or not any(event.get('artificialHarmonicThird') is True for _, event in events):
-        return {}
-    onset = sum(spans[:bar])
-    width, height = page['width'], page['height']
-    members = []
-    for i, event in events:
-        third = event.get('artificialHarmonicThird') is True
-        if (event.get('sourceNoteIndex') != i or i >= len(source_notes)
-                or (event.get('artificialHarmonicFourth') is True) == third
-                or event.get('compoundHarmonicFourth') or event.get('mixedHarmonicQuarter')
-                or event.get('openStringMidi') is not None or event.get('staffIndex') != 0
-                or event.get('staffCount') != 1 or event.get('startBeat') != onset
-                or event.get('durationBeats') != 1 or event.get('durationFallback')
-                or event.get('tiedFromPrevious') or event.get('boundaryTies')
-                or not all(type(event.get(k)) in (int, float) and math.isfinite(event[k])
-                           for k in ('x', 'y'))):
-            return {}
-        note = source_notes[i]
-        if (not _ordinary_compound_quarter(note, 1) or note.get('openStringTouch') is not None
-                or type(note.get('staffStep')) is not int
-                or type(note.get('pageY')) not in (int, float)
-                or not abs(event['y'] - note['pageY'] * height) <= .01):
-            return {}
-        _closed_artificial_spelling(event, note, third)
-        members.append((event, note, third))
-    (upper, hi, hi_third), (lower, lo, lo_third) = sorted(members, key=lambda row: row[0]['y'])
-    if (hi_third or not lo_third or hi['staffStep'] - lo['staffStep'] != 4
-            or hi.get('writtenAccidental', 2) != 2 or lo.get('writtenAccidental') != -1
-            or abs(upper['x'] - lower['x']) > width * .00065):
-        return {}
-    return {i: 'up' for i, _ in events}
-
-
-def _shared_artificial_fourths(page, source_notes, opposed_offsets=None):
-    """The stopped members share a proved written quarter shaft."""
-    events = page['events']
-    upstems = {i for i, event in enumerate(events) if event.get('sharedUpstemHarmonicQuarter') is True}
-    downstems = {i for i, event in enumerate(events) if event.get('sharedDownstemHarmonicQuarter') is True}
-    opposed = {i for i, event in enumerate(events) if event.get('oppositeShaftHarmonicQuarter') is True}
-    if not opposed <= upstems:
-        raise ValueError('Opposite harmonic heads require a proved upstem')
-    if upstems & downstems:
-        raise ValueError('Conflicting shared harmonic shaft directions')
-    if not upstems and not downstems and not any(event.get('artificialHarmonicFourth') is True for event in events):
-        return {}, {}
-    spans = page['measureBeats']
-    starts = list(accumulate(spans, initial=0))
-    attacks = defaultdict(list)
-    source_bars = page.get('score', {}).get('measures', ())
-    terminal_quarter = (len(source_bars) == len(spans) and bool(spans) and spans[-1] == 1
-                        and source_bars[-1].get('cadenceQuarterBeats') == 1)
-    for i, event in enumerate(events):
-        bar, staff, onset = (event.get(k) for k in ('measureIndex', 'staffIndex', 'startBeat'))
-        if (type(bar) is int and 0 <= bar < len(spans)
-                and (spans[bar] == 2 or (terminal_quarter and bar == len(spans) - 1))
-                and type(staff) is int and staff == 0
-                and type(onset) in (int, float) and math.isfinite(onset)):
-            attacks[bar, onset].append((i, event))
-    width, height = page.get('width'), page.get('height')
-    if (type(width) not in (int, float) or not math.isfinite(width) or width <= 0
-            or type(height) not in (int, float) or not math.isfinite(height) or height <= 0):
-        return {}, {}
-    stems = {}
-    fingers = {}
-    head_offsets = {}
-    for (bar, onset), owners in attacks.items():
-        if (len(owners) != 2 or onset not in (starts[bar], starts[bar] + 1)
-                or onset + 1 > starts[bar + 1]
-                or bar in page.get('printedMeasureContinuations', ())
-                or bar + 1 in page.get('printedMeasureContinuations', ())):
-            continue
-        members = []
-        stem = 1 if all(i in upstems for i, _ in owners) else -1
-        owned_downstem = all(i in downstems for i, _ in owners)
-        for i, event in owners:
-            third = event.get('artificialHarmonicThird') is True
-            if (i >= len(source_notes) or event.get('sourceNoteIndex') != i
-                    or (event.get('artificialHarmonicFourth') is True) == third
-                    or (third and stem == -1 and not owned_downstem) or event.get('compoundHarmonicFourth')
-                    or event.get('mixedHarmonicQuarter') or event.get('openStringMidi') is not None
-                    or event.get('staffCount') != 1 or event.get('durationBeats') != 1
-                    or event.get('durationFallback') or event.get('tiedFromPrevious')
-                    or not all(type(event.get(k)) in (int, float) and math.isfinite(event[k])
-                               for k in ('x', 'y'))):
-                break
-            note = source_notes[i]
-            if (not _ordinary_compound_quarter(note, stem)
-                    or note.get('harmonicSemitones') != (28 if third else 24)
-                    or note.get('openStringTouch') is not None
-                    or any(event.get(k) != note.get(k) for k in ('measureIndex', 'staffIndex', 'staffCount'))
-                    or type(note.get('staffStep')) is not int
-                    or type(note.get('pageY')) not in (int, float)
-                    or not abs(event['y'] - note['pageY'] * height) <= .01
-                    or type(event.get('writtenMidi')) is not int):
-                break
-            members.append((i, event, note))
-        if len(members) != 2:
-            continue
-        (upper_index, upper, hi), (lower_index, lower, lo) = sorted(members, key=lambda x: x[1]['y'])
-        shifted = upper_index in opposed and lower_index in opposed
-        if (upper_index in opposed) != (lower_index in opposed):
-            continue
-        if shifted:
-            if (bar >= len(source_bars) or onset != starts[bar] or hi['staffStep'] - lo['staffStep'] != 4
-                    or lower.get('artificialHarmonicThird') is True):
-                continue
-            region = source_bars[bar]
-            gap = (region['bottom'] - region['top']) * height / 8.2
-            dx = upper['x'] - lower['x']
-            if not (10 <= gap <= 25 and 1.06 * gap <= dx <= 1.52 * gap):
-                continue
-        else:
-            tolerance = width * .00065
-            if owned_downstem and bar < len(source_bars):
-                region = source_bars[bar]
-                gap = (region['bottom'] - region['top']) * height / 8.2
-                if 10 <= gap <= 25:
-                    # A proved shared downstem can retain the upper head's ledger-biased anchor.
-                    tolerance = max(tolerance, .28 * gap)
-            if abs(upper['x'] - lower['x']) > tolerance:
-                continue
-        if (hi['staffStep'] - lo['staffStep'] not in (4, 5)
-                or upper['writtenMidi'] - lower['writtenMidi'] not in (7, 8, 9)
-                or upper.get('artificialHarmonicThird') is True):
-            continue
-        stems.update((i, 'up' if stem == 1 else 'down') for i, _, _ in members)
-        if shifted:
-            head_offsets[lower_index] = 0
-            head_offsets[upper_index] = round(10 * dx / gap, 5)
-        if stem == 1 or owned_downstem:
-            for index, event, placement in ((upper_index, upper, 'above'), (lower_index, lower, 'below')):
-                if 'compoundHarmonicFingering' in event:
-                    fingers[index] = _compound_harmonic_fingering(event, False, placement)
-    if any(stems.get(i) != 'up' for i in upstems) or any(stems.get(i) != 'down' for i in downstems):
-        raise ValueError('Shared harmonics require both owners of the same complete quarter')
-    if opposed != head_offsets.keys():
-        raise ValueError('Opposite harmonic heads require both members of the written chord')
-    if opposed_offsets is not None:
-        opposed_offsets.update(head_offsets)
-    return stems, fingers
-
-
-def _mixed_stopped_pair(page, notes, events, first, second, reversed_order=False):
-    if any(i >= len(notes) or events[i].get('sourceNoteIndex') != i
-           or any(type(events[i].get(k)) not in (int, float) or not math.isfinite(events[i][k])
-                  for k in ('x', 'y')) for i in first + second):
-        raise ValueError('Mixed harmonics require complete retained note owners')
-    first = sorted(first, key=lambda i: events[i]['y'], reverse=True)
-    second = sorted(second, key=lambda i: events[i]['y'], reverse=True)
-    lower, upper = (events[i] for i in second)
-    if (lower.get('artificialHarmonicThird') is not True
-            or upper.get('artificialHarmonicFourth') is not True
-            or any(e.get('compoundHarmonicFourth') or e.get('openStringMidi') is not None
-                   for e in (lower, upper))
-            or abs(lower['x'] - upper['x']) > page['width'] * .00065):
-        raise ValueError('Mixed harmonics require one stopped third and one stopped fourth on the same stem')
-    lo, hi = (notes[i] for i in second)
-    if hi['staffStep'] - lo['staffStep'] != 4:
-        raise ValueError('Invalid written interval for the stopped harmonic pair')
-    open_lo, open_hi = (notes[i] for i in first)
-    lower_matches = (events[first[0]].get('harmonicTouchMidi') == lower.get('harmonicTouchMidi')
-                     and open_lo['staffStep'] == lo['staffStep'] + 2)
-    repeated_touches = (lower_matches and lo.get('writtenAccidental') == 0
-                        and hi.get('writtenAccidental', 2) == 2
-                        and events[first[1]].get('harmonicTouchMidi') == upper.get('harmonicTouchMidi')
-                        and open_hi['staffStep'] == hi['staffStep'] + 3)
-    open_fourth = (lower_matches
-                   and all(n.get('writtenAccidental', 2) == 2 for n in (open_lo, open_hi, lo, hi))
-                   and open_hi['staffStep'] == hi['staffStep'] + 1
-                   and open_hi['staffStep'] - open_lo['staffStep'] == 3
-                   and type(lower.get('harmonicTouchMidi')) is int
-                   and events[first[1]].get('harmonicTouchMidi') == events[first[0]].get('harmonicTouchMidi') + 5)
-    independent_second = (reversed_order and all(n.get('writtenAccidental', 2) == 2
-                          for n in (open_lo, open_hi, lo, hi))
-                          and events[first[0]]['x'] > max(lower['x'], upper['x']))
-    if not (repeated_touches or open_fourth or independent_second):
-        raise ValueError('Incompatible open and stopped harmonic pitches')
-    for i in second:
-        event, note = events[i], notes[i]
-        if (not _ordinary_compound_quarter(note, -1) or note.get('openStringTouch') is not None
-                or event.get('durationBeats') != 1 or event.get('durationFallback')
-                or event.get('tiedFromPrevious') or event.get('boundaryTies')
-                or not abs(event['y'] - note['pageY'] * page['height']) <= .01):
-            raise ValueError('The stopped harmonic pair requires complete downstem quarters')
-        base, touch, _ = _closed_artificial_spelling(event, note, i == second[0])
-        if repeated_touches and (base[1] if i == second[0] else touch[1] - 1) != 0:
-            raise ValueError('Mixed harmonics disagree with the printed natural and sharp')
-    hands = {}
-    for indices, natural in ((first, True), (second, False)):
-        for i, expected in zip(indices, ('below', 'above'), strict=True):
-            item = events[i].get('mixedHarmonicFingering')
-            if not isinstance(item, dict):
-                raise ValueError('Missing printed harmonic fingering')
-            base, touch, side = (item.get(k) for k in ('base', 'touch', 'placement'))
-            if (side != expected or type(base) is not int or type(touch) is not int
-                    or (base != 0 if natural else base < 1) or not base < touch <= 4):
-                raise ValueError('Invalid printed harmonic fingering')
-            hands[i] = base, touch, side
-    return hands
-
-
-def _opening_open_harmonics(page, notes, compound, fourth_partners):
-    events = page['events']
-    groups = defaultdict(list)
-    for i, event in enumerate(events):
-        if event.get('openingOpenHarmonicPair') is True:
-            groups[event['measureIndex']].append(i)
-    accepted, fingers, stops = {}, {}, {}
-    starts = list(accumulate(page['measureBeats'], initial=0))
-    meter_changes = {(row['measureIndex'], row['numerator'], row['denominator'])
-                     for row in page['score'].get('meterChanges', ())}
-    for bar, owners in groups.items():
-        if (type(bar) is not int or not 0 <= bar < len(starts) - 1
-                or (bar, 2, 4) not in meter_changes or starts[bar + 1] - starts[bar] != 2
-                or bar in page.get('printedMeasureContinuations', ())
-                or bar + 1 in page.get('printedMeasureContinuations', ())
-                or any(rest['measureIndex'] == bar for rest in page['score'].get('rests', ()))):
-            raise ValueError('Opening harmonics require a literal closed 2/4 bar')
-        local = [i for i, row in enumerate(events) if row.get('measureIndex') == bar]
-        closing = sorted(set(local) - set(owners))
-        if len(owners) != 2 or len(local) != 4 or len(closing) != 2:
-            raise ValueError('Opening harmonics require two complete quarter-note attacks')
-        partners = [i for i in closing if i in compound]
-        carriers = [i for i in closing if fourth_partners.get(i) == 'up'
-                    and events[i].get('compoundHarmonicFourth') is True]
-        if (len(partners) != 1 or len(carriers) != 1 or set(partners) | set(carriers) != set(closing)
-                or any(events[i].get('startBeat') != starts[bar] + 1 for i in closing)):
-            raise ValueError('Opening harmonics require a stopped and open pair on the second beat')
-        if any(i >= len(notes) or events[i].get('sourceNoteIndex') != i
-                or type(events[i].get('y')) not in (int, float) for i in owners):
-            raise ValueError('Opening harmonics require retained pitch owners')
-        lower, upper = sorted(owners, key=lambda i: events[i]['y'], reverse=True)
-        if (events[lower].get('x') != events[upper].get('x')
-                or events[lower].get('openStringMidi') == events[upper].get('openStringMidi')
-                or notes[upper]['staffStep'] != notes[partners[0]]['staffStep']
-                or events[upper].get('midi') != events[partners[0]].get('midi')
-                or events[lower].get('writtenMidi') != events[carriers[0]].get('harmonicTouchMidi')):
-            raise ValueError('Opening touch heads do not agree with their printed partners')
-        for i, placement in zip((lower, upper), ('below', 'above'), strict=True):
-            event, note = events[i], notes[i]
-            written, string, sound = (event.get(k) for k in ('writtenMidi', 'openStringMidi', 'midi'))
-            if (not _ordinary_compound_quarter(note, 1)
-                    or event.get('startBeat') != starts[bar] or event.get('durationBeats') != 1
-                    or event.get('staffIndex') != 0 or event.get('staffCount') != 1
-                    or any(event.get(k) for k in ('clefInferred', 'tiedFromPrevious', 'durationFallback', 'octaveShift'))
-                    or type(written) is not int or string not in (55, 62, 69, 76)
-                    or event.get('harmonicTouchMidi') != written
-                    or sound != string + {4: 28, 5: 24, 7: 19, 9: 28}.get(written - string, -128)):
-                raise ValueError('Invalid opening harmonic quarter')
-            diatonic = note['clefBottomDiatonic'] + note['staffStep']
-            sound_step = diatonic + {4: 14, 5: 11, 7: 7, 9: 11}[written - string]
-            accepted[i] = _harmonic_spelling(diatonic, written), _harmonic_spelling(sound_step, sound)
-            if 'openingPairFingering' in event:
-                fingers[i] = _compound_harmonic_fingering(
-                    dict(compoundHarmonicFingering=event['openingPairFingering']), True, placement)
-        stop = carriers[0]
-        stops[stop] = _compound_harmonic_fingering(
-            dict(compoundHarmonicFingering=events[stop].get('openingHarmonicStoppedFingering')), False, 'below')
-    return accepted, fingers, stops
-
-
-def _independent_open_harmonic_quarters(page, notes, compound):
-    """Validate both complete attacks of a closed mixed harmonic bar before engraving either."""
-    events = page['events']
-    groups = defaultdict(list)
-    for index, event in enumerate(events):
-        if event.get('mixedHarmonicQuarter') is True:
-            groups[event['measureIndex']].append(index)
-    result = {}
-    below = set()
-    stopped = {i for i, event in enumerate(events) if event.get('sharedStoppedHarmonicPair') is True}
-    validated = set()
-    reversed_stopped = set()
-    hands = {}
-    for bar, owners in groups.items():
-        spans = page['measureBeats']
-        if (type(bar) is not int or not 0 <= bar < len(spans) or spans[bar] != 2
-                or bar in page.get('printedMeasureContinuations', ())
-                or bar + 1 in page.get('printedMeasureContinuations', ())
-                or len(owners) != 4
-                or any(rest['measureIndex'] == bar for rest in page['score'].get('rests', ()))
-                or any(event['measureIndex'] == bar and index not in owners
-                       for index, event in enumerate(events))):
-            raise ValueError('Mixed harmonics require a complete closed two-quarter bar')
-        onset = ticks(sum(spans[:bar]))
-        first = [i for i in owners if ticks(events[i]['startBeat']) == onset]
-        second = [i for i in owners if ticks(events[i]['startBeat']) == onset + DIVISIONS]
-        if len(first) != 2 or len(second) != 2:
-            raise ValueError('Mixed harmonics require two proved attacks on consecutive quarter beats')
-        reversed_order = set(first) <= stopped
-        if reversed_order:
-            first, second = second, first
-        if any(i in compound or events[i].get('artificialHarmonicThird') is True for i in first):
-            raise ValueError('A pair of open-string owners is required')
-        if any(i in stopped for i in owners):
-            if not set(second) <= stopped or any(i in stopped for i in first):
-                raise ValueError('A stopped harmonic pair requires two complete owners')
-            hands.update(_mixed_stopped_pair(page, notes, events, first, second, reversed_order))
-            validated.update(second)
-            if reversed_order:
-                reversed_stopped.update(second)
-        elif (sum(events[i].get('artificialHarmonicThird') is True
-                  or events[i].get('compoundHarmonicFourth') is True for i in second) != 1
-              or sum(i in compound for i in second) != 1):
-            raise ValueError('Mixed harmonics require a stopped and open quarter at the second onset')
-        if (events[first[0]].get('openStringMidi') == events[first[1]].get('openStringMidi')
-                or events[first[0]].get('x') != events[first[1]].get('x')
-                or {events[i]['staffIndex'] for i in owners} != {0}
-                or {events[i]['staffCount'] for i in owners} != {1}):
-            raise ValueError('Mixed harmonic attacks require separate strings on a single staff')
-        below.add(max(first, key=lambda i: events[i]['y']))
-        for i in first:
-            if i >= len(notes):
-                raise ValueError('Open harmonic has no written source')
-            event, note = events[i], notes[i]
-            written, sounding, string = (event.get(k) for k in ('writtenMidi', 'midi', 'openStringMidi'))
-            if (not _ordinary_compound_quarter(note, 1 if reversed_order else -1) or event.get('sourceNoteIndex') != i
-                    or any(event.get(k) != note.get(k) for k in ('measureIndex', 'staffIndex', 'staffCount'))
-                    or event.get('clefInferred') or event.get('durationFallback') or event.get('tiedFromPrevious')
-                    or event.get('boundaryTies', 0) or event.get('octaveShift', 0)
-                    or event.get('durationBeats') != 1
-                    or any(type(midi) is not int or not 0 <= midi <= 127 for midi in (written, sounding))
-                    or written != event.get('harmonicTouchMidi') or string not in (55, 62, 69, 76)
-                    or sounding - string != {4: 28, 5: 24, 7: 19, 9: 28}.get(written - string)):
-                raise ValueError('Invalid independent written open-string quarter')
-            diatonic = note['clefBottomDiatonic'] + note['staffStep']
-            sound_step = diatonic + {4: 14, 5: 11, 7: 7, 9: 11}[written - string]
-            result[i] = _harmonic_spelling(diatonic, written), _harmonic_spelling(sound_step, sounding)
-    if validated != stopped:
-        raise ValueError('Stopped harmonics outside a closed mixed bar')
-    return result, below, hands, reversed_stopped
-
-
-def _beamed_open_string_spelling(event, owner, source, key):
-    written, sounding, string = (event.get(k) for k in ('writtenMidi', 'midi', 'openStringMidi'))
-    placement = event.get('writtenPlacement') or {}
-    duration = event.get('durationBeats')
-    beam_depth = {.25: 2, .5: 1}.get(duration)
-    if (source is None or event.get('sourceNoteIndex') != owner
-            or type(written) is not int or type(sounding) is not int or type(string) is not int
-            or written != event.get('harmonicTouchMidi') or string not in (55, 62, 69, 76)
-            or source.get('clefBottomDiatonic') != 30 or type(source.get('staffStep')) is not int
-            or any(source.get(k) != event.get(k) for k in ('measureIndex', 'staffIndex', 'staffCount'))
-            or source.get('staffIndex') != 0 or source.get('staffCount') != 1
-            or source.get('stemDirection') not in (-1, 1) or beam_depth is None
-            or source.get('beamCount') != beam_depth
-            or source.get('unbeamedDurationBeats') != 0 or source.get('augmentationDots') != 0
-            or source.get('tupletDivisor') != 1 or source.get('writtenAccidental') != 2
-            or source.get('octaveShift', 0) or source.get('harmonicSemitones', 0)
-            or source.get('openStringTouch') is not None or source.get('crossStaffBeam')
-            or source.get('tiedFromPrevious') or source.get('boundaryTies', 0)
-            or event.get('tiedFromPrevious') or event.get('durationFallback')
-            or event.get('tupletActualNotes') or event.get('octaveShift', 0)
-            or placement.get('durationBeats') != duration
-            or placement.get('principalIndex') != -1 or type(key) is not int or not -7 <= key <= 7):
-        raise ValueError('Short open-string harmonic requires an owned printed beam')
-    interval = written - string
-    if sounding - string != {4: 28, 5: 24, 7: 19, 9: 28}.get(interval):
-        raise ValueError('Open-string harmonic tuning disagrees with the touching pitch')
-    step = source['clefBottomDiatonic'] + source['staffStep']
-    letter, alteration, octave = _harmonic_spelling(step, written)
-    accidental = 1 if key > 0 and letter in 'FCGDAEB'[:key] else (
-        -1 if key < 0 and letter in 'BEADGCF'[:-key] else 0)
-    if alteration != accidental:
-        raise ValueError('Open-string harmonic touch disagrees with its written key')
-    sound_step = step + {4: 14, 5: 11, 7: 7, 9: 11}[interval]
-    return (letter, alteration, octave), _harmonic_spelling(sound_step, sounding)
-
-
 def emit_note(measure, duration, voice, event=None, chord=False, stop=False, start=False, flats=False,
               gliss_start=False, gliss_stop=False, slide_start=False, slide_stop=False, fragment_end=None, rest_symbols=(), full_measure=False,
               articulation_flags=0, attack_fragment=True, grace=None, bow_direction=None):
@@ -1140,9 +180,9 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
     fourth_stem = event.get('retainedCompoundFourthStem') if event else None
     fourth_touch_stem = event.get('retainedCompoundFourthTouchStem') if event else None
     beamed_fourth = event and event.get('beamedArtificialHarmonicFourth') is True
-    beamed_triplet = beamed_fourth and _beamed_fourth_triplet(event)
-    dotted_fourth = beamed_fourth and _dotted_beamed_fourth(event)
-    third_hook_fourth = beamed_fourth and _third_hook_fourth(event)
+    beamed_triplet = beamed_fourth and harmonic_export.beamed_fourth_triplet(event)
+    dotted_fourth = beamed_fourth and harmonic_export.dotted_beamed_fourth(event)
+    third_hook_fourth = beamed_fourth and harmonic_export.third_hook_fourth(event)
     beamed_open = bool(open_touch and event.get('beamedOpenStringHarmonic') is True)
     closing_half = bool(artificial and event.get('closingHarmonicHalf') is True)
     whole_fourth = bool(artificial and event.get('stemlessWholeArtificialHarmonicFourth') is True)
@@ -1160,14 +200,14 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
         carrier = element(measure, 'note', **{'print-object': 'no'})
         if chord:
             element(carrier, 'chord')
-        _pitch_element(carrier, artificial[2] if artificial else open_touch[1])
+        harmonic_export.pitch_element(carrier, artificial[2] if artificial else open_touch[1])
         element(carrier, 'duration', duration)
         element(carrier, 'voice', voice)
         if beamed_triplet or dotted_fourth or third_hook_fourth or beamed_open or closing_half or whole_fourth:
             note_type(carrier, duration, event)
         else:
             element(carrier, 'type', '16th' if beamed_fourth else 'quarter')
-        _harmonic_role(carrier, 'artificial' if artificial else 'natural', 'sounding-pitch')
+        harmonic_export.harmonic_role(carrier, 'artificial' if artificial else 'natural', 'sounding-pitch')
     node = element(measure, 'note')
     if written_harmonic:
         # The hidden carriers sound; full-size cue notes retain the printed heads.
@@ -1196,7 +236,7 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
                  ('F', 1), ('G', 0), ('G', 1), ('A', 0), ('A', 1), ('B', 0))
         step, alter = names[midi % 12]
         step, alter, octave = event.get('retainedSpelling') or (step, alter, midi // 12 - 1)
-        _pitch_element(node, written_harmonic[0] if written_harmonic else (step, alter, octave))
+        harmonic_export.pitch_element(node, written_harmonic[0] if written_harmonic else (step, alter, octave))
     if grace is None:
         element(node, 'duration', duration)
     for active, kind in ((stop, 'stop'), (start, 'start')):
@@ -1327,7 +367,7 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
         head.text = 'diamond'
         notations = node.find('notations')
         node.insert(list(node).index(notations) if notations is not None else len(node), head)
-        technical = _harmonic_role(node, 'natural', 'touching-pitch')
+        technical = harmonic_export.harmonic_role(node, 'natural', 'touching-pitch')
         if fingers:
             base_finger, touch_finger, side = fingers
             element(technical, 'fingering', touch_finger, placement=side)
@@ -1341,7 +381,7 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
                                           or event.get('retainedCompoundFourthLowerZero')) else 'above')
     if artificial:
         node.find('type').set('size', 'full')
-        base_technical = _harmonic_role(node, 'artificial', 'base-pitch')
+        base_technical = harmonic_export.harmonic_role(node, 'artificial', 'base-pitch')
         if fingers:
             element(base_technical, 'fingering', fingers[0], placement=fingers[2])
         touched = element(measure, 'note')
@@ -1351,7 +391,7 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
             touched.set('relative-x', offset)
         element(touched, 'cue')
         element(touched, 'chord')
-        _pitch_element(touched, artificial[1])
+        harmonic_export.pitch_element(touched, artificial[1])
         element(touched, 'duration', duration)
         element(touched, 'voice', voice)
         if beamed_triplet or dotted_fourth or third_hook_fourth or closing_half or whole_fourth:
@@ -1371,7 +411,7 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
         element(touched, 'notehead', 'diamond',
                 **({'filled': 'no'} if mixed or fourth_stem or beamed_fourth or closing_stem or whole_fourth
                    else {'filled': 'yes'} if third else {}))
-        technical = _harmonic_role(touched, 'artificial', 'touching-pitch')
+        technical = harmonic_export.harmonic_role(touched, 'artificial', 'touching-pitch')
         if fingers:
             element(technical, 'fingering', fingers[1], placement=fingers[2])
     return node
@@ -1782,7 +822,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 bar['rightBarline'] = barline_styles[index]
             bars.append(bar)
             local_start += length
-        for index, chords in _written_open_harmonics(
+        for index, chords in harmonic_export.written_open_harmonics(
                 page, measure_starts, continuation_rows, bars[first_bar:]).items():
             bars[first_bar + index]['writtenOpenHarmonics'] = chords
         for row in score.get('rests', []):
@@ -1872,23 +912,23 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
         printed_fingerings = fingering_export.retained(page)
         printed_strings = printed_string_export.retained(page)
         printed_string_count += len(printed_strings)
-        shared_terminal = _terminal_shared_artificial_harmonics(page, source_notes)
+        shared_terminal = harmonic_export.terminal_shared_artificial_harmonics(page, source_notes)
         shared_stopped = {i for i, note in enumerate(page['events'])
                           if note.get('sharedStoppedHarmonicPair') is True}
         shared_offsets = {}
-        shared_quarters, shared_quarter_fingers = _shared_artificial_fourths(
+        shared_quarters, shared_quarter_fingers = harmonic_export.shared_artificial_fourths(
             page, source_notes, shared_offsets)
-        upstem_bars = _upstem_compound_harmonic_bars(page)
+        upstem_bars = harmonic_export.upstem_compound_harmonic_bars(page)
         opening_lower_fingers = {}
-        compound_open, fourth_partners, fourth_touches = _compound_open_harmonics(
+        compound_open, fourth_partners, fourth_touches = harmonic_export.compound_open_harmonics(
             page, source_notes, set(shared_terminal) | set(shared_quarters) | shared_stopped,
             upstem_bars, opening_lower_fingers)
         fourth_partners.update(shared_quarters)
         fourth_partners.update(shared_terminal)
         fourth_partners.update(dict.fromkeys(shared_stopped, 'down'))
-        independent_open, lower_zeros, mixed_fingers, reversed_stopped = _independent_open_harmonic_quarters(
+        independent_open, lower_zeros, mixed_fingers, reversed_stopped = harmonic_export.independent_open_harmonic_quarters(
             page, source_notes, compound_open)
-        opening_open, opening_fingers, opening_stop_fingers = _opening_open_harmonics(
+        opening_open, opening_fingers, opening_stop_fingers = harmonic_export.opening_open_harmonics(
             page, source_notes, compound_open, fourth_partners)
         compound_open.update(independent_open)
         compound_open.update(opening_open)
@@ -1945,7 +985,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 source = source_notes[note_index] if 0 <= note_index < len(source_notes) and owner == note_index else None
                 if (source is None or n.get('artificialHarmonicFourth') is not True or beamed_fourth or third
                         or n.get('artificialHarmonicFifth') is True
-                        or not _ordinary_compound_quarter(source) or n.get('durationBeats') != 1
+                        or not harmonic_export.ordinary_compound_quarter(source) or n.get('durationBeats') != 1
                         or source.get('staffIndex') != 0 or source.get('staffCount') != 1
                         or type(measure_index) is not int or not 0 <= measure_index < len(page['measureBeats'])
                         or page['measureBeats'][measure_index] != 1
@@ -1977,13 +1017,13 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 source = (source_notes[owner]
                           if type(owner) is int and owner == note_index and 0 <= owner < len(source_notes)
                           else None)
-                engraved = _closed_artificial_spelling(n, source, third)
+                engraved = harmonic_export.closed_artificial_spelling(n, source, third)
                 events[-1]['retainedArtificialHarmonic'] = engraved
                 if beamed_fourth:
-                    events[-1]['retainedHarmonicTouchAccidental'] = _beamed_fourth_spelling(n, source, engraved)
+                    events[-1]['retainedHarmonicTouchAccidental'] = harmonic_export.beamed_fourth_spelling(n, source, engraved)
                     events[-1]['retainedBeamedHarmonicStem'] = 'up' if source['stemDirection'] == 1 else 'down'
                     if 'compoundHarmonicFingering' in n:
-                        events[-1]['retainedCompoundHarmonicFingering'] = _compound_harmonic_fingering(
+                        events[-1]['retainedCompoundHarmonicFingering'] = harmonic_export.compound_harmonic_fingering(
                             n, False, 'above')
                 if (beamed_fourth or note_index in shared_terminal or n.get('sharedDownstemHarmonicQuarter') is True
                         or (note_index in shared_quarters and third and source.get('writtenAccidental') == -2)):
@@ -1993,7 +1033,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 if (note_index in compound_open or note_index >= len(source_notes)
                         or events[-1].get('retainedArtificialHarmonic')):
                     raise ValueError('Short open-string harmonic has a competing written role')
-                events[-1]['retainedCompoundOpenHarmonic'] = _beamed_open_string_spelling(
+                events[-1]['retainedCompoundOpenHarmonic'] = harmonic_export.beamed_open_string_spelling(
                     n, note_index, source_notes[note_index], spelling_key)
                 events[-1]['retainedBeamedOpenStem'] = (
                     'up' if source_notes[note_index]['stemDirection'] == 1 else 'down')
@@ -2013,7 +1053,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                 else:
                     lower = n.get('artificialHarmonicFifth') is not True
                 placement = 'below' if lower else 'above'
-                events[-1]['retainedCompoundHarmonicFingering'] = _compound_harmonic_fingering(
+                events[-1]['retainedCompoundHarmonicFingering'] = harmonic_export.compound_harmonic_fingering(
                     n, natural, placement)
             if note_index in opening_lower_fingers:
                 pair = opening_lower_fingers[note_index]
@@ -2780,7 +1820,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
     for note, mark in printed_string_attacks.values():
         printed_string_export.write(note, mark)
     for measure, chords in open_harmonic_measures:
-        _write_open_harmonics(measure, chords)
+        harmonic_export.write_open_harmonics(measure, chords)
     spelling_export.fill_required_accidentals(root, accidental_source_marks, octave_owned)
     ET.indent(root)
     ET.ElementTree(root).write(Path(path), encoding='utf-8', xml_declaration=True)

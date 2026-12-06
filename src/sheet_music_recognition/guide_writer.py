@@ -83,32 +83,8 @@ def _signature_records(stream, rows, fields, measure_count, guide_version):
     _records(stream, rows, fields, limit)
 
 
-def encode(score, guide_version=GUIDE_VERSION):
-    """Serialize the complete score object returned by the standalone reader."""
-    if guide_version not in SUPPORTED_GUIDE_VERSIONS or not isinstance(score, dict):
-        raise ValueError("Unsupported guide format")
-    output = io.BytesIO()
-    _pack(output, "i", guide_version)
-    measures = score["measures"]
-    measure_fields = (("left", "f"), ("right", "f"), ("top", "f"), ("bottom", "f"))
-    if guide_version >= 302:
-        measure_fields += (("cadenceQuarterBeats", "B"),)
-    if not isinstance(measures, list) or len(measures) > 10_000:
-        raise ValueError("Invalid guide measure count")
-    normalized_measures = []
-    for row in measures:
-        if not isinstance(row, dict):
-            raise ValueError("Invalid guide measure")
-        cadence = row.get("cadenceQuarterBeats", 0)
-        if type(cadence) is not int or not 0 <= cadence <= 3:
-            raise ValueError("Invalid printed cadence duration")
-        if guide_version < 302 and cadence:
-            raise ValueError("Printed cadences require guide302")
-        if cadence > 2 and guide_version in policy.LIMITED_CADENCE_VERSIONS:
-            raise ValueError("Three-beat printed cadences require guide304")
-        normalized_measures.append(dict(row, cadenceQuarterBeats=cadence))
-    _records(output, normalized_measures, measure_fields, 10_000)
-    _pack(output, "i", _field(score, "firstMeasureNumber"))
+def _note_fields(guide_version):
+    """Select the binary note fields in wire order."""
     note_fields = _NOTE_FIELDS
     if guide_version >= _BOUNDARY_TIES_VERSION:
         note_fields += _BOUNDARY_TIES_FIELDS
@@ -124,7 +100,11 @@ def encode(score, guide_version=GUIDE_VERSION):
         note_fields += _HARMONIC_OFFSET_FIELDS
     if guide_version >= _OPEN_STRING_TOUCH_VERSION:
         note_fields += _OPEN_STRING_TOUCH_FIELDS
-    notes = score["notes"]
+    return note_fields
+
+
+def _normalize_notes(notes, guide_version):
+    """Validate note evidence and encode distribution-specific compatibility fields."""
     if not isinstance(notes, list) or any(not isinstance(row, dict)
             or not _valid_boundary_ties(row.get("boundaryTies", 0)) for row in notes):
         raise ValueError("Invalid boundary tie evidence")
@@ -203,6 +183,38 @@ def encode(score, guide_version=GUIDE_VERSION):
                                      visualSize=0 if size == "FULL" else 1,
                                      harmonicSemitones=harmonic, touchStep=step,
                                      touchY=y, touchAccidental=accidental))
+    return normalized_notes
+
+
+def encode(score, guide_version=GUIDE_VERSION):
+    """Serialize the complete score object returned by the standalone reader."""
+    if guide_version not in SUPPORTED_GUIDE_VERSIONS or not isinstance(score, dict):
+        raise ValueError("Unsupported guide format")
+    output = io.BytesIO()
+    _pack(output, "i", guide_version)
+    measures = score["measures"]
+    measure_fields = (("left", "f"), ("right", "f"), ("top", "f"), ("bottom", "f"))
+    if guide_version >= 302:
+        measure_fields += (("cadenceQuarterBeats", "B"),)
+    if not isinstance(measures, list) or len(measures) > 10_000:
+        raise ValueError("Invalid guide measure count")
+    normalized_measures = []
+    for row in measures:
+        if not isinstance(row, dict):
+            raise ValueError("Invalid guide measure")
+        cadence = row.get("cadenceQuarterBeats", 0)
+        if type(cadence) is not int or not 0 <= cadence <= 3:
+            raise ValueError("Invalid printed cadence duration")
+        if guide_version < 302 and cadence:
+            raise ValueError("Printed cadences require guide302")
+        if cadence > 2 and guide_version in policy.LIMITED_CADENCE_VERSIONS:
+            raise ValueError("Three-beat printed cadences require guide304")
+        normalized_measures.append(dict(row, cadenceQuarterBeats=cadence))
+    _records(output, normalized_measures, measure_fields, 10_000)
+    _pack(output, "i", _field(score, "firstMeasureNumber"))
+    note_fields = _note_fields(guide_version)
+    notes = score["notes"]
+    normalized_notes = _normalize_notes(notes, guide_version)
     _records(output, normalized_notes, note_fields, 250_000)
     _signature_records(output, score["keyChanges"], (("measureIndex", "i"), ("fifths", "i")), len(measures), guide_version)
     _records(output, score["tempoChanges"], (("measureIndex", "i"),
