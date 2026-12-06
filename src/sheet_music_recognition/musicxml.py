@@ -1235,6 +1235,8 @@ def emit_note(measure, duration, voice, event=None, chord=False, stop=False, sta
     closing_stem = 'up' if event and (event.get('closingHarmonicQuarter') is True or closing_half) else None
     printed_stem = event.get('retainedMixedHarmonicStem', 'down') if mixed else (event.get('retainedBeamedHarmonicStem') if beamed_fourth
                                          else fourth_stem or fourth_touch_stem or closing_stem)
+    if event and event.get('retainedCadenceVoice'):
+        printed_stem = 'up' if event['retainedCadenceVoice'] < 0 else 'down'
     if printed_stem or beamed_open:
         element(node, 'stem', printed_stem or event['retainedBeamedOpenStem'])
     if event and (event.get('retainedTremolo') or {}).get('printedFilled'):
@@ -1548,6 +1550,42 @@ def _join_printed_measures(bars, continuations, full_rests, rest_groups):
     return projected, physical_to_output
 
 
+def _terminal_opposed_quarter_voices(page, source_notes, written_clocks):
+    regions = page['score'].get('measures', [])
+    last = len(page['measureBeats']) - 1
+    if last < 0 or len(regions) != last + 1 or regions[-1].get('cadenceQuarterBeats') != 1:
+        return {}
+    members = [i for i, n in enumerate(page['events']) if n.get('measureIndex') == last]
+    if not 2 <= len(members) <= 8:
+        return {}
+    voices, positions = {}, []
+    onset = written_clocks[members[0]][0]
+    for i in members:
+        event = page['events'][i]
+        owner = event.get('sourceNoteIndex', i)
+        if type(owner) is not int or not 0 <= owner < len(source_notes):
+            return {}
+        note = source_notes[owner]
+        position = note.get('positionInMeasure')
+        direction = note.get('stemDirection')
+        if (written_clocks[i] != (onset, DIVISIONS, False) or event.get('staffIndex') != 1
+                or note.get('measureIndex') != last or note.get('staffIndex') != 1 or note.get('staffCount') != 2
+                or type(direction) is not int or direction not in (-1, 1)
+                or not isinstance(position, (float, int)) or not 0 <= position <= 1
+                or note.get('unbeamedDurationBeats') != 1 or note.get('beamCount', 0) != 0
+                or note.get('augmentationDots', 0) != 0 or note.get('tupletDivisor', 1) != 1
+                or note.get('kind', 'PITCHED') != 'PITCHED' or note.get('visualSize', 'FULL') != 'FULL'
+                or note.get('writtenAccidental', 2) != 2 or note.get('openStringTouch') is not None
+                or note.get('articulations', 0) & (1 << 15 | 7 << 16)
+                or any(note.get(key) for key in ('crossStaffBeam', 'tiedFromPrevious', 'boundaryTies',
+                        'leadingRestBeats', 'followingRestBeats', 'harmonicSemitones', 'octaveShift',
+                        'compactOpening'))):
+            return {}
+        positions.append(position)
+        voices[i] = -direction
+    return voices if set(voices.values()) == {-1, 1} and max(positions) - min(positions) <= .04 else {}
+
+
 def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
     """Write uncompressed .musicxml; each decoded staff becomes a concert-pitch part.
 
@@ -1778,6 +1816,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             page, source_notes, compound_open, fourth_partners)
         compound_open.update(independent_open)
         compound_open.update(opening_open)
+        cadence_voices = _terminal_opposed_quarter_voices(page, source_notes, written_clocks)
         for note_index, (n, clock) in enumerate(zip(page['events'], written_clocks, strict=True)):
             if event_kind(n) == 'PITCHED' and (not isinstance(n['midi'], int) or not 0 <= n['midi'] <= 127):
                 raise ValueError('MusicXML note pitch must be a MIDI integer in 0..127')
@@ -1791,6 +1830,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
                                                  printed_accidentals.get(note_index))
             events.append(dict(n, start=offset+start, end=offset+(start if is_grace else min(local_start,start+duration)), tie_stop=False, tie_start=False,
                                sourceIdentity=len(events), retainedClef=clef_export.retained(page, note_index),
+                               retainedCadenceVoice=cadence_voices.get(note_index, 0),
                                retainedArticulations=articulation_export.retained(page, note_index),
                                retainedBow=bow_export.retained(page, note_index),
                                retainedFingering=printed_fingerings.get(note_index),
@@ -2328,9 +2368,10 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
         groups = defaultdict(list)
         for n in notes:
             if not n.get('grace', False):
-                groups[n['start'], n['end'], 0 if event_kind(n) == 'UNPITCHED' else n.get('octaveShift', 0)].append(n)
+                octave = 0 if event_kind(n) == 'UNPITCHED' else n.get('octaveShift', 0)
+                groups[n['start'], n['end'], octave, n['retainedCadenceVoice']].append(n)
         voice_ends = []
-        for (start, end, octave_shift), chord in sorted(groups.items()):
+        for (start, end, _, _), chord in sorted(groups.items()):
             voice = next((i for i, at in enumerate(voice_ends) if at <= start), len(voice_ends))
             if voice == len(voice_ends):
                 voice_ends.append(end)

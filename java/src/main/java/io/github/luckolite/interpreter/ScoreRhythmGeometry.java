@@ -513,6 +513,15 @@ final class ScoreRhythmGeometry {
         double gap = Math.abs(current.position - groups.get(neighbor).position);
         double ordinary = ordinaryPositionGap(groups);
         if (!Double.isFinite(ordinary) || gap > ordinary * 1.45) return;
+        if (index == groups.size() - 1 && neighbor == index - 1 && neighbor > 0 && beams == 2
+                && current.writtenDuration() == 1 && current.augmentationDots() == 0
+                && groups.get(neighbor).augmentationDots() == 0) {
+            // A dotted first attack and its short closing hook form their own pair.
+            // The short rail has no equal-valued neighbour that could continue to the quarter.
+            RhythmGroup lead = groups.get(neighbor - 1);
+            if (lead.beamCount() == 1 && lead.augmentationDots() > 0 && !lead.hasTuplet()
+                    && gap <= (groups.get(neighbor).position - lead.position) * .68) return;
+        }
         raw[index] = result[index] = durationForBeam(beams, recoveredBeamDots(groups, index));
     }
 

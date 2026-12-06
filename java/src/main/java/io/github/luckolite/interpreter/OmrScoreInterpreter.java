@@ -3476,6 +3476,19 @@ final class OmrScoreInterpreter {
                         sourceProvedNaturals.put(head, tall);
                     }
                 }
+                if (staff.count == 2 && staff.index == 1 && step == 8 && beamCount == 1
+                        && (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FLAT
+                                || writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY)) {
+                    Component natural = openingBassRuleNatural(gray, annotationGray, width, height,
+                            head, heads, localAccidentals, accidentalGap, measure.left() * width);
+                    if (natural != null && (writtenChoice.glyph() == natural
+                            || writtenChoice.glyph() == null && !writtenChoice.ambiguous())) {
+                        writtenAccidental = ScoreNoteEvent.ACCIDENTAL_NATURAL;
+                        writtenAccidentalChoices.put(head, new WrittenAccidentalChoice(writtenAccidental,
+                                natural, head, 1, 1, false));
+                        sourceProvedNaturals.put(head, natural);
+                    }
+                }
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
                         && staff.count == 2 && staff.index == 1 && step >= 10 && step <= 16 && beamCount > 0) {
                     Component slender = narrowBassLedgerNatural(labels, gray, annotationGray,
@@ -4420,6 +4433,8 @@ final class OmrScoreInterpreter {
                 labels, gray, annotationGray, width, height);
         rests = BeamedHeadQuarterRests.removeBeamedShaftAliases(rests, result, measures,
                 gray, annotationGray, width, height);
+        var raisedClosingQuarters = SixteenthRestDetector.recoverRaisedClosingQuarterRests(
+                rests, result, measures, restStaffs, labels, gray, annotationGray, width, height);
         List<ScoreNoteEvent> withRests = new ArrayList<>();
         for (DetectedNote note : joined) {
             ScoreNoteEvent event = note.event;
@@ -4439,6 +4454,8 @@ final class OmrScoreInterpreter {
                         && other.positionInMeasure() > event.positionInMeasure() + .018f)
                     next = Math.min(next, other.positionInMeasure());
             float silence = 0;
+            for (var closing : raisedClosingQuarters)
+                if (closing.attack().equals(event)) silence += (float) closing.rest().durationBeats();
             boolean hasSixteenthRest = false;
             for (ScoreRestEvent rest : rests)
                 if (rest.measureIndex() == event.measureIndex()
@@ -4648,6 +4665,10 @@ final class OmrScoreInterpreter {
                             .withVisualSize(event.visualSize())
                             .withHarmonicSemitones(event.harmonicSemitones())
                             .withOpenStringTouch(event.openStringTouch()));
+        }
+        if (!raisedClosingQuarters.isEmpty()) {
+            rests = new ArrayList<>(rests);
+            for (var closing : raisedClosingQuarters) rests.add(closing.rest());
         }
         // Rest exclusion revalidates dots beside individual ovals. A displaced
         // second still shares the surviving printed duration of its proved shaft.
@@ -38740,6 +38761,54 @@ final class OmrScoreInterpreter {
                         && splitNaturalPaper(gray, raw, width, left, right,
                                 y + Math.round(.10f * gap), y + Math.round(.26f * gap))) return true;
             }
+        return false;
+    }
+
+    /** The top bass rule can bisect the white counter of an opening natural. */
+    private static Component openingBassRuleNatural(byte[] gray, byte[] raw, int width, int height,
+            Component head, List<Component> heads, List<AccidentalCandidate> candidates, float gap, float leftEdge) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 14 || gap > 24
+                || head.centerX - leftEdge > gap * 2.25f) return null;
+        int y = Math.round(head.centerY);
+        int flank = Math.max(3, Math.round(gap * .22f));
+        if (y - Math.round(gap * 1.55f) < 0 || y + Math.round(gap * 1.75f) >= height) return null;
+        Component found = null;
+        for (var candidate : candidates) {
+            if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY) continue;
+            var glyph = candidate.component;
+            int span = glyph.maxX - glyph.minX + 1, depth = glyph.maxY - glyph.minY + 1;
+            int clearance = head.minX - glyph.maxX;
+            if (glyph.minX < leftEdge || glyph.minX - 2 * flank < 0 || glyph.maxX + flank + 1 >= width
+                    || span < gap * .58f || span > gap * .87f || depth < gap * 2.6f || depth > gap * 3.2f
+                    || clearance < gap * .22f || clearance > gap * .57f
+                    || Math.abs(glyph.centerY - head.centerY) > gap * .27f
+                    || !openingBassRuleNaturalInk(gray, raw, width, glyph, gap, y, flank)) continue;
+            if (found != null || heads.stream().anyMatch(peer -> peer != head
+                    && peer.centerX > leftEdge && peer.minX <= head.minX + gap * .28f
+                    && Math.abs(peer.centerY - head.centerY) <= gap * .37f)) return null;
+            found = glyph;
+        }
+        return found;
+    }
+
+    private static boolean openingBassRuleNaturalInk(byte[] gray, byte[] raw, int width,
+            Component glyph, float gap, int y, int flank) {
+        for (int left = glyph.minX; left < glyph.minX + flank; left++) {
+            for (int right = glyph.maxX - flank; right <= glyph.maxX; right++) {
+                if (right - left < gap * .37f || right - left > gap * .66f) continue;
+                if (offsetNaturalWing(gray, raw, width, left, right, flank,
+                                y - Math.round(gap * 1.55f), y - Math.round(gap * .91f))
+                        && offsetNaturalWing(gray, raw, width, right, left, flank,
+                                y + Math.round(gap * 1.15f), y + Math.round(gap * 1.75f))
+                        && splitNaturalBar(gray, raw, width, left, right, flank,
+                                y - Math.round(gap * .82f), y - Math.round(gap * .37f))
+                        && splitNaturalBar(gray, raw, width, left, right, flank,
+                                y + Math.round(gap * .32f), y + Math.round(gap * .76f))
+                        && splitNaturalPaper(gray, raw, width, left, right,
+                                y - Math.round(gap * .06f), y + Math.round(gap * .10f)))
+                    return true;
+            }
+        }
         return false;
     }
 

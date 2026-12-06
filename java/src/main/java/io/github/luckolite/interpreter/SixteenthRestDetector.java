@@ -963,7 +963,7 @@ final class SixteenthRestDetector {
                         ? (bar.left() + lastRest * (bar.right() - bar.left())) * width - staff.gap() * .30f
                         : bar.right() * width;
                 var rest = terminalQuarterRest(labels, prepared, original, width, height,
-                        staff, bar, m, attackX, endX);
+                        staff, bar, m, attackX, endX, false);
                 if (rest == null) continue;
                 if (added == null) added = new ArrayList<>(existing);
                 added.add(rest);
@@ -971,6 +971,81 @@ final class SixteenthRestDetector {
             }
         }
         return added == null ? existing : List.copyOf(added);
+    }
+
+    record RaisedClosingQuarter(ScoreNoteEvent attack, ScoreRestEvent rest) {}
+
+    /** A displaced upper-voice rest can start entirely above its staff. */
+    static List<RaisedClosingQuarter> recoverRaisedClosingQuarterRests(
+            List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            List<Staff> staffs, byte[] labels, byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original || labels == null
+                || prepared.length != (long) width * height || original.length != prepared.length
+                || labels.length != prepared.length) return List.of();
+        var upper = new ScoreNoteEvent[bars.size()][3];
+        int[] count = new int[bars.size()];
+        for (var note : notes) {
+            int m = note.measureIndex();
+            if (m < 0 || m >= bars.size() || note.staffCount() != 2 || note.staffIndex() != 0
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            var bar = bars.get(m);
+            float y = note.pageY() * height;
+            boolean melodyBand = false;
+            for (var staff : staffs) {
+                if (staff.count() != 2 || staff.index() != 0) continue;
+                float mid = (staff.top() + staff.bottom()) * .5f;
+                if (mid < bar.top() * height || mid > bar.bottom() * height) continue;
+                float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * width;
+                var frame = PrintedRestFrameEvidence.restFrame(staff, x);
+                float middle = frame[0] - frame[1] * 2;
+                if (y >= middle - frame[1] * 1.75f && y <= middle + frame[1] * .55f) {
+                    melodyBand = true;
+                    break;
+                }
+            }
+            if (!melodyBand) continue;
+            if (count[m] < 3) upper[m][count[m]] = note;
+            count[m]++;
+        }
+        List<RaisedClosingQuarter> added = new ArrayList<>();
+        for (int m = 0; m < bars.size(); m++) {
+            if (count[m] != 3) continue;
+            java.util.Arrays.sort(upper[m], java.util.Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+            var first = upper[m][0];
+            var shortNote = upper[m][1];
+            var quarter = upper[m][2];
+            if (first.beamCount() != 1 || first.augmentationDots() < 1 || shortNote.beamCount() != 2
+                    || shortNote.augmentationDots() != 0 || quarter.beamCount() != 0
+                    || quarter.unbeamedDurationBeats() != 1 || quarter.augmentationDots() != 0
+                    || quarter.positionInMeasure() < .35f
+                    || quarter.positionInMeasure() > .65f || first.positionInMeasure() >= shortNote.positionInMeasure()
+                    || shortNote.positionInMeasure() >= quarter.positionInMeasure()
+                    || first.crossStaffBeam() || shortNote.crossStaffBeam() || quarter.crossStaffBeam()
+                    || first.tupletDivisor() != 1 || shortNote.tupletDivisor() != 1
+                    || quarter.tupletDivisor() != 1) continue;
+            boolean alreadyOwned = false;
+            for (var rest : existing)
+                if (rest.measureIndex() == m && rest.staffCount() == 2 && rest.staffIndex() == 0
+                        && rest.positionInMeasure() > quarter.positionInMeasure()) {
+                    alreadyOwned = true;
+                    break;
+                }
+            if (alreadyOwned) continue;
+            var bar = bars.get(m);
+            float attack = (bar.left() + quarter.positionInMeasure() * (bar.right() - bar.left())) * width;
+            for (var staff : staffs) {
+                if (staff.count() != 2 || staff.index() != 0) continue;
+                float middle = (staff.top() + staff.bottom()) * .5f;
+                if (middle < bar.top() * height || middle > bar.bottom() * height) continue;
+                var rest = terminalQuarterRest(labels, prepared, original, width, height,
+                        staff, bar, m, attack, bar.right() * width, true);
+                if (rest == null) continue;
+                added.add(new RaisedClosingQuarter(quarter, rest));
+                break;
+            }
+        }
+        return added;
     }
 
     /** Distinguish a missing quarter before an already recognized terminal half rest. */
@@ -995,14 +1070,15 @@ final class SixteenthRestDetector {
     }
 
     private static ScoreRestEvent terminalQuarterRest(byte[] labels, byte[] prepared, byte[] original,
-            int width, int height, Staff staff, MeasureRegion bar, int measure, float attackX, float endX) {
+            int width, int height, Staff staff, MeasureRegion bar, int measure, float attackX, float endX, boolean raised) {
         float[] track = PrintedRestFrameEvidence.restFrame(staff, attackX);
         float gap = track[1];
         if (gap < 10 || gap > 24) return null;
         int left = Math.round(attackX + gap * 1.6f), right = Math.round(endX - gap * .6f);
-        int top = Math.round(track[0] - 4.3f * gap), bottom = Math.round(track[0] + gap * .25f);
+        int top = Math.round(track[0] - (raised ? 5.5f : 4.3f) * gap);
+        int bottom = Math.round(track[0] + (raised ? -1.4f : .25f) * gap);
         if (left < 0 || right >= width || top < 0 || bottom >= height
-                || right - left < gap || right - left > gap * 7) return null;
+                || right - left < gap || right - left > gap * (raised ? 10 : 7)) return null;
         int x0 = right, x1 = left, y0 = bottom, y1 = top, count = 0;
         for (int y = top; y <= bottom; y++)
             for (int x = left; x <= right; x++) {
@@ -1019,22 +1095,24 @@ final class SixteenthRestDetector {
                 || bodyHeight < gap * 2.2f || bodyHeight > gap * 3.4f
                 || count < bodyWidth * bodyHeight * .27f) return null;
         float center = (x0 + x1) * .5f;
+        int leftEdge = raised ? Math.round(gap * .11f) : 0;
+        int rightEdge = raised ? Math.round(gap * .22f) : 0;
         float[] a = PrintedDirectionStaff.printedRules(prepared, width, height, center, track[0], gap);
         float[] b = PrintedDirectionStaff.printedRules(original, width, height, center, track[0], gap);
         if (a == null || b == null || Math.abs(a[0] - b[0]) > gap * .16f
                 || Math.abs(a[1] - b[1]) > gap * .10f
-                || !provedTerminalQuarter(prepared, width, height, x0, x1, y0, y1, a)
-                || !provedTerminalQuarter(original, width, height, x0, x1, y0, y1, b)) return null;
+                || !provedTerminalQuarter(prepared, width, height, x0 - leftEdge, x1 + rightEdge, y0, y1, a, raised)
+                || !provedTerminalQuarter(original, width, height, x0 - leftEdge, x1 + rightEdge, y0, y1, b, raised)) return null;
         return new ScoreRestEvent(measure, (center / width - bar.left()) / (bar.right() - bar.left()),
-                (y0 + y1) * .5f / height, bodyHeight / (float) height, staff.index(), 1, 1);
+                (y0 + y1) * .5f / height, bodyHeight / (float) height, staff.index(), staff.count(), 1);
     }
 
     /** Normalize surrounding paper separately on each image while preserving the rail mask. */
     private static boolean provedTerminalQuarter(byte[] image, int width, int height,
-            int left, int right, int first, int last, float[] phase) {
+            int left, int right, int first, int last, float[] phase, boolean raised) {
         float gap = phase[1], bottom = phase[0], top = bottom - 4 * gap;
         int margin = Math.round(gap * 2.2f);
-        int x0 = left - margin, y0 = Math.round(top - gap * .9f);
+        int x0 = left - margin, y0 = Math.round(top - gap * (raised ? 1.55f : .9f));
         int w = right - left + 1 + 2 * margin, h = Math.round(bottom + gap) - y0 + 1;
         if (x0 < 0 || x0 + w > width || y0 < 0 || y0 + h > height
                 || first < y0 || last >= y0 + h) return false;
@@ -1070,8 +1148,11 @@ final class SixteenthRestDetector {
                         break;
                     }
         if (min - (first - y0) > gap * .18f || (last - y0) - max > gap * .18f) return false;
-        var staff = new Staff(top - y0, bottom - y0, gap, 0, 1);
-        return quarterRest(crop, w, staff, 0, rules, left - x0, right - x0, min, max, true);
+        float displacement = raised ? gap * 1.5f : 0;
+        var staff = new Staff(top - y0 - displacement, bottom - y0 - displacement, gap, 0, 1);
+        return raised
+                ? quarterRestMasked(crop, w, staff, 0, rules, left - x0, right - x0, min, max, true)
+                : quarterRest(crop, w, staff, 0, rules, left - x0, right - x0, min, max, true);
     }
 
     /** Recover the terminal sitting rest when the printed middle rule has drifted off the track. */
