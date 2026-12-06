@@ -521,10 +521,11 @@ final class CrossStaffBeamDetector {
     }
 
     /** A vertical shared shaft can take the upper head into the bass voice. */
-    static void restoreAlignedBassTriples(java.util.List<ScoreNoteEvent> notes,
+    static java.util.List<AlignedBassTail> restoreAlignedBassTriples(java.util.List<ScoreNoteEvent> notes,
             java.util.List<Head> heads, byte[] prepared, byte[] original, int width, int height) {
         if (prepared == null || original == null || prepared == original || notes.size() != heads.size()
-                || prepared.length != (long) width * height || original.length != prepared.length) return;
+                || prepared.length != (long) width * height || original.length != prepared.length) return java.util.List.of();
+        var accepted = new java.util.ArrayList<AlignedBassTail>();
         var byBar = new java.util.LinkedHashMap<Integer, java.util.List<Integer>>();
         for (int i = 0; i < notes.size(); i++) {
             var n = notes.get(i);
@@ -550,7 +551,7 @@ final class CrossStaffBeamDetector {
                             || upper.clefBottomDiatonic() != ScoreNoteEvent.CLEF_TREBLE
                             || Math.abs(high.x - low.x) > gap * .42f
                             || low.y - high.y < gap * 8 || low.y - high.y > gap * 12.5f) continue;
-                    if (--trials < 0) return;
+                    if (--trials < 0) return accepted;
                     int axis = commonBassShaft(pairedInk, width, height, high, low);
                     if (axis < 0) continue;
                     if (pair != null) { pair = null; break; }
@@ -572,8 +573,12 @@ final class CrossStaffBeamDetector {
                     || b.axis - a.axis < gap * 1.35f || b.axis - a.axis > gap * 3.4f
                     || c.axis - b.axis < gap * 1.6f || c.axis - b.axis > gap * 4
                     || Math.abs(aLow.y - bLow.y) > gap * .24f || Math.abs(cLow.y - bLow.y) > gap * .24f
-                    || !pairedMiddleDots(pairedInk, width, height, heads.get(b.upper), heads.get(c.upper), bLow, cLow)
-                    || !terminalBassBeam(pairedInk, width, height, a, b, c, aLow.y, gap)) continue;
+                    || !pairedMiddleDots(pairedInk, width, height, heads.get(b.upper), heads.get(c.upper), bLow, cLow))
+                continue;
+            var beam = terminalBassBeam(pairedInk, width, height, a, b, c, aLow.y, gap);
+            if (beam == null) continue;
+            accepted.add(new AlignedBassTail(notes.get(a.bass).measureIndex(), aLow, cLow,
+                    java.util.List.of(a.bass, a.upper, b.bass, b.upper, c.bass, c.upper), beam));
             for (var pair : pairs) {
                 int beams = pair == b ? 1 : 2, dots = pair == b ? 1 : 0;
                 var bass = notes.get(pair.bass).withBeamDotsAndStem(beams, dots, -1, 0);
@@ -582,7 +587,22 @@ final class CrossStaffBeamDetector {
                         .withPositionInMeasure(bass.positionInMeasure()).withBeamDotsAndStem(beams, dots, -1, 0));
             }
         }
+        return accepted;
     }
+
+    record AlignedBassTail(int measure, Head first, Head last, java.util.List<Integer> indices,
+            TerminalBassBeam beam) {
+        boolean ownsHook(float x, float y) {
+            float gap = first.gap;
+            if (x < beam.left - .23f * gap || x > beam.right + .23f * gap
+                    || (x > beam.left + 1.12f * gap && x < beam.right - 1.12f * gap)) return false;
+            float t = (x - beam.left) / (beam.right - beam.left);
+            return Math.abs(y - (beam.firstHookY + t * (beam.lastHookY - beam.firstHookY)))
+                    <= gap * .44f;
+        }
+    }
+
+    record TerminalBassBeam(int left, int right, int firstHookY, int lastHookY) {}
 
     private record AlignedBassPair(int upper, int bass, int axis) {}
 
@@ -653,14 +673,14 @@ final class CrossStaffBeamDetector {
     }
 
     /** One finite primary rail with two short inward hooks and a clear middle shoulder. */
-    private static boolean terminalBassBeam(byte[][] planes, int width, int height, AlignedBassPair a,
+    private static TerminalBassBeam terminalBassBeam(byte[][] planes, int width, int height, AlignedBassPair a,
             AlignedBassPair b, AlignedBassPair c, float y, float gap) {
         int inset = Math.round(gap * .20f), hook = Math.round(gap * .66f);
         int run = Math.round(gap * .55f), middleEnd = Math.min(c.axis - hook, b.axis + run + inset);
         int firstY = Math.round(y + 2.35f * gap), lastY = Math.round(y + 4.4f * gap);
         int slope = Math.round(gap * .57f);
         if (a.axis - run - inset < 0 || c.axis + run + inset >= width || firstY - 2 * gap < 0
-                || lastY + slope + 3 >= height || middleEnd <= b.axis + inset) return false;
+                || lastY + slope + 3 >= height || middleEnd <= b.axis + inset) return null;
         for (int left = firstY; left <= lastY; left++)
             for (int right = left - slope; right <= left + slope; right++) {
                 if (!bothRailDensities(planes, width, a.axis, c.axis, left, right, a.axis + inset, c.axis - inset, 0, .85f, true)
@@ -671,10 +691,35 @@ final class CrossStaffBeamDetector {
                     if (bothRailDensities(planes, width, a.axis, c.axis, left, right, a.axis + inset, a.axis + hook, -offset, .65f, true)
                             && bothRailDensities(planes, width, a.axis, c.axis, left, right, c.axis - hook, c.axis - inset, -offset, .65f, true)
                             && bothRailDensities(planes, width, a.axis, c.axis, left, right, b.axis + inset, middleEnd, -offset, .46f, false))
-                        return true;
+                        return new TerminalBassBeam(a.axis, c.axis,
+                                pairedHookCenter(planes, width, a.axis + hook - inset, left - offset, gap),
+                                pairedHookCenter(planes, width, c.axis - hook + inset, right - offset, gap));
                 }
             }
-        return false;
+        return null;
+    }
+
+    /** Recenter independently on the finite dark core; the accepted rail fit can run along an edge. */
+    private static int pairedHookCenter(byte[][] planes, int width, int x, int hint, float gap) {
+        int reach = Math.round(gap * .52f), runStart = 0, bestLength = 0, bestY = hint;
+        for (int y = hint - reach; y <= hint + reach; y++) {
+            int support = 0;
+            for (int dx = -2; dx <= 2; dx++) {
+                int i = y * width + x + dx;
+                if ((planes[0][i] & 255) < 153 && (planes[1][i] & 255) < 153) support++;
+            }
+            if (support < 4) {
+                runStart = 0;
+            } else {
+                if (runStart == 0) runStart = y;
+                int length = y - runStart + 1;
+                if (length > bestLength) {
+                    bestLength = length;
+                    bestY = (y + runStart) / 2;
+                }
+            }
+        }
+        return bestY;
     }
 
     private static boolean bothRailDensities(byte[][] planes, int width, int left, int right,

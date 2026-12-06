@@ -8,6 +8,51 @@ import java.util.Arrays;
 final class ShadedCompactTieRidge {
     private ShadedCompactTieRidge() {}
 
+    /** Staff rules and an isolated printed dot cannot supply a tie between two attacks. */
+    static boolean isSeparatedAugmentationDot(byte[] prepared, byte[] original, int width, int height,
+            float previousX, float previousY, float currentX, int left, int right,
+            float gap, StaffPitchTrack track) {
+        if (original == null || prepared == null || prepared == original || original.length != (long) width * height
+                || track == null || !track.verified() || left < 0 || right >= width) return false;
+        var dot = WrappedTripletDotInk.singleAugmentationCore(
+                prepared, width, height, previousX, previousY, currentX, gap);
+        if (dot == null || !track.verifiedAt(dot.x())) return false;
+        int matchingCore = 0;
+        for (int y = dot.y() - 1; y <= dot.y() + 1; y++)
+            for (int x = dot.x() - 1; x <= dot.x() + 1; x++)
+                if ((original[y * width + x] & 255) <= 122) matchingCore++;
+        if (matchingCore < 6) return false;
+        int dotRadius = Math.round(gap * .42f);
+        return hasPaperSeamBetweenRules(prepared, original, width, height, left, dot.x() - dotRadius,
+                        previousY, gap, track)
+                && hasPaperSeamBetweenRules(prepared, original, width, height, dot.x() + dotRadius, right,
+                        previousY, gap, track);
+    }
+
+    private static boolean hasPaperSeamBetweenRules(byte[] prepared, byte[] original, int width, int height,
+            int left, int right, float center, float gap, StaffPitchTrack track) {
+        int top = Math.round(center - gap * 1.68f), bottom = Math.round(center + gap * 1.68f);
+        if (top < 0 || bottom >= height) return false;
+        int clearColumns = 0;
+        for (int x = left; x <= right; x++) {
+            float[] staff = track.at(x);
+            boolean clear = true;
+            for (int y = top; y <= bottom; y++) {
+                int rule = Math.round((staff[0] - y) / staff[1]);
+                if (rule >= 0 && rule < 5 && Math.abs(y - (staff[0] - rule * staff[1])) <= gap * .24f)
+                    continue;
+                int at = y * width + x;
+                if ((prepared[at] & 255) < 189 || (original[at] & 255) < 189) {
+                    clear = false;
+                    break;
+                }
+            }
+            clearColumns = clear ? clearColumns + 1 : 0;
+            if (clearColumns >= Math.max(2, Math.round(gap * .14f))) return true;
+        }
+        return false;
+    }
+
     /** A miniature tie can fit entirely in the clear gap between two noteheads. */
     static boolean shortInterheadArc(byte[] gray, int width, int height,
             int left, int right, float centerY, float gap) {

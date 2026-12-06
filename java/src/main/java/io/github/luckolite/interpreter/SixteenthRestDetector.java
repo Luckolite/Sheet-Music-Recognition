@@ -1210,6 +1210,179 @@ final class SixteenthRestDetector {
     }
 
 
+    record UpperChordRest(List<ScoreNoteEvent> chord, ScoreRestEvent rest, int x, int first, int last, float gap) {}
+
+    /** A raised quarter rest can share its column with a low, separately stemmed accompaniment. */
+    static List<UpperChordRest> recoverUpperChordRests(
+            List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            List<Staff> staffs, byte[] labels, byte[] prepared, byte[] raw, int width, int height) {
+        if (prepared == null || raw == null || prepared == raw || labels == null
+                || prepared.length != (long) width * height || raw.length != prepared.length
+                || labels.length != prepared.length) return List.of();
+        var result = new ArrayList<UpperChordRest>();
+        for (int m = 0; m < bars.size(); m++) {
+            var bar = bars.get(m);
+            int measure = m;
+            if (existing.stream().anyMatch(rest -> rest.measureIndex() == measure
+                    && rest.staffIndex() == 0 && rest.staffCount() == 2)) continue;
+            for (var staff : staffs) {
+                float centerY = (staff.top() + staff.bottom()) * .5f, gap = staff.gap();
+                if (staff.count() != 2 || staff.index() != 0 || gap < 12 || gap > 24
+                        || centerY < bar.top() * height || centerY > bar.bottom() * height) continue;
+                float bw = (bar.right() - bar.left()) * width;
+                var melody = new ArrayList<ScoreNoteEvent>();
+                for (var note : notes) {
+                    if (note.measureIndex() != m || note.staffIndex() != 0 || note.staffCount() != 2
+                            || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.crossStaffBeam()
+                            || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+                    float x = bar.left() * width + note.positionInMeasure() * bw;
+                    float[] phase = PrintedRestFrameEvidence.restFrame(staff, x);
+                    if (note.pageY() * height < phase[0] - phase[1] * 1.2f) melody.add(note);
+                }
+                var chord = terminalUpperQuarterChord(melody, gap / bw);
+                if (chord.isEmpty()) continue;
+                float x = bar.left() * width + chord.get(0).positionInMeasure() * bw;
+                var rest = raisedChordBody(chord, labels, prepared, raw, width, height, bar, m, staff, x);
+                if (rest != null) {
+                    result.add(rest);
+                    break;
+                }
+            }
+        }
+        return result;
+    }
+
+    private static List<ScoreNoteEvent> terminalUpperQuarterChord(List<ScoreNoteEvent> notes, float gap) {
+        for (var attack : notes) {
+            if (attack.beamCount() != 0 || attack.unbeamedDurationBeats() != 1 || attack.augmentationDots() != 0
+                    || attack.tupletDivisor() != 1 || attack.positionInMeasure() < .32f
+                    || attack.positionInMeasure() > .64f) continue;
+            var chord = new ArrayList<ScoreNoteEvent>();
+            int dotted = 0, shortHeads = 0;
+            for (var note : notes) {
+                float delta = attack.positionInMeasure() - note.positionInMeasure();
+                if (Math.abs(delta) < gap * .25f && note.beamCount() == 0
+                        && note.unbeamedDurationBeats() == 1 && note.augmentationDots() == 0
+                        && note.tupletDivisor() == 1) chord.add(note);
+                if (delta > gap && note.beamCount() == 1 && note.augmentationDots() == 1) dotted++;
+                if (delta > gap * .55f && note.beamCount() == 2 && note.augmentationDots() == 0) shortHeads++;
+            }
+            if (chord.size() == 2 && dotted >= 2 && shortHeads >= 1) return chord;
+        }
+        return List.of();
+    }
+
+    private static UpperChordRest raisedChordBody(List<ScoreNoteEvent> chord, byte[] labels,
+            byte[] prepared, byte[] raw, int width, int height, MeasureRegion bar, int measure,
+            Staff staff, float attack) {
+        float[] hint = PrintedRestFrameEvidence.restFrame(staff, attack);
+        float gap = hint[1], top = hint[0] - 4 * gap;
+        int left = Math.round(attack + gap * 2.0f);
+        int right = Math.round(Math.min(attack + gap * 6.5f, bar.right() * width - gap * .7f));
+        int from = Math.round(top - gap * 1.35f), through = Math.round(top + gap * 2.32f);
+        if (left < 0 || right >= width || right - left < gap || from < 0 || through >= height) return null;
+        int l = right, r = left, count = 0;
+        for (int y = from; y <= through; y++) {
+            int row = y * width;
+            for (int x = left; x <= right; x++) {
+                if (labels[row + x] != OmrMeasurePostProcessor.STEM_OR_REST
+                        || (prepared[row + x] & 255) >= 185) continue;
+                l = Math.min(l, x);
+                r = Math.max(r, x);
+                count++;
+            }
+        }
+        if (l <= left || r >= right || r - l < gap * .32f || r - l > gap * 1.25f || count < gap * 3) return null;
+        int x = Math.round((l + r) * .5f);
+        var local = PrintedRestFrameEvidence.restFrame(staff, x);
+        var phase = PrintedDirectionStaff.printedRules(prepared, width, height, x, local[0], local[1]);
+        if (phase == null || !raisedRestRawRails(raw, width, height, x, phase)
+                || !raisedChordContour(prepared, width, height, x, phase)
+                || !raisedChordContour(raw, width, height, x, phase)) return null;
+        float fittedGap = phase[1], fittedTop = phase[0] - 4 * fittedGap;
+        int first = Math.round(fittedTop - fittedGap * .96f), last = Math.round(fittedTop + fittedGap * 2.12f);
+        double position = (x / (float) width - bar.left()) / (bar.right() - bar.left());
+        var rest = new ScoreRestEvent(measure, (float) position, (first + last) * .5f / height,
+                (last - first + 1f) / height, 0, 2, 1);
+        return new UpperChordRest(chord, rest, x, first, last, fittedGap);
+    }
+
+    private static boolean raisedRestRawRails(byte[] raw, int width, int height, int x, float[] phase) {
+        float gap = phase[1];
+        int near = Math.round(gap * 1.2f), far = Math.round(gap * 2.2f);
+        if (x - far < 0 || x + far >= width) return false;
+        int supported = 0;
+        for (int line = 0; line < 3; line++) {
+            int y = Math.round(phase[0] - (4 - line) * gap);
+            int space = Math.round(gap * .40f), radius = Math.round(gap * .20f);
+            if (y - space < 0 || y + space >= height) return false;
+            int left = raisedRestRuleRow(raw, width, x - far, x - near, y, space, radius);
+            int right = raisedRestRuleRow(raw, width, x + near, x + far, y, space, radius);
+            if (left >= 0 && right >= 0 && Math.abs(left - right) <= gap * .22f) supported++;
+        }
+        return supported == 3;
+    }
+
+    private static int raisedRestRuleRow(byte[] image, int width, int left, int right,
+            int guess, int space, int radius) {
+        int paper = Math.min(restMean(image, width, left, right, guess - space),
+                restMean(image, width, left, right, guess + space));
+        int best = paper - 17, selected = -1;
+        for (int y = guess - radius; y <= guess + radius; y++) {
+            int value = restMean(image, width, left, right, y);
+            if (value < best) {
+                best = value;
+                selected = y;
+            }
+        }
+        return selected;
+    }
+
+    private static int restMean(byte[] gray, int width, int left, int right, int y) {
+        int sum = 0, row = y * width;
+        for (int x = left; x <= right; x++) sum += gray[row + x] & 255;
+        return sum / (right - left + 1);
+    }
+
+    private static boolean raisedChordContour(byte[] gray, int width, int height, int x, float[] phase) {
+        float gap = phase[1], top = phase[0] - gap * 4;
+        int half = Math.round(gap * .73f), near = Math.round(gap * 1.12f), far = Math.round(gap * 1.58f);
+        if (x - far < 0 || x + far >= width) return false;
+        var bands = new float[][] {{-.91f,-.64f}, {-.53f,-.24f}, {.17f,.58f},
+                {.65f,.87f}, {1.19f,1.53f}, {1.67f,1.89f}};
+        double[] centers = new double[bands.length];
+        int[] widest = new int[bands.length];
+        for (int i = 0; i < bands.length; i++) {
+            int from = Math.round(top + gap * bands[i][0]), to = Math.round(top + gap * bands[i][1]);
+            if (from < 0 || to >= height) return false;
+            int hits = 0;
+            for (int y = from; y <= to; y++) {
+                float phaseY = (y - top) / gap;
+                if (phaseY >= 0 && Math.abs(phaseY - Math.round(phaseY)) < .12f) continue;
+                int paper = Math.min(restMean(gray, width, x - far, x - near, y),
+                        restMean(gray, width, x + near, x + far, y));
+                int cutoff = Math.min(179, paper - 28), row = y * width;
+                int count = 0, sum = 0;
+                for (int dx = -half; dx <= half; dx++)
+                    if ((gray[row + x + dx] & 255) < cutoff) {
+                        sum += dx;
+                        count++;
+                    }
+                if (count < 3 || count > gap * 1.3f) continue;
+                widest[i] = Math.max(widest[i], count);
+                centers[i] += (double) sum / count;
+                hits++;
+            }
+            if (hits < 2) return false;
+            centers[i] /= hits;
+        }
+        return widest[0] < gap * .55f && widest[2] >= gap * .70f && widest[4] >= gap * .82f
+                && widest[3] + gap * .12f <= widest[2] && widest[3] + gap * .12f <= widest[4]
+                && centers[1] - centers[0] >= gap * .09f && centers[1] - centers[2] >= gap * .10f
+                && centers[4] - centers[5] >= gap * .11f;
+    }
+
+
     record RaisedClosingQuarter(ScoreNoteEvent attack, ScoreRestEvent rest) {}
 
     /** A displaced upper-voice rest can start entirely above its staff. */
