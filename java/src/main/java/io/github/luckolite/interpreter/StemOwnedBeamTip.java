@@ -9,6 +9,23 @@ final class StemOwnedBeamTip {
     /** Two separated rails may close into one dark cap at the terminal upstem. */
     static int convergingUpstemShaft(byte[] ink, int width, int height,
             int a, float ay, int b, float by, float gap) {
+        return convergingUpstemShaft(ink, width, height, a, ay, b, by, gap, 136);
+    }
+
+    /** The prepared plane can darken an otherwise visible slit between the two rails. */
+    static boolean pairedConvergingUpstemShaft(byte[] prepared, byte[] original,
+            int width, int height, int a, float ay, int b, float by, float gap) {
+        int originalShaft = convergingUpstemShaft(original, width, height, a, ay, b, by, gap);
+        if (originalShaft < 0) return false;
+        int preparedShaft = convergingUpstemShaft(prepared, width, height, a, ay, b, by, gap);
+        if (preparedShaft < 0) {
+            preparedShaft = convergingUpstemShaft(prepared, width, height, a, ay, b, by, gap, 64);
+        }
+        return preparedShaft >= 0 && Math.abs(originalShaft - preparedShaft) <= gap * .18f;
+    }
+
+    private static int convergingUpstemShaft(byte[] ink, int width, int height,
+            int a, float ay, int b, float by, float gap, int railThreshold) {
         int first = a + Math.round(gap * .29f), last = b - Math.round(gap * .76f);
         int top = Math.round(Math.min(ay, by) - gap * 4.68f);
         int bottom = Math.round(Math.max(ay, by) - gap * 2.24f);
@@ -21,12 +38,12 @@ final class StemOwnedBeamTip {
         for (int x = first; x <= last; x++) {
             int upper = -1, upperEnd = -1, lower = -1, lowerEnd = -1;
             for (int y = top; y <= bottom;) {
-                if ((ink[y * width + x] & 255) > 136) {
+                if ((ink[y * width + x] & 255) > railThreshold) {
                     y++;
                     continue;
                 }
                 int start = y++;
-                while (y <= bottom && (ink[y * width + x] & 255) <= 136) y++;
+                while (y <= bottom && (ink[y * width + x] & 255) <= railThreshold) y++;
                 if (y - start < shortest || y - start > longest) continue;
                 if (upper < 0) { upper = start; upperEnd = y - 1; }
                 else if (lower < 0) { lower = start; lowerEnd = y - 1; }
