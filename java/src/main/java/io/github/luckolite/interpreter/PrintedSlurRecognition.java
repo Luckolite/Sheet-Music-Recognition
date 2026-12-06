@@ -111,10 +111,11 @@ final class PrintedSlurRecognition {
                     staffs, heads, supplemented.unboundOwners(), supplemented.captured(),
                     Set.of(), true);
             captured = appendDetached(captured, physicalPage, score, heads, prepared, staffs, originalInk, gray, width, height);
-            var result =
-                    captured.limitReached() || captured.source().candidates().isEmpty() && captured.pageEdges().isEmpty()
-                            ? score
-                            : score.withSlurSource(captured.source());
+            var source = captured.limitReached() ? captured.source()
+                    : PairedBeamQuartetSlurs.append(captured.source(), score, physicalPage, heads, staffs,
+                            prepared, originalInk, gray, width, height, Set.of(), true);
+            var result = captured.limitReached() || source.candidates().isEmpty() && captured.pageEdges().isEmpty()
+                    ? score : score.withSlurSource(source);
             return Optional.of(
                     new Result(
                                     withPageEdges(result, captured.pageEdges(), physicalPage),
@@ -251,6 +252,8 @@ final class PrintedSlurRecognition {
                 originalInk, gray, labels, width, height, ties);
         source = CalibratedGraceSlurs.appendUpperGraceTrios(source, score, physicalPage, heads, staffs,
                 originalInk, gray, labels, width, height, ties);
+        source = PairedBeamQuartetSlurs.append(source, score, physicalPage, heads, staffs, prepared,
+                originalInk, gray, width, height, ties, false);
         var ownedPhrases = promoteEqualPitchPhrases(
                 source, score.notes(), physicalPage, written, pitches, ties);
         ownedPhrases = BeamedPairSlurs.append(ownedPhrases, score, physicalPage, heads, prepared.frames(),

@@ -18,6 +18,8 @@ final class PrintedBeamCompletion {
             int width, int height, List<PlayingTechniqueDetector.Staff> staffs) {
         if (width < 1 || height < 1 || raw == null || prepared == null || raw == prepared
                 || prepared.length != (long) width * height || raw.length != prepared.length) return score;
+        var planes = new Planes(prepared, raw, width, height);
+        score = restoreThreeUpperQuartets(score, planes, staffs);
         var source = score.beamSource();
         var notes = score.notes();
         var occupied = new HashSet<ScoreBeamSource.Anchor>();
@@ -29,7 +31,6 @@ final class PrintedBeamCompletion {
             for (var column : group.columns()) occupied.addAll(column.members());
         for (var column : source.detachedColumns()) occupied.addAll(column.members());
         var groups = new ArrayList<>(source.groups());
-        var planes = new Planes(prepared, raw, width, height);
         var resolved = source.resolve().groups();
         for (int i = 0; i < resolved.size(); i++) {
             var group = resolved.get(i);
@@ -92,6 +93,97 @@ final class PrintedBeamCompletion {
         }
         return groups.equals(source.groups()) ? score
                 : score.withBeamSource(new ScoreBeamSource(groups, source.detachedColumns(), source.noteOrigins()));
+    }
+
+    /** Some terminal shafts lose the second rail until the complete upper lane is known. */
+    private static ScorePageInterpretation restoreThreeUpperQuartets(
+            ScorePageInterpretation score, Planes planes, List<PlayingTechniqueDetector.Staff> staffs) {
+        var notes = score.notes();
+        var source = score.beamSource();
+        if (source.noteOrigins().size() != notes.size() || notes.size() < 12) return score;
+        var byMeasure = new java.util.LinkedHashMap<Integer, List<Integer>>();
+        for (int index = 0; index < notes.size(); index++) {
+            var note = notes.get(index);
+            if (note.staffCount() == 2 && note.staffIndex() == 0
+                    && note.measureIndex() >= 0 && note.measureIndex() < score.measures().size())
+                byMeasure.computeIfAbsent(note.measureIndex(), ignored -> new ArrayList<>()).add(index);
+        }
+        for (var rest : score.rests())
+            if (rest.staffIndex() == 0) byMeasure.remove(rest.measureIndex());
+        List<ScoreNoteEvent> edited = null;
+        var changed = new HashSet<Integer>();
+        for (var entry : byMeasure.entrySet()) {
+            var owners = entry.getValue();
+            if (owners.size() != 12 || owners.stream().noneMatch(i -> notes.get(i).beamCount() == 1)
+                    || owners.stream().anyMatch(i -> !ordinaryDownstemHead(notes.get(i)))) continue;
+            owners.sort(java.util.Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            var bar = score.measures().get(entry.getKey());
+            float gap = upperQuartetGap(notes.get(owners.get(0)), bar, planes, staffs);
+            if (gap == 0 || bar.cadenceQuarterBeats() != 0) continue;
+            var firstOrigin = source.noteOrigins().get(owners.get(0));
+            if (firstOrigin.isEmpty()) continue;
+            var heads = new ArrayList<ClosedSixteenthDyads.Head>(12);
+            for (int owner : owners) {
+                var note = notes.get(owner);
+                float x = (bar.left() + note.positionInMeasure() * (bar.right() - bar.left())) * planes.width();
+                heads.add(new ClosedSixteenthDyads.Head(owner, note.withBeamAndStem(2, -1),
+                        x, note.pageY() * planes.height()));
+            }
+            if (!threePairedClosedQuartets(heads, planes, gap)) continue;
+            var rebuilt = ClosedSixteenthDyads.replaceMonophonicDoubleRails(
+                    source, firstOrigin.get().pageIndex(), heads);
+            if (rebuilt == source) continue;
+            source = rebuilt;
+            if (edited == null) edited = new ArrayList<>(notes);
+            for (var head : heads)
+                if (!head.note().equals(notes.get(head.owner()))) {
+                    edited.set(head.owner(), head.note());
+                    changed.add(head.owner());
+                }
+        }
+        return edited == null ? score
+                : score.withNotes(edited, java.util.stream.IntStream.range(0, notes.size()).boxed().toList())
+                        .withBeamSource(source)
+                        .withClockContextSource(score.clockContextSource().withoutNoteObservations(changed));
+    }
+
+    private static boolean ordinaryDownstemHead(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.beamCount() >= 1 && note.beamCount() <= 2 && note.stemDirection() <= 0
+                && note.unbeamedDurationBeats() == 0 && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && note.tupletNormalNotes() == 1
+                && !note.crossStaffBeam() && (note.articulations() & NoteOrnament.GRACE) == 0
+                && NoteOrnament.tremoloBeams(note.articulations()) == 0
+                && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0;
+    }
+
+    private static float upperQuartetGap(ScoreNoteEvent first, MeasureRegion bar, Planes planes,
+            List<PlayingTechniqueDetector.Staff> staffs) {
+        float y = first.pageY() * planes.height();
+        for (var staff : staffs)
+            if (staff.count() == 2 && staff.index() == 0 && staff.gap() >= 11 && staff.gap() <= 29
+                    && staff.top() >= bar.top() * planes.height() - staff.gap()
+                    && staff.bottom() <= bar.bottom() * planes.height() + staff.gap()
+                    && Math.abs(y - (staff.bottom() - first.staffStep() * staff.gap() * .5f))
+                            <= staff.gap() * .7f) return staff.gap();
+        return 0;
+    }
+
+    private static boolean threePairedClosedQuartets(List<ClosedSixteenthDyads.Head> heads,
+            Planes planes, float gap) {
+        var x = new float[4];
+        var y = new float[4];
+        for (int group = 0; group < 12; group += 4) {
+            for (int i = 0; i < 4; i++) {
+                var head = heads.get(group + i);
+                x[i] = head.x();
+                y[i] = head.y();
+            }
+            if (PairedGraceBeamInk.closedDownstemQuartet(
+                    planes.prepared(), planes.raw(), planes.width(), planes.height(), x, y, gap) == null)
+                return false;
+        }
+        return true;
     }
 
     private static ScoreBeamSource.Group completeSecondaryRail(

@@ -973,6 +973,177 @@ final class SixteenthRestDetector {
         return added == null ? existing : List.copyOf(added);
     }
 
+    /** Adjacent quarter rests can look like separated bulbs where they cross dark local rules. */
+    static List<ScoreRestEvent> recoverClosingQuarterRestPair(
+            List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            List<Staff> staffs, byte[] labels, byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original || labels == null
+                || prepared.length != (long) width * height || original.length != prepared.length
+                || labels.length != prepared.length) return existing;
+        var first = new ScoreNoteEvent[bars.size()];
+        var count = new int[bars.size()];
+        for (var note : notes) {
+            int m = note.measureIndex();
+            if (m < 0 || m >= bars.size() || note.staffCount() != 2 || note.staffIndex() != 1
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
+            var attack = first[m];
+            if (note.beamCount() != 0 || note.unbeamedDurationBeats() != 1
+                    || note.augmentationDots() != 0 || note.tupletDivisor() != 1
+                    || note.crossStaffBeam() || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || attack != null && Math.abs(note.positionInMeasure() - attack.positionInMeasure()) > .014f) {
+                count[m] = -1;
+                continue;
+            }
+            if (count[m] < 0) continue;
+            if (attack == null) first[m] = note;
+            count[m]++;
+        }
+        List<ScoreRestEvent> result = null;
+        for (int m = 0; m < bars.size(); m++) {
+            var head = first[m];
+            if (count[m] < 2 || count[m] > 4 || head.positionInMeasure() > .22f) continue;
+            var bar = bars.get(m);
+            for (var staff : staffs) {
+                if (staff.index() != 1 || staff.count() != 2
+                        || staff.bottom() < bar.top() * height || staff.top() > bar.bottom() * height) continue;
+                var pair = pairedQuarterBodies(labels, prepared, original, width, height, bar, m, staff, head);
+                if (pair.size() != 2) continue;
+                float tolerance = staff.gap() / ((bar.right() - bar.left()) * width);
+                List<ScoreRestEvent> aliases = new ArrayList<>();
+                boolean occupied = false;
+                for (var old : existing) {
+                    if (old.measureIndex() != m || old.staffIndex() != 1 || old.staffCount() != 2) continue;
+                    if (old.kind() != ScoreRestEvent.Kind.LITERAL || old.durationBeats() > 1
+                            || pair.stream().noneMatch(rest ->
+                                    Math.abs(rest.positionInMeasure() - old.positionInMeasure()) < tolerance)) {
+                        occupied = true;
+                        break;
+                    }
+                    aliases.add(old);
+                }
+                if (occupied) continue;
+                if (result == null) result = new ArrayList<>(existing);
+                result.removeAll(aliases);
+                result.addAll(pair);
+                break;
+            }
+        }
+        return result == null ? existing : List.copyOf(result);
+    }
+
+    private static List<ScoreRestEvent> pairedQuarterBodies(byte[] labels, byte[] prepared, byte[] original,
+            int width, int height, MeasureRegion bar, int measure, Staff staff, ScoreNoteEvent attack) {
+        float barWidth = (bar.right() - bar.left()) * width, gap = staff.gap();
+        if (gap < 10 || gap > 25 || barWidth < gap * 10 || barWidth > gap * 34) return List.of();
+        int left = Math.round(bar.left() * width + attack.positionInMeasure() * barWidth + gap * 2.6f);
+        int right = Math.round(bar.right() * width - gap * .75f);
+        float[] track = PrintedRestFrameEvidence.restFrame(staff, (left + right) * .5f);
+        int top = Math.round(track[0] - track[1] * 4.55f);
+        int bottom = Math.round(track[0] + track[1] * .65f);
+        if (left < 0 || right >= width || right - left < gap * 5
+                || top < 0 || bottom >= height || bottom <= top) return List.of();
+        int[] first = new int[right - left + 1], last = new int[first.length];
+        int[] count = new int[first.length];
+        java.util.Arrays.fill(first, height);
+        for (int y = top; y <= bottom; y++) {
+            for (int x = left; x <= right; x++) {
+                int pixel = y * width + x, col = x - left;
+                if (labels[pixel] != OmrMeasurePostProcessor.STEM_OR_REST
+                        || (prepared[pixel] & 255) >= 185) continue;
+                first[col] = Math.min(first[col], y);
+                last[col] = y;
+                count[col]++;
+            }
+        }
+        var rests = new ArrayList<ScoreRestEvent>(2);
+        for (int col = 0; col < count.length; ) {
+            if (count[col] < 2) {
+                col++;
+                continue;
+            }
+            int start = col, end = col, y0 = height, y1 = -1, area = 0;
+            for (; col < count.length && col - end <= 2; col++) {
+                if (count[col] < 2) continue;
+                end = col;
+                y0 = Math.min(y0, first[col]);
+                y1 = Math.max(y1, last[col]);
+                area += count[col];
+            }
+            int w = end - start + 1, h = y1 - y0 + 1;
+            if (start == 0 || end == count.length - 1 || w < gap * .72f || w > gap * 1.42f
+                    || h < gap * 2.5f || h > gap * 3.35f || area < w * h * .30f) continue;
+            int x0 = left + start, x1 = left + end;
+            float center = (x0 + x1) * .5f;
+            var phase = PrintedRestFrameEvidence.restFrame(staff, center);
+            var a = PrintedDirectionStaff.printedRules(prepared, width, height, center, y0 + gap * 3.85f, gap);
+            var b = PrintedDirectionStaff.printedRules(original, width, height, center, y0 + gap * 3.85f, gap);
+            if (a == null || b == null || Math.abs(a[0] - phase[0]) > gap * 1.15f
+                    || Math.abs(a[0] - b[0]) > gap * .16f || Math.abs(a[1] - b[1]) > gap * .10f
+                    || !ruleCrossingQuarter(prepared, width, x0, x1, y0, y1, a)
+                    || !ruleCrossingQuarter(original, width, x0, x1, y0, y1, b)) continue;
+            float position = (center - bar.left() * width) / barWidth;
+            if (rests.size() == 2 || !rests.isEmpty()
+                    && position - rests.get(0).positionInMeasure() < gap * 2.5f / barWidth) return List.of();
+            rests.add(new ScoreRestEvent(measure, position, (y0 + y1) * .5f / height,
+                    h / (float) height, staff.index(), staff.count(), 1));
+        }
+        return rests;
+    }
+
+    /** The complete zigzag opens twice and finishes with a narrow hook on the left. */
+    private static boolean ruleCrossingQuarter(byte[] image, int width, int left, int right,
+            int first, int last, float[] phase) {
+        float gap = phase[1], top = phase[0] - 4 * gap;
+        int h = last - first + 1;
+        if (first < top - .18f * gap || first > top + .60f * gap
+                || last < phase[0] - 1.35f * gap || last > phase[0] - .55f * gap) return false;
+        int edge = Math.round(gap * .22f);
+        int l = left - edge, r = right + edge;
+        if (l - edge * 3 < 0 || r + edge * 3 >= width) return false;
+        int[] count = new int[5], widest = new int[5];
+        double[] centers = new double[5];
+        double upperShoulder = Double.NEGATIVE_INFINITY;
+        double lowerShoulder = 0;
+        int shoulderRows = 0;
+        for (int y = first; y <= last; y++) {
+            float rule = top + Math.round((y - top) / gap) * gap;
+            if (Math.abs(y - rule) < gap * .16f) continue;
+            double fraction = (y - first) / (double) h;
+            int band = fraction < .17 ? 0 : fraction < .39 ? 1 : fraction < .59 ? 2 : fraction < .82 ? 3 : 4;
+            if (fraction >= .94) continue;
+            int row = y * width;
+            int flank = 0;
+            for (int i = 0; i < edge; i++)
+                flank += (image[row + l - edge * 2 - i] & 255) + (image[row + r + edge * 2 + i] & 255);
+            int limit = Math.min(177, flank / (2 * edge) - 32);
+            int sum = 0, ink = 0;
+            for (int x = l; x <= r; x++)
+                if ((image[row + x] & 255) < limit) {
+                    ink++;
+                    sum += x - l;
+                }
+            if (ink < 3) continue;
+            widest[band] = Math.max(widest[band], ink);
+            double center = (double) sum / ink;
+            centers[band] += center;
+            if (band == 1 && ink >= gap * .60f) upperShoulder = Math.max(upperShoulder, center);
+            if (band == 3 && ink >= gap * .84f) {
+                lowerShoulder += center;
+                shoulderRows++;
+            }
+            count[band]++;
+        }
+        for (int band = 0; band < count.length; band++) {
+            if (count[band] < 2) return false;
+            centers[band] /= count[band];
+        }
+        return shoulderRows >= 2 && widest[0] <= gap * .69f && widest[1] >= gap * .63f
+                && widest[1] > widest[0] + gap * .12f && widest[2] <= gap * .67f
+                && widest[3] >= gap * .86f && widest[4] <= gap * .69f
+                && upperShoulder > centers[2] + gap * .08f && lowerShoulder / shoulderRows > centers[4] + gap * .17f;
+    }
+
+
     record RaisedClosingQuarter(ScoreNoteEvent attack, ScoreRestEvent rest) {}
 
     /** A displaced upper-voice rest can start entirely above its staff. */
@@ -1156,6 +1327,93 @@ final class SixteenthRestDetector {
     }
 
     /** Recover the terminal sitting rest when the printed middle rule has drifted off the track. */
+    /** The half rest sits on the bottom rule below a separately occupied upper voice. */
+    static List<ScoreRestEvent> recoverParallelLowerHalfRests(
+            List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            List<Staff> staffs, byte[] gray, byte[] raw, int width, int height) {
+        if (gray == null || raw == null || gray == raw || gray.length != raw.length
+                || gray.length != (long) width * height) return existing;
+        List<ScoreRestEvent> result = new ArrayList<>(existing);
+        for (var first : notes) {
+            if (first.measureIndex() < 0 || first.measureIndex() + 1 != bars.size()
+                    || first.staffCount() != 2 || first.staffIndex() != 1
+                    || first.positionInMeasure() > .26f || first.staffStep() < 7
+                    || first.stemDirection() != 1 || first.beamCount() != 0
+                    || first.unbeamedDurationBeats() != 1) continue;
+            if (result.stream().anyMatch(r -> r.measureIndex() == first.measureIndex()
+                    && r.staffCount() == 2 && r.staffIndex() == 1)) continue;
+            var bar = bars.get(first.measureIndex());
+            float x = (bar.left() + first.positionInMeasure() * (bar.right() - bar.left())) * width;
+            for (var staff : staffs) {
+                if (staff.count() != 2 || staff.index() != 1
+                        || staff.top() < bar.top() * height - staff.gap()
+                        || staff.bottom() > bar.bottom() * height + staff.gap()
+                        || staff.gap() < 8 || staff.gap() > 48) continue;
+                float[] hint = PrintedRestFrameEvidence.restFrame(staff, x);
+                var a = PrintedDirectionStaff.printedRules(gray, width, height, x, hint[0], hint[1]);
+                var b = PrintedDirectionStaff.printedRules(raw, width, height, x, hint[0], hint[1]);
+                if (a == null || b == null || Math.abs(a[0] - b[0]) > a[1] * .11f
+                        || Math.abs(a[1] - b[1]) > a[1] * .10f) continue;
+                int left = Math.round(x - a[1] * .78f), right = Math.round(x + a[1] * 1.08f);
+                if (left < 0 || right >= width || left < bar.left() * width) continue;
+                int top = Math.round(a[0] - a[1] * .48f);
+                int end = Math.round(a[0] - a[1] * .24f);
+                if (top < 0 || end >= height) continue;
+                while (left <= right && !lowerHalfColumn(gray, width, left, top, end)) left++;
+                while (right >= left && !lowerHalfColumn(gray, width, right, top, end)) right--;
+                if (right < left) continue;
+                int[] body = parallelBottomRectangle(gray, width, height, left, right, a[0], a[1]);
+                int[] source = parallelBottomRectangle(raw, width, height, left, right, b[0], b[1]);
+                if (body == null || source == null || Math.abs(body[0] - source[0]) > a[1] * .15f)
+                    continue;
+                float position = ((left + right) * .5f / width - bar.left()) / (bar.right() - bar.left());
+                var rest = new ScoreRestEvent(first.measureIndex(), position,
+                        (source[0] + source[1]) * .5f / height,
+                        (source[1] - source[0] + 1f) / height, 1, 2, 2);
+                if (!Double.isFinite(RestFermataClock.parallelLowerHalfOnset(rest, notes, 4))) continue;
+                result.add(rest);
+                break;
+            }
+        }
+        return result.size() == existing.size() ? existing : List.copyOf(result);
+    }
+
+    private static int[] parallelBottomRectangle(
+            byte[] gray, int width, int height, int left, int right, float rule, float gap) {
+        int across = right - left + 1, bottom = Math.round(rule);
+        int flank = Math.max(3, Math.round(gap * .22f));
+        int depth = Math.round(gap * .65f);
+        if (across < gap * .8f || across > gap * 1.55f
+                || left - flank < 0 || right + flank >= width
+                || bottom - depth - 2 < 0 || bottom + flank >= height) return null;
+        int first = bottom - 1;
+        while (bottom - first <= depth
+                && lowerHalfRow(gray, width, left, right, first) >= across * .84f) first--;
+        first++;
+        if (bottom - first < gap * .28f || bottom - first >= depth
+                || lowerHalfRow(gray, width, left, right, first - 2) > across * .14f
+                || lowerHalfRow(gray, width, left, right, bottom + flank) > across * .16f)
+            return null;
+        for (int y = first + 1; y < bottom - 2; y++)
+            if (lowerHalfRow(gray, width, left - flank, left - 1, y) > 1
+                    || lowerHalfRow(gray, width, right + 1, right + flank, y) > 1) return null;
+        return new int[] {first, bottom - 1};
+    }
+
+    private static int lowerHalfRow(byte[] gray, int width, int left, int right, int y) {
+        int ink = 0;
+        for (int x = left; x <= right; x++)
+            if ((gray[y * width + x] & 255) < 170) ink++;
+        return ink;
+    }
+
+    private static boolean lowerHalfColumn(byte[] gray, int width, int x, int top, int last) {
+        int ink = 0;
+        for (int y = top; y <= last; y++)
+            if ((gray[y * width + x] & 255) < 165) ink++;
+        return ink >= Math.max(2, (last - top + 1) * .6f);
+    }
+
     static List<ScoreRestEvent> recoverClosingHalfRests(List<ScoreRestEvent> existing,
             List<ScoreNoteEvent> notes, List<MeasureRegion> bars, List<Staff> staffs,
             byte[] labels, byte[] gray, byte[] source, int width, int height) {

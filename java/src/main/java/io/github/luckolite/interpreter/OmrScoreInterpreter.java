@@ -4433,6 +4433,8 @@ final class OmrScoreInterpreter {
                 labels, gray, annotationGray, width, height);
         rests = BeamedHeadQuarterRests.removeBeamedShaftAliases(rests, result, measures,
                 gray, annotationGray, width, height);
+        rests = SixteenthRestDetector.recoverClosingQuarterRestPair(rests, result, measures, restStaffs,
+                labels, gray, annotationGray, width, height);
         var raisedClosingQuarters = SixteenthRestDetector.recoverRaisedClosingQuarterRests(
                 rests, result, measures, restStaffs, labels, gray, annotationGray, width, height);
         List<ScoreNoteEvent> withRests = new ArrayList<>();
@@ -5122,6 +5124,8 @@ final class OmrScoreInterpreter {
         voicedNotes = ShortSixteenthMeasure.trimOvercountedUpperQuartets(
                 voicedNotes, rests, measures, gray, annotationGray, width, height);
         voicedNotes = WrittenPlacementResolution.retainSupportedOpticalGrace(voicedNotes);
+        rests = SixteenthRestDetector.recoverParallelLowerHalfRests(rests, voicedNotes, measures, restStaffs,
+                gray, annotationGray, width, height);
         var capturedAnalysis =
                 new Analysis(
                         voicedNotes,

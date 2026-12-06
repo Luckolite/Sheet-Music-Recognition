@@ -203,7 +203,7 @@ def _retain_printed_beam_voices(beams, groups, bar_starts, bar_ends):
                or n.get('retainedVisualSize') == 'CUE'
                or n.get('tie_start') or n.get('tie_stop') for n in states):
             continue
-        for (attack, release, _), chord in run:
+        for (attack, release, *_), chord in run:
             for note in chord:
                 probe = ET.Element('note')
                 note_type(probe, release - attack, note)
@@ -1586,6 +1586,82 @@ def _terminal_opposed_quarter_voices(page, source_notes, written_clocks):
     return voices if set(voices.values()) == {-1, 1} and max(positions) - min(positions) <= .04 else {}
 
 
+def _parallel_lower_rest_owners(page, source_notes, written_clocks):
+    # Keep the bass staff and recover the printed second voice from its closed clock.
+    rests_by_bar = defaultdict(list)
+    for rest in page['score'].get('rests', []):
+        if rest.get('staffIndex') == 1 and rest.get('staffCount') == 2:
+            rests_by_bar[rest.get('measureIndex')].append(rest)
+    if not rests_by_bar or len(page['events']) != len(source_notes):
+        return set()
+    bar_starts = list(accumulate(page['measureBeats'], initial=0))
+    lanes = defaultdict(list)
+    for index, event in enumerate(page['events']):
+        owner = event.get('sourceNoteIndex', index)
+        if type(owner) is not int or not 0 <= owner < len(source_notes):
+            return set()
+        note = source_notes[owner]
+        if note.get('staffIndex') == 1 and note.get('staffCount') == 2:
+            lanes[note.get('measureIndex')].append((index, owner, note, event))
+    owners = set()
+    for bar, rests in rests_by_bar.items():
+        if (type(bar) is not int or not 0 <= bar < len(page['measureBeats'])
+                or page['measureBeats'][bar] != 4 or len(rests) != 1):
+            continue
+        rest = rests[0]
+        if (rest_kind(rest) != 'LITERAL' or rest.get('durationBeats') != 2
+                or not all(isinstance(rest.get(k), (int, float)) and math.isfinite(rest[k])
+                           for k in ('pageHeight', 'pageY', 'positionInMeasure'))
+                or rest['pageHeight'] <= 0):
+            continue
+        entries = lanes[bar]
+        if len(entries) != len({owner for _, owner, _, _ in entries}):
+            continue
+        quarters, halves = [], []
+        for index, _, note, event in entries:
+            if (event.get('staffIndex') != 1 or event.get('staffCount') != 2
+                    or event.get('measureIndex') != bar or event.get('durationFallback')
+                    or note.get('kind', 'PITCHED') != 'PITCHED' or note.get('beamCount', 0) != 0
+                    or note.get('augmentationDots', 0) != 0 or note.get('tupletDivisor', 1) != 1
+                    or note.get('articulations', 0) & (1 << 15)
+                    or not all(isinstance(note.get(k), (int, float)) and math.isfinite(note[k])
+                               for k in ('pageY', 'positionInMeasure', 'staffStep'))
+                    or any(note.get(k) for k in ('leadingRestBeats', 'followingRestBeats', 'crossStaffBeam'))):
+                break
+            duration = note.get('unbeamedDurationBeats')
+            if duration == 1 and note.get('staffStep', -1) >= 7:
+                quarters.append((index, note))
+            elif duration == 2:
+                halves.append((index, note))
+            else:
+                break
+        else:
+            low = [(i, note) for i, note in halves if note.get('staffStep', 1) <= 0]
+            if len(quarters) != 2 or not 3 <= len(halves) <= 6 or len(low) != 1:
+                continue
+            quarters.sort(key=lambda pair: pair[1]['positionInMeasure'])
+            (first_i, first), (second_i, second) = quarters
+            (low_i, lower), = low
+            x1, x2, x3 = (note['positionInMeasure'] for note in (first, second, lower))
+            rest_y = rest['pageY']
+            start = ticks(bar_starts[bar])
+            if (first.get('stemDirection') != 1 or second.get('stemDirection', 0) < 0
+                    or abs(x1 - rest['positionInMeasure']) > .08 or x2 - x1 < .10 or x3 - x2 < .08
+                    or max(first['pageY'], second['pageY']) >= rest_y or not lower['pageY'] > rest_y
+                    or written_clocks[first_i] != (start, DIVISIONS, False)
+                    or written_clocks[second_i] != (start + DIVISIONS, DIVISIONS, False)):
+                continue
+            if all(
+                abs(note['positionInMeasure'] - x3) <= .018
+                and (i == low_i or (note['staffStep'] >= lower['staffStep'] + 4
+                    and note['pageY'] < rest_y - rest['pageHeight'] * .5))
+                and written_clocks[i] == (start + 2 * DIVISIONS, 2 * DIVISIONS, False)
+                for i, note in halves
+            ):
+                owners.add(low_i)
+    return owners
+
+
 def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
     """Write uncompressed .musicxml; each decoded staff becomes a concert-pitch part.
 
@@ -1817,6 +1893,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
         compound_open.update(independent_open)
         compound_open.update(opening_open)
         cadence_voices = _terminal_opposed_quarter_voices(page, source_notes, written_clocks)
+        parallel_lower_rest = _parallel_lower_rest_owners(page, source_notes, written_clocks)
         for note_index, (n, clock) in enumerate(zip(page['events'], written_clocks, strict=True)):
             if event_kind(n) == 'PITCHED' and (not isinstance(n['midi'], int) or not 0 <= n['midi'] <= 127):
                 raise ValueError('MusicXML note pitch must be a MIDI integer in 0..127')
@@ -1831,6 +1908,7 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
             events.append(dict(n, start=offset+start, end=offset+(start if is_grace else min(local_start,start+duration)), tie_stop=False, tie_start=False,
                                sourceIdentity=len(events), retainedClef=clef_export.retained(page, note_index),
                                retainedCadenceVoice=cadence_voices.get(note_index, 0),
+                               parallelLowerRest=note_index in parallel_lower_rest,
                                retainedArticulations=articulation_export.retained(page, note_index),
                                retainedBow=bow_export.retained(page, note_index),
                                retainedFingering=printed_fingerings.get(note_index),
@@ -2369,9 +2447,10 @@ def write_musicxml(document, path, *, meter=(4, 4), key_fifths=0, bpm=None):
         for n in notes:
             if not n.get('grace', False):
                 octave = 0 if event_kind(n) == 'UNPITCHED' else n.get('octaveShift', 0)
-                groups[n['start'], n['end'], octave, n['retainedCadenceVoice']].append(n)
+                groups[n['start'], n['end'], octave, n['retainedCadenceVoice'],
+                       n['parallelLowerRest']].append(n)
         voice_ends = []
-        for (start, end, _, _), chord in sorted(groups.items()):
+        for (start, end, *_), chord in sorted(groups.items()):
             voice = next((i for i, at in enumerate(voice_ends) if at <= start), len(voice_ends))
             if voice == len(voice_ends):
                 voice_ends.append(end)
