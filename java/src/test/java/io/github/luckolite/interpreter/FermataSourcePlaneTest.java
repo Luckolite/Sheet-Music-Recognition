@@ -48,7 +48,7 @@ public class FermataSourcePlaneTest {
 
         assertEquals(1, source.expressiveEvents().size());
         assertEquals(inverted ? "fermata inverted" : "fermata",
-                source.expressiveEvents().getFirst().qualifierText());
+                source.expressiveEvents().get(0).qualifierText());
         assertTrue(preparedOnlyMark.expressiveEvents().isEmpty());
         assertEquals(source.expressiveEvents(), preparedFallback.expressiveEvents());
     }

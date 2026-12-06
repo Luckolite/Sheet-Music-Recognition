@@ -184,6 +184,7 @@ public class ScoreNoteEventKindTest {
                         "withBeamAndStem",
                         "withBeamDotsAndStem",
                         "withCrossedBassDyad",
+                        "withCrossedBassQuarter",
                         "withCrossedUpperDyad",
                         "withTupletRatio",
                         "withBoundaryTies",
@@ -194,6 +195,7 @@ public class ScoreNoteEventKindTest {
                         "withFollowingRest",
                         "withCrossStaffBeam",
                         "withoutCrossStaffBeam",
+                        "withoutIncomingTie",
                         "withClef",
                         "withArticulations",
                         "withKind",
@@ -235,6 +237,7 @@ public class ScoreNoteEventKindTest {
     }
 
     private static void assertRhythmCopies(ScoreNoteEvent source) throws Exception {
+        assertCopy(source, source.withoutIncomingTie(), Map.of("tiedFromPrevious", false));
         assertCopy(source, source.withBeamAndStem(3, 1, .75f),
                 Map.of("beamCount", 3, "stemDirection", 1, "unbeamedDurationBeats", .75f));
         assertCopy(source, source.withBeamDotsAndStem(3, 1, 1),
@@ -345,6 +348,13 @@ public class ScoreNoteEventKindTest {
     }
 
     private static void assertCrossedBassCopy(ScoreNoteEvent source) throws Exception {
+        assertCopy(source, source.withCrossedBassQuarter(), Map.of(
+                "staffStep", source.clefBottomDiatonic() + source.staffStep() - ScoreNoteEvent.CLEF_BASS,
+                "staffIndex", 1,
+                "followingRestBeats", 2f,
+                "clefBottomDiatonic", ScoreNoteEvent.CLEF_BASS,
+                "crossStaffBeam", false,
+                "stemDirection", -1));
         var bass = unpitched().withClef(ScoreNoteEvent.CLEF_BASS).withTupletRatio(3, 2);
         assertCopy(
                 source,

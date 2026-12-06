@@ -1766,6 +1766,39 @@
     }
   },
   "files": {
+    "CrossStaffBassAccompaniment.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffBassAccompaniment.java",
+      "source_sha256": "2b8f9967f746ffbc59e66e32d2234842ef478fd17dee9675fab1594c3d21de3a",
+      "source_normalized_sha256": "2b8f9967f746ffbc59e66e32d2234842ef478fd17dee9675fab1594c3d21de3a",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffBassAccompaniment.java",
+      "standalone_sha256": "327dd3f92438b8e44e13350d91d86f0c67108b91d26d2999800f14c8a13f71f0",
+      "standalone_normalized_sha256": "327dd3f92438b8e44e13350d91d86f0c67108b91d26d2999800f14c8a13f71f0",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "74e128c9b62dd74e7ce784fc5cb910108834a6a5",
+      "review_note": "Exact shared Java source after package namespace normalization."
+    },
+    "OpposedChordSlurs.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpposedChordSlurs.java",
+      "source_sha256": "e42d55754afeb72ebe4e653a6665c2429b293e68e89da02368a9b8545bb7c1e9",
+      "source_normalized_sha256": "e42d55754afeb72ebe4e653a6665c2429b293e68e89da02368a9b8545bb7c1e9",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpposedChordSlurs.java",
+      "standalone_sha256": "08097a51d5c759d7631df11cb6e2614bd8f857f95a3b65eac9af511696e3ed84",
+      "standalone_normalized_sha256": "08097a51d5c759d7631df11cb6e2614bd8f857f95a3b65eac9af511696e3ed84",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "74e128c9b62dd74e7ce784fc5cb910108834a6a5",
+      "review_note": "Exact shared Java source after package namespace normalization."
+    },
+    "PairedBeamQuartetSlurs.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/PairedBeamQuartetSlurs.java",
+      "source_sha256": "e073397812ada2a7c9eee460d3d343534661ff59c966798df0573af387e02a11",
+      "source_normalized_sha256": "e073397812ada2a7c9eee460d3d343534661ff59c966798df0573af387e02a11",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PairedBeamQuartetSlurs.java",
+      "standalone_sha256": "d9f714115bea4c34045131faa1a725718f5dc850fdb6b56bb87c606c0e0885ec",
+      "standalone_normalized_sha256": "d9f714115bea4c34045131faa1a725718f5dc850fdb6b56bb87c606c0e0885ec",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "74e128c9b62dd74e7ce784fc5cb910108834a6a5",
+      "review_note": "Exact shared Java source after package namespace normalization."
+    },
     "CameraPaperBoundary.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CameraPaperBoundary.java",
       "source_sha256": "252178d011bdfba78b2b57d82e27a77f732f51b9387c94d9363d20d1750fee8c",
@@ -1811,6 +1844,17 @@
       },
       "standalone_sha256": "1f820fe3f7358d8c09311fecd86cf2744489e4b806d36851fa75be9e89bae5b6",
       "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+    },
+    "WrappedTripletDotInk.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedTripletDotInk.java",
+      "source_sha256": "4b5c69493367b13435a5e09abd6b1542aab935e8346d6940cd4ead79e676664f",
+      "source_normalized_sha256": "4b5c69493367b13435a5e09abd6b1542aab935e8346d6940cd4ead79e676664f",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrappedTripletDotInk.java",
+      "standalone_sha256": "1a2455d623914444ff475a1478f6895139a2cc8f1ed948db0b5535993b120eab",
+      "standalone_normalized_sha256": "1a2455d623914444ff475a1478f6895139a2cc8f1ed948db0b5535993b120eab",
+      "license": "Apache-2.0",
+      "review_note": "Exact shared Java source after package namespace normalization.",
+      "reviewed_app_commit": "e1078b8b10ad73a7b37e95bd22e34510dd1491b6"
     },
     "WrappedEighthTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrappedEighthTriplets.java",

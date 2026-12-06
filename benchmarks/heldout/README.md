@@ -7,16 +7,16 @@ faint ledger lines, and two-staff piano chords.
 
 ## Latest verified results
 
-December 5, 2026, standalone source `5b939646868cf94e62396c8139a077ba07acf82f`. **4/4 exports, 49/49 exact notes.**
+December 6, 2026, standalone source `c382daa1f14b0f144d9d670b834fcea0a4eedac0`. **4/4 exports, 49/49 exact notes.**
 
 | Page | Coverage | Reference | Predicted | Exact | Missed | Extra | Exact F1 | Pitch F1 | Rhythm F1 | Recognition | Through export |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Accidentals on a tilted page | Angled staff and accidentals | 10 | 10 | 10 | 0 | 0 | 100.0% | 100.0% | 100.0% | 8.4 s | 8.4 s |
-| Clean melody with mixed rhythms | Single line with mixed rhythms | 11 | 11 | 11 | 0 | 0 | 100.0% | 100.0% | 100.0% | 6.8 s | 6.8 s |
-| Faint ledger lines | Weak ledger-line ink | 10 | 10 | 10 | 0 | 0 | 100.0% | 100.0% | 100.0% | 7.5 s | 7.9 s |
-| Two-staff piano chords | Two staves and chords | 18 | 18 | 18 | 0 | 0 | 100.0% | 100.0% | 100.0% | 15.2 s | 15.2 s |
+| Accidentals on a tilted page | Angled staff and accidentals | 10 | 10 | 10 | 0 | 0 | 100% | 100% | 100% | 11s | 12s |
+| Clean melody with mixed rhythms | Single line with mixed rhythms | 11 | 11 | 11 | 0 | 0 | 100% | 100% | 100% | 9s | 9s |
+| Faint ledger lines | Weak ledger-line ink | 10 | 10 | 10 | 0 | 0 | 100% | 100% | 100% | 13s | 13s |
+| Two-staff piano chords | Two staves and chords | 18 | 18 | 18 | 0 | 0 | 100% | 100% | 100% | 24s | 24s |
 
-Suite exact-note F1 was 100.0%, pitch F1 was 100.0%, and rhythm F1 was 100.0%. Median recognition took 7.9 s and median through-export took 8.1 s. The [run report](../corpus/BASELINE.md#timing-and-runtime) gives the timing method and exact runtime.
+Suite exact-note F1 was 100%, pitch F1 was 100%, and rhythm F1 was 100%. Median recognition took 12s and median through-export took 13s. The [run report](../corpus/BASELINE.md#timing-and-runtime) gives the timing method and exact runtime.
 
 An exact match has the right pitch, start time, and duration in the same part,
 staff, and measure. A note read at the wrong pitch can count as both one

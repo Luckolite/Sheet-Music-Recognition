@@ -68,10 +68,11 @@ public class FadedFlatRecoveryTest {
                 make("Component", 65, 3, 10, 43, 51, 7f, 47f), (byte) 3);
         Object head = make("Component", 120, 60, 75, 42, 52, 68f, 47f);
         var filter = OmrScoreInterpreter.class.getDeclaredMethod("rawFlatCandidates",
-                byte[].class, int.class, int.class, List.class, head.getClass(), float.class);
+                byte[].class, byte[].class, byte[].class, int.class, int.class,
+                List.class, head.getClass(), List.class, float.class);
         filter.setAccessible(true);
-        assertEquals(List.of(first, second), filter.invoke(null, labels, W, H,
-                List.of(distant, first, sharp, second), head, 16f));
+        assertEquals(List.of(first, second), filter.invoke(null, labels, gray, gray, W, H,
+                List.of(distant, first, sharp, second), head, List.of(head), 16f));
     }
 
     @Test
