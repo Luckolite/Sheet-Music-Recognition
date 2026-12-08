@@ -5215,6 +5215,12 @@ final class OmrScoreInterpreter {
                     || n.boundaryTies() != 0
                     || n.articulations() != 0
                     || n.crossStaffBeam()) continue;
+            if (sharedOpeningFlagAndDoubleBeam(n, printed, joined, gray, voiceSource, width, height)) {
+                voicedNotes.set(i, n.withBeamDotsAndStem(2, 0, -1, 0));
+                voicedNotes.add(n.withBeamDotsAndStem(0, 0, 1, .5f));
+                clockFinalHeads.add(printed.head);
+                continue;
+            }
             var h = printed.head;
             float gap = printed.staffGap;
             int[] up = directionalVoiceShaft(gray, width, height, h, gap, -1);
@@ -5962,6 +5968,89 @@ final class OmrScoreInterpreter {
         var head = printed.head;
         var frame = staffForHead(labels, gray, width, height, staffs, head);
         return pairedSharedFlagAndDoubleBeam(labels, gray, raw, width, height, head, printed.staffGap, frame);
+    }
+
+    /** Preserve an opening unison when an upflag and a down-beamed voice share one head. */
+    private static boolean sharedOpeningFlagAndDoubleBeam(ScoreNoteEvent note, DetectedNote printed,
+            List<DetectedNote> notes, byte[] gray, byte[] raw, int width, int height) {
+        if (!sameRaster(gray, raw) || gray == raw || note.staffCount() != 2 || note.staffIndex() != 0
+                || note.positionInMeasure() > .19f || note.staffStep() < -4 || note.staffStep() > 2
+                || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.beamCount() > 2
+                || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0) return false;
+        var head = printed.head;
+        float gap = printed.staffGap;
+        if (gap < 13 || gap > 24
+                || !FilledSparseBeamHead.completeInterior(gray, width, height, head.centerX, head.centerY, gap)
+                || !FilledSparseBeamHead.completeInterior(raw, width, height, head.centerX, head.centerY, gap))
+            return false;
+        var up = directionalVoiceShaft(gray, width, height, head, gap, -1);
+        var down = directionalVoiceShaft(gray, width, height, head, gap, 1);
+        var rawUp = directionalVoiceShaft(raw, width, height, head, gap, -1);
+        var rawDown = directionalVoiceShaft(raw, width, height, head, gap, 1);
+        if (!pairedOpeningVoiceShaft(up, rawUp, gap) || !pairedOpeningVoiceShaft(down, rawDown, gap)
+                || up[0] - down[0] < gap * .78f || rawUp[0] - rawDown[0] < gap * .73f
+                || head.centerY - rawUp[1] < gap * 3.3f || head.centerY - rawUp[1] > gap * 4.8f
+                || rawDown[1] - head.centerY < gap * 3.1f || rawDown[1] - head.centerY > gap * 5f
+                || anotherHeadOwnsVoiceShaft(notes, printed, gap, rawUp, false)
+                || anotherHeadOwnsVoiceShaft(notes, printed, gap, rawDown, true)
+                || !sharedOpeningUpFlag(gray, width, height, head, up, gap)
+                || !sharedOpeningUpFlag(raw, width, height, head, rawUp, gap)) return false;
+
+        DetectedNote peer = null;
+        for (var other : notes) {
+            if (other == printed || other.event.measureIndex() != note.measureIndex()
+                    || other.event.staffIndex() != note.staffIndex()) continue;
+            float dx = other.head.centerX - head.centerX;
+            if (dx <= .3f * gap) return false;
+            if (dx < .95f * gap || dx > 2.4f * gap
+                    || other.head.centerY < head.centerY + .27f * gap
+                    || other.head.centerY > head.centerY + 1.2f * gap
+                    || other.event.kind() != ScoreNoteEvent.Kind.PITCHED) continue;
+            if (peer == null || other.head.centerX < peer.head.centerX) peer = other;
+        }
+        if (peer == null) return false;
+        var peerDown = directionalVoiceShaft(gray, width, height, peer.head, gap, 1);
+        var rawPeerDown = directionalVoiceShaft(raw, width, height, peer.head, gap, 1);
+        if (peerDown == null && rawPeerDown != null)
+            peerDown = fadedOpeningPeerShaft(gray, width, height, peer.head, rawPeerDown, gap);
+        return pairedOpeningVoiceShaft(peerDown, rawPeerDown, gap)
+                && WrappedEighthTriplets.matchesBeamRails(gray, width, height,
+                        openingDownShaft(head, down), openingDownShaft(peer.head, peerDown), gap, 2)
+                && WrappedEighthTriplets.matchesBeamRails(raw, width, height,
+                        openingDownShaft(head, rawDown), openingDownShaft(peer.head, rawPeerDown), gap, 2);
+    }
+
+    private static int[] fadedOpeningPeerShaft(
+            byte[] gray, int width, int height, Component head, int[] raw, float gap) {
+        // The prepared shaft can fade just before reaching the beam. Corroborate the upper
+        // shaft independently and use the raw endpoint only for the subsequent prepared rail test.
+        var stems = ClosedOctaveTripletBars.contrastShaft(gray, width, height, head.centerX,
+                head.centerY, gap, new PrintedBeamShafts.Budget(65_000));
+        if (stems.size() != 1) return null;
+        var stem = stems.get(0);
+        int x = (stem.left() + stem.right()) / 2;
+        return stem.direction() == 1 && Math.abs(x - raw[0]) <= .15f * gap
+                && stem.endY() - head.centerY >= 2.35f * gap
+                && raw[1] - stem.endY() >= 0 && raw[1] - stem.endY() <= .86f * gap
+                ? new int[] {x, raw[1], 1} : null;
+    }
+
+    private static boolean pairedOpeningVoiceShaft(int[] prepared, int[] raw, float gap) {
+        return prepared != null && raw != null && Math.abs(prepared[0] - raw[0]) <= .17f * gap
+                && Math.abs(prepared[1] - raw[1]) <= .59f * gap;
+    }
+
+    private static boolean sharedOpeningUpFlag(
+            byte[] ink, int width, int height, Component head, int[] stem, float gap) {
+        // A nearby staff rule can lengthen the measured tip by a small fraction of the gap.
+        int y = Math.round(head.centerY);
+        return printedUpFlag(ink, width, height, new PairedTremoloInk.Stem(stem[0], y, stem[1]), gap)
+                || printedUpFlag(ink, width, height,
+                        new PairedTremoloInk.Stem(stem[0], y, stem[1] + Math.round(.23f * gap)), gap);
+    }
+
+    private static PrintedBeamShafts.Shaft openingDownShaft(Component head, int[] stem) {
+        return new PrintedBeamShafts.Shaft(stem[0], stem[0], Math.round(head.centerY), stem[1], 1, List.of());
     }
 
     /** An opposing stem extending into the next staff is not evidence of lower-staff ownership. */
@@ -13597,6 +13686,7 @@ final class OmrScoreInterpreter {
             MeasureRegion measure = measures.get(measureIndex);
             Map<Integer, Integer> votes = new HashMap<>();
             var inlineSharpVotes = new ArrayList<InlineSharpVote>(2);
+            var unprovedSharpAliases = new IdentityHashMap<InlineSharpVote, Component>();
             var completeInlineSharpOwners = new ArrayList<InlineSharpVote>(3);
             boolean fullOpeningSharps = false;
             int emptyWideMeterCopies = 0;
@@ -13706,6 +13796,7 @@ final class OmrScoreInterpreter {
                                 ? printedHeaderSymbols(gray, width, height, left, right, staff)
                                 : List.<SignatureGlyph>of();
                 float firstHead = Float.MAX_VALUE;
+                Component possibleSharpAlias = null;
                 for (Component head : heads) {
                     if (head.centerX < left - staff.gap * .2f || head.centerX > right) continue;
                     // Ledger notes from the neighboring system cannot truncate this header.
@@ -13714,7 +13805,11 @@ final class OmrScoreInterpreter {
                                     || head.centerY > measure.bottom() * height)) continue;
                     if (headerSharpOwnsFragment(rawHeader, head, clef, staff)) continue;
                     Staff owner = nearestHeadStaff(staffs, head.centerY);
-                    if (owner == staff) firstHead = Math.min(firstHead, head.minX);
+                    if (owner != staff) continue;
+                    if (inlineSharpAliases != null && !firstInRow && clef == null && possibleSharpAlias == null
+                            && possibleInlineSharpAlias(labels, width, staff, boundary, head)) {
+                        possibleSharpAlias = head;
+                    } else firstHead = Math.min(firstHead, head.minX);
                 }
                 if (Float.isFinite(firstHead))
                     right = Math.min(right, firstHead - staff.gap * .28f);
@@ -14176,8 +14271,12 @@ final class OmrScoreInterpreter {
                         repeatedSharps.add(new RepeatedSharp(measureIndex, staff, x));
                 }
                 if (!firstInRow && clef == null && staff.count == 2 && !cancelledSignature
-                        && fifths >= 3 && fifths == run.size() && sharps == fifths)
-                    inlineSharpVotes.add(new InlineSharpVote(staff, boundary, firstHead, run, recognized));
+                        && fifths >= 3 && fifths == run.size() && sharps == fifths) {
+                    var vote = new InlineSharpVote(staff, boundary, firstHead, run, recognized);
+                    inlineSharpVotes.add(vote);
+                    if (possibleSharpAlias != null) unprovedSharpAliases.put(vote, possibleSharpAlias);
+                }
+                if (possibleSharpAlias != null) continue;
                 if (headerAccidentals != null && !firstInRow && clef == null && doubleBar
                         && !cancelledSignature && fifths >= 3 && fifths == run.size() && sharps == fifths
                         && run.get(0).x - boundary <= staff.gap * 1.35f
@@ -14216,10 +14315,20 @@ final class OmrScoreInterpreter {
                 votes.remove(2);
                 votes.put(4, 1);
             }
-            if (courtesy == null && votes.size() == 2 && inlineSharpVotes.size() == 2) {
-                int pairedFifths = pairedInlineSharpFifths(labels, gray, repeatedSharpSource,
-                        width, height, inlineSharpVotes, candidates, headerAccidentals);
-                if (pairedFifths > 0) votes.put(pairedFifths, 2);
+            if (courtesy == null && inlineSharpVotes.size() == 2
+                    && (votes.size() == 2 || unprovedSharpAliases.size() == 1)) {
+                var provisional = inlineSharpVotes.stream().filter(unprovedSharpAliases::containsKey)
+                        .findFirst().orElse(null);
+                var other = provisional == inlineSharpVotes.get(0) ? inlineSharpVotes.get(1) : inlineSharpVotes.get(0);
+                var alias = unprovedSharpAliases.get(provisional);
+                if (alias == null || aliasIsFirstInlineSharp(provisional, other, alias)) {
+                    int pairedFifths = pairedInlineSharpFifths(labels, gray, repeatedSharpSource,
+                            width, height, inlineSharpVotes, candidates, headerAccidentals);
+                    if (pairedFifths > 0) {
+                        votes.put(pairedFifths, 2);
+                        if (alias != null) inlineSharpAliases.add(alias);
+                    }
+                }
             }
             int bestFifths = 0, bestVotes = 0;
             for (Map.Entry<Integer, Integer> vote : votes.entrySet())
@@ -14491,6 +14600,27 @@ final class OmrScoreInterpreter {
         for (int i = 0; i < a.run.size(); i++)
             if (Math.abs(a.run.get(i).x - b.run.get(i).x) > gap * .24f) return false;
         return true;
+    }
+
+    private static boolean possibleInlineSharpAlias(byte[] labels, int width, Staff staff,
+            float boundary, Component head) {
+        if (staff.count != 2 || head.minX > boundary + staff.gap * .28f
+                || head.centerX < boundary - staff.gap * .18f
+                || head.centerX > boundary + staff.gap * .60f
+                || head.area != (head.maxX - head.minX + 1) * (head.maxY - head.minY + 1)) return false;
+        if (!inlineSharpContains(head, staff, head.centerX)) return false;
+        for (int y = head.minY; y <= head.maxY; y++)
+            for (int x = head.minX; x <= head.maxX; x++)
+                if (labels[y * width + x] == OmrMeasurePostProcessor.NOTEHEAD) return false;
+        return true;
+    }
+
+    private static boolean aliasIsFirstInlineSharp(InlineSharpVote partial, InlineSharpVote complete,
+            Component alias) {
+        if (partial.run.size() + 1 != complete.run.size()) return false;
+        float x = complete.run.get(0).x;
+        return Math.abs(x - alias.centerX) <= partial.staff.gap * .40f
+                && inlineSharpContains(alias, partial.staff, x);
     }
 
     /** The matching staff can prove a fragmented leading sharp, never a missing whole run. */
@@ -24104,8 +24234,9 @@ final class OmrScoreInterpreter {
             if (!Float.isFinite(a) || !Float.isFinite(b) || Math.abs(a - b) > gap * .12f)
                 return 0;
             float row = (a + b) * .5f;
-            // The occupied third rule can be measured at the dark edge of the filled head.
-            float maxSpacing = occupied ? 1.42f : thirdLedger && i == 2 ? 1.24f : 1.19f;
+            // A third-ledger chain can spread between its short rules. Keep the staff-to-first
+            // interval tighter and require paired wings and a long, independently owned shaft.
+            float maxSpacing = occupied ? 1.42f : thirdLedger && i > 0 ? 1.24f : 1.19f;
             if (previous - row < gap * .88f || previous - row > gap * maxSpacing) return 0;
             previous = row;
         }

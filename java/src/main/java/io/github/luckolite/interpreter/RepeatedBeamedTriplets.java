@@ -138,7 +138,8 @@ final class RepeatedBeamedTriplets {
         closed = restoreMixedBassTriplets(closed, inherited, labels, gray, raw, width, height);
         closed = restoreExchangedEighthTriplets(closed, inherited, gray, raw, width, height);
         closed = restoreClosedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
-        return restoreRestLedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
+        closed = restoreRestLedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
+        return restoreBassAnchoredTriplets(closed, labels, raw, width, height, inherited, gray);
     }
 
     /** A shared opening quarter rest leaves three independent triplets under three melody quarters. */
@@ -1304,6 +1305,12 @@ final class RepeatedBeamedTriplets {
     static ScorePageInterpretation restoreBassAnchoredTriplets(
             ScorePageInterpretation score, byte[] labels, byte[] raw, int width, int height,
             ScoreMeterChange inherited) {
+        return restoreBassAnchoredTriplets(score, labels, raw, width, height, inherited, null);
+    }
+
+    private static ScorePageInterpretation restoreBassAnchoredTriplets(
+            ScorePageInterpretation score, byte[] labels, byte[] raw, int width, int height,
+            ScoreMeterChange inherited, byte[] prepared) {
         if (raw == null || labels == null || width < 1 || height < 1
                 || raw.length != (long) width * height || labels.length != raw.length) return score;
         var notes = score.notes();
@@ -1326,14 +1333,14 @@ final class RepeatedBeamedTriplets {
             var indices = ordered.get(m);
             var region = measures.get(m);
             if (rests.get(m) || region.cadenceQuarterBeats() != 0 || m == 0 && score.openingPickup()
-                    || (indices.size() != 18 && indices.size() != 20)
+                    || (prepared == null ? indices.size() != 18 && indices.size() != 20 : indices.size() != 19)
                     || meter != null && meter.numerator() != meter.denominator())
                 continue;
             var moving = bassAnchoredOwners(notes, indices);
             if (moving.isEmpty() || !needsSingleBeamRecovery(beams, moving)) continue;
             if (staffs == null)
                 staffs = OmrScoreInterpreter.techniqueStaffs(labels, raw, width, height, measures);
-            float headY = notes.get(moving.get(0)).pageY() * height;
+            float headY = notes.get(moving.get(0).get(0)).pageY() * height;
             var staff = staffs.stream().filter(s -> s.index() == 0 && s.count() == 2)
                     .min(Comparator.comparingDouble(s -> Math.abs((s.top() + s.bottom()) * .5f - headY)));
             if (staff.isEmpty()) continue;
@@ -1342,36 +1349,77 @@ final class RepeatedBeamedTriplets {
             boolean proved = true;
             for (int group = 0; group < 4; group++) {
                 for (int j = 0; j < 3; j++) {
-                    var note = notes.get(moving.get(group * 3 + j));
-                    xs[j] = (region.left() + (region.right() - region.left())
-                            * note.positionInMeasure()) * width;
+                    var note = notes.get(moving.get(group * 3 + j).get(0));
+                    xs[j] = bassPageX(note, region, width);
                     ys[j] = note.pageY() * height;
                 }
-                if (!CompleteBeamGroupInk.provesClosedDownstemTriple(raw, width, height, xs, ys, gap)) {
+                var first = moving.get(0);
+                if (group == 0 && first.size() == 2) {
+                    var mate = notes.get(first.get(1));
+                    if (!closedOpeningDyad(raw, prepared, width, height, xs, ys,
+                            mate.pageY() * height, gap)) {
+                        proved = false;
+                        break;
+                    }
+                } else if (!CompleteBeamGroupInk.provesClosedDownstemTriple(raw, width, height, xs, ys, gap)
+                        || prepared != null && !CompleteBeamGroupInk.provesClosedDownstemTriple(
+                                prepared, width, height, xs, ys, gap)) {
                     proved = false;
                     break;
                 }
             }
             if (!proved) continue;
             var rail = List.of(1, 1);
-            var changed = ClosedArpeggioTriplets.replaceGroups(beams, moving,
+            var changed = ClosedArpeggioTriplets.replaceColumnGroups(beams, moving,
                     List.of(rail, rail, rail, rail), 4);
             if (changed == beams) continue;
             beams = changed;
             if (updated == null) updated = new ArrayList<>(notes);
-            for (int i : moving)
-                updated.set(i, notes.get(i).withStemDirection(-1).withTupletRatio(3, 2));
+            for (var column : moving)
+                for (int i : column) updated.set(i, notes.get(i).withStemDirection(-1).withTupletRatio(3, 2));
         }
         return updated == null ? score : score.withBeamSource(beams)
                 .withNotes(updated, IntStream.range(0, notes.size()).boxed().toList())
                 .withClockContextSource(score.clockContextSource());
     }
 
-    private static boolean needsSingleBeamRecovery(ScoreBeamSource beams, List<Integer> moving) {
-        var origins = moving.stream().map(beams.noteOrigins()::get).toList();
-        if (origins.stream().anyMatch(java.util.Optional::isEmpty)) return false;
-        var columns = origins.stream().map(origin -> new ScoreBeamSource.Column(List.of(origin.orElseThrow())))
-                .toList();
+    /** Simultaneous opposing notes can pull a decoded dyad column away from its source stem. */
+    private static boolean closedOpeningDyad(byte[] raw, byte[] prepared, int width, int height,
+            float[] xs, float[] ys, float secondY, float gap) {
+        float knownX = xs[0], knownY = ys[0];
+        int limit = Math.round(gap * 1.45f);
+        for (int shift = -limit; shift <= limit; shift++) {
+            float x = knownX + shift;
+            if (!sharedDownstem(raw, width, height, x, knownY, secondY, gap)
+                    || !sharedDownstem(prepared, width, height, x, knownY, secondY, gap)) continue;
+            xs[0] = x;
+            ys[0] = Math.max(knownY, secondY);
+            if (CompleteBeamGroupInk.provesClosedDownstemTriple(raw, width, height, xs, ys, gap)
+                    && CompleteBeamGroupInk.provesClosedDownstemTriple(prepared, width, height, xs, ys, gap))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean sharedDownstem(byte[] gray, int width, int height, float x, float firstY,
+            float secondY, float gap) {
+        if (!FilledSparseBeamHead.matches(gray, width, height, x, firstY, gap)
+                || !FilledSparseBeamHead.matches(gray, width, height, x, secondY, gap)) return false;
+        var first = PairedTremoloInk.stem(gray, width, height, x, firstY, gap, -1);
+        var second = PairedTremoloInk.stem(gray, width, height, x, secondY, gap, -1);
+        return first != null && second != null && first.x() == second.x();
+    }
+
+    private static boolean needsSingleBeamRecovery(ScoreBeamSource beams, List<List<Integer>> moving) {
+        var columns = new ArrayList<ScoreBeamSource.Column>(moving.size());
+        for (var indices : moving) {
+            var origins = indices.stream().map(beams.noteOrigins()::get).toList();
+            if (origins.stream().anyMatch(java.util.Optional::isEmpty)) return false;
+            var anchors = origins.stream().map(java.util.Optional::orElseThrow).toList();
+            if (anchors.size() == 2 && (anchors.get(0).equals(anchors.get(1))
+                    || anchors.get(0).pageIndex() != anchors.get(1).pageIndex())) return false;
+            columns.add(new ScoreBeamSource.Column(anchors));
+        }
         for (int first = 0; first < columns.size(); first += 3) {
             var expected = columns.subList(first, first + 3);
             if (beams.groups().stream().noneMatch(group -> group.columns().equals(expected)
@@ -1380,7 +1428,7 @@ final class RepeatedBeamedTriplets {
         return false;
     }
 
-    private static List<Integer> bassAnchoredOwners(List<ScoreNoteEvent> notes, List<Integer> indices) {
+    private static List<List<Integer>> bassAnchoredOwners(List<ScoreNoteEvent> notes, List<Integer> indices) {
         var moving = new ArrayList<Integer>();
         var melody = new ArrayList<ScoreNoteEvent>();
         var bass = new ArrayList<ScoreNoteEvent>();
@@ -1400,23 +1448,36 @@ final class RepeatedBeamedTriplets {
                     && note.unbeamedDurationBeats() == 1) bass.add(note);
             else return List.of();
         }
-        if (moving.size() != 12 || bass.size() != 4 || (melody.size() != 2 && melody.size() != 4))
+        boolean openingDyad = moving.size() == 13 && melody.size() == 2;
+        if (moving.size() != 12 && !openingDyad || bass.size() != 4 || (melody.size() != 2 && melody.size() != 4))
             return List.of();
         moving.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+        var columns = new ArrayList<List<Integer>>(12);
+        int next = 0;
+        if (openingDyad) {
+            var a = notes.get(moving.get(0));
+            var b = notes.get(moving.get(1));
+            if (Math.abs(a.positionInMeasure() - b.positionInMeasure()) > .006f || a.staffStep() == b.staffStep())
+                return List.of();
+            columns.add(List.of(moving.get(0), moving.get(1)));
+            next = 2;
+        }
+        for (; next < moving.size(); next++) columns.add(List.of(moving.get(next)));
         var byX = Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure);
         bass.sort(byX);
         melody.sort(byX);
         int beat = 0;
         for (var n : melody) {
             if (beat >= 4 || Math.abs(n.positionInMeasure()
-                    - notes.get(moving.get(beat * 3)).positionInMeasure()) > .018f) return List.of();
+                    - notes.get(columns.get(beat * 3).get(0)).positionInMeasure()) > .018f) return List.of();
             beat += (int) n.unbeamedDurationBeats();
         }
         if (beat != 4) return List.of();
         for (int i = 0; i < bass.size(); i++)
             if (Math.abs(bass.get(i).positionInMeasure()
-                    - notes.get(moving.get(i * 3)).positionInMeasure()) > .018f) return List.of();
-        return moving;
+                    - notes.get(columns.get(i * 3).get(0)).positionInMeasure())
+                    > (openingDyad && i == 0 ? .030f : .018f)) return List.of();
+        return columns;
     }
 
     private static int printedGroups(List<ScoreNoteEvent> notes, List<Integer> indices) {

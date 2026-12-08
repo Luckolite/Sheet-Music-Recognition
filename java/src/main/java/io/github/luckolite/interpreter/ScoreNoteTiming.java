@@ -1160,6 +1160,9 @@ public final class ScoreNoteTiming {
 
     public static double resolvedWrittenDurationBeats(
             ScoreNoteEvent target, List<ScoreNoteEvent> notes, float beatsPerMeasure) {
+        if (notes != null && ScoreWrittenVoiceClocks.sharedOpeningFlagCandidate(target)
+                && ScoreWrittenVoiceClocks.sharedOpeningFlagDuration(target, measureVoice(target, notes)))
+            return advanceDurationBeats(target);
         var sharedFlag = sharedClosingFlagClock(target, notes, beatsPerMeasure);
         if (sharedFlag != null) return sharedFlag.duration();
         var bounded = boundedBeamPulse(target, beatsPerMeasure);

@@ -90,10 +90,23 @@ final class ClosedArpeggioTriplets {
 
     static ScoreBeamSource replaceGroups(ScoreBeamSource source, List<Integer> owners,
             List<List<Integer>> bridges, int initialTuplets) {
-        var origins = owners.stream().map(source.noteOrigins()::get).toList();
-        if (origins.stream().anyMatch(Optional::isEmpty)) return source;
-        var anchors = origins.stream().map(Optional::orElseThrow).toList();
-        if (new HashSet<>(anchors).size() != owners.size()
+        return replaceColumnGroups(source, owners.stream().map(List::of).toList(), bridges, initialTuplets);
+    }
+
+    static ScoreBeamSource replaceColumnGroups(ScoreBeamSource source, List<List<Integer>> owners,
+            List<List<Integer>> bridges, int initialTuplets) {
+        var columns = new ArrayList<ScoreBeamSource.Column>(owners.size());
+        var anchors = new ArrayList<ScoreBeamSource.Anchor>();
+        for (var indices : owners) {
+            var origins = indices.stream().map(source.noteOrigins()::get).toList();
+            if (origins.stream().anyMatch(Optional::isEmpty)) return source;
+            var members = origins.stream().map(Optional::orElseThrow).toList();
+            if (new HashSet<>(members).size() != members.size()
+                    || members.stream().anyMatch(a -> a.pageIndex() != members.get(0).pageIndex())) return source;
+            anchors.addAll(members);
+            columns.add(new ScoreBeamSource.Column(members));
+        }
+        if (new HashSet<>(anchors).size() != anchors.size()
                 || anchors.stream().anyMatch(a -> a.pageIndex() != anchors.get(0).pageIndex())
                 || source.detachedColumns().stream().anyMatch(c -> c.members().stream().anyMatch(anchors::contains)))
             return source;
@@ -102,19 +115,19 @@ final class ClosedArpeggioTriplets {
         for (int i = 0; i < bridges.size(); i++) {
             var masks = bridges.get(i);
             int end = start + masks.size() + 1;
-            var groupAnchors = anchors.subList(start, end);
+            var groupColumns = columns.subList(start, end);
             start = end;
-            var columns = groupAnchors.stream().map(a -> new ScoreBeamSource.Column(List.of(a))).toList();
+            var groupAnchors = groupColumns.stream().flatMap(c -> c.members().stream()).toList();
             var old = groups.stream().filter(g -> g.columns().stream()
                     .anyMatch(c -> c.members().stream().anyMatch(groupAnchors::contains))).toList();
-            if (old.stream().anyMatch(g -> !columns.containsAll(g.columns())
+            if (old.stream().anyMatch(g -> !groupColumns.containsAll(g.columns())
                     || !g.hooks().isEmpty() || g.tupletMark() != null)) return source;
             var first = groupAnchors.get(0);
             String id = old.isEmpty()
                     ? "printed-beam:" + first.pageIndex() + ":" + first.noteIndex() : old.get(0).id();
             int position = old.isEmpty() ? groups.size() : groups.indexOf(old.get(0));
             groups.removeAll(old);
-            groups.add(position, new ScoreBeamSource.Group(id, columns,
+            groups.add(position, new ScoreBeamSource.Group(id, groupColumns,
                     masks, List.of(), i < initialTuplets ? ScoreBeamSource.TupletMark.UNNUMBERED : null));
         }
         return new ScoreBeamSource(groups, source.detachedColumns(), source.noteOrigins());

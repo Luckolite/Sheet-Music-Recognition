@@ -54,8 +54,31 @@ final class ScoreWrittenVoiceClocks {
         return Math.abs(total - beats) < .001 ? onset : Double.NaN;
     }
 
+    /** One printed head can own an independent unbeamed flag and an opposing double beam. */
+    static boolean sharedOpeningFlagCandidate(ScoreNoteEvent note) {
+        return note != null && note.staffIndex() == 0 && note.staffCount() == 2
+                && note.stemDirection() == 1 && note.beamCount() == 0
+                && note.unbeamedDurationBeats() == .5f && note.augmentationDots() == 0
+                && note.tupletDivisor() == 1 && !note.crossStaffBeam()
+                && note.leadingRestBeats() == 0 && note.positionInMeasure() <= .20f;
+    }
+
+    static boolean sharedOpeningFlagDuration(ScoreNoteEvent note, List<ScoreNoteEvent> voice) {
+        if (!sharedOpeningFlagCandidate(note)) return false;
+        for (var other : voice) {
+            if (other.measureIndex() == note.measureIndex() && other.staffIndex() == note.staffIndex()
+                    && other.positionInMeasure() == note.positionInMeasure() && other.pageY() == note.pageY()
+                    && other.staffStep() == note.staffStep() && other.writtenAccidental() == note.writtenAccidental()
+                    && other.stemDirection() == -1 && other.beamCount() == 2
+                    && other.augmentationDots() == 0 && other.tupletDivisor() == 1 && !other.crossStaffBeam())
+                return true;
+        }
+        return false;
+    }
+
     static boolean uncachedIndependentDuration(
             ScoreNoteEvent note, List<ScoreNoteEvent> notes) {
+        if (sharedOpeningFlagDuration(note, notes)) return true;
         if (note.beamCount() > 0 && hasRepeatedDottedVoice(ScoreNoteTiming.rhythmGroups(notes))) return true;
         // Explicitly different tuplet values at one attack prove parallel rhythms.
         // The faster attack clock must not shorten the other voice's written value.

@@ -437,9 +437,12 @@ public final class SheetInterpreter {
                 noteOwners, measures, physicalStaffs, gray, annotationGray, width, height);
         var ownedSilence = CenteredWholeMeasureRest.reconcilePitchAliases(
                 contactedPedals.notes(), score.rests(), measures, physicalStaffs, gray, annotationGray, width, height);
+        var writtenRests = SixteenthRestDetector.recoverLedgerLowerHalfRests(
+                ownedSilence.rests(), ownedSilence.notes(), measures, physicalStaffs,
+                labels, gray, annotationGray, width, height);
         var rhythm =
                 TripletRhythmDetector.withRests(
-                        ownedSilence.notes(), ownedSilence.rests(), measures, gray, annotationGray, width, height);
+                        ownedSilence.notes(), writtenRests, measures, gray, annotationGray, width, height);
         var notes = rhythm.notes();
         var staffs = ScoreDynamicsDetector.alignStaffs(physicalStaffs, notes, height);
         // Thin octave dashes can fade in the paper-corrected note raster.

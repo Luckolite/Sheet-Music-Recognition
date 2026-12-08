@@ -1617,6 +1617,97 @@ final class SixteenthRestDetector {
         return result.size() == existing.size() ? existing : List.copyOf(result);
     }
 
+    /** A separate lowest voice begins with a sitting ledger rest before its written half note. */
+    static List<ScoreRestEvent> recoverLedgerLowerHalfRests(
+            List<ScoreRestEvent> existing, List<ScoreNoteEvent> notes, List<MeasureRegion> bars,
+            List<PlayingTechniqueDetector.Staff> staffs, byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        if (gray == null || raw == null || gray == raw || labels == null || raw.length != gray.length
+                || labels.length != gray.length || gray.length != (long) width * height)
+            return existing;
+        var lowerByMeasure = new java.util.HashMap<Integer, List<ScoreNoteEvent>>();
+        for (var note : notes) {
+            if (note.staffCount() == 2 && note.staffIndex() == 1
+                    && note.measureIndex() >= 0 && note.measureIndex() < bars.size())
+                lowerByMeasure.computeIfAbsent(note.measureIndex(), key -> new ArrayList<>(7)).add(note);
+        }
+        var occupied = new java.util.BitSet(bars.size());
+        for (var rest : existing)
+            if (rest.staffCount() == 2 && rest.staffIndex() == 1 && rest.measureIndex() >= 0)
+                occupied.set(rest.measureIndex());
+
+        List<ScoreRestEvent> result = null;
+        for (int m = 0; m < bars.size(); m++) {
+            var lower = lowerByMeasure.get(m);
+            if (lower == null || occupied.get(m)) continue;
+            var voice = RestFermataClock.ledgerHalfVoice(lower);
+            if (voice == null) continue;
+            var bar = bars.get(m);
+            float span = (bar.right() - bar.left()) * width;
+            float x = bar.left() * width + voice.opening().positionInMeasure() * span;
+            float lowY = voice.low().pageY() * height;
+            for (var staff : staffs) {
+                if (staff.index() != 1 || staff.count() != 2
+                        || staff.top() < bar.top() * height - staff.gap()
+                        || staff.bottom() > bar.bottom() * height + staff.gap()) continue;
+                float gap = staff.gap();
+                if (gap < 9 || gap > 40 || lowY < staff.bottom() + 2.4f * gap
+                        || lowY > staff.bottom() + 4.6f * gap) continue;
+                var a = ledgerHalfRectangle(gray, labels, width, height, x, lowY, staff.bottom(), gap);
+                var b = ledgerHalfRectangle(raw, labels, width, height, x, lowY, staff.bottom(), gap);
+                if (a == null || b == null || Math.abs(a[0] - b[0]) > gap * .18f
+                        || Math.abs(a[1] - b[1]) > gap * .18f || Math.abs(a[2] - b[2]) > gap * .15f
+                        || Math.abs(a[3] - b[3]) > gap * .15f) continue;
+                var rest = new ScoreRestEvent(m, ((b[0] + b[1]) * .5f - bar.left() * width) / span,
+                        (b[2] + b[3]) * .5f / height, (b[3] - b[2] + 1f) / height, 1, 2, 2);
+                if (!Double.isFinite(RestFermataClock.ledgerLowerHalfOnset(rest, voice, notes, 4))) continue;
+                if (result == null) result = new ArrayList<>(existing);
+                result.add(rest);
+                break;
+            }
+        }
+        return result == null ? existing : List.copyOf(result);
+    }
+
+    private static int[] ledgerHalfRectangle(byte[] gray, byte[] labels, int width, int height,
+            float x, float lowY, float floor, float gap) {
+        int center = Math.round(x), radius = Math.round(gap * 1.35f);
+        int first = Math.round(Math.max(floor + gap * 1.45f, lowY - gap * 1.45f));
+        int last = Math.round(lowY - gap * .38f);
+        int inset = Math.max(3, Math.round(gap * .33f));
+        int extension = Math.max(2, Math.round(gap * .16f));
+        if (center - radius < 0 || center + radius >= width
+                || first - inset < 0 || last >= height) return null;
+        for (int rule = first; rule <= last; rule++) {
+            int coreY = (rule - inset) * width;
+            int left = center, right = center;
+            if ((gray[coreY + center] & 255) >= 170) continue;
+            while (left > center - radius && (gray[coreY + left - 1] & 255) < 170) left--;
+            while (right < center + radius && (gray[coreY + right + 1] & 255) < 170) right++;
+            if (left - extension < center - radius || right + extension > center + radius
+                    || right - left + 1 > gap * 1.4f || Math.abs((left + right) * .5f - x) > gap * .48f)
+                continue;
+            int across = right - left + 1;
+            if (lowerHalfRow(gray, width, left - extension, right + extension, rule)
+                    < (across + 2 * extension) * .91f
+                    || lowerHalfRow(gray, width, left - extension, left - 1, rule) != extension
+                    || lowerHalfRow(gray, width, right + 1, right + extension, rule) != extension) continue;
+            int[] body = parallelBottomRectangle(gray, width, height, left, right, rule, gap);
+            if (body == null) continue;
+            int symbol = 0, heads = 0;
+            for (int y = body[0]; y <= body[1]; y++)
+                for (int col = left; col <= right; col++) {
+                    byte label = labels[y * width + col];
+                    if (label == OmrMeasurePostProcessor.NOTEHEAD) heads++;
+                    if (label == OmrMeasurePostProcessor.SYMBOL || label == OmrMeasurePostProcessor.STEM_OR_REST)
+                        symbol++;
+                }
+            int area = across * (body[1] - body[0] + 1);
+            if (symbol < area * .50f || heads > area * .08f) continue;
+            return new int[] {left, right, body[0], body[1]};
+        }
+        return null;
+    }
+
     private static int[] parallelBottomRectangle(
             byte[] gray, int width, int height, int left, int right, float rule, float gap) {
         int across = right - left + 1, bottom = Math.round(rule);

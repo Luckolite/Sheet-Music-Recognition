@@ -23,12 +23,19 @@ final class RestFermataClock {
                 || target.durationBeats() <= 0
                 || target.durationBeats() > beats) return Double.NaN;
 
-        double parallel = target.staffCount() == 2 && target.staffIndex() == 1 && target.durationBeats() == 2
+        boolean parallelHalf = target.staffCount() == 2 && target.staffIndex() == 1 && target.durationBeats() == 2
                 && rests.stream().filter(r -> r.measureIndex() == target.measureIndex()
                         && r.staffIndex() == target.staffIndex() && r.staffCount() == target.staffCount())
                         .limit(2).count() == 1
-                ? parallelLowerHalfOnset(target, notes, beats) : Double.NaN;
-        if (Double.isFinite(parallel)) return parallel;
+               ;
+        if (parallelHalf && beats == 4) {
+            double parallel = parallelLowerHalfOnset(target, notes, beats);
+            if (Double.isFinite(parallel)) return parallel;
+            var lower = notes.stream().filter(note -> note.measureIndex() == target.measureIndex()
+                    && note.staffCount() == 2 && note.staffIndex() == 1).toList();
+            double ledger = ledgerLowerHalfOnset(target, ledgerHalfVoice(lower), notes, beats);
+            if (Double.isFinite(ledger)) return ledger;
+        }
 
         var witnesses = new ArrayList<ScoreNoteEvent>();
 
@@ -95,6 +102,52 @@ final class RestFermataClock {
             List<ScoreNoteEvent> notes, float beats, boolean captureLane) {
         return provedOnset(target, rests, notes, beats);
     }
+    record LedgerHalfVoice(ScoreNoteEvent opening, ScoreNoteEvent low, List<ScoreNoteEvent> quarters) {}
+
+    static LedgerHalfVoice ledgerHalfVoice(List<ScoreNoteEvent> lower) {
+        if (lower.size() != 7) return null;
+        var quarters = new ArrayList<ScoreNoteEvent>(6);
+        ScoreNoteEvent low = null;
+        for (var note : lower) {
+            if (note.kind() != ScoreNoteEvent.Kind.PITCHED || note.beamCount() != 0
+                    || note.tupletDivisor() != 1 || note.augmentationDots() != 0
+                    || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                    || note.crossStaffBeam() || note.stemDirection() != -1) return null;
+            if (note.unbeamedDurationBeats() == 2 && note.staffStep() < -2 && low == null) low = note;
+            else if (note.unbeamedDurationBeats() == 1 && note.staffStep() >= 4) quarters.add(note);
+            else return null;
+        }
+        if (low == null || quarters.size() != 6) return null;
+        quarters.sort(java.util.Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+        var opening = quarters.get(0);
+        if (opening.positionInMeasure() > .26f
+                || Math.abs(opening.positionInMeasure() - quarters.get(1).positionInMeasure()) > .026f
+                || Math.abs(low.positionInMeasure() - quarters.get(3).positionInMeasure()) > .026f
+                || Math.abs(low.positionInMeasure() - quarters.get(4).positionInMeasure()) > .026f)
+            return null;
+        return new LedgerHalfVoice(opening, low, quarters);
+    }
+
+    static double ledgerLowerHalfOnset(ScoreRestEvent rest, LedgerHalfVoice voice,
+            List<ScoreNoteEvent> notes, float beats) {
+        if (voice == null || beats != 4 || !Float.isFinite(rest.pageY()) || !(rest.pageHeight() > 0)
+                || !Float.isFinite(rest.positionInMeasure())
+                || Math.abs(rest.positionInMeasure() - voice.opening().positionInMeasure()) > .05f
+                || rest.pageY() >= voice.low().pageY()) return Double.NaN;
+        int[] onset = {0, 0, 1, 2, 2, 3};
+        for (int i = 0; i < onset.length; i++) {
+            var note = voice.quarters().get(i);
+            if (note.pageY() >= rest.pageY() - rest.pageHeight()
+                    || ScoreNoteTiming.beatInMeasure(note, notes, beats) != onset[i]
+                    || ScoreNoteTiming.resolvedWrittenDurationBeats(note, notes, beats) != 1)
+                return Double.NaN;
+        }
+        return ScoreNoteTiming.beatInMeasure(voice.low(), notes, beats) == 2
+                && ScoreNoteTiming.resolvedWrittenDurationBeats(voice.low(), notes, beats) == 2
+                ? 0 : Double.NaN;
+    }
+
     /** A complete low half voice can start with silence while two higher quarters sound. */
     static double parallelLowerHalfOnset(ScoreRestEvent rest, List<ScoreNoteEvent> notes, float beats) {
         if (beats != 4 || rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != 2

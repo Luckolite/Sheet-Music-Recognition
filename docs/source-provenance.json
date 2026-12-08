@@ -1943,18 +1943,19 @@
     },
     "ClosedArpeggioTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedArpeggioTriplets.java",
-      "source_sha256": "feef7949f9a2a2940399ab08ced8680181230dd3fd255b51936943b75daf12d9",
-      "source_normalized_sha256": "feef7949f9a2a2940399ab08ced8680181230dd3fd255b51936943b75daf12d9",
+      "source_sha256": "0134be727a9f85a82b1d53b199b3b7b1ee50594798e4d2b686d38f9afdc1b0d3",
+      "source_normalized_sha256": "0134be727a9f85a82b1d53b199b3b7b1ee50594798e4d2b686d38f9afdc1b0d3",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClosedArpeggioTriplets.java",
-      "standalone_sha256": "28431e84ada9066588eb875e5ee0d39b65a4722e50bd9f0a464857a11c5b73ce",
-      "standalone_normalized_sha256": "28431e84ada9066588eb875e5ee0d39b65a4722e50bd9f0a464857a11c5b73ce",
-      "reviewed_app_commit": "6f1eb4847276beaecb0312dcfd6371c9b77bfb17",
+      "standalone_sha256": "0ad519fb75d943705e0958214004e25850b21f1366b5ebc12b72594dd2e3680e",
+      "standalone_normalized_sha256": "0ad519fb75d943705e0958214004e25850b21f1366b5ebc12b72594dd2e3680e",
+      "reviewed_app_commit": "fb53d073d748477ee6d0d78a2ce5ccc53f5d0ee2",
       "review_note": "The app and worker accept one contrast-proved interior downshaft only with both neighboring double rails and closed meter evidence. Standalone already resolves that clock with its independent system-opening proof. Both use the same bounded optical absence check to preserve unnumbered engraving.",
       "standalone_inputs": {
         "java/src/main/java/io/github/luckolite/interpreter/EighthTripletsBeforeSixteenths.java": "63cd992026b4c8e2cdfdd560d9c802c207a03d4a2c28aa7f69b90152ed5c7034"
       },
       "license": "Apache-2.0",
-      "parallel_interpreter_review": "Namespace-identical detector with prior dotted transition selection preserved."
+      "parallel_interpreter_review": "Namespace-identical detector with prior dotted transition selection preserved.",
+      "historical_piano_voice_review": "Exact source after Java namespace and newline normalization."
     },
     "ClosedMonophonicSixteenths.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedMonophonicSixteenths.java",
@@ -16238,13 +16239,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreWrittenVoiceClocks.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreWrittenVoiceClocks.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "ee648c496748007175986e0e38fde217c6ff988b",
+      "reviewed_app_commit": "fb53d073d748477ee6d0d78a2ce5ccc53f5d0ee2",
       "reviewed_source_state": "committed-app-source",
       "parallel_interpreter_review": "Shared opening bass, duple and common-time proof while retaining original timing-session order and nested result record owners.",
-      "source_sha256": "2b11efb703dafd7564f0addca098947bba846190efedd36b03d34b2ea65ece15",
-      "source_normalized_sha256": "2b11efb703dafd7564f0addca098947bba846190efedd36b03d34b2ea65ece15",
-      "standalone_sha256": "21ad579d1c429c431c24099e90805d92f8ff31b02018503334fd6e56862439c1",
-      "standalone_normalized_sha256": "21ad579d1c429c431c24099e90805d92f8ff31b02018503334fd6e56862439c1"
+      "source_sha256": "017e2d2e055738b0381d2723eede5c49405af04e8041777a1b573e6336b9f9fb",
+      "source_normalized_sha256": "017e2d2e055738b0381d2723eede5c49405af04e8041777a1b573e6336b9f9fb",
+      "standalone_sha256": "f905dd5682374769df2408ad989cb130024f610ea13b2402de760c632ef3c088",
+      "standalone_normalized_sha256": "f905dd5682374769df2408ad989cb130024f610ea13b2402de760c632ef3c088",
+      "historical_piano_voice_review": "Exact source after Java namespace and newline normalization."
     },
     "ScoreCrossStaffAttackClock.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreCrossStaffAttackClock.java",
@@ -17106,16 +17108,17 @@
     },
     "RepeatedBeamedTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedBeamedTriplets.java",
-      "source_sha256": "91933a700ba67d9d1198c42355bb2f65c4b2b7556cdb65ea5048685b6b9013ee",
-      "source_normalized_sha256": "91933a700ba67d9d1198c42355bb2f65c4b2b7556cdb65ea5048685b6b9013ee",
+      "source_sha256": "7297c0a3a269d9d06f5aed3d37aedb5b2371907fb247410af2d943d4c92f3166",
+      "source_normalized_sha256": "2d3fa6344c9a3f5f520a2bc8a672dfe6bddfdc6ce4696a73248142ed01cd74be",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RepeatedBeamedTriplets.java",
-      "standalone_sha256": "40bad8651bce94669cb53bca3d3799196961881c9c25d8351cc2b1470684df65",
-      "standalone_normalized_sha256": "40bad8651bce94669cb53bca3d3799196961881c9c25d8351cc2b1470684df65",
+      "standalone_sha256": "e4210c5110befb6199edbc6027fa7925093640e6ca7b86fe53c84d67f2172c82",
+      "standalone_normalized_sha256": "26b4fa492e9745c7a09e5e157e5cf35f3c4b52b7b75b390aab59715a4b18cb27",
       "license": "Apache-2.0",
       "review_note": "Exact namespace-normalized source, including four optically closed upper triplet groups and an independently proved quarter.",
-      "reviewed_app_commit": "1c467bc6216df8a7645263d57ae72c7aeb457be8",
+      "reviewed_app_commit": "fb53d073d748477ee6d0d78a2ce5ccc53f5d0ee2",
       "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence.",
-      "historical_piano_triplet_and_ledger_review": "Exact namespace-normalized source. Paired generated controls cover the rest-led rhythm and preservation of existing beam ownership."
+      "historical_piano_triplet_and_ledger_review": "Exact namespace-normalized source. Paired generated controls cover the rest-led rhythm and preservation of existing beam ownership.",
+      "historical_piano_voice_review": "Exact source after Java namespace and newline normalization."
     },
     "RepeatedTripleRailBass.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedTripleRailBass.java",
@@ -17751,6 +17754,17 @@
       "standalone_sha256": "10b1e1a5d462afe447d9c35231b75cf4ae68ac5cde155018ec18cdae24ea2a6c",
       "standalone_normalized_sha256": "10b1e1a5d462afe447d9c35231b75cf4ae68ac5cde155018ec18cdae24ea2a6c",
       "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
+    },
+    "note-rhythm.java.inc": {
+      "source_path": "tools/guide-sources/fragments/note-rhythm.java.inc",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/SheetInterpreter.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "fb53d073d748477ee6d0d78a2ce5ccc53f5d0ee2",
+      "source_sha256": "247f061da26c814f14a9f02205c1befc9883f023fe7129fc37bd5df2bbbe7ce6",
+      "source_normalized_sha256": "247f061da26c814f14a9f02205c1befc9883f023fe7129fc37bd5df2bbbe7ce6",
+      "standalone_sha256": "bb5cb5db6c86270ae8c3412a0ce4ba65166e049d909f35172a533df253a95db8",
+      "standalone_normalized_sha256": "bb5cb5db6c86270ae8c3412a0ce4ba65166e049d909f35172a533df253a95db8",
+      "historical_piano_voice_review": "The generated Android and Windows guide callers and standalone use the same low ledger half-rest call after pedal-alias removal and before triplet handling."
     }
   },
   "finite_curved_approach_review": {
