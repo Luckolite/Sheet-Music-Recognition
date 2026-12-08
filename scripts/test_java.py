@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import shutil
+import urllib.error
 import urllib.request
 import time
 from pathlib import Path
@@ -20,6 +21,17 @@ def print_diagnostic(message):
     """Keep Unicode visible as escapes when the console cannot encode it."""
     encoding = getattr(sys.stdout, 'encoding', None) or 'utf-8'
     print(message.encode(encoding, errors='backslashreplace').decode(encoding))
+
+
+def download_dependency(info):
+    try:
+        with urllib.request.urlopen(info['url'], timeout=60) as response:
+            return response.read()
+    except urllib.error.HTTPError as error:
+        if error.code != 429:
+            raise
+    with urllib.request.urlopen(info['fallbackUrl'], timeout=60) as response:
+        return response.read()
 
 
 def parallel_batches(class_names, jobs):
@@ -118,10 +130,12 @@ def main(argv=None):
     for name, info in dependencies.items():
         path = ROOT / 'build/test-deps' / (name + '.jar')
         path.parent.mkdir(parents=True, exist_ok=True)
-        if not path.exists():
-            path.write_bytes(urllib.request.urlopen(info['url'], timeout=60).read())
-        if hashlib.sha256(path.read_bytes()).hexdigest() != info['sha256']:
+        cached = path.exists()
+        content = path.read_bytes() if cached else download_dependency(info)
+        if hashlib.sha256(content).hexdigest() != info['sha256']:
             raise SystemExit('Test dependency checksum mismatch: ' + name)
+        if not cached:
+            path.write_bytes(content)
         jars.append(path)
     classes = ROOT / 'build/test-classes'
     # Old implicit production classes can shadow the newly built core because
