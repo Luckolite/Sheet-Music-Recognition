@@ -195,6 +195,47 @@ public class PrintedPedalGlyphPerturbationTest {
         }
     }
 
+    @Test
+    public void detachedPedalReleaseOwnsAFalseWholeHeadOnlyOnBothRasters() throws Exception {
+        int width = 340, height = 235, gap = 18, floor = 116;
+        int left = 126, top = 143, aliasX = 142, aliasY = 169, wholeX = 203, wholeY = 170;
+        var star = new BufferedImage(31, 33, BufferedImage.TYPE_BYTE_GRAY);
+        var paint = star.createGraphics();
+        paint.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        paint.drawImage(template(2), 0, 0, star.getWidth(), star.getHeight(), null);
+        paint.dispose();
+
+        byte[] paper = belowStaffPage(width, height, floor, gap, wholeX, wholeY);
+        byte[] raw = paper.clone(), prepared = paper.clone();
+        for (int y = 0; y < star.getHeight(); y++) {
+            for (int x = 0; x < star.getWidth(); x++) {
+                int ink = star.getRaster().getSample(x, y, 0);
+                int at = (top + y) * width + left + x;
+                raw[at] = (byte) ink;
+                prepared[at] = (byte) (20 + ink * 235 / 255);
+            }
+        }
+        var detector = GlyphResources.pedals();
+        var alias = pedalCandidate(aliasX, aliasY, width, height);
+        var whole = pedalCandidate(wholeX, wholeY, width, height);
+        var stemmed = alias.withStemDirection(-1);
+        var notes = List.of(alias, whole, stemmed);
+        var measures = List.of(new MeasureRegion(.04f, .95f, .1f, .85f));
+        var staffs = List.of(new PlayingTechniqueDetector.Staff(floor - 4 * gap, floor, gap, 1, 2));
+
+        var owned = detector.reconcileStaffContact(notes, measures, staffs, prepared, raw, width, height);
+        assertEquals(List.of(whole, stemmed), owned.notes());
+        assertEquals(1, owned.marks().size());
+        assertEquals(2, owned.marks().get(0).mark().kind());
+
+        for (byte[][] pair : new byte[][][] {{prepared, paper}, {paper, raw}, {raw, raw}}) {
+            var veto = detector.reconcileStaffContact(notes, measures, staffs, pair[0], pair[1], width, height);
+            assertEquals(notes, veto.notes());
+            assertTrue(veto.marks().isEmpty());
+        }
+    }
+
     private static byte[] belowStaffPage(int width, int height, int bottom, int gap, int wholeX, int wholeY) {
         byte[] gray = new byte[width * height];
         Arrays.fill(gray, (byte) 255);

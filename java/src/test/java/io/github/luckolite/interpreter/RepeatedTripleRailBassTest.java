@@ -296,6 +296,45 @@ public class RepeatedTripleRailBassTest {
         assertSame(score, RepeatedTripleRailBass.capture(score, raw, missing, WIDTH, HEIGHT, 0));
     }
 
+    @Test
+    public void distantUpperEventLeavesAClosedTriplyBeamedBassTail() {
+        var score = pageWithUpperTail(WIDTH - 2);
+        var raw = raster();
+        var restored = RepeatedTripleRailBass.capture(score, raw.clone(), raw, WIDTH, HEIGHT, 0);
+        assertEquals(18, RepeatedTripleRailBass.onsets(restored).size());
+        assertEquals(3, restored.beamSource().groups().size());
+        assertEquals(false, restored.notes().get(17).crossStaffBeam());
+        assertSame(score.notes().get(19), restored.notes().get(19));
+    }
+
+    @Test
+    public void nearbyUpperNoteOrRailInkBeyondEitherPlaneKeepsTheCrossStaffVeto() {
+        var nearby = pageWithUpperTail(headX(17) + 8);
+        var raw = raster();
+        assertSame(nearby, RepeatedTripleRailBass.capture(nearby, raw.clone(), raw, WIDTH, HEIGHT, 0));
+
+        var distant = pageWithUpperTail(WIDTH - 2);
+        var continued = raw.clone();
+        for (int y = 364; y <= 373; y++) {
+            Arrays.fill(continued, y * WIDTH + shaftX(17) + 5, y * WIDTH + shaftX(17) + 26, (byte) 50);
+        }
+        assertSame(distant, RepeatedTripleRailBass.capture(distant, continued, raw, WIDTH, HEIGHT, 0));
+        assertSame(distant, RepeatedTripleRailBass.capture(distant, raw, continued, WIDTH, HEIGHT, 0));
+    }
+
+    private static ScorePageInterpretation pageWithUpperTail(int x) {
+        var notes = new ArrayList<>(page().notes());
+        notes.set(17, notes.get(17).withCrossStaffBeam());
+        notes.add(note(x, 118, 3, 0, 1));
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            notes.set(i, n.withPositionInMeasure(n.positionInMeasure() * (RIGHT - LEFT) / (WIDTH - LEFT)));
+        }
+        return new ScorePageInterpretation(List.of(new MeasureRegion(
+                LEFT / (float) WIDTH, 1, .18f, .85f)), notes);
+    }
+
+
     private static ScorePageInterpretation page() {
         return page(0);
     }

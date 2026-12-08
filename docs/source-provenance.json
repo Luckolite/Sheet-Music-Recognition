@@ -8276,18 +8276,19 @@
     },
     "PrintedPedalGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedPedalGlyphs.java",
-      "source_sha256": "9a68046b43d0b67534ff6b7ae8b27e681a046a883accea9ac54b826b410383d2",
-      "source_normalized_sha256": "9a68046b43d0b67534ff6b7ae8b27e681a046a883accea9ac54b826b410383d2",
-      "standalone_sha256": "e64228df9003c1a01f9fe81054cdc5bbb7ec6b15d4244c572144702ab56eb9c6",
+      "source_sha256": "494e820494a80b5e6c46d2b3f509be192059464c8239525d2ce4f41921b2ec5a",
+      "source_normalized_sha256": "494e820494a80b5e6c46d2b3f509be192059464c8239525d2ce4f41921b2ec5a",
+      "standalone_sha256": "87f05634208f08ac76a6e8c6991c3b986e1df9c188f233882bef7f57c3f61bf9",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_app_commit": "a363dbed5fdd667d420199c64922236074822004",
+      "reviewed_app_commit": "6c7dda915def59b9f96c5a3090ac322a2c922136",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedPedalGlyphs.java",
-      "standalone_normalized_sha256": "e64228df9003c1a01f9fe81054cdc5bbb7ec6b15d4244c572144702ab56eb9c6",
+      "standalone_normalized_sha256": "87f05634208f08ac76a6e8c6991c3b986e1df9c188f233882bef7f57c3f61bf9",
       "app_optimization_port_review": "Extracts connected components once per crop and uses the same order and pedal template matching.",
       "license": "Apache-2.0",
       "parallel_interpreter_review": "Shared printed pedal glyph detection and ownership.",
-      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
+      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership.",
+      "historical_piano_ownership_review": "Exact shared source for preserving the pedal release and rejecting its false note owner."
     },
     "PrintedQuarterRestBoundary.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedQuarterRestBoundary.java",
@@ -17123,15 +17124,16 @@
     },
     "RepeatedTripleRailBass.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedTripleRailBass.java",
-      "source_sha256": "7e9819c2e2bc51e945c5f208af3b14071e0978e48a9445256a0fa30a86610e20",
-      "source_normalized_sha256": "7e9819c2e2bc51e945c5f208af3b14071e0978e48a9445256a0fa30a86610e20",
+      "source_sha256": "1e2a62e36aadd055958355c24143310bc1e4a0e8f618d58136ff5d0f4ce97318",
+      "source_normalized_sha256": "1e2a62e36aadd055958355c24143310bc1e4a0e8f618d58136ff5d0f4ce97318",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RepeatedTripleRailBass.java",
-      "standalone_sha256": "37520fb8c338f6c112e34808a75a19bedc9d0440fcaa1375a05b392048aeb925",
-      "reviewed_app_commit": "e2ed421993210447daac6cc01781307e322e2238",
+      "standalone_sha256": "4f83a506eca68789872fdab35619fe86bde056b454d9daa013ee38e3618b5f1f",
+      "reviewed_app_commit": "6c7dda915def59b9f96c5a3090ac322a2c922136",
       "license": "Apache-2.0",
       "review_note": "Package-normalized interpreter source with paired focused recognition checks.",
-      "standalone_normalized_sha256": "db58da3cc846e1ecdfc1bbedca0850f315cdfaf75c6bc58d26062bec98ade21f",
-      "reviewed_source_state": "Committed, source-equivalent after package declaration."
+      "standalone_normalized_sha256": "4f83a506eca68789872fdab35619fe86bde056b454d9daa013ee38e3618b5f1f",
+      "reviewed_source_state": "Committed, source-equivalent after package declaration.",
+      "historical_piano_ownership_review": "Exact shared source for the terminal bass beam proof and bracketing the recovered ledger head."
     },
     "RepeatedTripleRailBassTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/RepeatedTripleRailBassTest.java",
@@ -17766,6 +17768,17 @@
       "standalone_sha256": "bb5cb5db6c86270ae8c3412a0ce4ba65166e049d909f35172a533df253a95db8",
       "standalone_normalized_sha256": "bb5cb5db6c86270ae8c3412a0ce4ba65166e049d909f35172a533df253a95db8",
       "historical_piano_voice_review": "The generated Android and Windows guide callers and standalone use the same low ledger half-rest call after pedal-alias removal and before triplet handling."
+    },
+    "BeamedNaturalRestOwnership.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/BeamedNaturalRestOwnership.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/BeamedNaturalRestOwnership.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "6c7dda915def59b9f96c5a3090ac322a2c922136",
+      "source_sha256": "379f2fee07312bf477cdbec200d93b666424bc0fcff68054d4a99ee016586751",
+      "source_normalized_sha256": "379f2fee07312bf477cdbec200d93b666424bc0fcff68054d4a99ee016586751",
+      "standalone_sha256": "15f7c9542aa85ead2ac3cf966a2dff0cec7b919107298f7c3abb9a322f5bcecc",
+      "standalone_normalized_sha256": "15f7c9542aa85ead2ac3cf966a2dff0cec7b919107298f7c3abb9a322f5bcecc",
+      "historical_piano_ownership_review": "Identical shared source for replacing a false quarter rest with its printed natural owner."
     }
   },
   "finite_curved_approach_review": {

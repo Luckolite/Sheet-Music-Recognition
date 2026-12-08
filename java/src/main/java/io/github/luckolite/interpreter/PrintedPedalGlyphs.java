@@ -80,17 +80,29 @@ final class PrintedPedalGlyphs {
                             || center < measure.top() || center > measure.bottom()
                             || y < staff.bottom() + .25f * staff.gap()) continue;
                     boolean touching = y <= staff.bottom() + 1.15f * staff.gap();
-                    if (!touching && (original == gray || y < staff.bottom() + 2.8f * staff.gap()
-                            || y > staff.bottom() + 7.2f * staff.gap())) continue;
-                    Mark source = touching ? staffContactMark(original, width, height, x, y, staff)
-                            : repeatedPedalStart(original, width, height, x, y, staff, staffs, measures);
-                    if (source == null) continue;
-                    Mark decoder = original == gray ? source : touching ? staffContactMark(gray, width, height, x, y, staff)
-                            : repeatedPedalStart(gray, width, height, x, y, staff, staffs, measures);
-                    if (source != null && decoder != null
+                    Mark source;
+                    Mark decoder;
+                    if (touching) {
+                        source = staffContactMark(original, width, height, x, y, staff);
+                        decoder = original == gray ? source : source == null ? null
+                                : staffContactMark(gray, width, height, x, y, staff);
+                    } else {
+                        if (original == gray || y > staff.bottom() + 7.2f * staff.gap()) continue;
+                        source = pedalReleaseHead(original, width, height, x, y, staff, staffs);
+                        if (source != null) {
+                            decoder = pedalReleaseHead(gray, width, height, x, y, staff, staffs);
+                        } else {
+                            if (y < staff.bottom() + 2.8f * staff.gap()) continue;
+                            source = repeatedPedalStart(original, width, height, x, y, staff, staffs, measures);
+                            decoder = source == null ? null
+                                    : repeatedPedalStart(gray, width, height, x, y, staff, staffs, measures);
+                        }
+                    }
+                    if (source != null && decoder != null && source.kind() == decoder.kind()
                             && Math.abs(source.left() - decoder.left()) <= 2
                             && Math.abs(source.right() - decoder.right()) <= 2
-                            && Math.abs(source.top() - decoder.top()) <= 2) {
+                            && Math.abs(source.top() - decoder.top()) <= 2
+                            && (source.kind() != 2 || Math.abs(source.bottom() - decoder.bottom()) <= 2)) {
                         if (owner != null) {
                             owner = null;
                             break;
@@ -107,6 +119,45 @@ final class PrintedPedalGlyphs {
             }
         }
         return new HeadReconciliation(kept == null ? notes : List.copyOf(kept), List.copyOf(marks));
+    }
+
+    /** A whole-head candidate can sit in the lower petals of a detached pedal release. */
+    private Mark pedalReleaseHead(byte[] ink, int width, int height, float x, float y,
+            PlayingTechniqueDetector.Staff staff, List<PlayingTechniqueDetector.Staff> staffs) {
+        float gap = staff.gap();
+        if (gap < 8 || gap > 30 || y < staff.bottom() + 1.2f * gap) return null;
+        int left = Math.max(0, Math.round(x - 1.55f * gap));
+        int right = Math.min(width, Math.round(x + 1.55f * gap));
+        int top = Math.max(Math.round(staff.bottom() + .45f * gap), Math.round(y - 1.8f * gap));
+        int bottom = Math.min(height, Math.round(y + 1.4f * gap));
+        for (var other : staffs)
+            if (other.top() > staff.bottom())
+                bottom = Math.min(bottom, Math.round(other.top() - .6f * gap));
+        if (left >= right || top >= bottom) return null;
+
+        int scanBottom = bottom;
+        var owner = new Mark[1];
+        boolean complete = new PrintedInkComponents().scan(
+                ink, width, left, top, right, scanBottom, 175, (l, t, r, b, count) -> {
+                    if (l <= left || r >= right || t <= top || b >= scanBottom
+                            || x < l + .24f * (r - l) || x > l + .76f * (r - l)
+                            || y < t + .14f * (b - t) || y > t + .88f * (b - t)) return true;
+                    var mark = pedalReleaseRosette(ink, width, gap, l, t, r, b);
+                    if (mark == null) return true;
+                    if (owner[0] != null) return false;
+                    owner[0] = mark;
+                    return true;
+                });
+        return complete ? owner[0] : null;
+    }
+
+    private Mark pedalReleaseRosette(byte[] ink, int width, float gap, int l, int t, int r, int b) {
+        int h = b - t, w = r - l;
+        if (h < gap * 1.55f || h > gap * 2.55f || w < h * .78f || w > h * 1.18f
+                || !isPedalRosette(ink, width, l, t, r, b)) return null;
+        var match = templates.templateMatch(ink, width, new PortableNoteOrnaments.Bounds(l, t, r, b));
+        return match.kind() == 2 && match.score() >= .44f && match.margin() >= .27f
+                ? new Mark(2, l, t, r, b, match.score()) : null;
     }
 
     /** An ornate repeated script below the bass staff can have its first curl labelled a whole note. */
@@ -396,12 +447,9 @@ final class PrintedPedalGlyphs {
         int remaining = 64;
         for (var body : parts) {
             int h = body.b - body.t, w = body.r - body.l;
-            if (h >= gap * 1.55f && h <= gap * 2.55f && w >= h * .78f && w <= h * 1.18f
-                    && isPedalRosette(gray, width, body.l, body.t, body.r, body.b)) {
-                var match = templates.templateMatch(gray, width,
-                        new PortableNoteOrnaments.Bounds(body.l, body.t, body.r, body.b));
-                if (match.kind() == 2 && match.score() >= .44f && match.margin() >= .27f)
-                    retainSeparatedGlyph(marks, new Mark(2, body.l, body.t, body.r, body.b, match.score()));
+            var release = pedalReleaseRosette(gray, width, gap, body.l, body.t, body.r, body.b);
+            if (release != null) {
+                retainSeparatedGlyph(marks, release);
                 continue;
             }
             if (h < gap * 1.65f || h > gap * 2.45f || w < h * 1.42f || w > h * 1.88f

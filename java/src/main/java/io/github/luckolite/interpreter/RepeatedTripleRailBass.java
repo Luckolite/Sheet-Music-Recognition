@@ -63,6 +63,10 @@ final class RepeatedTripleRailBass {
             }
             int last = owners.get(NOTE_COUNT - 1);
             boolean terminalAlias = lane.opposed() == null && notes.get(last).crossStaffBeam();
+            if (notes.get(last).crossStaffBeam()
+                    && hasUpperOwnerInTail(notes, notes.get(owners.get(NOTE_COUNT - GROUP_SIZE)))
+                    && (!terminalAlias || !closesBassTailBeforeUpperInk(notes, owners,
+                            gray, original, width, height, xs, ys, gap))) continue;
             int rawBridge = shadedBridge(original, width, height, score, owners, xs, ys, gap, refit, terminalAlias);
             if (rawBridge == UNPROVED_LANE) continue;
             int preparedBridge = original == gray ? rawBridge
@@ -498,6 +502,15 @@ final class RepeatedTripleRailBass {
 
     // A shaded gap can be too dark at the ordinary threshold. Only count three substantial,
     // separate bands that stay aligned through the bridge when sampling their dark interiors.
+    static boolean provesDownstemTripleBridge(byte[] ink, int width, int height, float bottom, float gap,
+            PairedTremoloInk.Stem left, PairedTremoloInk.Stem middle, PairedTremoloInk.Stem right) {
+        float[] xs = {left.x(), middle.x(), right.x()};
+        int[] rules = staffRules(ink, width, height, xs, bottom, gap);
+        return provesDarkRailBridge(ink, width, height, left, middle, rules, gap, -1)
+                && provesDarkRailBridge(ink, width, height, middle, right, rules, gap, -1);
+    }
+
+
     private static boolean provesDarkRailBridge(byte[] gray, int width, int height,
             PairedTremoloInk.Stem a, PairedTremoloInk.Stem b, int[] rules, float gap, int direction) {
         return ownsThreeRails(gray, width, height, a, b, rules, gap, direction)
@@ -548,7 +561,7 @@ final class RepeatedTripleRailBass {
                 var last = score.notes().get(owners.get(NOTE_COUNT - 1));
                 var start = score.notes().get(owners.get(NOTE_COUNT - GROUP_SIZE));
                 // A tail with no partner on the other staff cannot belong to an opposed beam.
-                if (last.crossStaffBeam() && hasUpperOwnerInTail(score.notes(), start)) continue;
+                if (!capture && last.crossStaffBeam() && hasUpperOwnerInTail(score.notes(), start)) continue;
                 result.put(entry.getKey(), new Lane(owners, crossed));
             }
         }
@@ -556,10 +569,57 @@ final class RepeatedTripleRailBass {
     }
 
     private static boolean hasUpperOwnerInTail(List<ScoreNoteEvent> notes, ScoreNoteEvent start) {
+        return hasUpperOwnerInTail(notes, start, Float.POSITIVE_INFINITY);
+    }
+
+    private static boolean hasUpperOwnerInTail(
+            List<ScoreNoteEvent> notes, ScoreNoteEvent start, float limit) {
         return notes.stream().anyMatch(note -> note.measureIndex() == start.measureIndex()
                 && note.staffIndex() != start.staffIndex()
-                && note.positionInMeasure() >= start.positionInMeasure());
+                && note.positionInMeasure() >= start.positionInMeasure()
+                && note.positionInMeasure() <= limit);
     }
+
+    /** Only a remote upper event and a closed printed downbeam can release this alias. */
+    private static boolean closesBassTailBeforeUpperInk(List<ScoreNoteEvent> notes, List<Integer> owners,
+            byte[] gray, byte[] raw, int width, int height, float[] xs, float[] ys, float gap) {
+        int last = NOTE_COUNT - 1;
+        var terminal = notes.get(owners.get(last));
+        var prior = notes.get(owners.get(last - 1));
+        var start = notes.get(owners.get(NOTE_COUNT - GROUP_SIZE));
+        float limit = terminal.positionInMeasure()
+                + 1.14f * (terminal.positionInMeasure() - prior.positionInMeasure());
+        if (gray == raw || terminal.stemDirection() != -1 || hasUpperOwnerInTail(notes, start, limit))
+            return false;
+        var a = bassStem(gray, width, height, xs[last], ys[last], gap, -1);
+        var b = bassStem(raw, width, height, xs[last], ys[last], gap, -1);
+        return a != null && b != null && Math.abs(a.x() - b.x()) <= .17f * gap
+                && Math.abs(a.endY() - b.endY()) <= .22f * gap
+                && clearBeyondDownstemCap(gray, width, height, a, gap)
+                && clearBeyondDownstemCap(raw, width, height, b, gap);
+    }
+
+    private static boolean clearBeyondDownstemCap(byte[] ink, int width, int height,
+            PairedTremoloInk.Stem terminal, float gap) {
+        int left = terminal.x() + Math.round(.36f * gap);
+        int right = terminal.x() + Math.round(1.14f * gap);
+        int top = terminal.endY() - Math.round(2.55f * gap);
+        int bottom = terminal.endY() + Math.round(.22f * gap);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return false;
+        // Staff rules may cross the aperture. A rail-sized dark run may not.
+        int railThickness = Math.max(4, Math.round(.29f * gap));
+        int clear = 0;
+        for (int x = left; x <= right; x++) {
+            int run = 0, y = top;
+            for (; y <= bottom; y++) {
+                run = (ink[y * width + x] & 255) < 145 ? run + 1 : 0;
+                if (run >= railThickness) break;
+            }
+            if (y > bottom) clear++;
+        }
+        return clear >= (right - left + 1) * .86f;
+    }
+
 
     private static OpposedEnd opposedEnd(List<ScoreNoteEvent> notes, List<Integer> owners, boolean capture) {
         owners.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));

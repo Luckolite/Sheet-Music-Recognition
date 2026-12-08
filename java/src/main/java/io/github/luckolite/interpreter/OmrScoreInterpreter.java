@@ -2379,7 +2379,12 @@ final class OmrScoreInterpreter {
             boolean pairedLowerLedgerSpace = !unpitched && physicalStaff != null
                     && pairedDownstemFirstLedgerSpace(labels, gray, annotationGray, width, height,
                             head, physicalStaff, staff, heads, measures);
+            boolean stretchedUpperLedgerSpace = !unpitched && physicalStaff != null
+                    && staff.count == 2 && staff.index == 0 && physicalStaff.index == 0
+                    && pairedStretchedUpperLedgerSpace(gray, annotationGray, width, height, head,
+                            physicalStaff.pitchBottom, physicalStaff.pitchGap);
             if (crossedFlaggedStem == 0
+                    && !stretchedUpperLedgerSpace
                     && !pairedLowerLedgerSpace
                     && !paleBassFlag
                     && pairedUpperLedgerStep == 0
@@ -2407,7 +2412,9 @@ final class OmrScoreInterpreter {
                             roundedLedgerGraces.contains(head),
                             staffs, heads)
                             && (roundedLedgerGraces.contains(head)
-                                    || upperLedgerSourcePhase(annotationGray, width, height, head, physicalStaff)))
+                                    || upperLedgerSourcePhase(annotationGray, width, height, head, physicalStaff)
+                                    || sharedDescendingBassLedger(labels, gray, annotationGray, width, height,
+                                            head, staff, heads)))
                     && !bassSpaceHead
                     && !(dottedFirstLedgerSpace = pairedDottedFirstLedgerSpace(
                             gray, annotationGray, width, height, head, physicalStaff, staff, heads, measures))
@@ -2556,7 +2563,7 @@ final class OmrScoreInterpreter {
                     : pairedLowerLedgerSpace ? -3
                     : pairedUpperLedgerStep != 0 ? pairedUpperLedgerStep
                     : openingLedgerStep != 0 ? openingLedgerStep
-                    : dottedFirstLedgerSpace ? 11
+                    : dottedFirstLedgerSpace || stretchedUpperLedgerSpace ? 11
                     : paleOpeningUpperStep != 0 ? paleOpeningUpperStep
                     : remoteBassDoubleStep != 0 ? remoteBassDoubleStep
                     : remoteBassStep != 0 ? remoteBassStep
@@ -4635,6 +4642,8 @@ final class OmrScoreInterpreter {
                                     rest, measures, joined, labels, gray, annotationGray, width, height))
                     .toList();
         rests = RestCompetingGlyphs.remove(
+                rests, result, measures, labels, gray, annotationGray, width, height);
+        rests = BeamedNaturalRestOwnership.remove(
                 rests, result, measures, labels, gray, annotationGray, width, height);
         rests = LeadingGraceRests.recover(rests, measures, restStaffs, result, () -> {
             var flags = new ArrayList<>(result);
@@ -22305,6 +22314,39 @@ final class OmrScoreInterpreter {
                 && Math.min(a[1], b[1]) >= bottom - 2.8f * gap;
     }
 
+    /** The short first ledger can sit farther above the staff when its right wing is faint. */
+    private static boolean pairedStretchedUpperLedgerSpace(byte[] gray, byte[] raw, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 12 || gap > 24) return false;
+        float depth = (bottom - head.centerY) / gap - 4;
+        if (depth < 1.80f || depth > 2.10f) return false;
+        int inset = Math.max(1, Math.round(gap * .22f));
+        if (head.maxX - head.minX - 2 * inset < gap * .69f) return false;
+        var core = new Component(head.area, head.minX + inset, head.maxX - inset,
+                head.minY, head.maxY, head.centerX, head.centerY);
+        float a = stretchedUpperLedgerSpace(gray, width, height, head, core, bottom, gap);
+        float b = stretchedUpperLedgerSpace(raw, width, height, head, core, bottom, gap);
+        return Math.abs(a - b) <= gap * .13f;
+    }
+
+    private static float stretchedUpperLedgerSpace(byte[] ink, int width, int height,
+            Component head, Component core, float bottom, float gap) {
+        if (!FilledSparseBeamHead.completeInterior(ink, width, height, head.centerX, head.centerY, gap)
+                || PairedTremoloInk.stem(ink, width, height, head.centerX, head.centerY, gap, 1) == null)
+            return Float.NaN;
+        var staff = PrintedDirectionStaff.printedRules(ink, width, height, head.centerX, bottom, gap);
+        if (staff == null || Math.abs(staff[0] - bottom) > .25f * gap
+                || Math.abs(staff[1] - gap) > .12f * gap) return Float.NaN;
+        float row = printedLedgerLine(ink, width, height, core, head.centerY + .62f * gap, gap, true);
+        float top = staff[0] - 4 * staff[1];
+        float rise = (top - row) / staff[1];
+        float below = (row - head.centerY) / staff[1];
+        if (!Float.isFinite(row) || rise < 1.10f || rise > 1.53f || below < .43f || below > .80f
+                || Float.isFinite(printedLedgerLine(ink, width, height, head, head.centerY, gap, true)))
+            return Float.NaN;
+        return row;
+    }
+
     private static float upperFirstLedgerSpace(byte[] ink, int width, int height,
             Component head, float bottom, float gap) {
         return upperFirstLedgerSpace(ink, width, height, head, bottom, gap, false);
@@ -27637,6 +27679,72 @@ final class OmrScoreInterpreter {
             }
         return false;
     }
+
+    /** A wide first ledger can belong to a descending bass run with separate printed stems. */
+    private static boolean sharedDescendingBassLedger(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component head, Staff owner, List<Component> heads) {
+        if (!sameRaster(gray, raw) || gray == raw || owner.count != 2 || owner.index != 1) return false;
+        float roughStep = (owner.pitchBottom - head.centerY) * 2 / owner.pitchGap;
+        if (roughStep < 11.2f || roughStep > 12.9f) return false;
+        float[] frame = localStaffPitch(labels, gray, width, height, owner, head);
+        return descendingBassLedgerInk(gray, raw, width, height, head, heads, frame[0], frame[1]);
+    }
+
+    private static boolean descendingBassLedgerInk(byte[] gray, byte[] raw, int width, int height,
+            Component head, List<Component> heads, float bottom, float gap) {
+        if (gap < 12 || gap > 24 || Math.abs((bottom - head.centerY) * 2 / gap - 12) > .45f
+                || !printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap)
+                || !denseRunLedgerWing(gray, raw, width, height, head.centerX, bottom - 5 * gap, gap))
+            return false;
+        float occupied = upperLedgerWing(gray, width, height, head, head.centerY, gap);
+        float originalOccupied = upperLedgerWing(raw, width, height, head, head.centerY, gap);
+        if (!Float.isFinite(occupied) || !Float.isFinite(originalOccupied)
+                || Math.abs(occupied - originalOccupied) > .16f * gap
+                || Math.abs(occupied - head.centerY) > .21f * gap) return false;
+
+        Component left = null, right = null;
+        for (var peer : heads) {
+            float dx = peer.centerX - head.centerX, dy = peer.centerY - head.centerY;
+            if (Math.abs(dx) < 1.28f * gap || Math.abs(dx) > 2.14f * gap
+                    || dx * dy <= 0 || Math.abs(dy) < .80f * gap || Math.abs(dy) > 1.25f * gap
+                    || !printedFilledOval(gray, width, peer, gap)
+                    || !printedFilledOval(raw, width, peer, gap)) continue;
+            if (dx < 0 && (left == null || peer.centerX > left.centerX)) left = peer;
+            if (dx > 0 && (right == null || peer.centerX < right.centerX)) right = peer;
+        }
+        if (left == null || right == null) return false;
+
+        var a = descendingLedgerShafts(gray, raw, width, height, left, gap);
+        var b = descendingLedgerShafts(gray, raw, width, height, head, gap);
+        var c = descendingLedgerShafts(gray, raw, width, height, right, gap);
+        return a != null && b != null && c != null
+                && RepeatedTripleRailBass.provesDownstemTripleBridge(
+                        gray, width, height, bottom, gap, a[0], b[0], c[0])
+                && RepeatedTripleRailBass.provesDownstemTripleBridge(
+                        raw, width, height, bottom, gap, a[1], b[1], c[1]);
+    }
+
+    private static PairedTremoloInk.Stem[] descendingLedgerShafts(
+            byte[] gray, byte[] raw, int width, int height, Component head, float gap) {
+        var a = directionalVoiceShaft(gray, width, height, head, gap, 1);
+        var b = directionalVoiceShaft(raw, width, height, head, gap, 1);
+        int y = Math.round(head.centerY);
+        if (corroboratesVoiceShaft(a, b, gap))
+            return new PairedTremoloInk.Stem[] {
+                    new PairedTremoloInk.Stem(a[0], y, a[1]), new PairedTremoloInk.Stem(b[0], y, b[1])};
+
+        // At a staff crossing a faint cap can disappear briefly from the prepared trace.
+        var prepared = RepeatedTripleRailBass.traceInterruptedShaft(
+                gray, width, height, head.centerX, head.centerY, gap, -1, 3.1f, 9f);
+        var original = RepeatedTripleRailBass.traceInterruptedShaft(
+                raw, width, height, head.centerX, head.centerY, gap, -1, 3.1f, 9f);
+        return prepared != null && original != null && Math.abs(prepared.x() - original.x()) <= .19f * gap
+                && Math.abs(prepared.endY() - original.endY()) <= .23f * gap
+                && Math.abs(prepared.x() - head.minX) <= .27f * gap
+                && Math.abs(original.x() - head.minX) <= .27f * gap
+                ? new PairedTremoloInk.Stem[] {prepared, original} : null;
+    }
+
 
     /** Loose strokes around an upper ledger head must agree with the printed staff phase. */
     private static boolean upperLedgerSourcePhase(
