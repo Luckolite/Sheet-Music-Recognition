@@ -8275,17 +8275,18 @@
     },
     "PrintedPedalGlyphs.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedPedalGlyphs.java",
-      "source_sha256": "e39b0f82046768a77e83d2e361c22976a3dd6a00cca5db7c745a85281daf0d86",
-      "source_normalized_sha256": "e39b0f82046768a77e83d2e361c22976a3dd6a00cca5db7c745a85281daf0d86",
-      "standalone_sha256": "0a81d92fe1d2292426689fe9b72021ed4061f42b6a8f363a6f3cd87cc50e117c",
+      "source_sha256": "9a68046b43d0b67534ff6b7ae8b27e681a046a883accea9ac54b826b410383d2",
+      "source_normalized_sha256": "9a68046b43d0b67534ff6b7ae8b27e681a046a883accea9ac54b826b410383d2",
+      "standalone_sha256": "e64228df9003c1a01f9fe81054cdc5bbb7ec6b15d4244c572144702ab56eb9c6",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Global recognition/performance repairs; namespace-equivalent portable helpers and separately reviewed caller adapters. Original synthetic regressions; no private score assets.",
-      "reviewed_app_commit": "7008b6af89cc737ecd6ebf5beb6642ed7215841f",
+      "reviewed_app_commit": "a363dbed5fdd667d420199c64922236074822004",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedPedalGlyphs.java",
-      "standalone_normalized_sha256": "0a81d92fe1d2292426689fe9b72021ed4061f42b6a8f363a6f3cd87cc50e117c",
+      "standalone_normalized_sha256": "e64228df9003c1a01f9fe81054cdc5bbb7ec6b15d4244c572144702ab56eb9c6",
       "app_optimization_port_review": "Extracts connected components once per crop and uses the same order and pedal template matching.",
       "license": "Apache-2.0",
-      "parallel_interpreter_review": "Shared printed pedal glyph detection and ownership."
+      "parallel_interpreter_review": "Shared printed pedal glyph detection and ownership.",
+      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
     },
     "PrintedQuarterRestBoundary.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedQuarterRestBoundary.java",
@@ -14984,15 +14985,16 @@
     "OpposedSixteenthVoice.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpposedSixteenthVoice.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpposedSixteenthVoice.java",
-      "source_sha256": "b7bc2de624c2a8cfa939f8bb0d4debc15cc7bd99fc7ef831c4e360d965c65a7e",
-      "source_normalized_sha256": "b7bc2de624c2a8cfa939f8bb0d4debc15cc7bd99fc7ef831c4e360d965c65a7e",
-      "standalone_sha256": "2966b74347a2a1ae3d157cb8aee0c57d617d2a48271772c4192966a088ce0cdf",
-      "standalone_normalized_sha256": "3c22098ec9a6a42c93d2e1c4b268cc22debfa0538cf27604710cc0ad2b6f6c08",
-      "reviewed_app_commit": "31714875651b0a4eaf6bcb1cb4cc2a3e37721ad6",
+      "source_sha256": "89c17c8ad63a9f0de34401d04e244d61ee5a894dd0b5d018b8479ef687786c88",
+      "source_normalized_sha256": "89c17c8ad63a9f0de34401d04e244d61ee5a894dd0b5d018b8479ef687786c88",
+      "standalone_sha256": "02f2d98238c2ad32e2fba05324ad943f32cc30deca9c5a8fec51471630705aee",
+      "standalone_normalized_sha256": "02f2d98238c2ad32e2fba05324ad943f32cc30deca9c5a8fec51471630705aee",
+      "reviewed_app_commit": "a363dbed5fdd667d420199c64922236074822004",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
       "license": "Apache-2.0",
-      "parallel_interpreter_review": "Shared opposed-stem and rest-led placement calculations, with existing timing caches retained."
+      "parallel_interpreter_review": "Shared opposed-stem and rest-led placement calculations, with existing timing caches retained.",
+      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
     },
     "OpposedEighthClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/OpposedEighthClockTest.java",
@@ -17738,6 +17740,17 @@
       "review_note": "Package-normalized source with paired focused recognition checks.",
       "standalone_normalized_sha256": "21f2f72fb31224b85b86a8355d9bb2d63aa03a8ae84cfd49aca0884eca3cc510",
       "reviewed_source_state": "Committed."
+    },
+    "WrittenTwoBeatSpans.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenTwoBeatSpans.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenTwoBeatSpans.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "a363dbed5fdd667d420199c64922236074822004",
+      "source_sha256": "56ecadde8b951edaa309fc75ab874942abd7e197366ad18a576cb2fe4de3c900",
+      "source_normalized_sha256": "56ecadde8b951edaa309fc75ab874942abd7e197366ad18a576cb2fe4de3c900",
+      "standalone_sha256": "10b1e1a5d462afe447d9c35231b75cf4ae68ac5cde155018ec18cdae24ea2a6c",
+      "standalone_normalized_sha256": "10b1e1a5d462afe447d9c35231b75cf4ae68ac5cde155018ec18cdae24ea2a6c",
+      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
     }
   },
   "finite_curved_approach_review": {

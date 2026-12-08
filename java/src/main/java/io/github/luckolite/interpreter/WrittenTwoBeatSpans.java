@@ -119,6 +119,16 @@ final class WrittenTwoBeatSpans {
                                     gray, source, width, height);
                 }
                 if (!proved && !restBars.get(bar)) {
+                    var flagged = flaggedEighthsOverDownQuartets(regions, bars.get(bar), bar, start, end,
+                            gray, source, width, height);
+                    if (flagged != null) {
+                        var opening = flagged.melody().get(0);
+                        if (opening.beamCount() == 2)
+                            correctedBeams.put(opening, opening.withBeamAndStem(1, 1));
+                        proved = true;
+                    }
+                }
+                if (!proved && !restBars.get(bar)) {
                     var notes = bars.get(bar);
                     var missing = missingCrossingHead(notes, regions.get(bar), gray, source, width, height);
                     if (missing != null) {
@@ -758,6 +768,52 @@ final class WrittenTwoBeatSpans {
         return true;
     }
 
+    /** A separately closed bass chord and quarter corroborate the two opposed upper clocks. */
+    private static OpposedSixteenthVoice.EighthQuarterOverQuartets flaggedEighthsOverDownQuartets(
+            List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
+            byte[] gray, byte[] source, int width, int height) {
+        if (notes.size() < 14 || notes.size() > 16) return null;
+        var bar = regions.get(measure);
+        if (bar.cadenceQuarterBeats() != 0 || gray == source) return null;
+        var rhythm = OpposedSixteenthVoice.eighthQuarterOverQuartets(lane(notes, 0), true);
+        if (rhythm == null) return null;
+        var bass = lane(notes, 1);
+        if (bass.size() < 3 || bass.size() > 5) return null;
+        var close = bass.get(bass.size() - 1);
+        var opening = bass.subList(0, bass.size() - 1);
+        var first = bass.get(0);
+        float x0 = rhythm.moving().get(0).positionInMeasure();
+        float x4 = rhythm.moving().get(4).positionInMeasure();
+        if (bass.stream().anyMatch(n -> !ordinary(n) || n.augmentationDots() != 0
+                || n.beamCount() != 0 || n.unbeamedDurationBeats() != 1)
+                || opening.stream().anyMatch(n -> Math.abs(n.positionInMeasure() - x0) > .022f)
+                || Math.abs(close.positionInMeasure() - x4) > .025f) return null;
+        var chordBottom = opening.stream().min(Comparator.comparingInt(ScoreNoteEvent::staffStep)).orElseThrow();
+
+        float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
+        float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
+        float gap = ShortSixteenthMeasure.sourceDownwardQuartets(rhythm.moving(), bar, source, width, height);
+        float preparedGap = ShortSixteenthMeasure.sourceDownwardQuartets(rhythm.moving(), bar, gray, width, height);
+        if (gap <= 0 || preparedGap <= 0 || Math.abs(gap - preparedGap) > gap * .12f
+                || !WrittenThreeBeatSpans.separator(bar, right, gray, source, width, height)
+                || !contrastedDivider(bar, right, source, width, height, gap)) return null;
+        boolean leftDivider = WrittenThreeBeatSpans.separator(bar, left, gray, source, width, height)
+                && contrastedDivider(bar, left, source, width, height, gap);
+        if (!leftDivider && (measure != rowStart
+                || !printedGrandStaffOpening(rhythm.moving().get(0), first, bar, source, width, height, gap, true)
+                || !printedGrandStaffOpening(rhythm.moving().get(0), first, bar, gray, width, height, preparedGap, true)))
+            return null;
+        for (byte[] plane : List.of(source, gray)) {
+            float scale = plane == source ? gap : preparedGap;
+            var low = OpposedSixteenthVoice.sourceStem(close, bar, plane, width, height, scale, 1);
+            if (OpposedSixteenthVoice.sourceStem(chordBottom, bar, plane, width, height, scale, -1) == null
+                    || low == null || OmrScoreInterpreter.printedUpFlag(plane, width, height, low, scale)
+                    || !printedEighthQuarterEighth(rhythm.melody(), bar, plane, width, height, scale,
+                            plane == source ? null : source)) return null;
+        }
+        return rhythm;
+    }
+
     /** Opposing double-beamed quartets and a separate eighth-quarter-eighth bass close at two. */
     private static boolean mixedStemQuartetsOverEighthQuarterEighth(
             List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
@@ -802,8 +858,17 @@ final class WrittenTwoBeatSpans {
 
     private static boolean printedEighthQuarterEighth(List<ScoreNoteEvent> notes, MeasureRegion bar,
             byte[] ink, int width, int height, float gap) {
+        return printedEighthQuarterEighth(notes, bar, ink, width, height, gap, null);
+    }
+
+    private static boolean printedEighthQuarterEighth(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] ink, int width, int height, float gap, byte[] sourceForShaft) {
         for (int i = 0; i < notes.size(); i++) {
-            var stem = OpposedSixteenthVoice.sourceStem(notes.get(i), bar, ink, width, height, gap, 1);
+            var note = notes.get(i);
+            var stem = OpposedSixteenthVoice.sourceStem(note, bar, ink, width, height, gap, 1);
+            // Paper correction can interrupt a thin shaft while both planes retain its flag.
+            if (stem == null && sourceForShaft != null && i != 1)
+                stem = OpposedSixteenthVoice.sourceStem(note, bar, sourceForShaft, width, height, gap, 1);
             if (stem == null) return false;
             boolean flag = OmrScoreInterpreter.printedUpFlag(ink, width, height, stem, gap);
             // A thin staff rule at the crown can end the shaft trace above the curved hook.

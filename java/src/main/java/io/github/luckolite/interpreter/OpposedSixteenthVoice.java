@@ -420,6 +420,62 @@ final class OpposedSixteenthVoice {
         return new EighthAroundQuarter(opening, early, following, high, low, closing);
     }
 
+    /** An eighth, quarter and eighth share the staff with two complete opposed beam groups. */
+    record EighthQuarterOverQuartets(List<ScoreNoteEvent> melody, List<ScoreNoteEvent> moving) {
+        Map<ScoreNoteEvent, Placement> placements() {
+            var result = new IdentityHashMap<ScoreNoteEvent, Placement>();
+            for (int i = 0; i < moving.size(); i++) result.put(moving.get(i), new Placement(i * .25, .25));
+            result.put(melody.get(0), new Placement(0, .5));
+            result.put(melody.get(1), new Placement(.5, 1));
+            result.put(melody.get(2), new Placement(1.5, .5));
+            return result;
+        }
+    }
+
+    static EighthQuarterOverQuartets eighthQuarterOverQuartets(List<ScoreNoteEvent> upper, boolean allowFirstExtraBeam) {
+        if (upper.size() != 11) return null;
+        var melody = new ArrayList<ScoreNoteEvent>(3);
+        var moving = new ArrayList<ScoreNoteEvent>(8);
+        for (var note : upper) {
+            if (note.staffCount() != 2 || note.staffIndex() != 0 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.visualSize() != ScoreNoteEvent.VisualSize.FULL || note.augmentationDots() != 0
+                    || note.tupletDivisor() != 1 || note.crossStaffBeam() || note.tiedFromPrevious()
+                    || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                    || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0) return null;
+            if (note.stemDirection() == 1) melody.add(note);
+            else if (note.stemDirection() == -1 && note.beamCount() == 2) moving.add(note);
+            else return null;
+        }
+        if (melody.size() != 3 || moving.size() != 8) return null;
+        int opening = melody.get(0).beamCount();
+        if (opening != 1 && !(allowFirstExtraBeam && opening == 2)
+                || melody.get(1).beamCount() != 0 || melody.get(1).unbeamedDurationBeats() != 1
+                || melody.get(2).beamCount() != 1) return null;
+
+        float first = moving.get(0).positionInMeasure(), last = moving.get(7).positionInMeasure();
+        float pulse = (last - first) / 7;
+        if (first > .18f || last < .84f || pulse < .095f || pulse > .15f) return null;
+        boolean widened = false;
+        for (int i = 1; i < moving.size(); i++) {
+            var following = moving.get(i);
+            float delta = following.positionInMeasure() - moving.get(i - 1).positionInMeasure();
+            if (delta < .60f * pulse || delta > 1.70f * pulse) return null;
+            if (delta > 1.48f * pulse) {
+                if (widened || following.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY) return null;
+                widened = true;
+            }
+        }
+        int[] anchors = {0, 2, 6};
+        for (int i = 0; i < anchors.length; i++) {
+            var upperNote = melody.get(i);
+            var lowerNote = moving.get(anchors[i]);
+            if (Math.abs(upperNote.positionInMeasure() - lowerNote.positionInMeasure()) > COLUMN
+                    || upperNote.staffStep() < lowerNote.staffStep()) return null;
+        }
+        return new EighthQuarterOverQuartets(melody, moving);
+    }
+
     private static int nearest(float[] positions, float x) {
         int slot = 0;
         for (int i = 1; i < positions.length; i++)

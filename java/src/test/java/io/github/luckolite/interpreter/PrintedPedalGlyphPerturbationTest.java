@@ -137,6 +137,86 @@ public class PrintedPedalGlyphPerturbationTest {
     }
 
     @Test
+    public void repeatedOrnatePedalStartRejectsOnlyTheAliasAndRetainsTheMark() throws Exception {
+        int width = 420, height = 250, gap = 18, bottom = 115, prior = 54, target = 260, top = 185;
+        var script = template(1);
+        int scaledHeight = 39;
+        int scaledWidth = 65;
+        var scaled = new BufferedImage(scaledWidth, scaledHeight, BufferedImage.TYPE_BYTE_GRAY);
+        var graphics = scaled.createGraphics();
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        graphics.drawImage(script, 0, 0, scaledWidth, scaledHeight, null);
+        graphics.dispose();
+        // Join the script and draw two enclosed counters in its leading curl.
+        var pixels = scaled.getRaster();
+        for (int y = 3; y <= 13; y++)
+            for (int x = 7; x <= 23; x++) pixels.setSample(x, y, 0, 0);
+        for (int y = 6; y <= 9; y++)
+            for (int x : new int[]{8, 9, 10, 11, 17, 18, 19, 20}) pixels.setSample(x, y, 0, 255);
+        for (int x = 54; x <= 61; x++) pixels.setSample(x, 35, 0, 0);
+
+
+        int aliasX = target + 16, aliasY = top + 11, wholeX = 166, wholeY = top + 2;
+        byte[] original = belowStaffPage(width, height, bottom, gap, wholeX, wholeY);
+        byte[] decoder = original.clone();
+        for (int left : new int[] {prior, target}) {
+            for (int y = 0; y < scaledHeight; y++) {
+                for (int x = 0; x < scaledWidth; x++) {
+                    int ink = scaled.getRaster().getSample(x, y, 0);
+                    original[(top + y) * width + left + x] = (byte) ink;
+                    decoder[(top + y) * width + left + x] = (byte) (32 + ink * 223 / 255);
+                }
+            }
+        }
+        var alias = pedalCandidate(aliasX, aliasY, width, height);
+        var real = pedalCandidate(wholeX, wholeY, width, height);
+        var notes = List.of(alias, real);
+        var staff = new PlayingTechniqueDetector.Staff(bottom - 4 * gap, bottom, gap, 1, 2);
+        var measures = List.of(new MeasureRegion(.04f, .95f, .1f, .85f));
+        var detector = GlyphResources.pedals();
+        var result = detector.reconcileStaffContact(notes, measures, List.of(staff), decoder, original, width, height);
+        assertEquals(List.of(real), result.notes());
+        assertEquals(1, result.marks().size());
+        assertEquals(1, result.marks().get(0).mark().kind());
+
+        var single = detector.reconcileStaffContact(notes, measures, List.of(staff), original, original, width, height);
+        assertEquals(notes, single.notes());
+        assertTrue(single.marks().isEmpty());
+        for (int left : new int[] {prior, target}) {
+            byte[] missing = original.clone();
+            for (int y = top; y < top + scaledHeight; y++)
+                Arrays.fill(missing, y * width + left, y * width + left + scaledWidth, (byte) 255);
+            for (int plane = 0; plane < 2; plane++) {
+                var veto = detector.reconcileStaffContact(notes, measures, List.of(staff),
+                        plane == 0 ? missing : decoder, plane == 1 ? missing : original, width, height);
+                assertEquals(notes, veto.notes());
+                assertTrue(veto.marks().isEmpty());
+            }
+        }
+    }
+
+    private static byte[] belowStaffPage(int width, int height, int bottom, int gap, int wholeX, int wholeY) {
+        byte[] gray = new byte[width * height];
+        Arrays.fill(gray, (byte) 255);
+        for (int y = bottom - 4 * gap; y <= bottom; y += gap)
+            Arrays.fill(gray, y * width + 12, y * width + width - 12, (byte) 0);
+        for (int y = -5; y <= 5; y++) {
+            for (int x = -9; x <= 9; x++) {
+                float radius = x * x / 81f + y * y / 25f;
+                if (radius >= .44f && radius <= 1) gray[(wholeY + y) * width + wholeX + x] = 0;
+            }
+        }
+        return gray;
+    }
+
+    private static ScoreNoteEvent pedalCandidate(int x, int y, int width, int height) {
+        return new ScoreNoteEvent(0, (x / (float) width - .04f) / .91f, -7, 1, 2, y / (float) height,
+                false, 0, 0, ScoreNoteEvent.ACCIDENTAL_FROM_KEY, ScoreNoteEvent.DURATION_WHOLE, 1, 0, 0,
+                ScoreNoteEvent.CLEF_BASS, false, 0, false, 0, 0, 1, 0);
+    }
+
+
+    @Test
     public void blankStaffRulesAndDenseBlocksAreNotPedalSymbols() {
         for (int pattern = 0; pattern < 3; pattern++) {
             byte[] page = new byte[W * H];

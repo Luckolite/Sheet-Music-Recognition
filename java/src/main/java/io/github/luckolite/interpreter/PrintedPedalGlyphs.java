@@ -78,10 +78,15 @@ final class PrintedPedalGlyphs {
                     float center = (staff.top() + staff.bottom()) * .5f / height;
                     if (staff.index() != note.staffIndex() || staff.count() != note.staffCount()
                             || center < measure.top() || center > measure.bottom()
-                            || y < staff.bottom() + .25f * staff.gap()
-                            || y > staff.bottom() + 1.15f * staff.gap()) continue;
-                    Mark source = staffContactMark(original, width, height, x, y, staff);
-                    Mark decoder = original == gray ? source : staffContactMark(gray, width, height, x, y, staff);
+                            || y < staff.bottom() + .25f * staff.gap()) continue;
+                    boolean touching = y <= staff.bottom() + 1.15f * staff.gap();
+                    if (!touching && (original == gray || y < staff.bottom() + 2.8f * staff.gap()
+                            || y > staff.bottom() + 7.2f * staff.gap())) continue;
+                    Mark source = touching ? staffContactMark(original, width, height, x, y, staff)
+                            : repeatedPedalStart(original, width, height, x, y, staff, staffs, measures);
+                    if (source == null) continue;
+                    Mark decoder = original == gray ? source : touching ? staffContactMark(gray, width, height, x, y, staff)
+                            : repeatedPedalStart(gray, width, height, x, y, staff, staffs, measures);
                     if (source != null && decoder != null
                             && Math.abs(source.left() - decoder.left()) <= 2
                             && Math.abs(source.right() - decoder.right()) <= 2
@@ -102,6 +107,83 @@ final class PrintedPedalGlyphs {
             }
         }
         return new HeadReconciliation(kept == null ? notes : List.copyOf(kept), List.copyOf(marks));
+    }
+
+    /** An ornate repeated script below the bass staff can have its first curl labelled a whole note. */
+    private Mark repeatedPedalStart(byte[] ink, int width, int height, float x, float y,
+            PlayingTechniqueDetector.Staff staff, List<PlayingTechniqueDetector.Staff> staffs,
+            List<MeasureRegion> measures) {
+        float gap = staff.gap();
+        if (gap < 12 || gap > 28) return null;
+        int top = Math.max(0, Math.round(y - 1.45f * gap));
+        int bottom = Math.min(height, Math.round(y + 2.4f * gap));
+        for (var other : staffs) {
+            if (other.top() > staff.bottom())
+                bottom = Math.min(bottom, Math.round(other.top() - .6f * gap));
+        }
+        if (bottom <= top || y >= bottom) return null;
+        var components = new PrintedInkComponents();
+        var targetParts = pedalScriptParts(ink, width, Math.max(0, Math.round(x - 1.65f * gap)), top,
+                Math.min(width, Math.round(x + 3.7f * gap)), bottom, gap, components);
+        Part target = null;
+        for (var part : targetParts) {
+            int w = part.r - part.l, h = part.b - part.t;
+            if (x < part.l + .18f * w || x > part.l + .36f * w
+                    || y < part.t + .12f * h || y > part.t + .45f * h) continue;
+            if (target != null) return null;
+            target = part;
+        }
+        if (target == null) return null;
+        var match = templates.templateMatch(ink, width,
+                new PortableNoteOrnaments.Bounds(target.l, target.t, target.r, target.b));
+        if (match.kind() != 1 || match.score() < .40f || match.margin() < .13f) return null;
+        float center = (staff.top() + staff.bottom()) * .5f / height;
+        int left = width, right = 0;
+        for (var measure : measures) {
+            if (center < measure.top() || center > measure.bottom()) continue;
+            left = Math.min(left, Math.round(measure.left() * width - gap));
+            right = Math.max(right, Math.round(measure.right() * width + gap));
+        }
+        if (right <= left) return null;
+        for (var prior : pedalScriptParts(ink, width, Math.max(0, left), top,
+                Math.min(width, right), bottom, gap, components)) {
+            if (Math.abs(prior.l - target.l) < 5 * gap
+                    || Math.abs(prior.t - target.t) > 1.2f * gap
+                    || !hasOrnatePedalCurls(ink, width, prior, components)
+                    || !repeatedPedalInk(ink, width, prior, target)) continue;
+            return new Mark(1, target.l, target.t, target.r, target.b, match.score());
+        }
+        return null;
+    }
+
+    private static List<Part> pedalScriptParts(byte[] ink, int width, int left, int top,
+            int right, int bottom, float gap, PrintedInkComponents components) {
+        var parts = new ArrayList<Part>();
+        boolean complete = components.scan(ink, width, left, top, right, bottom, 175, (l, t, r, b, pixels) -> {
+            int w = r - l, h = b - t;
+            if (l > left && r < right && t > top && b < bottom
+                    && h >= 1.6f * gap && h <= 2.65f * gap && w >= 1.27f * h && w <= 1.7f * h
+                    && pixels >= .35f * w * h && pixels <= .62f * w * h)
+                parts.add(new Part(l, t, r, b, pixels));
+            return parts.size() <= 24;
+        });
+        return complete ? parts : List.of();
+    }
+
+    private static boolean repeatedPedalInk(byte[] ink, int width, Part prior, Part target) {
+        int total = 0, common = 0;
+        for (int y = 0; y < 18; y++) {
+            int rowA = (prior.t + (2 * y + 1) * (prior.b - prior.t) / 36) * width + prior.l;
+            int rowB = (target.t + (2 * y + 1) * (target.b - target.t) / 36) * width + target.l;
+            for (int x = 0; x < 24; x++) {
+                boolean a = (ink[rowA + (2 * x + 1) * (prior.r - prior.l) / 48] & 255) < 175;
+                boolean b = (ink[rowB + (2 * x + 1) * (target.r - target.l) / 48] & 255) < 175;
+                if (a) total++;
+                if (b) total++;
+                if (a && b) common++;
+            }
+        }
+        return 2 * common >= .88f * total;
     }
 
     private Mark staffContactMark(byte[] raster, int width, int height,
