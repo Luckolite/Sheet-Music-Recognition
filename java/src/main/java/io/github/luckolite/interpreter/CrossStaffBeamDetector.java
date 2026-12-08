@@ -369,13 +369,21 @@ final class CrossStaffBeamDetector {
             if (bar.size() < 6 || bar.size() > 64) continue;
             var pairs = new java.util.ArrayList<CrossedDyad>();
             int lowerAttacks = 0;
+            int dottedAttacks = 0;
+            CrossedDyad dottedPair = null;
             for (int bass : bar) {
                 var note = notes.get(bass);
                 var bottom = heads.get(bass);
                 if (note.staffIndex() != 1 || note.beamCount() != 1 || note.stemDirection() < 0
-                        || note.augmentationDots() != 0 || note.tupletDivisor() != 1
+                        || note.augmentationDots() > 1 || note.tupletDivisor() != 1
                         || bottom.gap < 7 || bottom.gap > 36) continue;
-                lowerAttacks++;
+                boolean dotted = note.augmentationDots() == 1;
+                if (dotted) {
+                    dottedAttacks++;
+                    if (!crossedBassDotWindowClear(gray, raw, width, height, bottom)) continue;
+                } else {
+                    lowerAttacks++;
+                }
                 CrossedDyad match = null;
                 for (int lower : bar) {
                     var low = notes.get(lower);
@@ -409,17 +417,61 @@ final class CrossStaffBeamDetector {
                     }
                     match = new CrossedDyad(higher, lower, bass);
                 }
-                if (match != null) pairs.add(match);
+                if (dotted) dottedPair = match;
+                else if (match != null) pairs.add(match);
             }
-            if (pairs.size() < 3 || pairs.size() != lowerAttacks) continue;
+            if (pairs.size() != lowerAttacks) continue;
+            boolean repairDot = pairs.size() == 2 && dottedAttacks == 1 && dottedPair != null;
+            if (repairDot) {
+                pairs.add(dottedPair);
+                if (!repeatedCrossedBass(pairs, notes, heads)) continue;
+            }
+            if (pairs.size() < 3) continue;
             var unique = new java.util.HashSet<Integer>();
             if (pairs.stream().anyMatch(p -> !unique.add(p.higher) || !unique.add(p.lower))) continue;
+            if (repairDot) {
+                int index = dottedPair.bass;
+                var bass = notes.get(index);
+                notes.set(index, bass.withBeamDotsAndStem(1, 0, bass.stemDirection()));
+            }
             for (var pair : pairs) {
                 var bass = notes.get(pair.bass);
                 notes.set(pair.higher, notes.get(pair.higher).withCrossedBassDyad(bass));
                 notes.set(pair.lower, notes.get(pair.lower).withCrossedBassDyad(bass));
             }
         }
+    }
+
+    private static boolean crossedBassDotWindowClear(byte[] gray, byte[] raw, int width, int height, Head head) {
+        float end = head.x + 3 * head.gap;
+        if (raw == null || raw.length != gray.length || head.gap < 10 || head.gap > 30
+                || end >= width || head.y < 2 * head.gap || head.y >= height - head.gap) return false;
+        return clearCrossedBassDot(gray, width, height, head, end)
+                && (raw == gray || clearCrossedBassDot(raw, width, height, head, end));
+    }
+
+    private static boolean clearCrossedBassDot(byte[] ink, int width, int height, Head head, float end) {
+        return !WrappedTripletDotInk.hasIndependentCore(ink, width, height, head.x, head.y, end, head.gap)
+                && WrappedTripletDotInk.singleAugmentationCore(
+                        ink, width, height, head.x, head.y, end, head.gap) == null;
+    }
+
+    /** A single unsupported dot can disrupt a closed series of otherwise equal bass attacks. */
+    private static boolean repeatedCrossedBass(java.util.List<CrossedDyad> pairs,
+            java.util.List<ScoreNoteEvent> notes, java.util.List<Head> heads) {
+        if (pairs.size() != 3) return false;
+        var sorted = pairs.stream().sorted(java.util.Comparator.comparingDouble(p -> heads.get(p.bass).x)).toList();
+        var first = sorted.get(0);
+        var middle = sorted.get(1);
+        var last = sorted.get(2);
+        var a = heads.get(first.bass);
+        var b = heads.get(middle.bass);
+        var c = heads.get(last.bass);
+        int step = notes.get(first.bass).staffStep();
+        return notes.get(middle.bass).staffStep() == step && notes.get(last.bass).staffStep() == step
+                && Math.abs((b.x - a.x) - (c.x - b.x)) <= .65f * b.gap
+                && Math.abs(a.y - b.y) <= .45f * b.gap
+                && Math.abs(b.y - c.y) <= .45f * b.gap;
     }
 
     /** Three long upstems can carry an upper dotted-eighth phrase through the lower staff. */

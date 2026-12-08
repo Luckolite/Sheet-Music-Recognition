@@ -136,7 +136,244 @@ final class RepeatedBeamedTriplets {
                 .withNotes(changed, IntStream.range(0, notes.size()).boxed().toList())
                 .withClockContextSource(score.clockContextSource());
         closed = restoreMixedBassTriplets(closed, inherited, labels, gray, raw, width, height);
-        return restoreExchangedEighthTriplets(closed, inherited, gray, raw, width, height);
+        closed = restoreExchangedEighthTriplets(closed, inherited, gray, raw, width, height);
+        return restoreClosedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
+    }
+
+    /** Four independently closed groups of three fill the upper staff in common time. */
+    private static ScorePageInterpretation restoreClosedUpperTriplets(ScorePageInterpretation score,
+            ScoreMeterChange meter, byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        var notes = score.notes();
+        var bars = score.measures();
+        var beams = score.beamSource();
+        if (notes.size() < ATTACKS || beams.noteOrigins().size() != notes.size()) return score;
+        var rows = new ArrayList<List<Integer>>(bars.size());
+        for (int m = 0; m < bars.size(); m++) rows.add(new ArrayList<>());
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffCount() == 2 && note.staffIndex() == 0) rows.get(note.measureIndex()).add(i);
+        }
+        var rests = new BitSet();
+        for (var rest : score.rests())
+            if (rest.staffCount() == 2 && rest.staffIndex() == 0) rests.set(rest.measureIndex());
+        List<PlayingTechniqueDetector.Staff> staffs = null;
+        List<ScoreNoteEvent> changed = null;
+        var clockOwners = new java.util.HashSet<Integer>();
+        int nextMeter = 0;
+        for (int m = 0; m < bars.size(); m++) {
+            while (nextMeter < score.meterChanges().size()
+                    && score.meterChanges().get(nextMeter).measureIndex() <= m)
+                meter = score.meterChanges().get(nextMeter++);
+            var row = rows.get(m);
+            var bar = bars.get(m);
+            if ((row.size() != ATTACKS && row.size() != ATTACKS + 1) || rests.get(m)
+                    || bar.cadenceQuarterBeats() != 0 || m == 0 && score.openingPickup()
+                    || meter != null && (meter.numerator() != 4 || meter.denominator() != 4)
+                    || row.stream().anyMatch(i -> !plainUpperRunNote(notes.get(i)))) continue;
+            row.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            if (staffs == null) staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, bars);
+            float hint = notes.get(row.get(row.size() / 2)).pageY() * height;
+            var staff = staffs.stream().filter(s -> s.count() == 2 && s.index() == 0
+                            && (s.top() + s.bottom()) * .5f / height >= bar.top()
+                            && (s.top() + s.bottom()) * .5f / height <= bar.bottom())
+                    .min(Comparator.comparingDouble(s -> Math.abs(s.top() - hint))).orElse(null);
+            if (staff == null || staff.gap() < 13 || staff.gap() > 26) continue;
+            float gap = staff.gap();
+
+            int counter = -1;
+            if (row.size() == ATTACKS + 1) {
+                var a = notes.get(row.get(9));
+                var b = notes.get(row.get(10));
+                if (!independentTerminalQuarter(a, b, bar, gap, width, height)) continue;
+                int down = a.stemDirection() == -1 ? 9 : 10;
+                counter = row.remove(down);
+                var quarter = notes.get(counter);
+                if (quarter.beamCount() != 0
+                        && !bareUpperQuarter(quarter, bar, gray, raw, width, height, gap)) continue;
+            }
+            float[] x = new float[ATTACKS], y = new float[ATTACKS];
+            boolean ordered = true;
+            int directions = 0;
+            for (int i = 0; i < ATTACKS; i++) {
+                var n = notes.get(row.get(i));
+                x[i] = bassPageX(n, bar, width);
+                y[i] = n.pageY() * height;
+                if (n.beamCount() < 1 || n.beamCount() > 2 || n.unbeamedDurationBeats() != 0
+                        || n.stemDirection() == 0 || i > 0 && n.tiedFromPrevious()
+                        || i > 0 && (x[i] - x[i - 1] < gap * .85f || x[i] - x[i - 1] > gap * 3.5f)
+                        || i % 3 != 0 && n.stemDirection() != notes.get(row.get(i - 1)).stemDirection()) {
+                    ordered = false;
+                    break;
+                }
+                directions |= n.stemDirection() < 0 ? 1 : 2;
+            }
+            if (!ordered || directions != 3 || notes.get(row.get(0)).positionInMeasure() > .16f
+                    || notes.get(row.get(ATTACKS - 1)).positionInMeasure() < .85f) continue;
+            boolean paired = true;
+            for (int i = 0; i < ATTACKS && paired; i += 3) {
+                var n = notes.get(row.get(i));
+                boolean suspectExtraRail = n.beamCount() == 2 || notes.get(row.get(i + 1)).beamCount() == 2
+                        || notes.get(row.get(i + 2)).beamCount() == 2;
+                paired = closedUpperTripletRail(gray, raw, width, height, gap, x, y, i,
+                        n.stemDirection(), suspectExtraRail);
+            }
+            if (!paired) continue;
+
+            var rail = List.of(1, 1);
+            var projected = ClosedArpeggioTriplets.replaceGroups(beams, row, List.of(rail, rail, rail, rail), 4);
+            if (projected == beams) continue;
+            beams = projected;
+            if (changed == null) changed = new ArrayList<>(notes);
+            for (int i : row) {
+                var n = notes.get(i);
+                changed.set(i, n.withBeamAndStem(1, n.stemDirection(), 0).withTupletRatio(3, 2));
+            }
+            clockOwners.addAll(row);
+            if (counter >= 0) {
+                var n = notes.get(counter);
+                changed.set(counter, n.withBeamAndStem(0, -1, 1));
+                clockOwners.add(counter);
+            }
+        }
+        if (changed == null) return score;
+        return score.withBeamSource(beams).withNotes(changed, IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource().withoutNoteObservations(clockOwners));
+    }
+
+    private static boolean plainUpperRunNote(ScoreNoteEvent n) {
+        return n.kind() == ScoreNoteEvent.Kind.PITCHED && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && !n.crossStaffBeam() && n.augmentationDots() == 0 && n.tupletDivisor() == 1
+                && n.tupletNormalNotes() == 1 && n.leadingRestBeats() == 0 && n.followingRestBeats() == 0
+                && n.boundaryTies() == 0 && !ScoreNoteTiming.grace(n)
+                && NoteOrnament.tremoloBeams(n.articulations()) == 0;
+    }
+
+    private static boolean independentTerminalQuarter(ScoreNoteEvent a, ScoreNoteEvent b,
+            MeasureRegion bar, float gap, int width, int height) {
+        var down = a.stemDirection() == -1 ? a : b;
+        var up = down == a ? b : a;
+        return down.stemDirection() == -1 && up.stemDirection() == 1 && up.beamCount() == 1
+                && (down.beamCount() == 0 && down.unbeamedDurationBeats() == 1
+                        || down.beamCount() == 2 && down.unbeamedDurationBeats() == 0)
+                && Math.abs(bassPageX(down, bar, width) - bassPageX(up, bar, width)) <= gap * .20f
+                && (down.pageY() - up.pageY()) * height >= gap * .9f;
+    }
+
+    private static boolean bareUpperQuarter(ScoreNoteEvent n, MeasureRegion bar, byte[] gray, byte[] raw,
+            int width, int height, float gap) {
+        float x = bassPageX(n, bar, width), y = n.pageY() * height;
+        for (byte[] ink : new byte[][] {gray, raw}) {
+            int head = Math.round(y), end = -1, column = -1;
+            for (int sx = Math.round(x - gap * .8f); sx <= Math.round(x - gap * .4f); sx++) {
+                if (sx < 0 || sx >= width || head < 0 || head + gap * 3.4f >= height) return false;
+                int blanks = 0, dark = 0, last = head;
+                for (int dy = 0; dy <= Math.round(gap * 3.4f); dy++) {
+                    if ((ink[(head + dy) * width + sx] & 255) < 170) {
+                        blanks = 0;
+                        dark++;
+                        last = head + dy;
+                    } else if (++blanks > 2) break;
+                }
+                if (last - head >= gap * 1.9f && last - head <= gap * 3.1f
+                        && dark >= (last - head) * .90f && last > end) {
+                    end = last;
+                    column = sx;
+                }
+            }
+            if (column < 0) return false;
+            int radius = Math.round(gap * .2f), thickness = (int) Math.ceil(gap * .25f);
+            for (int side : new int[] {-1, 1}) {
+                int tip = column + side * Math.round(gap * .57f);
+                if (tip < 0 || tip >= width || end - radius < 0 || end + radius >= height
+                        || WrappedTripletRailInk.thickStaffBeamEnd(ink, width, tip, end, radius, thickness) >= 0)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean closedUpperTripletRail(byte[] gray, byte[] raw, int width, int height,
+            float gap, float[] x, float[] y, int first, int direction, boolean suspectExtraRail) {
+        for (float scale : new float[] {1f, .92f, .86f}) {
+            float shaftGap = gap * scale;
+            var original = fitClosedBassTripletBeam(raw, width, height, shaftGap, x, y, first, direction, .55f, null);
+            if (original == null || suspectExtraRail && hasSecondUpperRail(raw, width, height, gap,
+                    original, x[first + 1], direction)
+                    && hasSecondUpperRail(gray, width, height, gap, original, x[first + 1], direction)) continue;
+            var middle = PairedTremoloInk.stem(raw, width, height, x[first + 1], y[first + 1], shaftGap, direction, 165);
+            var prepared = fitClosedBassTripletBeam(gray, width, height, shaftGap, x, y, first, direction, .55f, middle);
+            if (prepared != null && Math.abs(prepared.left() - original.left()) <= gap * .26f
+                    && Math.abs(prepared.right() - original.right()) <= gap * .26f
+                    && Math.abs(prepared.y() - original.y()) <= gap * .35f
+                    && Math.abs(prepared.at(prepared.right()) - original.at(original.right())) <= gap * .35f)
+                return true;
+            if (upperTripletRailOnPrepared(gray, raw, width, height, shaftGap, x, y, first, direction, original))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean hasSecondUpperRail(byte[] ink, int width, int height, float gap,
+            BassTripletRail main, float middleX, int direction) {
+        int middle = Math.round(middleX + direction * gap * .52f);
+        if (middle <= main.left() || middle >= main.right()) return true;
+        int inset = Math.round(gap * .43f), radius = Math.round(gap * .17f);
+        int thickness = (int) Math.ceil(gap * .38f);
+        for (int start : new int[] {main.left(), middle}) {
+            int end = start == middle ? main.right() : middle;
+            if (end - start <= 2 * inset) return true;
+            for (float separation : new float[] {.58f, .73f, .88f, 1.03f, 1.18f}) {
+                int offset = direction * Math.round(gap * separation);
+                int found = 0, inspected = 0;
+                for (int sx = start + inset; sx <= end - inset; sx++) {
+                    int sy = Math.round(main.at(sx)) + offset;
+                    if (sy - radius < 0 || sy + radius >= height) return true;
+                    inspected++;
+                    if (WrappedTripletRailInk.thickStaffBeamEnd(ink, width, sx, sy, radius, thickness) >= 0)
+                        found++;
+                }
+                if (found >= inspected * .88f) return true;
+            }
+        }
+        return false;
+    }
+
+    /** White balancing can interrupt a thin shaft without moving the physical beam. */
+    private static boolean upperTripletRailOnPrepared(byte[] gray, byte[] raw, int width, int height,
+            float gap, float[] x, float[] y, int first, int direction, BassTripletRail original) {
+        int left = original.left(), right = original.right();
+        int radius = Math.round(gap * .23f), minimum = (int) Math.ceil(gap * .25f);
+        if (left < 2 || right >= width - 2) return false;
+        int covered = 0, missing = 0;
+        for (int sx = left; sx <= right; sx++) {
+            int beam = Math.round(original.at(sx));
+            if (beam - radius < 0 || beam + radius >= height) return false;
+            if (WrappedTripletRailInk.thickStaffBeamEnd(gray, width, sx, beam, radius, minimum) >= 0) {
+                covered++;
+                missing = 0;
+            } else if (++missing > Math.round(gap * .40f)) return false;
+        }
+        if (covered < (right - left + 1) * .90f) return false;
+        for (int i = first; i < first + 3; i++) {
+            var shaft = PairedTremoloInk.stem(raw, width, height, x[i], y[i], gap, direction, 165);
+            if (shaft == null || shaft.x() < 2 || shaft.x() >= width - 2) return false;
+            int start = shaft.headY() - direction * Math.round(gap * .40f);
+            int finish = Math.round(original.at(shaft.x()));
+            int distance = (start - finish) * direction;
+            if (distance < gap * 1.85f || start < 0 || start >= height || finish < 0 || finish >= height)
+                return false;
+            int hits = 0, blank = 0, allowed = Math.round(gap * .39f);
+            for (int step = 0; step <= distance; step++) {
+                int pixel = (start - direction * step) * width + shaft.x();
+                int darkest = Math.min(gray[pixel] & 255, Math.min(gray[pixel - 1] & 255, gray[pixel + 1] & 255));
+                if (darkest < 188) {
+                    hits++;
+                    blank = 0;
+                } else if (++blank > allowed) return false;
+            }
+            if (hits < (distance + 1) * .82f) return false;
+        }
+        return true;
     }
 
     /** Each lower triplet must have its own finite beam before the upper voice takes over. */

@@ -1027,6 +1027,11 @@ public final class ScoreNoteTiming {
                 if (Double.isFinite(onset)) return onset;
             }
             if (target.staffIndex() == 1) {
+                var dottedDyadBass = WrittenThreeBeatSpans.dottedDyadBassBar(measure);
+                if (dottedDyadBass != null) {
+                    double onset = dottedDyadBass.onset(target);
+                    if (Double.isFinite(onset)) return onset;
+                }
                 var quarterBass = WrittenThreeBeatSpans.opposedQuarterBass(measure);
                 if (quarterBass != null) {
                     double onset = quarterBass.onset(target);

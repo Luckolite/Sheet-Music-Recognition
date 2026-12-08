@@ -363,7 +363,8 @@ final class WrittenThreeBeatSpans {
             var shape = eligible && !rests[bar][0] ? opposedBassBar(bars.get(bar)) : null;
             var quarterShape = eligible ? opposedQuarterBass(bars.get(bar)) : null;
             var halfChord = eligible && !rests[bar][0] ? splitHalfChordBar(bars.get(bar)) : null;
-            boolean boundaries = (shape != null || quarterShape != null || halfChord != null)
+            var dottedDyadBass = eligible && !rests[bar][0] ? dottedDyadBassBar(bars.get(bar)) : null;
+            boolean boundaries = (shape != null || quarterShape != null || halfChord != null || dottedDyadBass != null)
                     && (bar == start || literalBoundary(regions, bar - 1, end, gray, source, width, height))
                     && literalBoundary(regions, bar, end, gray, source, width, height);
             boolean current = boundaries && shape != null
@@ -373,9 +374,125 @@ final class WrittenThreeBeatSpans {
             if (current && previous || currentQuarter && previousQuarter) recovered.set(bar - 1, bar + 1);
             if (boundaries && halfChord != null && provedSplitHalfChord(halfChord, region, gray, source, width, height))
                 recovered.set(bar);
+            if (boundaries && dottedDyadBass != null
+                    && provedDottedDyadBass(dottedDyadBass, bars.get(bar), region, gray, source, width, height))
+                recovered.set(bar);
             previous = current;
             previousQuarter = currentQuarter;
         }
+    }
+
+    record DottedDyadBassBar(List<ScoreNoteEvent> opening, ScoreNoteEvent moving,
+            List<ScoreNoteEvent> sustain, ScoreNoteEvent closing) {
+        double onset(ScoreNoteEvent target) {
+            if (opening.contains(target)) return 0;
+            if (moving.equals(target) || sustain.contains(target)) return 1;
+            return closing.equals(target) ? 2 : Double.NaN;
+        }
+    }
+
+    /** A dotted dyad and an opposed sustained bass voice can close a shorter bar. */
+    static DottedDyadBassBar dottedDyadBassBar(List<ScoreNoteEvent> notes) {
+        var upper = lane(notes, 0);
+        var bass = lane(notes, 1);
+        if (upper.size() != 8 || bass.size() < 5 || bass.size() > 7
+                || notes.stream().anyMatch(n -> n.staffCount() != 2
+                        || n.kind() != ScoreNoteEvent.Kind.PITCHED
+                        || n.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                        || n.crossStaffBeam() || n.tupletDivisor() != 1 || n.tupletNormalNotes() != 1
+                        || ScoreNoteTiming.grace(n) || NoteOrnament.tremoloBeams(n.articulations()) != 0
+                        || n.leadingRestBeats() != 0 || n.followingRestBeats() != 0))
+            return null;
+
+        var first = upper.get(0);
+        var dotted = upper.get(2);
+        var shortValue = upper.get(4);
+        var last = upper.get(6);
+        int upperStem = first.stemDirection();
+        if (upperStem == 0 || first.positionInMeasure() > .24f || last.positionInMeasure() < .68f
+                || dotted.positionInMeasure() - first.positionInMeasure() < .18f
+                || shortValue.positionInMeasure() - dotted.positionInMeasure() < .12f
+                || last.positionInMeasure() - shortValue.positionInMeasure() < .085f) return null;
+        for (int i = 0; i < 8; i += 2) {
+            var a = upper.get(i);
+            var b = upper.get(i + 1);
+            double duration = i == 2 ? .75 : i == 4 ? .25 : 1;
+            if (!columnsTogether(upper, i, i + 1)
+                    || mixedWrittenDuration(a) != duration || mixedWrittenDuration(b) != duration
+                    || a.stemDirection() != upperStem || b.stemDirection() != upperStem
+                    || Math.abs(a.staffStep() - b.staffStep()) < 3) return null;
+        }
+        for (int i = 0; i < 2; i++) {
+            int pitch = upper.get(i).diatonicPitchIdentity();
+            if (upper.subList(2, 4).stream().noneMatch(n -> n.diatonicPitchIdentity() == pitch)
+                    || upper.subList(4, 6).stream().noneMatch(n -> n.diatonicPitchIdentity() == pitch))
+                return null;
+        }
+
+        var opening = new ArrayList<ScoreNoteEvent>();
+        var middle = new ArrayList<ScoreNoteEvent>();
+        var sustain = new ArrayList<ScoreNoteEvent>();
+        var closing = new ArrayList<ScoreNoteEvent>();
+        int bassStem = bass.get(0).stemDirection();
+        if (bassStem == 0) return null;
+        for (var note : bass) {
+            float x = note.positionInMeasure();
+            if (literal(note) == 2 && Math.abs(x - dotted.positionInMeasure()) <= .045f
+                    && note.stemDirection() != bassStem) {
+                sustain.add(note);
+                continue;
+            }
+            if (literal(note) != 1 || note.stemDirection() != bassStem) return null;
+            if (Math.abs(x - first.positionInMeasure()) <= .04f) opening.add(note);
+            else if (Math.abs(x - dotted.positionInMeasure()) <= .075f) middle.add(note);
+            else if (Math.abs(x - last.positionInMeasure()) <= .04f) closing.add(note);
+            else return null;
+        }
+        if (opening.isEmpty() || opening.size() > 2 || middle.size() != 1
+                || sustain.size() != 2 || closing.size() != 1
+                || sustain.stream().noneMatch(n -> n.stemDirection() == -bassStem)) return null;
+        return new DottedDyadBassBar(opening, middle.get(0), sustain, closing.get(0));
+    }
+
+    private static boolean provedDottedDyadBass(DottedDyadBassBar bar, List<ScoreNoteEvent> notes,
+            MeasureRegion region, byte[] gray, byte[] source, int width, int height) {
+        float gap = (region.bottom() - region.top()) * height / 18f;
+        float left = region.left() * width;
+        float span = (region.right() - region.left()) * width;
+        if (gap < 10 || gap > 27) return false;
+        if (lane(notes, 0).subList(2, 4).stream().noneMatch(
+                n -> physicalDuration(n, region, gray, source, width, height, true))) return false;
+        for (var n : bar.sustain())
+            if (!splitHalfHead(n, region, gray, source, width, height, gap)) return false;
+        var upper = lane(notes, 0);
+        if (!quietAfterDottedDyad(upper.get(7), region, gray, source, width, height, gap)
+                || !quietAfterDottedDyad(bar.closing(), region, gray, source, width, height, gap))
+            return false;
+        var moving = bar.moving();
+        int bassStem = moving.stemDirection();
+        int axis = Math.round(left + span * moving.positionInMeasure() + bassStem * gap * .52f);
+        int head = Math.round(moving.pageY() * height);
+        int tip = head - bassStem * Math.round(gap * 2.2f);
+        int margin = (int) Math.ceil(gap * .5f);
+        return axis >= margin && axis < width - margin && tip >= 0 && tip < height
+                && dyadShaft(gray, width, axis, head, tip, gap)
+                && dyadShaft(source, width, axis, head, tip, gap);
+    }
+
+    private static boolean quietAfterDottedDyad(ScoreNoteEvent last, MeasureRegion region,
+            byte[] gray, byte[] source, int width, int height, float gap) {
+        float right = region.right() * width;
+        float x = (region.left() + last.positionInMeasure() * (region.right() - region.left())) * width;
+        float bottom = last.pageY() * height + last.staffStep() * gap * .5f;
+        if (right - x < gap * 2.25f) return false;
+        for (byte[] ink : new byte[][] {gray, source}) {
+            var rails = PrintedDirectionStaff.printedRules(ink, width, height, x + gap * 1.75f, bottom, gap);
+            if (rails == null || rails[0] >= height || rails[0] - 4 * rails[1] < 0) return false;
+            var staff = new PlayingTechniqueDetector.Staff(rails[0] - 4 * rails[1], rails[0], rails[1], 0, 1);
+            if (!PrintedCadenceDurations.emptyOutsideChord(ink, width, staff, x, right, x, x, false))
+                return false;
+        }
+        return true;
     }
 
     /**

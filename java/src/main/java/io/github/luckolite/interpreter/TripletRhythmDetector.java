@@ -177,8 +177,10 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
     static Rhythm withRests(
             List<ScoreNoteEvent> notes, List<ScoreRestEvent> rests, List<MeasureRegion> measures,
             byte[] gray, byte[] sourceGray, int width, int height) {
-        if (rests == null || rests.isEmpty())
-            return new Rhythm(apply(notes, measures, gray, width, height), rests);
+        if (rests == null || rests.isEmpty()) {
+            var marked = apply(notes, measures, gray, width, height);
+            return new Rhythm(markMovingSeptuplets(marked, notes.size(), measures, gray, sourceGray, width, height), rests);
+        }
         var printedStaffs = new PrintedStaffs();
         var aliases = new java.util.HashSet<>(septupletNumeralRests(notes, rests, measures, gray, width, height));
         List<ScoreNoteEvent> slots =
@@ -224,6 +226,7 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
         if (sourceGray != gray)
             marked = markHookedRestTriplets(marked, notes.size(), rests, restIndices, measures,
                     gray, sourceGray, width, height);
+        marked = markMovingSeptuplets(marked, notes.size(), measures, gray, sourceGray, width, height);
         List<ScoreRestEvent> scaled = new ArrayList<>(rests);
         for (int i = 0; i < restIndices.size(); i++) {
             int index = restIndices.get(i);
@@ -2556,6 +2559,130 @@ final class TripletRhythmDetector extends TripletOnsetOwnership {
     }
 
     private record RepeatedPitch(int measure, int staff, int pitch) {}
+
+    /** A mixed-pitch seven has its own printed number opposite seven attached upstems. */
+    private static List<ScoreNoteEvent> markMovingSeptuplets(
+            List<ScoreNoteEvent> notes, int realCount, List<MeasureRegion> measures,
+            byte[] prepared, byte[] source, int width, int height) {
+        if (realCount < 7 || prepared == source || prepared == null || source == null
+                || width <= 0 || height <= 0 || prepared.length != (long) width * height
+                || source.length != prepared.length) return notes;
+        var byStaff = new java.util.HashMap<Long, List<Integer>>();
+        for (int i = 0; i < realCount; i++) {
+            var n = notes.get(i);
+            if (n.staffCount() != 2 || n.measureIndex() < 0 || n.measureIndex() >= measures.size()) continue;
+            long key = ((long) n.measureIndex() << 32) | n.staffIndex();
+            byStaff.computeIfAbsent(key, unused -> new ArrayList<>()).add(i);
+        }
+        List<RawStaffLineDetector.StaffLines> staffs = null;
+        List<ScoreNoteEvent> result = notes;
+        for (var lane : byStaff.values()) {
+            if (lane.size() < 7) continue;
+            lane.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            for (int start = 0; start + 7 <= lane.size(); start++) {
+                var first = result.get(lane.get(start));
+                if (first.stemDirection() != 1 || first.beamCount() != 2) continue;
+                var bar = measures.get(first.measureIndex());
+                float span = (bar.right() - bar.left()) * width;
+                float startX = bar.left() * width;
+                float[] xs = new float[7], ys = new float[7];
+                int beams = 0, upstems = 0;
+                boolean eligible = true;
+                for (int i = 0; i < xs.length && eligible; i++) {
+                    var n = result.get(lane.get(start + i));
+                    xs[i] = startX + span * n.positionInMeasure();
+                    ys[i] = n.pageY() * height;
+                    if (n.beamCount() == 2) beams++;
+                    if (n.stemDirection() == 1) upstems++;
+                    eligible = n.kind() == ScoreNoteEvent.Kind.PITCHED && n.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                            && n.augmentationDots() == 0 && n.beamCount() <= 2 && n.stemDirection() >= 0
+                            && n.tupletDivisor() == 1 && !n.crossStaffBeam()
+                            && (n.articulations() & NoteOrnament.GRACE) == 0;
+                }
+                if (!eligible || beams < 3 || upstems < 4 || xs[6] - xs[0] < 36
+                        || Math.abs(ys[0] - ys[6]) < 7) continue;
+                if (staffs == null) staffs = RawStaffLineDetector.detect(prepared, width, height);
+                float gap = 0;
+                for (var staff : staffs)
+                    if (ys[0] >= staff.top() - staff.gap() * .3f && ys[0] <= staff.bottom() + staff.gap() * .5f) {
+                        gap = staff.gap();
+                        break;
+                    }
+                if (gap < 8 || gap > 42 || xs[6] - xs[0] < gap * 5 || xs[6] - xs[0] > gap * 12) continue;
+                for (int i = 1; i < xs.length && eligible; i++) {
+                    float advance = xs[i] - xs[i - 1];
+                    eligible = advance >= gap * .8f && advance <= gap * 2.5f
+                            && Math.abs(ys[i] - ys[i - 1]) <= gap * .74f;
+                }
+                if (!eligible || Math.abs(ys[0] - ys[6]) > gap * 2.1f) continue;
+                var engraved = movingSeven(source, width, height, xs[3], ys[3], gap);
+                var corrected = movingSeven(prepared, width, height, xs[3], ys[3], gap);
+                if (engraved == null || corrected == null
+                        || Math.abs(engraved.left - corrected.left) > gap * .18f
+                        || Math.abs(engraved.top - corrected.top) > gap * .18f
+                        || !BoundedTupletBeam.movingTwo(source, width, height, xs, ys, gap)
+                        || !BoundedTupletBeam.movingTwo(prepared, width, height, xs, ys, gap)) continue;
+                if (result == notes) result = new ArrayList<>(notes);
+                for (int i = 0; i < xs.length; i++) {
+                    int index = lane.get(start + i);
+                    result.set(index, result.get(index).withBeamAndStem(2, 1, 0).withTupletRatio(7, 4));
+                }
+            }
+        }
+        return result;
+    }
+
+    private static RawNumeralComponents.Component movingSeven(
+            byte[] gray, int width, int height, float x, float y, float gap) {
+        int left = Math.round(x - gap * 1.42f), right = Math.round(x + gap * .88f);
+        int top = Math.round(y + gap * .72f), bottom = Math.round(y + gap * 2.48f);
+        if (left < 0 || right >= width || top < 0 || bottom >= height) return null;
+        var crop = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 194);
+        RawNumeralComponents.Component found = null;
+        for (var glyph : crop.components()) {
+            int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
+            if (glyph.left <= left || glyph.right >= right || glyph.top <= top || glyph.bottom >= bottom
+                    || h < gap * .78f || h > gap * 1.34f || w < h * .48f || w > h * .87f
+                    || Math.abs((glyph.left + glyph.right) * .5f - x) > gap * .62f
+                    || !movingSevenShape(width, glyph)
+                    || !TupletNumeralInk.hasGlyphContrast(gray, width, height,
+                            glyph.left, glyph.top, glyph.right, glyph.bottom, gap)) continue;
+            if (found != null) return null;
+            found = glyph;
+        }
+        return found;
+    }
+
+    private static boolean movingSevenShape(int span, RawNumeralComponents.Component glyph) {
+        int w = glyph.right - glyph.left + 1, h = glyph.bottom - glyph.top + 1;
+        int[] left = new int[h], right = new int[h];
+        java.util.Arrays.fill(left, w);
+        java.util.Arrays.fill(right, -1);
+
+        for (int i = 0; i < glyph.size(); i++) {
+            int p = glyph.pixel(i);
+            int x = p % span - glyph.left, y = p / span - glyph.top;
+            left[y] = Math.min(left[y], x);
+            right[y] = Math.max(right[y], x);
+        }
+        int caps = 0, upper = 0, upperRows = 0, lower = 0, lowerRows = 0;
+        for (int y = 0; y < h; y++) {
+            if (right[y] < left[y]) return false;
+            int width = right[y] - left[y] + 1;
+            if (y < h * .40f && width >= w * .65f) caps++;
+            if (y >= h * .5f && width > w * .63f) return false;
+            if (y >= h * .43f && y < h * .60f) {
+                upper += left[y] + right[y];
+                upperRows++;
+            }
+            if (y >= h * .75f) {
+                lower += left[y] + right[y];
+                lowerRows++;
+            }
+        }
+        return caps >= h * .20f && upperRows > 0 && lowerRows > 0
+                && upper / (float) upperRows - lower / (float) lowerRows >= w * .28f;
+    }
 
     /**
      * Some repeated-note groups have shortened or faint stems near the beam starts.

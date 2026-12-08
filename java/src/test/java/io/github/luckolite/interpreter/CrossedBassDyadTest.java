@@ -77,6 +77,37 @@ public class CrossedBassDyadTest {
     }
 
 
+    @Test
+    public void threeEqualBassAttacksClearOneUnsupportedDotAndRestoreAllSixChordHeads() {
+        var source = fixture(3);
+        int bass = 7;
+        var note = source.notes.get(bass);
+        source.notes.set(bass, note.withBeamDotsAndStem(1, 1, 1));
+        CrossStaffBeamDetector.restoreCrossedBassDyads(source.notes, source.heads,
+                source.gray, source.gray.clone(), WIDTH, HEIGHT);
+        assertEquals(note, source.notes.get(bass));
+        for (int i = 0; i < 3; i++) {
+            assertEquals(1, source.notes.get(i * 4 + 1).staffIndex());
+            assertEquals(1, source.notes.get(i * 4 + 2).staffIndex());
+        }
+    }
+
+    @Test
+    public void dotInEitherRasterPreservesTheRecognizedRhythmAndStaffs() {
+        for (boolean prepared : new boolean[] {false, true}) {
+            var source = fixture(3);
+            int bass = 7;
+            var note = source.notes.get(bass);
+            source.notes.set(bass, note.withBeamDotsAndStem(1, 1, 1));
+            var before = List.copyOf(source.notes);
+            byte[] raw = source.gray.clone();
+            var head = source.heads.get(bass);
+            ink(prepared ? source.gray : raw, Math.round(head.x() + 24), Math.round(head.y() - 6), 2, 2);
+            CrossStaffBeamDetector.restoreCrossedBassDyads(source.notes, source.heads, source.gray, raw, WIDTH, HEIGHT);
+            assertEquals(before, source.notes);
+        }
+    }
+
     private static void restore(Fixture fixture) {
         CrossStaffBeamDetector.restoreCrossedBassDyads(fixture.notes, fixture.heads,
                 fixture.gray, null, WIDTH, HEIGHT);

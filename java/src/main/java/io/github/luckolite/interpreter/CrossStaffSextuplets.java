@@ -501,7 +501,7 @@ final class CrossStaffSextuplets {
             weakSpan = true;
         }
         // Both selected bands must have a continuous dark path between the outer shafts.
-        int first = shafts[0].x(), last = shafts[4].x();
+        int first = shafts[0].x(), last = shafts[shafts.length - 1].x();
         return connectedRail(gray, width, height, shafts[0], first, last, slope, gap, .26f)
                 && connectedRail(gray, width, height, shafts[0], first, last, slope, gap, .85f);
     }

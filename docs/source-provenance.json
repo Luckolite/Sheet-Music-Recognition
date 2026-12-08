@@ -3489,18 +3489,19 @@
     },
     "CrossStaffBeamDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffBeamDetector.java",
-      "source_sha256": "92e9bce2e6e344b0fb14e1641b943745d3aeefd531adbf023d2add455866e412",
-      "source_normalized_sha256": "92e9bce2e6e344b0fb14e1641b943745d3aeefd531adbf023d2add455866e412",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "source_sha256": "7bac73457bd8828af241213f1e793bacb64935fb65545ed16346115d3098eaa6",
+      "source_normalized_sha256": "7bac73457bd8828af241213f1e793bacb64935fb65545ed16346115d3098eaa6",
+      "reviewed_app_commit": "992fc63ae28fda9902fd236446e9c90ac9d33676",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Reviewed uncommitted 882 worktree based on 650d1b3a312dcd7eb58f83945a6a3be321c9b4dd; full executable-token parity after package/diagnostics adaptation. Original synthetic geometry and framing controls; no private score, log, library, model, dependency or signing material.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffBeamDetector.java",
       "license": "Apache-2.0",
-      "standalone_sha256": "080b7c83e457e4514bd4a1029fe768a852ba2624b81a552350d75c188ef3fae8",
+      "standalone_sha256": "64fc6ddd7c4ef19d124ed2a53331b78827e7719c2cbb423152c34b611ca7e694",
       "closed_phrase_clock_review": "Same-pass complete printed beam ownership resolves remote/shared-stem phrase caps and cross-staff written clock. Asymmetric arches have independent IDs preserving old arcs. Literal unique opposed-stem single-beam partners sustain independently of faster bass attacks. Optional bounded proofs preserve legacy on refusal. One existing clock capture follows final value projection. Original procedural regressions only; no score data, observers, weights or layouts.",
       "opposed_pair_ingress_review": "Early legacy cross-staff ownership stays before tie/rest handling. The identical additive opposed-pair proof runs once after original printed stem directions, before extra voices. Full-caller originals reproduce the omitted late ownership; no ink or value thresholds change.",
       "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
-      "standalone_normalized_sha256": "080b7c83e457e4514bd4a1029fe768a852ba2624b81a552350d75c188ef3fae8"
+      "standalone_normalized_sha256": "64fc6ddd7c4ef19d124ed2a53331b78827e7719c2cbb423152c34b611ca7e694",
+      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence."
     },
     "CueCaptionOwnershipOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CueCaptionOwnershipOriginalTest.java",
@@ -14806,29 +14807,31 @@
     "CrossStaffSextuplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffSextuplets.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffSextuplets.java",
-      "source_sha256": "2e34a4bf5d7ddd1da67a9a671b999e3f520317b1bb7dce86ab9ef020baae810f",
-      "source_normalized_sha256": "2e34a4bf5d7ddd1da67a9a671b999e3f520317b1bb7dce86ab9ef020baae810f",
-      "standalone_sha256": "6232ee55300db9d0ee67ab85b81758dd027e6fdbcb33d675a2ddcb7cf6f6b2dd",
-      "standalone_normalized_sha256": "6232ee55300db9d0ee67ab85b81758dd027e6fdbcb33d675a2ddcb7cf6f6b2dd",
+      "source_sha256": "4848bc8ae1562d659788e4e67a0101b908b0bc7d73e1a61a332273b4e02ee311",
+      "source_normalized_sha256": "4848bc8ae1562d659788e4e67a0101b908b0bc7d73e1a61a332273b4e02ee311",
+      "standalone_sha256": "938c5cbc4c90152447b1abf5491b5f4cc7dfd6901a05f296de6339ba464e6da5",
+      "standalone_normalized_sha256": "938c5cbc4c90152447b1abf5491b5f4cc7dfd6901a05f296de6339ba464e6da5",
       "reviewed_source_state": "Committed, source-equivalent after package declaration.",
-      "reviewed_app_commit": "5181bb0502502d13d9938eabf70296e748ccb6e7",
+      "reviewed_app_commit": "992fc63ae28fda9902fd236446e9c90ac9d33676",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Written beam and note relationships retain sextuplet spans.",
-      "december_03_paired_recognition_review": "Ported shared-head continuation and timing plus printed sixteenth-rest bulb ownership. Normal Windows OCR and standalone recover the same shared-head clocks and remove the same spurious bulb head."
+      "december_03_paired_recognition_review": "Ported shared-head continuation and timing plus printed sixteenth-rest bulb ownership. Normal Windows OCR and standalone recover the same shared-head clocks and remove the same spurious bulb head.",
+      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence."
     },
     "WrittenThreeBeatSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenThreeBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenThreeBeatSpans.java",
-      "source_sha256": "44618fd1e62d7b2c8871f1ddd21958be256e34ba077c621dd52a7857337b7809",
-      "source_normalized_sha256": "44618fd1e62d7b2c8871f1ddd21958be256e34ba077c621dd52a7857337b7809",
-      "standalone_sha256": "5496de376d6d8471616eb498ad746c9f667336b2ac11e973a52b4f1e82a59570",
-      "standalone_normalized_sha256": "5496de376d6d8471616eb498ad746c9f667336b2ac11e973a52b4f1e82a59570",
+      "source_sha256": "3f996f4e13d16fdea2ac6ee12f31e80aaf38959638196ddcd9e4518d0431e0e5",
+      "source_normalized_sha256": "3f996f4e13d16fdea2ac6ee12f31e80aaf38959638196ddcd9e4518d0431e0e5",
+      "standalone_sha256": "9107e05cfcbda55ad7deeacdaba38c9ea0e7fdfd817358096a248992bfd54000",
+      "standalone_normalized_sha256": "9107e05cfcbda55ad7deeacdaba38c9ea0e7fdfd817358096a248992bfd54000",
       "reviewed_source_state": "committed-app-source",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "reviewed_app_commit": "992fc63ae28fda9902fd236446e9c90ac9d33676",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Two physical staves and closed printed rhythms prove three-quarter bar spans.",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization."
+      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
+      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence."
     },
     "PickupExpressionClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PickupExpressionClockTest.java",
@@ -17095,6 +17098,18 @@
       "review_note": "Package-normalized interpreter source with paired focused recognition checks.",
       "standalone_normalized_sha256": "97b2e0cc7795eb3ca48d2cb1362054911037deb54533e4889013d0cad13d9c2b",
       "reviewed_source_state": "Committed, source-equivalent after package declaration."
+    },
+    "RepeatedBeamedTriplets.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedBeamedTriplets.java",
+      "source_sha256": "efc630f00b8d1728de72d973d13cde48f984157a6ca906b951ea6c28d7fc6249",
+      "source_normalized_sha256": "efc630f00b8d1728de72d973d13cde48f984157a6ca906b951ea6c28d7fc6249",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RepeatedBeamedTriplets.java",
+      "standalone_sha256": "193b37f34bb6e9b2a0dd339cc91ba60dc4741ee16d1fce67be6b7dc7e923d384",
+      "standalone_normalized_sha256": "193b37f34bb6e9b2a0dd339cc91ba60dc4741ee16d1fce67be6b7dc7e923d384",
+      "license": "Apache-2.0",
+      "review_note": "Exact namespace-normalized source, including four optically closed upper triplet groups and an independently proved quarter.",
+      "reviewed_app_commit": "992fc63ae28fda9902fd236446e9c90ac9d33676",
+      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence."
     },
     "RepeatedTripleRailBass.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedTripleRailBass.java",

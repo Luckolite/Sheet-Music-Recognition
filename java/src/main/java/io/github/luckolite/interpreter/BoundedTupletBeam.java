@@ -136,6 +136,98 @@ final class BoundedTupletBeam {
         return false;
     }
 
+    /**
+     * An engraved pair spanning moving heads. The local contrast seam and both terminal
+     * breaks distinguish the pair even if the raw paper tint fills the beam channel.
+     */
+    static boolean movingTwo(byte[] gray, int width, int height, float[] xs, float[] ys, float gap) {
+        float y = ys[0];
+        int firstDepth = Math.round(gap * 1.7f), lastDepth = Math.round(gap * 5.5f);
+        int inset = Math.max(2, Math.round(gap * .20f));
+        int reach = Math.round(gap * .65f);
+        int length = lastDepth - firstDepth + 1;
+        int[] leftTone = new int[length], rightTone = new int[length];
+        for (float offset : new float[] {.44f, .56f, .68f}) {
+            int left = Math.round(xs[0] + gap * offset);
+            int right = Math.round(xs[xs.length - 1] + gap * offset);
+            int center = (left + right) / 2;
+            int from = left + inset, to = right - inset;
+            if (left - reach < 0 || right + reach >= width || from >= center || center >= to
+                    || y - lastDepth - gap < 0 || y >= height) continue;
+            for (int angle = -3; angle <= 3; angle++) {
+                float slope = angle * .025f;
+                int dark = 255;
+                for (int i = 0; i < length; i++) {
+                    float row = y - firstDepth - i;
+                    leftTone[i] = mean(gray, width, from, center, center, row, slope);
+                    rightTone[i] = mean(gray, width, center + 1, to, center, row, slope);
+                    dark = Math.min(dark, Math.max(leftTone[i], rightTone[i]));
+                }
+                if (dark > 130) continue;
+                int core = dark + 24;
+                int first = -1, firstEnd = -1, second = -1, count = 0;
+                for (int i = 0; i < length;) {
+                    if (Math.max(leftTone[i], rightTone[i]) > core) {
+                        i++;
+                        continue;
+                    }
+                    int start = i++;
+                    while (i < length && Math.max(leftTone[i], rightTone[i]) <= core) i++;
+                    if (i - start < gap * .25f) continue;
+                    count++;
+                    if (count == 1) {
+                        first = (start + i - 1) / 2;
+                        firstEnd = i;
+                    } else if (count == 2) second = (start + i - 1) / 2;
+                }
+                if (count != 2 || second - first < gap * .46f || second - first > gap * 1.2f) continue;
+                boolean seam = false;
+                for (int i = firstEnd; i < second; i++)
+                    seam |= Math.min(leftTone[i], rightTone[i]) >= dark + 30;
+                if (!seam) continue;
+                float inner = y - firstDepth - first, outer = y - firstDepth - second;
+                int radius = Math.max(1, Math.round(gap * .07f));
+                if (!hasCoverage(gray, width, height, from, to, center, inner, slope, radius, .92, true)
+                        || !hasCoverage(gray, width, height, from, to, center, outer, slope, radius, .92, true)
+                        || !hasCoverage(gray, width, height, left - reach, left - inset,
+                                center, outer, slope, radius, .20, false)
+                        || !hasCoverage(gray, width, height, right + inset, right + reach,
+                                center, outer, slope, radius, .25, false)) continue;
+                boolean attached = true;
+                for (int i = 0; i < xs.length && attached; i++)
+                    attached = movingStem(gray, width, xs[i] + gap * offset, ys[i], center, inner, slope, gap)
+                            || movingStem(gray, width, xs[i] + gap * (offset - .12f), ys[i], center, inner, slope, gap)
+                            || movingStem(gray, width, xs[i] + gap * (offset + .12f), ys[i], center, inner, slope, gap);
+                if (attached) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean movingStem(byte[] gray, int width, float x, float headY,
+            float axis, float railY, float slope, float gap) {
+        int center = Math.round(x), radius = Math.max(1, Math.round(gap * .095f));
+        int top = Math.round(railY + slope * (center - axis)) + Math.round(gap * .32f);
+        int bottom = Math.round(headY - gap * .30f);
+        int flankStart = Math.round(gap * .24f), flankEnd = Math.round(gap * .42f);
+        if (bottom - top < gap || center < flankEnd || center + flankEnd >= width) return false;
+        int both = 0, one = 0;
+        for (int y = top; y <= bottom; y++) {
+            int dark = 255, left = 0, right = 0;
+            int row = y * width + center;
+            for (int dx = -radius; dx <= radius; dx++) dark = Math.min(dark, gray[row + dx] & 255);
+            for (int dx = flankStart; dx <= flankEnd; dx++) {
+                left += gray[row - dx] & 255;
+                right += gray[row + dx] & 255;
+            }
+            int minContrast = 8 * (flankEnd - flankStart + 1);
+            int ink = dark * (flankEnd - flankStart + 1);
+            if (Math.min(left, right) - ink >= minContrast) both++;
+            if (Math.max(left, right) - ink >= minContrast) one++;
+        }
+        int span = bottom - top + 1;
+        return both >= span * .56f && one >= span * .76f;
+    }
     private static int mean(byte[] gray, int width, int left, int right, float center,
             float baseline, float slope) {
         int total = 0;
