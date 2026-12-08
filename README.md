@@ -65,30 +65,6 @@ Run `score-reader --help` for all options. [API and output details](https://gith
 - **Guitar tab.** Six- and seven-string tab with tuning headers, written rhythms including triplets, and effects such as hammer-ons, pull-offs, slides, bends, and vibrato. When rhythm is missing, the reader estimates it. [Tab details](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/guitar-tabs.md) · [Guitar effects](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/tab-gestures.md)
 - **Exports.** MusicXML reconstructs an editable concert-pitch score and leaves out the original page layout and tab placement. JSON includes note events and page geometry. [Export formats](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/integration.md)
 
-### Optional engraved PDF
-
-The `[sheet]` extra uses bundled LilyPond to engrave an image, scanned PDF,
-or existing MusicXML as a PDF. The first export runs offline after installation.
-This feature is available in source builds with a matching runtime wheel.
-See the [runtime wheel build instructions](packaging/lilypond/README.md).
-
-```sh
-python -m pip install --find-links wheelhouse ".[audio,pdf,sheet]"
-score-reader sheet.png --sheet-pdf sheet.pdf --layout single-staff
-score-reader score.musicxml --sheet-pdf score.pdf --layout guitar
-```
-
-| Layout | What it does |
-| --- | --- |
-| `original` (default) | Preserves the MusicXML parts, staves, and voices. LilyPond engraves new spacing and page breaks. |
-| `guitar` | Engraves pitched music in standard six-string guitar tab with automatic string and fret placement. |
-| `single-staff` | Combines parts with matching measure numbers and matching divisions, key, meter, and transposition changes at the same score positions. Keeps separate voices. |
-
-Layout changes apply only to the engraved PDF. The separate `[pdf]` extra
-enables scanned PDF input. Runtime wheels target Windows x86-64,
-Linux x86-64 with glibc 2.28 or newer, and macOS on Intel and Apple Silicon.
-LilyPond and its bundled components retain their own licenses.
-
 ## Benchmarks
 
 December 6, 2026. **30/30 MusicXML exports** on Windows CPU. Durations are wall-clock medians per page.
@@ -122,3 +98,28 @@ weights or commercial score scans. See the [model card](https://github.com/Lucko
 [training guide](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/training/README.md) and [source origins](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/source-provenance.md).
 
 See the [contributor guide](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/CONTRIBUTING.md) for source builds, tests, and bug reports.
+
+### Optional engraved PDF
+
+The `[sheet]` extra uses bundled LilyPond to engrave an image, scanned PDF,
+or existing MusicXML as a PDF. The first export runs offline after installation.
+This feature is available in source builds with a matching runtime wheel.
+See the [runtime wheel build instructions](packaging/lilypond/README.md).
+
+```sh
+python -m pip install --find-links wheelhouse ".[audio,pdf,sheet]"
+score-reader sheet.png --sheet-pdf sheet.pdf --layout single-staff
+score-reader score.musicxml --sheet-pdf score.pdf --layout guitar
+```
+
+| Layout | What it does |
+| --- | --- |
+| `original` (default) | Preserves the MusicXML parts, staves, and voices. LilyPond engraves new spacing and page breaks. |
+| `guitar` | Engraves pitched music in standard six-string guitar tab with automatic string and fret placement. |
+| `single-staff` | Combines parts with matching measure numbers and matching divisions, key, meter, and transposition changes at the same score positions. Keeps separate voices. |
+
+Layout changes apply only to the engraved PDF. The separate `[pdf]` extra
+enables scanned PDF input. Runtime wheels target Windows x86-64,
+Linux x86-64 with glibc 2.28 or newer, and macOS on Intel and Apple Silicon.
+LilyPond and its bundled components retain their own licenses.
+
