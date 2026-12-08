@@ -2609,6 +2609,9 @@ final class OmrScoreInterpreter {
                                 localPitch[0], localGap)
                         || staff.index == 0 && pairedRaisedFirstUpperLedger(
                                 gray, annotationGray, width, height, head, localPitch[0], localGap))) step = 10;
+            if (!unpitched && staff.count == 2 && staff.index == 1 && step == 12
+                    && pairedOpposedLedgerSpace(gray, annotationGray, width, height, head, heads,
+                            localPitch[0], localGap)) step = 11;
             boolean upperLedgerSpace = !unpitched && staff.count == 2 && staff.index == 0
                     && (step == 11 || step == 12)
                     && pairedSpaceAboveFirstLedger(gray, annotationGray, width, height, head, localPitch[0],
@@ -4594,7 +4597,9 @@ final class OmrScoreInterpreter {
                             && !bassHeaderOwnsShortRest(
                                     rest, measures, staffs, rawClefGlyphs, result, gray, annotationGray, width, height)
                             && !commonTimeHeaderOwnsEighthRest(
-                                    rest, measures, staffs, joined, labels, gray, annotationGray, width, height))
+                                    rest, measures, staffs, joined, labels, gray, annotationGray, width, height)
+                            && !printedSharpOwnsSixteenthRest(
+                                    rest, measures, joined, labels, gray, annotationGray, width, height))
                     .toList();
         rests = RestCompetingGlyphs.remove(
                 rests, result, measures, labels, gray, annotationGray, width, height);
@@ -14272,6 +14277,52 @@ final class OmrScoreInterpreter {
         return true;
     }
 
+    /** A complete inline sharp can seed a false sixteenth-rest proposal on the same ink. */
+    private static boolean printedSharpOwnsSixteenthRest(ScoreRestEvent rest,
+            List<MeasureRegion> measures, List<DetectedNote> notes, byte[] labels,
+            byte[] gray, byte[] original, int width, int height) {
+        if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .25
+                || rest.staffCount() != 2 || rest.staffIndex() < 0 || rest.staffIndex() > 1
+                || rest.measureIndex() < 0 || rest.measureIndex() >= measures.size()
+                || gray == original || labels.length != gray.length) return false;
+        var measure = measures.get(rest.measureIndex());
+        float rx = width * (measure.left() + rest.positionInMeasure() * (measure.right() - measure.left()));
+        float ry = rest.pageY() * height, halfHeight = rest.pageHeight() * height * .5f;
+        DetectedNote owner = null;
+        for (var n : notes) {
+            var event = n.event;
+            if (event.measureIndex() != rest.measureIndex() || event.staffIndex() != rest.staffIndex()
+                    || event.staffCount() != rest.staffCount() || event.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || event.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_SHARP) continue;
+            float gap = n.staffGap, lead = n.head.centerX - rx;
+            if (gap < 12 || gap > 27 || lead < gap * .95f || lead > gap * 1.7f
+                    || Math.abs(n.head.centerY - ry) > gap * .32f
+                    || halfHeight < gap * 1.12f || halfHeight > gap * 1.55f) continue;
+            if (owner != null) return false;
+            owner = n;
+        }
+        if (owner == null) return false;
+        float gap = owner.staffGap;
+        // Exclude the following head and both neighboring marks. The proposed rest box spans the sharp.
+        int left = Math.round(rx - gap * .72f), right = Math.round(rx + gap * .58f);
+        int top = Math.round(ry - halfHeight - gap * .12f);
+        int bottom = Math.round(ry + halfHeight + gap * .18f);
+        if (left < 0 || right >= owner.head.minX || right >= width || top < 0 || bottom >= height)
+            return false;
+        int sharpPixels = 0, restPixels = 0;
+        for (int y = top; y <= bottom; y++) {
+            for (int x = left; x <= right; x++) {
+                byte label = labels[y * width + x];
+                if (label == OmrMeasurePostProcessor.CLEF_OR_KEY) sharpPixels++;
+                else if (label == OmrMeasurePostProcessor.STEM_OR_REST) restPixels++;
+            }
+        }
+        if (sharpPixels < gap * gap * .65f || restPixels > gap * gap * .04f) return false;
+        return rawSharpInBounds(gray, width, height, owner.head, gap, left, right, top, bottom, true, true)
+                && rawSharpInBounds(original, width, height, owner.head, gap, left, right, top, bottom, true, true);
+    }
+
     /** A recognized key-signature glyph can resemble a rest in the playable rectangle. */
     private static boolean headerAccidentalOwnsRest(
             ScoreRestEvent rest, List<MeasureRegion> measures, List<Component> header, int width, int height) {
@@ -21894,6 +21945,84 @@ final class OmrScoreInterpreter {
                             upperLedgerTie(labels, gray, raw, width, height, first, second, owner, heads, gap));
         }
         return answer;
+    }
+
+    /** Preserve both heads of a displaced bass unison sharing the space over the first ledger. */
+    private static boolean pairedOpposedLedgerSpace(byte[] gray, byte[] raw, int width, int height,
+            Component hollow, List<Component> heads, float bottom, float gap) {
+        float phase = (bottom - hollow.centerY) * 2 / gap;
+        if (!sameRaster(gray, raw) || gap < 12 || gap > 26 || phase < 11.45f || phase > 11.85f
+                || hollow.maxX - hollow.minX + 1 > gap * 1.35f
+                || hollow.maxY - hollow.minY + 1 > gap * 1.25f) return false;
+        int inset = Math.round(gap * .17f);
+        if (hollow.minX < inset || hollow.maxX + inset >= width
+                || hollow.minY < inset || hollow.maxY + inset >= height) return false;
+        // Semantic oval bounds can clip a pale flank of the printed rim.
+        var rim = new Component(hollow.area, hollow.minX - inset, hollow.maxX + inset,
+                hollow.minY - inset, hollow.maxY + inset, hollow.centerX, hollow.centerY);
+        if (!enclosedHollowInk(gray, width, rim, true) || !enclosedHollowInk(raw, width, rim, true))
+            return false;
+
+        for (var filled : heads) {
+            float dx = hollow.centerX - filled.centerX, dy = filled.centerY - hollow.centerY;
+            if (dx < .8f * gap || dx > 1.65f * gap || Math.abs(dy) > .25f * gap
+                    || hollow.minX - filled.maxX < .03f * gap
+                    || Math.round((bottom - filled.centerY) * 2 / gap) != 11
+                    || !printedFilledOval(gray, width, filled, gap)
+                    || !printedFilledOval(raw, width, filled, gap)) continue;
+
+            float preparedLedger = opposedUnisonLedger(gray, width, height, hollow, filled, bottom, gap);
+            float originalLedger = opposedUnisonLedger(raw, width, height, hollow, filled, bottom, gap);
+            if (Math.abs(preparedLedger - originalLedger) <= .13f * gap
+                    && opposedLedgerShafts(gray, width, height, hollow, filled, gap)
+                    && opposedLedgerShafts(raw, width, height, hollow, filled, gap)) return true;
+        }
+        return false;
+    }
+
+    private static boolean opposedLedgerShafts(byte[] ink, int width, int height,
+            Component hollow, Component filled, float gap) {
+        int holes = Math.max(2, Math.round(.19f * gap));
+        var up = attachedRawStem(ink, width, height, filled, gap, holes, 184, 5, null, 1.8f);
+        var down = attachedRawStem(ink, width, height, hollow, gap, holes, 184, 6, null, 2.3f);
+        return up != null && up[2] == -1 && down != null && down[2] == 1
+                && up[0] != down[0] && Math.abs(up[0] - filled.maxX) <= .24f * gap
+                && Math.abs(down[0] - hollow.minX) <= .26f * gap;
+    }
+
+    private static float opposedUnisonLedger(byte[] ink, int width, int height, Component hollow,
+            Component filled, float bottom, float gap) {
+        int y = Math.round(bottom - 5 * gap);
+        int radius = Math.round(.17f * gap), flank = Math.round(.27f * gap);
+        int left = filled.minX - Math.round(.12f * gap);
+        int right = hollow.maxX + Math.round(.21f * gap);
+        int outerRight = hollow.maxX + Math.round(.60f * gap);
+        if (left < 0 || outerRight >= width || y - gap - radius - flank < 0 || y + radius + flank >= height)
+            return Float.NaN;
+        int outer = Math.round(bottom - 6 * gap);
+        for (int row = outer - radius; row <= outer + radius; row++) {
+            int wing = 0;
+            for (int x = hollow.maxX + 1; x <= outerRight; x++) {
+                int tone = ink[row * width + x] & 255;
+                int paper = Math.min(ink[(row - flank) * width + x] & 255, ink[(row + flank) * width + x] & 255);
+                if (tone < 198 && paper - tone >= 17) wing++;
+            }
+            if (wing >= gap * .27f) return Float.NaN;
+        }
+        for (int row = y - radius; row <= y + radius; row++) {
+            float hollowOffset = row - hollow.centerY, filledOffset = row - filled.centerY;
+            if (hollowOffset < .48f * gap || hollowOffset > .80f * gap
+                    || filledOffset < .38f * gap || filledOffset > .72f * gap) continue;
+            int hits = 0;
+            for (int x = left; x <= right; x++) {
+                if ((ink[row * width + x] & 255) < 170) hits++;
+            }
+            int staff = Math.round(row + gap);
+            if (staff < height && hits >= (right - left + 1) * .96f
+                    && FlagRootStaffRule.matches(ink, width, height, staff, Math.round(hollow.centerX), gap, 188))
+                return row;
+        }
+        return Float.NaN;
     }
 
     /** A printed space above the first upper ledger can sit near a nonexistent second ledger. */
