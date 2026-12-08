@@ -13,6 +13,13 @@ as **`score-reader`** (PyPI package and command) and **`score_reader`** (Python 
 **Code and weights are Apache-2.0 licensed, including commercial and closed-source use.**
 You don't need to publish your own code. [License and notice requirements](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/licensing.md).
 
+## What it supports
+- Printed staff notation for piano, violin, ensembles, and independently barred staves.
+- Notes, chords, rests, clefs, accidentals, ties, slurs, grace notes, dynamics, repeats and endings, changes in key, meter, and tempo.
+- MIDI and synthesized MP3 previews can follow recognized ritardandos, fermatas, tremolos, and piano pedal brackets. [Playback](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/expressive-performance.md)
+- Six- and seven-string guitar tabs with tuning headers, written rhythms including triplets, and effects such as hammer-ons, pull-offs, slides, bends, and vibrato. When rhythm is missing, the reader estimates it. [Tab details](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/guitar-tabs.md) · [Guitar effects](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/tab-gestures.md)
+- MusicXML export reconstructs an editable concert-pitch score and leaves out the original page layout and tab placement. JSON includes note events and page geometry. [Export formats](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/integration.md)
+
 ## Install & Use
 
 ### 📱 Android Demo
@@ -53,14 +60,6 @@ and requires FFmpeg, which the `audio` extra supplies.
 | `--instrument violin` | Resolve printed open-string harmonics using standard violin tuning |
 
 Run `score-reader --help` for all options. [API and output details](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/integration.md) · [Standalone JAR and model downloads](https://github.com/Luckolite/Sheet-Music-Recognition/releases)
-
-## What it supports
-
-- **Notation.** Notes, chords, rests, clefs, accidentals, ties, slurs, grace notes, and dynamics. Reads repeats and endings, plus changes in key, meter, and tempo.
-- **Scores.** Printed staff notation for piano, violin, and ensembles, including independently barred staves.
-- **Playback.** MIDI and synthesized MP3 previews can follow recognized ritardandos, fermatas, tremolos, and piano pedal brackets. [Playback details](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/expressive-performance.md)
-- **Guitar tab.** Six- and seven-string tab with tuning headers, written rhythms including triplets, and effects such as hammer-ons, pull-offs, slides, bends, and vibrato. When rhythm is missing, the reader estimates it. [Tab details](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/guitar-tabs.md) · [Guitar effects](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/tab-gestures.md)
-- **Exports.** MusicXML reconstructs an editable concert-pitch score and leaves out the original page layout and tab placement. JSON includes note events and page geometry. [Export formats](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/docs/integration.md)
 
 ## Benchmarks
 
