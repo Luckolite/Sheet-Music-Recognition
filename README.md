@@ -97,7 +97,7 @@ weights or commercial score scans. See the [model card](https://github.com/Lucko
 
 See the [contributor guide](https://github.com/Luckolite/Sheet-Music-Recognition/blob/main/CONTRIBUTING.md) for source builds, tests, and bug reports.
 
-## Optional engraved PDF
+## Optional engraved PDF Preview
 
 The `[sheet]` extra uses bundled LilyPond to engrave an image, scanned PDF,
 or existing MusicXML as a PDF. The first export runs offline after installation.
