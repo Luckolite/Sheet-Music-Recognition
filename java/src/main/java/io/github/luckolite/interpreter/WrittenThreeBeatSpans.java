@@ -29,9 +29,77 @@ final class WrittenThreeBeatSpans {
                     && (source == gray || provesEighthRelay(relay.getValue(), region, source, width, height)))
                 recovered.set(bar);
         }
+        applyCrossStaffTripletRows(score, spans, recovered);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
             spans[bar] = 3;
+    }
+
+    /** Three literal cross-staff triplets close on a shared pulse with their opposed lower voice. */
+    private static void applyCrossStaffTripletRows(ScorePageInterpretation score, float[] spans,
+            BitSet recovered) {
+        if (spans.length < 2 || score.beamSource().groups().stream().noneMatch(group -> group.tupletMark() != null))
+            return;
+        var origins = score.beamSource().noteOrigins();
+        if (origins.size() != score.notes().size()) return;
+        var anchors = new java.util.HashMap<ScoreBeamSource.Anchor, ScoreNoteEvent>();
+        var rows = new java.util.HashMap<Integer, List<ScoreNoteEvent>>();
+        for (int i = 0; i < origins.size(); i++) {
+            var note = score.notes().get(i);
+            rows.computeIfAbsent(note.measureIndex(), ignored -> new ArrayList<>()).add(note);
+            origins.get(i).ifPresent(anchor -> anchors.put(anchor, note));
+        }
+        var groups = new java.util.HashMap<Integer, List<List<ScoreNoteEvent>>>();
+        for (var group : score.beamSource().groups()) {
+            if (group.tupletMark() == null
+                    || group.columns().stream().anyMatch(column -> column.members().size() != 1)) continue;
+            var notes = group.columns().stream().map(column -> anchors.get(column.members().get(0))).toList();
+            if (notes.stream().anyMatch(java.util.Objects::isNull)) continue;
+            var lead = notes.get(0);
+            int bar = lead.measureIndex();
+            if (bar < 0 || bar >= spans.length || spans[bar] != 4 || lead.staffIndex() != 1
+                    || lead.stemDirection() != 1 || notes.get(1).staffIndex() != 0 || notes.get(2).staffIndex() != 0
+                    || notes.stream().anyMatch(note -> note.measureIndex() != bar || note.staffCount() != 2
+                            || !note.crossStaffBeam() || note.tupletDivisor() != 3 || note.tupletNormalNotes() != 2
+                            || note.beamCount() != 1 || note.augmentationDots() != 0
+                            || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0)) continue;
+            groups.computeIfAbsent(bar, ignored -> new ArrayList<>()).add(notes);
+        }
+        var withRests = new BitSet();
+        for (var rest : score.rests())
+            if (rest.measureIndex() >= 0 && rest.measureIndex() < spans.length) withRests.set(rest.measureIndex());
+        var proved = new BitSet();
+        for (var entry : groups.entrySet()) {
+            int bar = entry.getKey();
+            var triplets = entry.getValue();
+            var notes = rows.get(bar);
+            if (triplets.size() != 3 || notes.size() != 12 || withRests.get(bar)) continue;
+            triplets.sort(Comparator.comparingDouble(notesInGroup -> notesInGroup.get(0).positionInMeasure()));
+            var first = triplets.get(0);
+            var middle = triplets.get(1);
+            var last = triplets.get(2);
+            float start = first.get(0).positionInMeasure();
+            float center = middle.get(0).positionInMeasure();
+            float end = last.get(0).positionInMeasure();
+            if (start > .20f || last.get(2).positionInMeasure() < .83f
+                    || center - start < .20f || center - start > .45f || end - center < .20f || end - center > .45f)
+                continue;
+            if (triplets.stream().allMatch(triplet -> notes.stream().filter(note -> note.staffIndex() == 1
+                    && note.stemDirection() == -1 && !note.crossStaffBeam() && note.tupletDivisor() == 1
+                    && note.beamCount() == 1 && note.augmentationDots() == 0
+                    && note.leadingRestBeats() == 0 && note.followingRestBeats() == 0
+                    && Math.abs(note.positionInMeasure() - triplet.get(0).positionInMeasure()) <= CHORD).count() == 1))
+                proved.set(bar);
+        }
+        for (int bar = proved.nextSetBit(0); bar >= 0; bar = proved.nextSetBit(bar + 1)) {
+            if (!proved.get(bar + 1)) continue;
+            var a = score.measures().get(bar);
+            var b = score.measures().get(bar + 1);
+            if (sameRow(a, b)) {
+                recovered.set(bar);
+                recovered.set(bar + 1);
+            }
+        }
     }
 
     /** The two lower quarter rests frame three complementary pairs of printed eighth attacks. */

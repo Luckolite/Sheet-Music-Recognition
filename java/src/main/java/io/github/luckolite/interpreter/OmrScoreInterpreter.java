@@ -2615,8 +2615,10 @@ final class OmrScoreInterpreter {
                         || staff.index == 0 && pairedRaisedFirstUpperLedger(
                                 gray, annotationGray, width, height, head, localPitch[0], localGap))) step = 10;
             if (!unpitched && staff.count == 2 && staff.index == 1 && step == 12
-                    && pairedOpposedLedgerSpace(gray, annotationGray, width, height, head, heads,
-                            localPitch[0], localGap)) step = 11;
+                    && (pairedOpposedLedgerSpace(gray, annotationGray, width, height, head, heads,
+                            localPitch[0], localGap)
+                        || !beamedBassLedgerFifth && pairedFilledBassLedgerSpace(gray, annotationGray,
+                            width, height, head, localPitch[0], localGap))) step = 11;
             boolean upperLedgerSpace = !unpitched && staff.count == 2 && staff.index == 0
                     && (step == 11 || step == 12)
                     && pairedSpaceAboveFirstLedger(gray, annotationGray, width, height, head, localPitch[0],
@@ -3503,6 +3505,22 @@ final class OmrScoreInterpreter {
                         && pairedCompactChordSharps(
                                 gray, width, height, localAccidentals, head, heads, accidentalGap))
                     writtenAccidental = ScoreNoteEvent.ACCIDENTAL_SHARP;
+                if (staff.count == 2 && beamCount == 0 && !accidentalGraces.contains(head)
+                        && (unbeamedDuration == ScoreNoteEvent.DURATION_QUARTER
+                            || unbeamedDuration == ScoreNoteEvent.DURATION_HALF)
+                        && (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_SHARP
+                            || writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FLAT)
+                        && !writtenChoice.ambiguous()) {
+                    var glyph = longNaturalOwner(gray, annotationGray, width, height, head, heads,
+                            writtenChoice.glyph() instanceof Component chosen ? List.of(chosen) : clefOrKeyComponents,
+                            accidentalGap);
+                    if (glyph != null) {
+                        sourceProvedNaturals.put(head, glyph);
+                        writtenAccidental = ScoreNoteEvent.ACCIDENTAL_NATURAL;
+                        writtenChoice = new WrittenAccidentalChoice(writtenAccidental, glyph, head, 1, 1, false);
+                        writtenAccidentalChoices.put(head, writtenChoice);
+                    }
+                }
                 boolean typedStackedAccidental = false;
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY) {
                     int stacked =
@@ -22271,14 +22289,38 @@ final class OmrScoreInterpreter {
         return Math.abs(original - prepared) <= .14f * gap;
     }
 
+    /** The original ledger locates a prepared wing when the other side fades at the downstem. */
+    private static boolean pairedFilledBassLedgerSpace(byte[] gray, byte[] raw, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 12 || gap > 24) return false;
+        float original = upperFirstLedgerSpace(raw, width, height, head, bottom, gap);
+        if (!Float.isFinite(original)) return false;
+        float prepared = upperFirstLedgerSpace(gray, width, height, head, bottom, gap, true);
+        if (Math.abs(original - prepared) > .14f * gap || !Float.isFinite(prepared)
+                || Float.isFinite(upperLedgerWing(gray, width, height, head, head.centerY, gap))
+                || Float.isFinite(upperLedgerWing(raw, width, height, head, head.centerY, gap))) return false;
+        var a = directionalVoiceShaft(gray, width, height, head, gap, 1);
+        var b = directionalVoiceShaft(raw, width, height, head, gap, 1);
+        return corroboratesVoiceShaft(a, b, gap) && Math.abs(b[0] - head.minX) <= .24f * gap
+                && Math.min(a[1], b[1]) >= bottom - 2.8f * gap;
+    }
+
     private static float upperFirstLedgerSpace(byte[] ink, int width, int height,
             Component head, float bottom, float gap) {
+        return upperFirstLedgerSpace(ink, width, height, head, bottom, gap, false);
+    }
+
+    private static float upperFirstLedgerSpace(byte[] ink, int width, int height,
+            Component head, float bottom, float gap, boolean allowOneWing) {
         float top = bottom - 4 * gap;
         if ((top - head.centerY) < 1.38f * gap || (top - head.centerY) > 1.93f * gap
                 || !printedFilledOval(ink, width, head, gap)) return Float.NaN;
         float staff = printedLedgerLine(ink, width, height, head, top, gap, false);
         if (!Float.isFinite(staff)) return Float.NaN;
-        float ledger = printedLedgerLine(ink, width, height, head, staff - 1.06f * gap, gap, true);
+        float expected = staff - 1.06f * gap;
+        float ledger = printedLedgerLine(ink, width, height, head, expected, gap, true);
+        if (!Float.isFinite(ledger) && allowOneWing)
+            ledger = upperLedgerWing(ink, width, height, head, expected, gap);
         return staff - ledger >= .89f * gap && staff - ledger <= 1.25f * gap
                 && ledger - head.centerY >= .47f * gap && ledger - head.centerY <= .77f * gap
                 && shortLedgerRule(ink, width, Math.round(ledger), head, gap)
@@ -40777,6 +40819,57 @@ final class OmrScoreInterpreter {
         var b = attachedRawStem(ink, width, height, lower, gap, 2, threshold);
         return a != null && b != null && a[2] == 1 && b[2] == 1
                 && Math.abs(a[0] - b[0]) <= 2 && Math.abs(a[1] - b[1]) <= 2;
+    }
+
+    /** A long natural can retain an offset spine past a staff or ledger attachment. */
+    private static Component longNaturalOwner(byte[] gray, byte[] raw, int width, int height,
+            Component head, List<Component> heads, List<Component> candidates, float gap) {
+        Component owner = null;
+        for (var glyph : candidates) {
+            float clearance = head.minX - glyph.maxX;
+            if (clearance < gap * .16f || clearance > gap * .56f
+                    || !provesLongNaturalInk(gray, raw, width, height, glyph.minX, glyph.maxX,
+                            glyph.minY, glyph.maxY, head.centerY, gap)
+                    || heads.stream().anyMatch(peer -> peer != head && peer.maxX >= glyph.minX
+                        && peer.minX < head.minX + gap * .2f
+                        && Math.abs(peer.centerY - head.centerY) <= gap * .42f)) continue;
+            if (owner != null) return null;
+            owner = glyph;
+        }
+        return owner;
+    }
+
+    static boolean provesLongNaturalInk(byte[] gray, byte[] raw, int width, int height,
+            int first, int last, int top, int bottom, float noteY, float gap) {
+        if (gray == raw || !sameRaster(gray, raw) || gray.length != (long) width * height
+                || !Float.isFinite(gap) || gap < 15 || gap > 25 || !Float.isFinite(noteY)) return false;
+        int span = last - first + 1, depth = bottom - top + 1;
+        int flank = Math.round(gap * .19f), edge = Math.round(gap * .25f);
+        int y = Math.round(noteY);
+        if (span < gap * .61f || span > gap * .89f || depth < gap * 2.83f || depth > gap * 3.44f
+                || noteY - top < gap * 1.38f || noteY - top > gap * 1.82f
+                || bottom - noteY < gap * 1.28f || bottom - noteY > gap * 1.78f
+                || first < 2 * flank || last + flank + 1 >= width
+                || y - Math.round(gap * 1.52f) < 0 || y + Math.round(gap * 1.29f) >= height)
+            return false;
+        for (int left = first; left <= first + edge; left++) {
+            for (int right = last - edge; right <= last; right++) {
+                if (right - left < gap * .31f || right - left > gap * .65f) continue;
+                if (offsetNaturalWing(gray, raw, width, left, right, flank,
+                            y - Math.round(gap * 1.52f), y - Math.round(gap * 1.05f))
+                        && offsetNaturalWing(gray, raw, width, right, left, flank,
+                            y + Math.round(gap * .91f), y + Math.round(gap * 1.29f))
+                        && splitNaturalBar(gray, raw, width, left, right, flank,
+                            y - Math.round(gap * .74f), y - Math.round(gap * .31f))
+                        && splitNaturalBar(gray, raw, width, left, right, flank,
+                            y + Math.round(gap * .16f), y + Math.round(gap * .61f))
+                        && (splitNaturalPaper(gray, raw, width, left, right,
+                                y - Math.round(gap * .24f), y + Math.round(gap * .06f))
+                            || splitNaturalPaper(gray, raw, width, left, right,
+                                y - Math.round(gap * .16f), y + Math.round(gap * .12f)))) return true;
+            }
+        }
+        return false;
     }
 
     private static boolean offsetNaturalWing(byte[] gray, byte[] raw, int width,
