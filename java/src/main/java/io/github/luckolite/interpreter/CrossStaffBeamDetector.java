@@ -9,11 +9,18 @@ final class CrossStaffBeamDetector {
     /** Physical beam ownership is independent of rests printed in another voice. */
     static java.util.List<ScoreNoteEvent> mark(java.util.List<ScoreNoteEvent> notes,
             java.util.List<Head> heads, byte[] gray, int width, int height) {
+        return mark(notes, heads, gray, width, height, new java.util.BitSet());
+    }
+
+    /** Proven local beams do not block the physical adjacency search for another voice. */
+    static java.util.List<ScoreNoteEvent> mark(java.util.List<ScoreNoteEvent> notes,
+            java.util.List<Head> heads, byte[] gray, int width, int height, java.util.BitSet locallyBeamed) {
         if (notes.size() != heads.size()) throw new IllegalArgumentException("Head/event mismatch");
         var result = new java.util.ArrayList<>(notes);
         for (int i = 1; i < notes.size(); i++) {
+            if (locallyBeamed.get(i)) continue;
             int prior = i - 1;
-            while (prior >= 0 && hasProvedUnbeamedValue(notes.get(prior))) prior--;
+            while (prior >= 0 && (hasProvedUnbeamedValue(notes.get(prior)) || locallyBeamed.get(prior))) prior--;
             if (prior < 0) continue;
             var a = notes.get(prior); var b = notes.get(i);
             if (a.measureIndex() != b.measureIndex() || a.staffCount() != 2 || b.staffCount() != 2

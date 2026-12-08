@@ -137,8 +137,221 @@ final class RepeatedBeamedTriplets {
                 .withClockContextSource(score.clockContextSource());
         closed = restoreMixedBassTriplets(closed, inherited, labels, gray, raw, width, height);
         closed = restoreExchangedEighthTriplets(closed, inherited, gray, raw, width, height);
-        return restoreClosedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
+        closed = restoreClosedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
+        return restoreRestLedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
     }
+
+    /** A shared opening quarter rest leaves three independent triplets under three melody quarters. */
+    private static ScorePageInterpretation restoreRestLedUpperTriplets(ScorePageInterpretation score,
+            ScoreMeterChange meter, byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        var notes = score.notes();
+        var bars = score.measures();
+        var beams = score.beamSource();
+        if (notes.size() < 16 || beams.noteOrigins().size() != notes.size()) return score;
+        var rows = new ArrayList<List<Integer>>(bars.size());
+        for (int m = 0; m < bars.size(); m++) rows.add(new ArrayList<>());
+        for (int i = 0; i < notes.size(); i++) rows.get(notes.get(i).measureIndex()).add(i);
+        List<PlayingTechniqueDetector.Staff> staffs = null;
+        List<ScoreNoteEvent> updated = null;
+        var rests = new ArrayList<>(score.rests());
+        var removed = new BitSet();
+        var timed = new java.util.HashSet<Integer>();
+        var context = score.clockContextSource();
+        int nextMeter = 0;
+        for (int m = 0; m < bars.size(); m++) {
+            while (nextMeter < score.meterChanges().size()
+                    && score.meterChanges().get(nextMeter).measureIndex() <= m)
+                meter = score.meterChanges().get(nextMeter++);
+            var row = rows.get(m);
+            var bar = bars.get(m);
+            if ((row.size() != 16 && row.size() != 17) || bar.cadenceQuarterBeats() != 0
+                    || m == 0 && score.openingPickup()
+                    || meter != null && (meter.numerator() != 4 || meter.denominator() != 4)) continue;
+            int measure = m;
+            var existing = rests.stream().filter(r -> r.measureIndex() == measure).toList();
+            if (existing.size() > 1 || !existing.isEmpty()
+                    && (existing.get(0).staffCount() != 2 || existing.get(0).staffIndex() != 0
+                            || existing.get(0).kind() != ScoreRestEvent.Kind.LITERAL
+                            || existing.get(0).durationBeats() != 1
+                            || existing.get(0).positionInMeasure() > .13f)) continue;
+            var bass = new ArrayList<Integer>();
+            var melody = new ArrayList<Integer>();
+            var run = new ArrayList<Integer>();
+            int alias = -1;
+            boolean sound = true;
+            for (int i : row) {
+                var n = notes.get(i);
+                if (n.staffCount() != 2 || !plainUpperRunNote(n) || n.tiedFromPrevious()
+                        || n.followingRestBeats() != 0) {
+                    sound = false;
+                    break;
+                }
+                if (n.staffIndex() == 1 && n.stemDirection() == 1 && n.beamCount() == 0
+                        && n.unbeamedDurationBeats() == 1) bass.add(i);
+                else if (n.staffIndex() == 0 && n.stemDirection() == -1 && n.beamCount() == 1
+                        && n.unbeamedDurationBeats() == 0) run.add(i);
+                else if (n.staffIndex() == 0 && n.stemDirection() == 1
+                        && (n.beamCount() == 0 && n.unbeamedDurationBeats() == 1
+                                || n.beamCount() == 1 && n.unbeamedDurationBeats() == 0)) {
+                    if (n.positionInMeasure() < .13f && n.beamCount() == 1 && alias < 0) alias = i;
+                    else melody.add(i);
+                } else {
+                    sound = false;
+                    break;
+                }
+            }
+            if (!sound || bass.size() != 4 || melody.size() != 3 || run.size() != 9) continue;
+            var order = Comparator.comparingDouble((Integer i) -> notes.get(i).positionInMeasure());
+            bass.sort(order);
+            melody.sort(order);
+            run.sort(order);
+            if (notes.get(bass.get(0)).positionInMeasure() > .13f
+                    || notes.get(run.get(8)).positionInMeasure() < .84f) continue;
+            if (alias >= 0 && (context.ownsNote(alias) || ownsPrintedBeam(beams, alias))) continue;
+            if (staffs == null) staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, bars);
+            float y = notes.get(melody.get(0)).pageY() * height;
+            var staff = staffs.stream().filter(s -> s.count() == 2 && s.index() == 0
+                            && (s.top() + s.bottom()) * .5f / height >= bar.top()
+                            && (s.top() + s.bottom()) * .5f / height <= bar.bottom())
+                    .min(Comparator.comparingDouble(s -> Math.abs(s.top() - y))).orElse(null);
+            if (staff == null || staff.gap() < 13 || staff.gap() > 26) continue;
+            float gap = staff.gap(), barWidth = (bar.right() - bar.left()) * width;
+            float restX = alias >= 0 ? bassPageX(notes.get(alias), bar, width)
+                    : bassPageX(notes.get(bass.get(0)), bar, width);
+            float restY = alias >= 0 ? notes.get(alias).pageY() * height : staff.top() + gap * 2.35f;
+            if (Math.abs(restX - bassPageX(notes.get(bass.get(0)), bar, width)) > gap * .50f
+                    || !openingQuarterRestContour(gray, width, height, restX, restY, gap)
+                    || !openingQuarterRestContour(raw, width, height, restX, restY, gap)) continue;
+
+            float[] x = new float[9], yy = new float[9];
+            for (int i = 0; i < run.size(); i++) {
+                var n = notes.get(run.get(i));
+                x[i] = bassPageX(n, bar, width);
+                yy[i] = n.pageY() * height;
+                if (i > 0 && (x[i] - x[i - 1] < gap * .95f || x[i] - x[i - 1] > gap * 2.55f)) sound = false;
+            }
+            for (int i = 0; i < melody.size() && sound; i++) {
+                var n = notes.get(melody.get(i));
+                var anchor = notes.get(bass.get(i + 1));
+                float attack = notes.get(run.get(i * 3)).positionInMeasure();
+                sound = Math.abs(n.positionInMeasure() - attack) * barWidth <= gap * .42f
+                        && Math.abs(anchor.positionInMeasure() - attack) * barWidth <= gap * .42f
+                        && (!ownsPrintedBeam(beams, melody.get(i)))
+                        && unflaggedRestLedMelody(n, bar, gray, raw, width, height, gap)
+                        && closedUpperTripletRail(gray, raw, width, height, gap, x, yy, i * 3, -1, false);
+            }
+            if (!sound) continue;
+            var rail = List.of(1, 1);
+            var projected = ClosedArpeggioTriplets.replaceGroups(beams, run, List.of(rail, rail, rail), 3);
+            if (projected == beams) continue;
+            beams = projected;
+            if (updated == null) updated = new ArrayList<>(notes);
+            for (int i = 0; i < run.size(); i++) {
+                int index = run.get(i);
+                var n = notes.get(index).withTupletRatio(3, 2);
+                updated.set(index, i == 0 ? n.withLeadingRest(1) : n);
+                timed.add(index);
+            }
+            for (int i = 0; i < melody.size(); i++) {
+                int index = melody.get(i);
+                var n = notes.get(index).withBeamAndStem(0, 1, 1);
+                updated.set(index, i == 0 ? n.withLeadingRest(1) : n);
+                timed.add(index);
+            }
+            if (alias >= 0) removed.set(alias);
+            if (existing.isEmpty()) rests.add(new ScoreRestEvent(
+                    m, (restX / width - bar.left()) / (bar.right() - bar.left()),
+                    (restY - gap * .78f) / height, gap * 2.6f / height,
+                    0, 2, 1, ScoreRestEvent.Kind.LITERAL));
+        }
+        if (updated == null) return score;
+        var retained = IntStream.range(0, notes.size()).filter(i -> !removed.get(i)).boxed().toList();
+        return score.withBeamSource(beams).withNotes(retained.stream().map(updated::get).toList(), retained)
+                .withRests(rests).withClockContextSource(context.withoutNoteObservations(timed)
+                        .withoutUnownedNotes(removed).withRestCount(rests.size()));
+    }
+
+    private static boolean ownsPrintedBeam(ScoreBeamSource source, int index) {
+        var owner = source.noteOrigins().get(index);
+        if (owner.isEmpty()) return true;
+        return source.groups().stream().anyMatch(g -> g.columns().stream()
+                .anyMatch(c -> c.members().contains(owner.get())))
+                || source.detachedColumns().stream().anyMatch(c -> c.members().contains(owner.get()));
+    }
+
+    private static boolean unflaggedRestLedMelody(ScoreNoteEvent n, MeasureRegion bar,
+            byte[] gray, byte[] raw, int width, int height, float gap) {
+        float x = bassPageX(n, bar, width), y = n.pageY() * height;
+        for (byte[] ink : new byte[][] {gray, raw}) {
+            var stem = PairedTremoloInk.stem(ink, width, height, x, y, gap, 1);
+            if (stem == null || stem.headY() - stem.endY() > gap * 4.5f) return false;
+            if (n.beamCount() == 0) continue;
+            int side = stem.x() + Math.round(gap * .52f), tip = stem.endY(),
+                    radius = Math.round(gap * .30f), bottom = tip + Math.round(gap * 1.25f);
+            if (side >= width || tip < radius || bottom >= height
+                    || WrappedTripletRailInk.thickStaffBeamEnd(ink, width, side, tip, radius,
+                            (int) Math.ceil(gap * .33f)) >= 0) return false;
+            int tail = 0;
+            for (int row = tip + Math.round(gap * .23f); row < bottom; row++)
+                if ((ink[row * width + side] & 255) < 158) tail++;
+            if (tail >= gap * .37f) return false;
+        }
+        return true;
+    }
+
+    /** The quarter has a narrow upper turn, a pinched waist and a separated foot. */
+    private static boolean openingQuarterRestContour(byte[] ink, int width, int height,
+            float x, float y, float gap) {
+        int left = Math.round(x - gap * .61f), right = Math.round(x + gap * 1.13f);
+        int first = Math.round(y - gap * 2.75f), last = Math.round(y + gap * .6f);
+        int flank = Math.round(gap * .90f);
+        if (left < flank || right + flank >= width || first < 0 || last >= height) return false;
+        int count = last - first + 1;
+        int[] lo = new int[count], hi = new int[count], inkCount = new int[count];
+        int top = -1, bottom = -1;
+        for (int i = 0; i < count; i++) {
+            int row = (first + i) * width, leftInk = 0, rightInk = 0;
+            for (int d = 1; d <= flank; d++) {
+                if ((ink[row + left - d] & 255) < 174) leftInk++;
+                if ((ink[row + right + d] & 255) < 174) rightInk++;
+            }
+            if (Math.max(leftInk, rightInk) > .67f * flank) continue;
+            lo[i] = right;
+            hi[i] = left;
+            for (int column = left; column <= right; column++) {
+                if ((ink[row + column] & 255) >= 160) continue;
+                inkCount[i]++;
+                lo[i] = Math.min(lo[i], column);
+                hi[i] = Math.max(hi[i], column);
+            }
+            if (inkCount[i] < 2) {
+                inkCount[i] = 0;
+                continue;
+            }
+            if (lo[i] == left || hi[i] == right) return false;
+            if (top < 0) top = i;
+            bottom = i;
+        }
+        if (top < 0 || bottom - top < gap * 2.15f || bottom - top > gap * 3.15f) return false;
+        int extent = bottom - top, narrowTop = 0, upperBody = 0, closedFoot = 0;
+        float widestLeft = Float.MAX_VALUE, waist = Float.NaN;
+        for (int i = top; i <= bottom; i++) {
+            if (inkCount[i] == 0) continue;
+            int span = hi[i] - lo[i] + 1;
+            float phase = (i - top) / (float) extent;
+            if (phase < .25f && span < gap * .40f) narrowTop++;
+            if (phase >= .30f && phase <= .60f && span >= gap * .48f && span < gap * .95f) {
+                upperBody++;
+                widestLeft = Math.min(widestLeft, lo[i]);
+            }
+            if (phase > .65f && phase < .82f && span <= gap * .35f) waist = (hi[i] + lo[i]) * .5f;
+            if (phase > .89f && span >= gap * .93f && span <= gap * 1.5f
+                    && span - inkCount[i] >= gap * .20f && lo[i] < widestLeft - gap * .18f) closedFoot++;
+        }
+        return narrowTop >= 4 && upperBody >= 4 && closedFoot >= 2
+                && Float.isFinite(waist) && waist - widestLeft >= gap * .35f;
+    }
+
 
     /** Four independently closed groups of three fill the upper staff in common time. */
     private static ScorePageInterpretation restoreClosedUpperTriplets(ScorePageInterpretation score,

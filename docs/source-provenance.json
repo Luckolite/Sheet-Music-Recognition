@@ -3489,19 +3489,20 @@
     },
     "CrossStaffBeamDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CrossStaffBeamDetector.java",
-      "source_sha256": "7bac73457bd8828af241213f1e793bacb64935fb65545ed16346115d3098eaa6",
-      "source_normalized_sha256": "7bac73457bd8828af241213f1e793bacb64935fb65545ed16346115d3098eaa6",
-      "reviewed_app_commit": "992fc63ae28fda9902fd236446e9c90ac9d33676",
+      "source_sha256": "1363da3f2ec2adc9cb62de56e059075bac2c17243de693d706a1ecfb71f203e0",
+      "source_normalized_sha256": "1363da3f2ec2adc9cb62de56e059075bac2c17243de693d706a1ecfb71f203e0",
+      "reviewed_app_commit": "1c467bc6216df8a7645263d57ae72c7aeb457be8",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Reviewed uncommitted 882 worktree based on 650d1b3a312dcd7eb58f83945a6a3be321c9b4dd; full executable-token parity after package/diagnostics adaptation. Original synthetic geometry and framing controls; no private score, log, library, model, dependency or signing material.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CrossStaffBeamDetector.java",
       "license": "Apache-2.0",
-      "standalone_sha256": "64fc6ddd7c4ef19d124ed2a53331b78827e7719c2cbb423152c34b611ca7e694",
+      "standalone_sha256": "94d158e45589d29ff7ea2b000b79be3f77e2c272427da14aa32482b5211b319b",
       "closed_phrase_clock_review": "Same-pass complete printed beam ownership resolves remote/shared-stem phrase caps and cross-staff written clock. Asymmetric arches have independent IDs preserving old arcs. Literal unique opposed-stem single-beam partners sustain independently of faster bass attacks. Optional bounded proofs preserve legacy on refusal. One existing clock capture follows final value projection. Original procedural regressions only; no score data, observers, weights or layouts.",
       "opposed_pair_ingress_review": "Early legacy cross-staff ownership stays before tie/rest handling. The identical additive opposed-pair proof runs once after original printed stem directions, before extra voices. Full-caller originals reproduce the omitted late ownership; no ink or value thresholds change.",
       "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
-      "standalone_normalized_sha256": "64fc6ddd7c4ef19d124ed2a53331b78827e7719c2cbb423152c34b611ca7e694",
-      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence."
+      "standalone_normalized_sha256": "94d158e45589d29ff7ea2b000b79be3f77e2c272427da14aa32482b5211b319b",
+      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence.",
+      "historical_piano_triplet_and_ledger_review": "Exact namespace-normalized source. Paired generated controls cover the rest-led rhythm and preservation of existing beam ownership."
     },
     "CueCaptionOwnershipOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/CueCaptionOwnershipOriginalTest.java",
@@ -9587,15 +9588,17 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreClockContextSource.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreClockContextSource.java",
       "license": "Apache-2.0",
-      "source_sha256": "a9dec953bd4e385b50075145eee7ef53b73c90d2e6c16f6304c4da6c770f225a",
-      "source_normalized_sha256": "a9dec953bd4e385b50075145eee7ef53b73c90d2e6c16f6304c4da6c770f225a",
-      "standalone_sha256": "03a3c08719bff69484cf3717ce51a1a4e1c15db7d3d3ab3a6bb44de64415c4fa",
+      "source_sha256": "447ed0c22ac2f465517239236ccb25d821971a4bb518d389b0982721ba33454f",
+      "source_normalized_sha256": "447ed0c22ac2f465517239236ccb25d821971a4bb518d389b0982721ba33454f",
+      "standalone_sha256": "5a21a48e7a101f837ea23cac5fda52ee246d6c1c1e2d51983e8de7c0a48529b0",
       "review_note": "Same timing transcription and source proof for the closed sixteenth quartet followed by a separate eighth pair.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
         "scope": "Shared portable source evidence with namespace and source-wire adaptation."
       },
-      "reviewed_app_commit": "cd01c678029fd7046d333062061e32e5410f5aa4"
+      "reviewed_app_commit": "1c467bc6216df8a7645263d57ae72c7aeb457be8",
+      "standalone_normalized_sha256": "5a21a48e7a101f837ea23cac5fda52ee246d6c1c1e2d51983e8de7c0a48529b0",
+      "historical_piano_triplet_and_ledger_review": "Exact namespace-normalized source. Paired generated controls cover the rest-led rhythm and preservation of existing beam ownership."
     },
     "ScoreClockContextWire.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreClockContextWire.java",
@@ -17101,15 +17104,16 @@
     },
     "RepeatedBeamedTriplets.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedBeamedTriplets.java",
-      "source_sha256": "efc630f00b8d1728de72d973d13cde48f984157a6ca906b951ea6c28d7fc6249",
-      "source_normalized_sha256": "efc630f00b8d1728de72d973d13cde48f984157a6ca906b951ea6c28d7fc6249",
+      "source_sha256": "91933a700ba67d9d1198c42355bb2f65c4b2b7556cdb65ea5048685b6b9013ee",
+      "source_normalized_sha256": "91933a700ba67d9d1198c42355bb2f65c4b2b7556cdb65ea5048685b6b9013ee",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RepeatedBeamedTriplets.java",
-      "standalone_sha256": "193b37f34bb6e9b2a0dd339cc91ba60dc4741ee16d1fce67be6b7dc7e923d384",
-      "standalone_normalized_sha256": "193b37f34bb6e9b2a0dd339cc91ba60dc4741ee16d1fce67be6b7dc7e923d384",
+      "standalone_sha256": "40bad8651bce94669cb53bca3d3799196961881c9c25d8351cc2b1470684df65",
+      "standalone_normalized_sha256": "40bad8651bce94669cb53bca3d3799196961881c9c25d8351cc2b1470684df65",
       "license": "Apache-2.0",
       "review_note": "Exact namespace-normalized source, including four optically closed upper triplet groups and an independently proved quarter.",
-      "reviewed_app_commit": "992fc63ae28fda9902fd236446e9c90ac9d33676",
-      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence."
+      "reviewed_app_commit": "1c467bc6216df8a7645263d57ae72c7aeb457be8",
+      "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence.",
+      "historical_piano_triplet_and_ledger_review": "Exact namespace-normalized source. Paired generated controls cover the rest-led rhythm and preservation of existing beam ownership."
     },
     "RepeatedTripleRailBass.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedTripleRailBass.java",

@@ -50,6 +50,39 @@ final class PrintedFlatGlyph {
                 || matchesAt(gray, w, h, left, top, right, bottom, gap, 225, true, quarterBudget);
     }
 
+    /** Re-read a locally low-contrast flat without assuming the paper has a fixed tone. */
+    static boolean matchesPaleInlineFlat(byte[] gray, int width, int height,
+            int left, int top, int right, int bottom, float gap) {
+        int pad = Math.round(gap * 1.35f);
+        int cornerX = left - pad, cornerY = top - pad;
+        int side = right - left + 2 * pad + 1, tall = bottom - top + 2 * pad + 1;
+        if (cornerX < 0 || cornerY < 0 || cornerX + side > width || cornerY + tall > height) return false;
+        var crop = new byte[side * tall];
+        int[] tones = new int[256];
+        for (int y = 0; y < tall; y++) {
+            int row = (cornerY + y) * width + cornerX;
+            System.arraycopy(gray, row, crop, y * side, side);
+            for (int x = 0; x < side; x++) tones[gray[row + x] & 255]++;
+        }
+        int ink = toneAtRank(tones, crop.length / 10);
+        int paper = toneAtRank(tones, crop.length * 9 / 10);
+        if (paper - ink < 60) return false;
+        int xEnd = right - cornerX, yEnd = bottom - cornerY;
+        if (matches(crop, side, tall, pad, pad, xEnd, yEnd - Math.round(gap * .34f), gap)) return true;
+        ink += (paper - ink) * 2 / 5;
+        for (int i = 0; i < crop.length; i++) {
+            int value = ((crop[i] & 255) - ink) * 255 / (paper - ink);
+            crop[i] = (byte) Math.max(0, Math.min(255, value));
+        }
+        return matches(crop, side, tall, pad, pad, xEnd, yEnd - Math.round(gap * .16f), gap);
+    }
+
+    private static int toneAtRank(int[] histogram, int rank) {
+        int tone = 0;
+        while (tone < 255 && (rank -= histogram[tone]) > 0) tone++;
+        return tone;
+    }
+
     /** Pale spines still require a dark bowl and every original shape constraint. */
     private static boolean matchesAt(
             byte[] gray,

@@ -1049,6 +1049,7 @@ final class OmrScoreInterpreter {
         }
         List<Component> heads = new ArrayList<>();
         var recoveredSlashedHeads = new java.util.HashSet<Component>();
+        var closedDottedLedgerHeads = new java.util.HashSet<Component>();
         List<Component> rejectedSlurHeads = new ArrayList<>();
         List<Component> clippedTerminalSeeds = new ArrayList<>();
         for (Component head : headComponents) {
@@ -2374,6 +2375,7 @@ final class OmrScoreInterpreter {
                     ? expandedTrebleLedgerDyad(gray, annotationGray, width, height, head, physicalStaff, staff, heads)
                     : 0;
             int paleOpeningUpperStep = 0;
+            boolean dottedFirstLedgerSpace = false;
             boolean pairedLowerLedgerSpace = !unpitched && physicalStaff != null
                     && pairedDownstemFirstLedgerSpace(labels, gray, annotationGray, width, height,
                             head, physicalStaff, staff, heads, measures);
@@ -2407,6 +2409,8 @@ final class OmrScoreInterpreter {
                             && (roundedLedgerGraces.contains(head)
                                     || upperLedgerSourcePhase(annotationGray, width, height, head, physicalStaff)))
                     && !bassSpaceHead
+                    && !(dottedFirstLedgerSpace = pairedDottedFirstLedgerSpace(
+                            gray, annotationGray, width, height, head, physicalStaff, staff, heads, measures))
                     && (paleOpeningUpperStep = paleOpeningUpperLedgerStep(gray, annotationGray, width, height,
                             head, physicalStaff, staff, heads, measures)) == 0
                     && !fixedPhaseUpperLedgerShaft(labels, gray, annotationGray, width, height, head,
@@ -2552,6 +2556,7 @@ final class OmrScoreInterpreter {
                     : pairedLowerLedgerSpace ? -3
                     : pairedUpperLedgerStep != 0 ? pairedUpperLedgerStep
                     : openingLedgerStep != 0 ? openingLedgerStep
+                    : dottedFirstLedgerSpace ? 11
                     : paleOpeningUpperStep != 0 ? paleOpeningUpperStep
                     : remoteBassDoubleStep != 0 ? remoteBassDoubleStep
                     : remoteBassStep != 0 ? remoteBassStep
@@ -3889,6 +3894,10 @@ final class OmrScoreInterpreter {
                                     : denseUpperLedgerStep != 0 ? -1
                                     : fadedLedgerBeam || bassLedgerThird || beamedBassLedgerThird || beamedBassLedgerFifth || bareLowerChordSpaceStep != 0 ? -1
                                     : harmonicShaft != 0 ? harmonicShaft : provedHalfShaft);
+            if (dottedFirstLedgerSpace) {
+                event = event.withBeamDotsAndStem(1, 1, 1, 0);
+                closedDottedLedgerHeads.add(head);
+            }
             if (recoveredSlashedHeads.contains(head)) {
                 event = asEngravedGrace(event, 1).withStemDirection(1);
                 event = event.withArticulations(event.articulations() | NoteOrnament.GRACE_SLASH);
@@ -4235,6 +4244,12 @@ final class OmrScoreInterpreter {
             }
             if (sharp != null) ownedDyadAccidentals.put(note.head, sharp);
         }
+        var recoveredInlineFlats = recoverInlineSplitFlatBowls(
+                detected, clefOrKeyComponents, writtenAccidentalChoices, labels, gray, annotationGray, width, height);
+        recoveredInlineFlats.forEach((head, glyph) -> writtenAccidentalChoices.put(head,
+                new WrittenAccidentalChoice(ScoreNoteEvent.ACCIDENTAL_FLAT, glyph, head,
+                        1, 1, false)));
+        accidentalInk.addAll(recoveredInlineFlats.values());
         List<Component> printedAccidentalHeads = new ArrayList<>();
         for (DetectedNote note : detected)
             if (note.event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
@@ -4648,6 +4663,9 @@ final class OmrScoreInterpreter {
                 rests, result, joined, heads, measures, restStaffs, labels, gray, annotationGray, width, height);
         var raisedClosingQuarters = SixteenthRestDetector.recoverRaisedClosingQuarterRests(
                 rests, result, measures, restStaffs, labels, gray, annotationGray, width, height);
+        if (!recoveredInlineFlats.isEmpty())
+            rests = rests.stream().filter(rest -> !inlineSplitFlatOwnsEighthRest(
+                    rest, measures, joined, recoveredInlineFlats, width, height)).toList();
         List<ScoreNoteEvent> withRests = new ArrayList<>();
         for (DetectedNote note : joined) {
             ScoreNoteEvent event = note.event;
@@ -4979,11 +4997,14 @@ final class OmrScoreInterpreter {
         retainPrintedGraceSlashes(gray, annotationGray, width, height, joined, withRests);
         retainPrintedGraceWrittenTypes(gray, annotationGray, width, height, joined, withRests);
         List<CrossStaffBeamDetector.Head> beamHeads = new ArrayList<>();
-        for (DetectedNote note : joined)
-            beamHeads.add(
-                    new CrossStaffBeamDetector.Head(
-                            note.head.centerX, note.head.centerY, note.staffGap));
-        withRests = CrossStaffBeamDetector.mark(withRests, beamHeads, gray, width, height);
+        var locallyBeamed = new java.util.BitSet(joined.size());
+        for (int i = 0; i < joined.size(); i++) {
+            var note = joined.get(i);
+            beamHeads.add(new CrossStaffBeamDetector.Head(
+                    note.head.centerX, note.head.centerY, note.staffGap));
+            if (closedDottedLedgerHeads.contains(note.head)) locallyBeamed.set(i);
+        }
+        withRests = CrossStaffBeamDetector.mark(withRests, beamHeads, gray, width, height, locallyBeamed);
         boolean[] printedAccidental = new boolean[joined.size()];
         for (int i = 0; i < joined.size(); i++)
             printedAccidental[i] = printedAccidentalHeads.contains(joined.get(i).head);
@@ -22023,6 +22044,92 @@ final class OmrScoreInterpreter {
                 return row;
         }
         return Float.NaN;
+    }
+
+    /** The outside head of a dotted eighth/sixteenth pair can sit above a stretched first ledger. */
+    private static boolean pairedDottedFirstLedgerSpace(byte[] gray, byte[] raw, int width, int height,
+            Component head, Staff physical, Staff owner, List<Component> heads, List<MeasureRegion> measures) {
+        if (!sameRaster(gray, raw) || owner.count != 2 || owner.index != 0) return false;
+        float gap = physical.pitchGap;
+        float position = (physical.pitchBottom - head.centerY) * 2 / gap;
+        if (gap < 12 || gap > 26 || position < 11.55f || position > 12.30f
+                || !printedFilledOval(gray, width, head, gap)
+                || !printedFilledOval(raw, width, head, gap)) return false;
+        int measure = containingMeasureForStaff(measures, head.centerX / width, head.centerY / height,
+                owner, height);
+        if (measure < 0) return false;
+        var bar = measures.get(measure);
+        var dot = WrappedTripletDotInk.singleAugmentationCore(gray, width, height,
+                head.centerX, head.centerY, bar.right() * width, gap);
+        if (dot == null || !shadedDottedLedgerCore(raw, width, dot, gap)) return false;
+        float a = dottedFirstLedgerRow(gray, width, height, head, physical.pitchBottom, gap);
+        float b = dottedFirstLedgerRow(raw, width, height, head, physical.pitchBottom, gap);
+        if (!(Math.abs(a - b) <= .14f * gap)) return false;
+
+        var clean = dottedLedgerShaft(gray, width, height, head, gap, 215);
+        var original = dottedLedgerShaft(raw, width, height, head, gap, 198);
+        if (clean == null || original == null || Math.abs(clean.left() - original.left()) > .16f * gap
+                || Math.abs(clean.endY() - original.endY()) > .23f * gap) return false;
+        Component peer = null;
+        for (var next : heads) {
+            float dx = next.centerX - head.centerX, dy = next.centerY - head.centerY;
+            if (dx < 2.8f * gap || dx > 6.6f * gap || dy < .26f * gap || dy > .95f * gap
+                    || next.centerX >= bar.right() * width
+                    || !printedFilledOval(gray, width, next, gap)
+                    || !printedFilledOval(raw, width, next, gap)) continue;
+            if (peer == null || next.centerX < peer.centerX) peer = next;
+        }
+        if (peer == null) return false;
+        float cleanPeer = printedLedgerLine(gray, width, height, peer, peer.centerY, gap, true);
+        float rawPeer = printedLedgerLine(raw, width, height, peer, peer.centerY, gap, true);
+        if (!(Math.abs(cleanPeer - a) <= .38f * gap && Math.abs(rawPeer - b) <= .38f * gap
+                && Math.abs(cleanPeer - rawPeer) <= .14f * gap)) return false;
+        var cleanPeerShaft = dottedLedgerShaft(gray, width, height, peer, gap, 215);
+        var rawPeerShaft = dottedLedgerShaft(raw, width, height, peer, gap, 198);
+        return cleanPeerShaft != null && rawPeerShaft != null
+                && Math.abs(cleanPeerShaft.left() - rawPeerShaft.left()) <= .16f * gap
+                && Math.abs(cleanPeerShaft.endY() - rawPeerShaft.endY()) <= .23f * gap
+                && WrappedEighthTriplets.matchesBeamRails(gray, width, height, clean, cleanPeerShaft, gap, 1)
+                && WrappedEighthTriplets.matchesBeamRails(raw, width, height, original, rawPeerShaft, gap, 1);
+    }
+
+    private static float dottedFirstLedgerRow(byte[] ink, int width, int height,
+            Component head, float bottom, float gap) {
+        var rules = PrintedDirectionStaff.printedRules(ink, width, height, head.centerX, bottom, gap);
+        if (rules == null) return Float.NaN;
+        float top = rules[0] - 4 * rules[1];
+        float row = printedLedgerLine(ink, width, height, head, head.centerY + .52f * gap, gap, true);
+        float spacing = top - row, offset = row - head.centerY;
+        return spacing >= gap * 1.16f && spacing <= gap * 1.68f
+                && offset >= gap * .37f && offset <= gap * .73f
+                && shortLedgerRule(ink, width, Math.round(row), head, gap)
+                && !Float.isFinite(printedLedgerLine(ink, width, height, head, head.centerY, gap, true))
+                && !Float.isFinite(printedLedgerLine(ink, width, height, head, (row + top) * .5f, gap, true))
+                ? row : Float.NaN;
+    }
+
+    private static PrintedBeamShafts.Shaft dottedLedgerShaft(byte[] ink, int width, int height,
+            Component head, float gap, int threshold) {
+        var shaft = attachedRawStem(ink, width, height, head, gap, Math.round(.38f * gap), threshold,
+                6, null, 2.1f);
+        return shaft != null && shaft[2] == -1 && Math.abs(shaft[0] - head.maxX) <= .26f * gap
+                ? new PrintedBeamShafts.Shaft(shaft[0], shaft[0], Math.round(head.centerY), shaft[1],
+                        -1, List.of()) : null;
+    }
+
+    /** The prepared dot fixes the source window. Confirm its dark core and surrounding paper. */
+    private static boolean shadedDottedLedgerCore(byte[] raw, int width, WrappedTripletDotInk.Center dot, float gap) {
+        int inner = Math.round(.18f * gap), outer = Math.round(.42f * gap);
+        int dark = 0, ringInk = 0;
+        for (int dy = -outer; dy <= outer; dy++) {
+            for (int dx = -outer; dx <= outer; dx++) {
+                int radial = Math.max(Math.abs(dx), Math.abs(dy));
+                int value = raw[(dot.y() + dy) * width + dot.x() + dx] & 255;
+                if (radial <= inner && value < 150) dark++;
+                if (radial == outer && value < 181) ringInk++;
+            }
+        }
+        return dark >= gap * gap * .067f && ringInk <= outer * .45f;
     }
 
     /** A printed space above the first upper ledger can sit near a nonexistent second ledger. */
@@ -63959,6 +64066,96 @@ final class OmrScoreInterpreter {
     private record PitchKey(int staffIndex, int staffCount, int staffStep) {}
 
     private record CrossHeadIdentity(int x, int y, int staffIndex, int staffCount) {}
+
+    /** Recover a flat whose pale upper shaft was split from its labelled bowl by a staff rule. */
+    private static Map<Component, Component> recoverInlineSplitFlatBowls(
+            List<DetectedNote> notes, List<Component> signs, Map<?, WrittenAccidentalChoice> existing,
+            byte[] labels, byte[] prepared, byte[] source, int width, int height) {
+        var owned = new IdentityHashMap<Component, Component>();
+        if (prepared == null || source == null || prepared == source || labels.length != prepared.length
+                || source.length != prepared.length || prepared.length != (long) width * height)
+            return owned;
+        for (int i = 1; i < notes.size(); i++) {
+            var note = notes.get(i);
+            var previous = notes.get(i - 1);
+            var event = note.event;
+            var prior = previous.event;
+            float gap = note.staffGap;
+            var choice = existing.get(note.head);
+            if (choice != null && (choice.ambiguous()
+                    || choice.accidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY)) continue;
+            if (gap < 12 || gap > 27 || event.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || event.visualSize() != ScoreNoteEvent.VisualSize.FULL || event.staffCount() != 2
+                    || event.measureIndex() != prior.measureIndex() || event.staffIndex() != prior.staffIndex()
+                    || event.staffStep() != prior.staffStep() || prior.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                    || event.beamCount() != 2 || prior.beamCount() != 2
+                    || (event.articulations() & NoteOrnament.GRACE) != 0
+                    || Math.abs(previous.head.centerY - note.head.centerY) > gap * .21f
+                    || note.head.centerX - previous.head.centerX > gap * 2.7f) continue;
+            Component match = null;
+            for (var sign : signs) {
+                float lead = note.head.centerX - sign.centerX;
+                if (lead < gap * .88f || lead > gap * 1.35f
+                        || Math.abs(sign.centerY - note.head.centerY) > gap * .28f
+                        || sign.maxX - sign.minX + 1 < gap * .57f
+                        || sign.maxX - sign.minX + 1 > gap * .82f
+                        || sign.maxY - sign.minY + 1 < gap * 1.05f
+                        || sign.maxY - sign.minY + 1 > gap * 1.45f
+                        || sign.area < gap * gap * .28f) continue;
+                int left = Math.round(sign.centerX - gap * .50f);
+                int right = Math.round(sign.centerX + gap * .52f);
+                int top = Math.round(note.head.centerY - gap * 1.80f);
+                int bottom = Math.round(note.head.centerY + gap * .94f);
+                if (left <= previous.head.maxX || right >= note.head.minX || top < 0 || bottom >= height)
+                    continue;
+                int rest = 0, upperSpine = 0;
+                for (int y = top; y <= bottom; y++) {
+                    for (int x = left; x <= right; x++) {
+                        byte label = labels[y * width + x];
+                        if (label == OmrMeasurePostProcessor.STEM_OR_REST) rest++;
+                        if (label == OmrMeasurePostProcessor.CLEF_OR_KEY && y < sign.minY - gap * .2f
+                                && Math.abs(x - sign.minX) <= gap * .18f) upperSpine++;
+                    }
+                }
+                if (rest > gap * gap * .04f || upperSpine < gap * .34f
+                        || !PrintedFlatGlyph.matchesPaleInlineFlat(prepared, width, height, left, top, right, bottom, gap)
+                        || !PrintedFlatGlyph.matchesPaleInlineFlat(source, width, height, left, top, right, bottom, gap))
+                    continue;
+                if (match != null) {
+                    match = null;
+                    break;
+                }
+                match = sign;
+            }
+            if (match == null) continue;
+            owned.put(note.head, match);
+            notes.set(i, new DetectedNote(event.withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_FLAT),
+                    note.head, gap));
+        }
+        return owned;
+    }
+
+    private static boolean inlineSplitFlatOwnsEighthRest(ScoreRestEvent rest,
+            List<MeasureRegion> measures, List<DetectedNote> notes, Map<Component, Component> owned,
+            int width, int height) {
+        if (rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != .5 || rest.staffCount() != 2
+                || rest.measureIndex() < 0 || rest.measureIndex() >= measures.size()) return false;
+        var bar = measures.get(rest.measureIndex());
+        float x = (bar.left() + (bar.right() - bar.left()) * rest.positionInMeasure()) * width;
+        float y = rest.pageY() * height, extent = rest.pageHeight() * height;
+        for (var note : notes) {
+            var glyph = owned.get(note.head);
+            var event = note.event;
+            float gap = note.staffGap;
+            if (glyph != null && event.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FLAT
+                    && event.measureIndex() == rest.measureIndex() && event.staffIndex() == rest.staffIndex()
+                    && extent >= gap * 1.30f && extent <= gap * 1.95f
+                    && Math.abs(x - glyph.centerX) <= gap * .18f
+                    && Math.abs(y - glyph.centerY) <= gap * .25f) return true;
+        }
+        return false;
+    }
 
     private record DetectedNote(ScoreNoteEvent event, Component head, float staffGap) {}
 

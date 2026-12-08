@@ -28,6 +28,12 @@ public record ScoreClockContextSource(
                 meters, printedValues, glyphLedgers, restValues, voiceGroups, syncAnchors, missing);
     }
 
+    ScoreClockContextSource withRestCount(int count) {
+        if (count < restCount) throw new IllegalArgumentException("Existing rest owners must remain");
+        return new ScoreClockContextSource(origin, noteCount, measureCount, count, partWords, numbers,
+                meters, printedValues, glyphLedgers, restValues, voiceGroups, syncAnchors, missing);
+    }
+
     ScoreClockContextSource withoutNoteObservations(Set<Integer> replaced) {
         return new ScoreClockContextSource(origin, noteCount, measureCount, restCount, partWords, numbers, meters,
                 printedValues.stream().filter(value -> !replaced.contains(value.noteIndex())).toList(),
