@@ -331,6 +331,7 @@ public final class ScoreNoteTiming {
         private java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> shortSixteenthOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> openingDyadQuartetOnsets = java.util.Map.of();
+        private java.util.Map<ScoreNoteEvent, Double> restClosedTripletOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> eighthRelayOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> restLedEighthBassOnsets = java.util.Map.of();
         private java.util.Map<ScoreNoteEvent, Double> mixedDupleOnsets = java.util.Map.of();
@@ -359,6 +360,7 @@ public final class ScoreNoteTiming {
                 shortSixteenthOnsets = previous.shortSixteenthOnsets;
                 openingDyadQuartetOnsets = previous.openingDyadQuartetOnsets;
                 alternatingTripletOnsets = previous.alternatingTripletOnsets;
+                restClosedTripletOnsets = previous.restClosedTripletOnsets;
             }
             tremoloAdvances =
                     previous == null ? new java.util.IdentityHashMap<>() : previous.tremoloAdvances;
@@ -399,6 +401,7 @@ public final class ScoreNoteTiming {
             shortSixteenthOnsets = ShortSixteenthMeasure.onsets(score);
             openingDyadQuartetOnsets = OpeningDyadQuartets.onsets(score);
             eighthRelayOnsets = WrittenThreeBeatSpans.eighthRelayOnsets(score);
+            restClosedTripletOnsets = WrittenThreeBeatSpans.restClosedTripletOnsets(score);
             restLedEighthBassOnsets = WrittenThreeBeatSpans.restLedEighthBassOnsets(score);
             mixedDupleOnsets = ShortSixteenthMeasure.mixedDupleOnsets(score);
             alternatingTripletOnsets = AlternatingRestLedTriplets.onsets(score);
@@ -974,6 +977,7 @@ public final class ScoreNoteTiming {
         }
         if (timing != null && beatsPerMeasure == 3) {
             Double anchored = timing.alternatingTripletOnsets.get(target);
+            if (anchored == null) anchored = timing.restClosedTripletOnsets.get(target);
             if (anchored == null) anchored = timing.eighthRelayOnsets.get(target);
             if (anchored == null) anchored = timing.restLedEighthBassOnsets.get(target);
             if (anchored != null && !timing.tremoloAdvances.containsKey(target)) return anchored;
@@ -1189,6 +1193,9 @@ public final class ScoreNoteTiming {
                 && pairedSession.counterStaffOnsets.containsKey(target)
                 && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
         if (pairedSession != null && beatsPerMeasure >= 2 && pairedSession.mixedDupleOnsets.containsKey(target)
+                && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
+        if (pairedSession != null && beatsPerMeasure == 3
+                && pairedSession.restClosedTripletOnsets.containsKey(target)
                 && !pairedSession.tremoloAdvances.containsKey(target)) return writtenDurationBeats(target);
         if (pairedSession != null && beatsPerMeasure == 3 && pairedSession.eighthRelayOnsets.containsKey(target)
                 && !pairedSession.tremoloAdvances.containsKey(target)) return .5;

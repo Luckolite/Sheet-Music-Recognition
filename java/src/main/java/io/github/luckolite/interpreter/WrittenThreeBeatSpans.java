@@ -30,6 +30,8 @@ final class WrittenThreeBeatSpans {
                 recovered.set(bar);
         }
         applyCrossStaffTripletRows(score, spans, recovered);
+        for (int bar : restClosedTriplets(score).keySet())
+            if (spans[bar] == 4) recovered.set(bar);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
             spans[bar] = 3;
@@ -100,6 +102,109 @@ final class WrittenThreeBeatSpans {
                 recovered.set(bar + 1);
             }
         }
+    }
+
+    private record RestClosedTriplets(List<List<ScoreNoteEvent>> groups, List<ScoreNoteEvent> bass) {}
+
+    /** Two crossed triplets and the following upper triplet share the written bass rest's pulse. */
+    static java.util.Map<ScoreNoteEvent, Double> restClosedTripletOnsets(ScorePageInterpretation score) {
+        var onsets = new java.util.IdentityHashMap<ScoreNoteEvent, Double>();
+        for (var row : restClosedTriplets(score).values()) {
+            for (int pulse = 0; pulse < row.groups().size(); pulse++)
+                for (int column = 0; column < 3; column++)
+                    onsets.put(row.groups().get(pulse).get(column), pulse + column / 3d);
+            for (int pulse = 0; pulse < row.bass().size(); pulse++)
+                onsets.put(row.bass().get(pulse), (double) pulse);
+        }
+        return onsets;
+    }
+
+    private static java.util.Map<Integer, RestClosedTriplets> restClosedTriplets(ScorePageInterpretation score) {
+        var beam = score.beamSource();
+        var origins = beam.noteOrigins();
+        if (beam.groups().isEmpty() || origins.size() != score.notes().size() || score.rests().isEmpty())
+            return java.util.Map.of();
+        var rows = new java.util.HashMap<Integer, List<ScoreNoteEvent>>();
+        var rests = new java.util.HashMap<Integer, List<ScoreRestEvent>>();
+        for (var rest : score.rests())
+            if (rest.measureIndex() >= 0 && rest.measureIndex() < score.measures().size())
+                rests.computeIfAbsent(rest.measureIndex(), key -> new ArrayList<>()).add(rest);
+        var anchors = new java.util.HashMap<ScoreBeamSource.Anchor, ScoreNoteEvent>();
+        var ambiguous = new java.util.HashSet<ScoreBeamSource.Anchor>();
+        for (int i = 0; i < origins.size(); i++) {
+            var note = score.notes().get(i);
+            if (!rests.containsKey(note.measureIndex())) continue;
+            rows.computeIfAbsent(note.measureIndex(), key -> new ArrayList<>()).add(note);
+            origins.get(i).ifPresent(anchor -> {
+                if (anchors.putIfAbsent(anchor, note) != null) ambiguous.add(anchor);
+            });
+        }
+        ambiguous.forEach(anchors::remove);
+        var groups = new java.util.HashMap<Integer, List<List<ScoreNoteEvent>>>();
+        for (var group : beam.groups()) {
+            if (group.tupletMark() == null
+                    || group.columns().stream().anyMatch(column -> column.members().size() != 1)) continue;
+            var notes = group.columns().stream().map(column -> anchors.get(column.members().get(0))).toList();
+            if (notes.stream().anyMatch(java.util.Objects::isNull)) continue;
+            int bar = notes.get(0).measureIndex();
+            if (notes.stream().anyMatch(note -> note.measureIndex() != bar
+                    || !restClosedTripletEighth(note) || note.stemDirection() != 1
+                    || note.tupletDivisor() != 3 || note.tupletNormalNotes() != 2)) continue;
+            groups.computeIfAbsent(bar, key -> new ArrayList<>()).add(notes);
+        }
+        var result = new java.util.HashMap<Integer, RestClosedTriplets>();
+        for (var entry : groups.entrySet()) {
+            int bar = entry.getKey();
+            var triplets = entry.getValue();
+            var row = rows.get(bar);
+            var marks = rests.get(bar);
+            if (triplets.size() != 3 || row.size() != 11 || marks.size() != 1
+                    || score.measures().get(bar).cadenceQuarterBeats() != 0) continue;
+            var rest = marks.get(0);
+            if (rest.staffCount() != 2 || rest.staffIndex() != 1 || rest.isFullMeasure()
+                    || rest.durationBeats() != 1) continue;
+            triplets.sort(Comparator.comparingDouble(group -> group.get(0).positionInMeasure()));
+            var first = triplets.get(0).get(0);
+            var second = triplets.get(1).get(0);
+            var third = triplets.get(2).get(0);
+            if (first.staffIndex() != 1 || second.staffIndex() != 1 || third.staffIndex() != 0
+                    || first.positionInMeasure() > .19f || third.positionInMeasure() < .57f
+                    || triplets.get(2).get(2).positionInMeasure() < .86f
+                    || Math.abs(rest.positionInMeasure() - third.positionInMeasure()) > .035f) continue;
+            float prior = -1;
+            boolean ordered = true;
+            for (var triplet : triplets) {
+                for (int column = 0; column < 3; column++) {
+                    var note = triplet.get(column);
+                    if (column > 0 && note.staffIndex() != 0
+                            || prior >= 0 && (note.positionInMeasure() - prior < .035f
+                                || note.positionInMeasure() - prior > .17f)) ordered = false;
+                    prior = note.positionInMeasure();
+                }
+            }
+            if (!ordered) continue;
+            var bass = row.stream().filter(note -> note.tupletDivisor() == 1)
+                    .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure)).toList();
+            if (bass.size() != 2 || !restClosedBassPartner(bass.get(0), first)
+                    || !restClosedBassPartner(bass.get(1), second)) continue;
+            result.put(bar, new RestClosedTriplets(triplets, bass));
+        }
+        return result;
+    }
+
+    private static boolean restClosedTripletEighth(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.staffCount() == 2
+                && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.beamCount() == 1 && note.augmentationDots() == 0
+                && (note.articulations() & NoteOrnament.GRACE) == 0
+                && note.leadingRestBeats() == 0
+                && (note.followingRestBeats() == 0 || note.followingRestBeats() == 1);
+    }
+
+    private static boolean restClosedBassPartner(ScoreNoteEvent note, ScoreNoteEvent moving) {
+        return restClosedTripletEighth(note) && note.staffIndex() == 1 && note.stemDirection() == -1
+                && note.staffStep() < moving.staffStep()
+                && Math.abs(note.positionInMeasure() - moving.positionInMeasure()) <= CHORD;
     }
 
     /** The two lower quarter rests frame three complementary pairs of printed eighth attacks. */

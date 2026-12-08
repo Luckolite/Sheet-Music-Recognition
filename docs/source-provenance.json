@@ -14827,18 +14827,19 @@
     "WrittenThreeBeatSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenThreeBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenThreeBeatSpans.java",
-      "source_sha256": "39fe7ce12644e20b3350f8acd7e83c84283507c4477b0f9380f8d09f05f2fc31",
-      "source_normalized_sha256": "39fe7ce12644e20b3350f8acd7e83c84283507c4477b0f9380f8d09f05f2fc31",
-      "standalone_sha256": "2da115c883b201c18b65553037cb31551148e2c429427fd707353a8f4d82020e",
-      "standalone_normalized_sha256": "2da115c883b201c18b65553037cb31551148e2c429427fd707353a8f4d82020e",
+      "source_sha256": "94507f382e9c44baef32a6a4a93481a6e45d2ee508043269fb80b95b4717bcc9",
+      "source_normalized_sha256": "94507f382e9c44baef32a6a4a93481a6e45d2ee508043269fb80b95b4717bcc9",
+      "standalone_sha256": "c12470720e82deefd7dcb0a913df813e18c6006831b10ae34fc0be42361e88ad",
+      "standalone_normalized_sha256": "c12470720e82deefd7dcb0a913df813e18c6006831b10ae34fc0be42361e88ad",
       "reviewed_source_state": "committed-app-source",
-      "reviewed_app_commit": "b2839bf10c76e77964182aa731a54f21412c50b2",
+      "reviewed_app_commit": "73b92febe4e5e629f21a539c1d0fa943374a05b6",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Two physical staves and closed printed rhythms prove three-quarter bar spans.",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
       "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
       "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence.",
-      "historical_piano_cross_staff_review": "Exact Java source after namespace and newline normalization. The three-beat cross-staff closure uses the same source-beam groups and paired adjacent-bar proof."
+      "historical_piano_cross_staff_review": "Exact Java source after namespace and newline normalization. The three-beat cross-staff closure uses the same source-beam groups and paired adjacent-bar proof.",
+      "historical_piano_rest_closed_triplet_review": "Exact Java body after namespace and newline normalization. Source beam groups and the separately printed bass rest establish the same three-beat closure."
     },
     "PickupExpressionClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PickupExpressionClockTest.java",
