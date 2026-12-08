@@ -49,12 +49,14 @@ score-reader score.pdf -o score.json --mp3 score.mp3
 | ![Original two-measure scale](https://raw.githubusercontent.com/Luckolite/Sheet-Music-Recognition/main/examples/scale.png) | ![Engraved MusicXML from the conversion](https://raw.githubusercontent.com/Luckolite/Sheet-Music-Recognition/main/examples/review/scale-rendered.png) |
 [Listen to preview](https://raw.githubusercontent.com/Luckolite/Sheet-Music-Recognition/main/examples/review/scale.mp3) · [Inspect notes](https://github.com/Luckolite/Sheet-Music-Recognition/tree/main/examples/review) · [Download MusicXML](https://raw.githubusercontent.com/Luckolite/Sheet-Music-Recognition/main/examples/review/scale.musicxml)
 
-Processing runs locally. Recognition writes JSON when you supply `--output`. Add `--musicxml`,
-`--midi`, or `--mp3` for the exports you need. MP3 uses a synthesized tone
-and requires FFmpeg, which the `audio` extra supplies.
+Processing runs locally.
 
 | Option | What it sets |
 | --- | --- |
+| `-o score.json` or `--output score.json` | Where to write the recognition JSON |
+| `--musicxml score.musicxml` | Export the recognized score as MusicXML |
+| `--midi score.mid` | Export the recognized notes as MIDI |
+| `--mp3 score.mp3` | Export a synthesized audio preview. The `audio` extra supplies the required FFmpeg. |
 | `--pages 1,3` | PDF pages to read |
 | `--bpm 90` | Initial quarter-note tempo (default 120 BPM) |
 | `--instrument violin` | Resolve printed open-string harmonics using standard violin tuning |
