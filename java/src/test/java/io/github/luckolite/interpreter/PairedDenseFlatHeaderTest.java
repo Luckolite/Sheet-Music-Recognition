@@ -102,4 +102,61 @@ public class PairedDenseFlatHeaderTest {
     public void rejectsAnIncompleteOriginalCopy() throws Exception {
         assertEquals(List.of(), decode(false));
     }
+    private int denseRun(int shift, int extraDisplacement, int sourceFlats, int ownedFlats)
+            throws Exception {
+        Arrays.fill(gray, (byte) 255);
+        Arrays.fill(source, (byte) 255);
+        int top = 100, bottom = top + 4 * GAP;
+        for (int line = 0; line < 5; line++)
+            for (int x = 35; x < W - 20; x++) ink(x, top + line * GAP, 4, true);
+        String owner = OmrScoreInterpreter.class.getName();
+        var staff = Class.forName(owner + "$Staff");
+        var component = Class.forName(owner + "$Component");
+        var candidate = Class.forName(owner + "$AccidentalCandidate");
+        var staffFactory = staff.getDeclaredConstructor(float.class, float.class, float.class);
+        var glyph = component.getDeclaredConstructor(int.class, int.class, int.class,
+                int.class, int.class, float.class, float.class);
+        var accidental = candidate.getDeclaredConstructor(component, byte.class);
+        var index = staff.getDeclaredField("index");
+        var count = staff.getDeclaredField("count");
+        var scan = OmrScoreInterpreter.class.getDeclaredMethod("denseOpeningFlatMembers", byte[].class,
+                byte[].class, byte[].class, int.class, int.class, staff, float.class,
+                List.class, List.class, int.class, List.class);
+        for (var item : List.of(staffFactory, glyph, accidental, index, count, scan)) item.setAccessible(true);
+        var upper = staffFactory.newInstance((float) top, (float) bottom, (float) GAP);
+        index.setInt(upper, 0);
+        count.setInt(upper, 2);
+        var candidates = new ArrayList<>();
+        var reserved = new ArrayList<>();
+        candidates.add(accidental.newInstance(glyph.newInstance(900, 65, 105, 72, 186, 82f, 132f), (byte) 3));
+        var firstHead = glyph.newInstance(230, 239, 256, 94, 113, 248f, 103f);
+        int[] steps = {4, 7, 3, 6, 2, 5};
+        for (int i = 0; i < steps.length; i++) {
+            int left = 121 + 15 * i, center = bottom - steps[i] * GAP / 2;
+            center -= shift + (i == 3 ? extraDisplacement : 0);
+            flat(left, center, i < sourceFlats);
+            for (int y = center + 9; y <= center + 13; y++)
+                for (int x = left; x <= left + 2; x++) ink(x, y, 3, i < sourceFlats);
+            var symbol = glyph.newInstance(190, left, left + 13, center - 32, center + 13,
+                    left + 4f, center - 5f);
+            reserved.add(symbol);
+            candidates.add(accidental.newInstance(symbol, (byte) 3));
+        }
+        return ((List<?>) scan.invoke(null, labels, gray, source, W, H, upper, 214f,
+                candidates, List.of(firstHead), 6, reserved.subList(0, ownedFlats))).size();
+    }
+
+    @Test
+    public void onlyACompleteReservedDenseRunCanCorroborateTheOtherStaff() throws Exception {
+        assertEquals(6, denseRun(0, 0, 0, 6));
+        assertEquals(0, denseRun(0, 0, 0, 5));
+    }
+
+    @Test
+    public void fitsACommonSmallPhaseShiftOnlyWithMatchingSourceFlatInk() throws Exception {
+        assertEquals(6, denseRun(5, 8, 6, 0));
+        assertEquals(0, denseRun(5, 8, 2, 0));
+        assertEquals(0, denseRun(5, 17, 6, 0));
+    }
+
 }

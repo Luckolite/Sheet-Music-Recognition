@@ -57,7 +57,7 @@ final class RestLedEighthChords {
         }
         var edited = source == score.beamSource() ? score : score.withBeamSource(source);
         if (recovered.isEmpty() && rewritten.isEmpty())
-            return WrittenThreeBeatSpans.captureCoincidentBass(edited, gray, raw, width, height);
+            return WrittenThreeBeatSpans.captureOpposedBass(edited, gray, raw, width, height);
         var notes = new ArrayList<ScoreNoteEvent>();
         var owners = new ArrayList<Integer>();
         for (int i = 0; i < score.notes().size(); i++) {
@@ -69,7 +69,7 @@ final class RestLedEighthChords {
                 owners.add(-1);
             }
         }
-        return WrittenThreeBeatSpans.captureCoincidentBass(edited.withNotes(notes, owners), gray, raw, width, height);
+        return WrittenThreeBeatSpans.captureOpposedBass(edited.withNotes(notes, owners), gray, raw, width, height);
     }
 
     /** The shared shaft and the exposed lower rim can prove a half note crossed by a staff rule. */

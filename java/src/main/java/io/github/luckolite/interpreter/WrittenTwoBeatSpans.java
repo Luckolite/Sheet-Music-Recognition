@@ -1683,6 +1683,11 @@ final class WrittenTwoBeatSpans {
     static boolean pairedOpenHalf(ScoreNoteEvent n, MeasureRegion bar,
             byte[] gray, byte[] source, int width, int height, float gap) {
         float x = headX(n, bar, width), y = n.pageY() * height;
+        return pairedOpenHalfAt(gray, source, width, height, x, y, gap);
+    }
+
+    static boolean pairedOpenHalfAt(byte[] gray, byte[] source, int width, int height,
+            float x, float y, float gap) {
         if (x < gap || x >= width - gap || y < gap || y >= height - gap) return false;
         for (int dx = -4; dx <= 4; dx++)
             for (int dy = -4; dy <= 4; dy++)

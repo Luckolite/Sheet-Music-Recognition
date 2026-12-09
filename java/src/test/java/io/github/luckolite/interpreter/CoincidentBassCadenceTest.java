@@ -48,6 +48,26 @@ public final class CoincidentBassCadenceTest {
         assertEquals(4, span(score, gray, raw), 0);
     }
 
+    @Test
+    public void displacedHollowsCanShareTheSecondBeatWithAnOpposedQuarter() {
+        var gray = ink(255, true);
+        var raw = ink(245, true);
+        var candidate = score(false, true);
+        var score = attest(candidate, gray, raw);
+        assertEquals(10, RestLedEighthChords.opposedBassProof(score).size());
+        assertEquals(3, span(score, gray, raw), 0);
+        try (var session = ScoreNoteTiming.beginTimingSession(score)) {
+            for (int i = 12; i <= 15; i++) {
+                var note = score.notes().get(i);
+                assertEquals(i == 15 ? 2 : 1, ScoreNoteTiming.beatInMeasure(note, score.notes(), 3), 0);
+            }
+        }
+        erase(gray, QUARTER + 8, QUARTER + 15, LOWER_Y + 12, LOWER_Y + 57);
+        var erased = attest(candidate, gray, raw);
+        assertTrue(WrittenThreeBeatSpans.restLedEighthBassOnsets(erased).isEmpty());
+        assertEquals(4, span(erased, gray, raw), 0);
+    }
+
     private static float span(ScorePageInterpretation score, byte[] gray, byte[] raw) {
         float[] spans = {4, 4, 4};
         WrittenThreeBeatSpans.apply(score, gray, raw, W, H, spans);
@@ -55,13 +75,17 @@ public final class CoincidentBassCadenceTest {
     }
 
     private static ScorePageInterpretation attest(ScorePageInterpretation score, byte[] gray, byte[] raw) {
-        return WrittenThreeBeatSpans.captureCoincidentBass(score, gray, raw, W, H);
+        return WrittenThreeBeatSpans.captureOpposedBass(score, gray, raw, W, H);
     }
 
     private static ScorePageInterpretation score(boolean reverse) {
+        return score(reverse, false);
+    }
+
+    private static ScorePageInterpretation score(boolean reverse, boolean displaced) {
         var notes = new ArrayList<ScoreNoteEvent>();
         var columns = new ArrayList<ScoreBeamSource.Column>();
-        int[] xs = {441, 478, 514, 555, 596};
+        int[] xs = {441, displaced ? 485 : 478, 514, 555, 596};
         for (int i = 0; i < xs.length; i++) {
             int a = notes.size();
             notes.add(note(xs[i], 56, 11, 0, 0, -1, 1, i == 0 ? .5f : 0));
@@ -72,10 +96,11 @@ public final class CoincidentBassCadenceTest {
         notes.add(note(404, LOWER_Y, 5, 1, 1, 1, 0, 0));
         notes.add(note(404, LOWER_Y + 70, -2, 1, 1, 1, 0, 0));
         var quarter = note(QUARTER, QUARTER_Y, 7, 1, 1, 1, 0, 0);
-        var sameHalf = note(QUARTER, QUARTER_Y, 7, 1, 2, -1, 0, 0);
+        var sameHalf = displaced ? note(QUARTER + 22, QUARTER_Y - 2, 7, 1, 2, 0, 0, 0)
+                : note(QUARTER, QUARTER_Y, 7, 1, 2, -1, 0, 0);
         notes.add(reverse ? sameHalf : quarter);
         notes.add(reverse ? quarter : sameHalf);
-        notes.add(note(HALF, LOWER_Y, 5, 1, 2, -1, 0, 0));
+        notes.add(note(displaced ? QUARTER + 22 : HALF, LOWER_Y, 5, 1, 2, -1, 0, 0));
         notes.add(note(CLOSE, CLOSE_Y, 11, 1, 1, 0, 0, 0));
         var rail = new ScoreBeamSource.Group("rest-led-eighth-chords:0:0", columns, List.of(1, 1, 1, 1), List.of());
         var rest = new ScoreRestEvent(2, .065f, .24f, .08f, 0, 2, .5f);
@@ -91,16 +116,24 @@ public final class CoincidentBassCadenceTest {
     }
 
     private static byte[] ink(int paper) {
+        return ink(paper, false);
+    }
+
+    private static byte[] ink(int paper, boolean displaced) {
         var ink = new byte[W * H];
         Arrays.fill(ink, (byte) paper);
         for (int x : new int[]{LEFT, RIGHT})
             box(ink, x, 38, x + 1, 393);
-        box(ink, QUARTER, QUARTER_Y - 54, QUARTER + 1, QUARTER_Y - 1);
-        box(ink, QUARTER, QUARTER_Y, QUARTER + 1, LOWER_Y + 58);
+        int filled = displaced ? QUARTER : QUARTER - 10;
+        int up = displaced ? QUARTER + 8 : QUARTER;
+        int half = displaced ? QUARTER + 22 : HALF;
+        int down = displaced ? QUARTER + 12 : QUARTER;
+        box(ink, up, QUARTER_Y - 54, up + 1, QUARTER_Y - 1);
+        box(ink, down, QUARTER_Y, down + 1, LOWER_Y + 58);
         box(ink, CLOSE + 8, CLOSE_Y - 52, CLOSE + 9, CLOSE_Y);
-        oval(ink, QUARTER - 10, QUARTER_Y, false);
-        oval(ink, HALF, QUARTER_Y, true);
-        oval(ink, HALF, LOWER_Y, true);
+        oval(ink, filled, QUARTER_Y, false);
+        oval(ink, half, QUARTER_Y - (displaced ? 2 : 0), true);
+        oval(ink, half, LOWER_Y, true);
         oval(ink, CLOSE, CLOSE_Y, false);
         return ink;
     }
