@@ -273,8 +273,29 @@ public class SlashedGraceFlagInkTest {
         assertEquals(ordinary, retainGraceSlash(gray, gray.clone(), ordinary));
     }
 
+    @Test
+    public void aSlightlyTallerDetachedGraceKeepsItsSlashAndItsExistingWrittenValue() throws Exception {
+        flag();
+        line(100, 76, 100, 107, 1, 30);
+        byte[] unslashed = gray.clone();
+        slash();
+        var grace = new ScoreNoteEvent(0, .3f, 11, 0, 2, .4f, false, 0, 1,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 0).withArticulations(NoteOrnament.GRACE);
+
+        assertEquals(grace.withArticulations(NoteOrnament.GRACE | NoteOrnament.GRACE_SLASH),
+                retainGraceSlash(gray, gray.clone(), grace, 7));
+        assertEquals(grace, retainGraceSlash(gray, unslashed, grace, 7));
+        assertEquals(grace, retainGraceSlash(unslashed, gray, grace, 7));
+        assertEquals(grace, retainGraceSlash(gray, gray.clone(), grace, 8));
+    }
+
     private static ScoreNoteEvent retainGraceSlash(byte[] prepared, byte[] source, ScoreNoteEvent event)
             throws Exception {
+        return retainGraceSlash(prepared, source, event, 5);
+    }
+
+    private static ScoreNoteEvent retainGraceSlash(
+            byte[] prepared, byte[] source, ScoreNoteEvent event, int halfHeight) throws Exception {
         String name = OmrScoreInterpreter.class.getName();
         Class<?> component = Class.forName(name + "$Component");
         var head = component.getDeclaredConstructor(int.class, int.class, int.class,
@@ -283,7 +304,7 @@ public class SlashedGraceFlagInkTest {
         Class<?> detectedNote = Class.forName(name + "$DetectedNote");
         var detected = detectedNote.getDeclaredConstructor(ScoreNoteEvent.class, component, float.class);
         detected.setAccessible(true);
-        Object grace = detected.newInstance(event, head.newInstance(80, 91, 101, 115, 125, 96f, 120f), 16f);
+        Object grace = detected.newInstance(event, head.newInstance(80, 91, 101, 120 - halfHeight, 120 + halfHeight, 96f, 120f), 16f);
         var events = new ArrayList<>(List.of(event));
         var retain = OmrScoreInterpreter.class.getDeclaredMethod("retainPrintedGraceSlashes",
                 byte[].class, byte[].class, int.class, int.class, List.class, List.class);

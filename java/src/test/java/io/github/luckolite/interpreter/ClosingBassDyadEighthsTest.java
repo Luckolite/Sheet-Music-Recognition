@@ -92,6 +92,45 @@ public class ClosingBassDyadEighthsTest {
         }
     }
 
+    @Test
+    public void pairedRailRepairsSplitValueWithClippedNeighborMask() throws Exception {
+        Class<?> component = Class.forName(OmrScoreInterpreter.class.getName() + "$Component");
+        Class<?> detected = Class.forName(OmrScoreInterpreter.class.getName() + "$DetectedNote");
+        var head = component.getDeclaredConstructors()[0];
+        var detection = detected.getDeclaredConstructors()[0];
+        head.setAccessible(true);
+        detection.setAccessible(true);
+        var recover = OmrScoreInterpreter.class.getDeclaredMethod("recoverClosingBassDyadEighths",
+                List.class, List.class, byte[].class, byte[].class, int.class, int.class);
+        recover.setAccessible(true);
+        var printed = new ArrayList<>();
+        var notes = new ArrayList<ScoreNoteEvent>();
+        for (int group = 0; group < 3; group++) {
+            int x = 98 + 60 * group;
+            for (int row = 0; row < 2; row++) {
+                int y = ordinate(group, row);
+                var note = eighth(.36f + group * .23f, y, row == 0 ? 9 : 5, group == 0 && row == 1 ? 2 : 1, -1);
+                if (group == 0 && row == 0)
+                    note = note.withBeamAndStem(0, -1, ScoreNoteEvent.DURATION_QUARTER);
+                int clipped = group == 1 && row == 1 ? 8 : 0;
+                notes.add(note);
+                printed.add(detection.newInstance(note, head.newInstance(350, x - 10 + clipped,
+                        x + 10, y - 11, y + 11, (float) x, (float) y), 20f));
+            }
+        }
+        byte[] original = plane(228, 95), prepared = plane(246, 65);
+        byte[] detachedMiddle = original.clone();
+        for (int y = 110; y < 136; y++) Arrays.fill(detachedMiddle, y * W + 145, y * W + 155, (byte) 228);
+        var detached = new ArrayList<>(notes);
+        assertTrue(((List<?>) recover.invoke(null, printed, detached, prepared, detachedMiddle, W, H)).isEmpty());
+        assertEquals(notes, detached);
+
+        var expected = new ArrayList<>(notes);
+        for (int i = 0; i < 2; i++) expected.set(i, notes.get(i).withBeamAndStem(1, -1, 0));
+        assertEquals(2, ((List<?>) recover.invoke(null, printed, notes, prepared, original, W, H)).size());
+        assertEquals(expected, notes);
+    }
+
     private static ScoreNoteEvent eighth(float position, int y, int step, int beams, int stem) {
         return new ScoreNoteEvent(0,position,step,1,2,y / (float)H,false,0,beams,
                 ScoreNoteEvent.ACCIDENTAL_FROM_KEY,0,1,0,0,18,false,0,false,0,0,1,stem,

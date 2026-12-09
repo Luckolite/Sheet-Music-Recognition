@@ -3489,11 +3489,15 @@ final class OmrScoreInterpreter {
                 }
                 writtenAccidentalChoices.put(head, writtenChoice);
                 writtenAccidental = writtenChoice.accidental();
+                boolean clippedLowerSharp = beamCount == 2 && step == -3;
                 if (writtenAccidental == ScoreNoteEvent.ACCIDENTAL_FROM_KEY && !writtenChoice.ambiguous()
-                        && staff.count == 2 && staff.index == 0 && step >= 0 && step <= 16
+                        && staff.count == 2 && staff.index == 0 && (step >= 0 && step <= 16 || clippedLowerSharp)
                         && !accidentalGraces.contains(head)) {
                     Component sharp = null;
-                    if (step <= 8 && (step & 1) == 0) {
+                    if (clippedLowerSharp) {
+                        sharp = sharpClippedByPrecedingLedger(labels, gray, annotationGray, width, height,
+                                head, heads, clefOrKeyComponents, accidentalGap);
+                    } else if (step <= 8 && (step & 1) == 0) {
                         sharp = compactSharpThroughStaffRule(labels, gray, annotationGray, width, height,
                                 head, heads, clefOrKeyComponents, staff.pitchGap);
                         if (sharp == null)
@@ -10791,6 +10795,19 @@ final class OmrScoreInterpreter {
                     break;
                 }
             }
+            if (!attached && shaftOwners.size() == 1) {
+                // A clipped lower mask may start to the right of its printed stem.
+                // Use the upper edge only if the shaft connects both printed heads.
+                int upperEdge = chord.get(0).minX;
+                for (int x = upperEdge - radius; x <= upperEdge + radius; x++) {
+                    int end = Math.round(first.y() + slope * (x - first.x()) - gap * .48f);
+                    if (x - flank >= 0 && x + flank < width && end < height
+                            && bassChordShaft(gray, raw, width, x, chord, end, flank, gap)) {
+                        attached = true;
+                        break;
+                    }
+                }
+            }
             if (!attached) return false;
         }
         return true;
@@ -10867,9 +10884,12 @@ final class OmrScoreInterpreter {
             }
             if (!paired || !shallowBassDyadBeam(
                     gray, raw, width, height, attacks, gap, widerSpacing, pairedShafts)) continue;
-            for (int i : closing) {
+            for (int head = 0; head < closing.size(); head++) {
+                int i = closing.get(head);
                 var note = voiced.get(i);
-                if (restoreQuarters && !stackedOpening && note.beamCount() != 0) continue;
+                // Repair the lower half of a split value only on the same proven dyad.
+                if (restoreQuarters && !stackedOpening && note.beamCount() != 0
+                        && (note.beamCount() != 2 || (pairedShafts & (1 << (head / 2))) == 0)) continue;
                 if (note.beamCount() == 1 && note.stemDirection() == -1) continue;
                 voiced.set(i, note.withBeamAndStem(1, -1, 0));
                 recovered.add(printed.get(i).head);
@@ -31913,12 +31933,10 @@ final class OmrScoreInterpreter {
             float prefixDistance = principal.head.centerX - a.head.centerX;
             if ((events.get(i).articulations() & NoteOrnament.GRACE) == 0
                     && a.event.kind() == ScoreNoteEvent.Kind.PITCHED
-                    && a.event.beamCount() == 0 && a.event.augmentationDots() == 0
+                    && a.event.beamCount() == 0
                     && a.event.unbeamedDurationBeats() == 1 && a.event.stemDirection() >= 0
                     && sameGraceVoice(a, principal)
-                    && a.head.maxX - a.head.minX + 1 <= Math.ceil(gap * .83f)
-                    && a.head.maxY - a.head.minY + 1 <= Math.ceil(gap * .94f)
-                    && a.head.area <= gap * gap * .57f
+                    && compactDetachedGraceHead(a)
                     && principal.head.area > a.head.area * 1.8f
                     && prefixDistance >= gap * 1.35f && prefixDistance <= gap * 2.5f
                     && Math.abs(principal.head.centerY - a.head.centerY) <= gap
@@ -32177,7 +32195,7 @@ final class OmrScoreInterpreter {
                     && (ShortDownstemGrace.provesUpstem(raw, width, height, x, y, gap)
                                 && ShortDownstemGrace.provesUpstem(gray, width, height, x, y, gap)
                         || event.kind() == ScoreNoteEvent.Kind.PITCHED && event.beamCount() == 1
-                                && smallGraceHead(detected)
+                                && (smallGraceHead(detected) || compactDetachedGraceHead(detected))
                                 && SlashedGraceFlagInk.detachedUpstemPrefix(
                                         gray, raw, width, height, x, y, detected.head.maxX, gap));
             if (down || up) events.set(i, event.withArticulations(
@@ -32284,6 +32302,15 @@ final class OmrScoreInterpreter {
                 || n.event.unbeamedDurationBeats() >= ScoreNoteEvent.DURATION_HALF) return false;
         int[] stem = attachedRawStem(gray, width, height, n.head, n.staffGap * .65f);
         return stem != null && Math.abs(stem[1] - n.head.centerY) <= n.staffGap * 3.1f;
+    }
+
+    private static boolean compactDetachedGraceHead(DetectedNote note) {
+        float gap = note.staffGap;
+        var head = note.head;
+        return note.event.augmentationDots() == 0
+                && head.maxX - head.minX + 1 <= Math.ceil(gap * .83f)
+                && head.maxY - head.minY + 1 <= Math.ceil(gap * .94f)
+                && head.area <= gap * gap * .57f;
     }
 
     private static boolean smallGraceHead(DetectedNote n) {
@@ -35344,6 +35371,42 @@ final class OmrScoreInterpreter {
             if (!narrowSharpEndPolarity(gray, width, glyph, 15)
                     || !narrowSharpEndPolarity(original, width, glyph, 8)
                     || !shortSlantedSharpBands(labels, gray, original, width, glyph, head.centerY, gap)) continue;
+            if (result != null) return null;
+            result = glyph;
+        }
+        return result;
+    }
+
+    /** Read the two slanted bars when the preceding ledger head covers the sharp's upper end. */
+    private static Component sharpClippedByPrecedingLedger(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component head, List<Component> heads, List<Component> glyphs, float gap) {
+        if (gray == raw || !sameRaster(gray, raw) || gap < 13 || gap > 25) return null;
+        Component result = null;
+        for (var glyph : glyphs) {
+            int w = glyph.maxX - glyph.minX + 1, h = glyph.maxY - glyph.minY + 1;
+            float clearance = head.minX - glyph.maxX;
+            float drop = glyph.centerY - head.centerY;
+            if (w < gap * .61f || w > gap * .83f || h < gap * 1.71f || h > gap * 2.19f
+                    || glyph.area < gap * gap * .43f || clearance < 1 || clearance > gap * .17f
+                    || drop < gap * .25f || drop > gap * .50f || glyph.minY < 2
+                    || glyph.maxY >= height - 2) continue;
+            if (heads.stream().noneMatch(previous -> previous != head
+                    && previous.centerX < glyph.centerX && previous.maxX >= glyph.minX + gap * .27f
+                    && previous.maxY >= glyph.minY + gap * .25f
+                    && head.centerX - previous.centerX >= gap * .95f
+                    && head.centerX - previous.centerX <= gap * 1.50f
+                    && head.centerY - previous.centerY >= gap * .45f
+                    && head.centerY - previous.centerY <= gap * .80f)) continue;
+            if (heads.stream().anyMatch(peer -> peer != head && peer.centerX > glyph.centerX
+                    && peer.centerX <= head.centerX + gap * .4f
+                    && Math.abs(peer.centerY - head.centerY) <= gap * .45f)) continue;
+            int left = glyph.minX - Math.round(gap * .12f);
+            if (left < 0 || glyph.maxX >= width
+                    || !shortSlantedSharpBands(labels, gray, raw, width, glyph, head.centerY + gap * .25f, gap)
+                    || !rawSharpInBounds(gray, width, height, head, gap,
+                            left, glyph.maxX, glyph.minY, glyph.maxY, false)
+                    || !rawSharpInBounds(raw, width, height, head, gap,
+                            left, glyph.maxX, glyph.minY, glyph.maxY, false)) continue;
             if (result != null) return null;
             result = glyph;
         }

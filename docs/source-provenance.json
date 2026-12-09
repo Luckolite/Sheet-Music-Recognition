@@ -6822,6 +6822,10 @@
       "historical_piano_grace_and_ledger_review": {
         "app_commit": "6334c02b3690db879055eed9cb70688487437454",
         "scope": "Identical normalized changed lines recover the detached grace slash and the centered first lower ledger, reject a false bass beam cap, and restore the printed bass closing ledger quarter. Prior broader source differences remain tracked."
+      },
+      "historical_piano_triplet_neighbor_and_accidental_review": {
+        "app_commit": "4bee76c24be47eb32d8fa255246c150d41098b69",
+        "scope": "Identical normalized production deltas recognize the detached grace slash, recover the visible shared shaft in the bass dyad, and match the clipped written sharp on both rasters. Previous broader source differences remain tracked."
       }
     },
     "OnnxOcrInference.java": {
