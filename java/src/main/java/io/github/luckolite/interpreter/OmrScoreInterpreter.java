@@ -2636,8 +2636,11 @@ final class OmrScoreInterpreter {
             if (!unpitched && staff.count == 2 && staff.index == 1 && step == 12
                     && (pairedOpposedLedgerSpace(gray, annotationGray, width, height, head, heads,
                             localPitch[0], localGap)
-                        || !beamedBassLedgerFifth && pairedFilledBassLedgerSpace(gray, annotationGray,
-                            width, height, head, localPitch[0], localGap))) step = 11;
+                        || !beamedBassLedgerFifth
+                            && (pairedFilledBassLedgerSpace(gray, annotationGray,
+                                    width, height, head, localPitch[0], localGap)
+                                || measuredFirstLedgerBassSpace(gray, annotationGray,
+                                    width, height, head, localPitch[0], localGap)))) step = 11;
             boolean upperLedgerSpace = !unpitched && staff.count == 2 && staff.index == 0
                     && (step == 11 || step == 12)
                     && pairedSpaceAboveFirstLedger(gray, annotationGray, width, height, head, localPitch[0],
@@ -10770,13 +10773,15 @@ final class OmrScoreInterpreter {
         }
         var recovered = new ArrayList<Component>();
         for (var owners : bars.values()) {
-            if (owners.size() != 6 && owners.size() != 7) continue;
+            if (owners.size() < 6 || owners.size() > 12) continue;
             owners.sort(Comparator.comparingDouble(i -> printed.get(i).head.centerX));
+            boolean stackedOpening = owners.size() >= 10 && stackedOpeningBeforeBassDyads(owners, printed, voiced);
+            if (owners.size() != 6 && owners.size() != 7 && !stackedOpening) continue;
             var closing = owners.subList(owners.size() - 6, owners.size());
             var first = printed.get(closing.get(0));
             float gap = first.staffGap;
             if (gap < 15 || gap > 26 || first.event.positionInMeasure() < .24f
-                    || first.event.positionInMeasure() > .47f || voiced.get(closing.get(5)).positionInMeasure() < .72f)
+                    || first.event.positionInMeasure() > (stackedOpening ? .57f : .47f) || voiced.get(closing.get(5)).positionInMeasure() < .72f)
                 continue;
             boolean restoreQuarters = closing.stream().anyMatch(i -> voiced.get(i).beamCount() == 0);
             boolean mixedBeams = closing.stream().anyMatch(i -> voiced.get(i).beamCount() == 2);
@@ -10796,7 +10801,7 @@ final class OmrScoreInterpreter {
             var attacks = new ArrayList<List<Component>>(3);
             float previous = Float.NaN;
             boolean paired = true, widerSpacing = false;
-            int pairedShafts = restoreQuarters ? 0 : 0b111;
+            int pairedShafts = restoreQuarters && !stackedOpening ? 0 : 0b111;
             for (int i = 0; i < 6; i += 2) {
                 var a = printed.get(closing.get(i)).head;
                 var b = printed.get(closing.get(i + 1)).head;
@@ -10829,13 +10834,32 @@ final class OmrScoreInterpreter {
                     gray, raw, width, height, attacks, gap, widerSpacing, pairedShafts)) continue;
             for (int i : closing) {
                 var note = voiced.get(i);
-                if (restoreQuarters && note.beamCount() != 0) continue;
+                if (restoreQuarters && !stackedOpening && note.beamCount() != 0) continue;
                 if (note.beamCount() == 1 && note.stemDirection() == -1) continue;
                 voiced.set(i, note.withBeamAndStem(1, -1, 0));
                 recovered.add(printed.get(i).head);
             }
         }
         return recovered;
+    }
+
+    /** An independently flagged stacked opening may precede the terminal single bass beam. */
+    private static boolean stackedOpeningBeforeBassDyads(
+            List<Integer> owners, List<DetectedNote> printed, List<ScoreNoteEvent> voiced) {
+        int count = owners.size() - 6;
+        if (count < 4 || count > 6) return false;
+        var lead = printed.get(owners.get(0));
+        if (lead.event.measureIndex() != 0 || lead.event.positionInMeasure() < .13f
+                || lead.event.positionInMeasure() > .35f) return false;
+        int flaggedDown = 0;
+        for (int i = 0; i < count; i++) {
+            int index = owners.get(i);
+            var opening = voiced.get(index);
+            if (!regularDenseBeamHead(opening) || Math.abs(printed.get(index).head.centerX - lead.head.centerX)
+                    > lead.staffGap * .35f) return false;
+            if (opening.stemDirection() == -1 && opening.beamCount() == 1) flaggedDown++;
+        }
+        return flaggedDown >= 1;
     }
 
     /** A second tall bass triad may retain its pitches while splitting one terminal flag across heads. */
@@ -22313,6 +22337,39 @@ final class OmrScoreInterpreter {
         float prepared = upperFirstLedgerSpace(gray, width, height, head, bottom, gap);
         return Math.abs(original - prepared) <= .14f * gap;
     }
+
+    /** The observed staff and first ledger can place a filled bass head above one short rule. */
+    private static boolean measuredFirstLedgerBassSpace(byte[] gray, byte[] raw, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 12 || gap > 24) return false;
+        var prepared = measuredFirstLedgerBassRows(gray, width, height, head, bottom, gap);
+        if (prepared == null) return false;
+        var original = measuredFirstLedgerBassRows(raw, width, height, head, bottom, gap);
+        if (original == null || Math.abs(prepared[0] - original[0]) > .13f * gap
+                || Math.abs(prepared[1] - original[1]) > .13f * gap) return false;
+
+        var a = attachedRawStem(gray, width, height, head, gap);
+        var b = attachedRawStem(raw, width, height, head, gap);
+        return a != null && b != null && a[2] == 1 && b[2] == 1
+                && Math.abs(a[0] - b[0]) <= .17f * gap && Math.abs(b[0] - head.minX) <= .24f * gap
+                && Math.min(a[1], b[1]) >= prepared[0] + 1.25f * gap;
+    }
+
+    private static float[] measuredFirstLedgerBassRows(byte[] ink, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!printedFilledOval(ink, width, head, gap)) return null;
+        float top = printedLedgerLine(ink, width, height, head, bottom - 4 * gap, gap, false);
+        if (!Float.isFinite(top) || !FlagRootStaffRule.matches(ink, width, height, Math.round(top),
+                Math.round(head.centerX), gap, 185)) return null;
+        float ledger = upperLedgerWing(ink, width, height, head, top - gap, gap);
+        float interval = top - ledger, space = ledger - head.centerY;
+        if (!Float.isFinite(interval) || interval < .87f * gap || interval > 1.22f * gap
+                || space < .47f * gap || space > .88f * gap
+                || Float.isFinite(upperLedgerWing(ink, width, height, head, head.centerY, gap))
+                || Float.isFinite(upperLedgerWing(ink, width, height, head, ledger - interval, gap))) return null;
+        return new float[] {top, ledger};
+    }
+
 
     /** The original ledger locates a prepared wing when the other side fades at the downstem. */
     private static boolean pairedFilledBassLedgerSpace(byte[] gray, byte[] raw, int width, int height,
@@ -44648,6 +44705,11 @@ final class OmrScoreInterpreter {
         float outer = expandedLowerLedgerCenter(gray, width, height, head, bottom, gap, Float.NaN);
         if (gray == raw) return Float.isFinite(outer);
         float original = expandedLowerLedgerCenter(raw, width, height, head, bottom, gap, Float.NaN);
+        if (!Float.isFinite(original) || !Float.isFinite(outer)) {
+            float prepared = expandedLowerLedgerAtBarline(gray, width, height, head, bottom, gap);
+            float source = expandedLowerLedgerAtBarline(raw, width, height, head, bottom, gap);
+            if (Math.abs(prepared - source) <= gap * .10f) return true;
+        }
         if (!Float.isFinite(original)) {
             // The same broad semantic head can hide a short inner wing in both rasters.
             // Let each source independently prove its narrower rule against the same phase.
@@ -44671,10 +44733,16 @@ final class OmrScoreInterpreter {
 
     private static float expandedLowerLedgerCenter(byte[] gray, int width, int height, Component head,
             float bottom, float gap, float sourceInner) {
+        return expandedLowerLedgerCenter(gray, width, height, head, bottom, gap, sourceInner, false);
+    }
+
+    private static float expandedLowerLedgerCenter(byte[] gray, int width, int height, Component head,
+            float bottom, float gap, float sourceInner, boolean barline) {
         float outer = printedLedgerLine(gray, width, height, head, head.centerY, gap, true);
         if (!Float.isFinite(outer) || Math.abs(outer - head.centerY) > gap * .13f
                 || !shortLedgerRule(gray, width, Math.round(outer), head, gap)) return Float.NaN;
-        float inner = printedLedgerLine(gray, width, height, head, bottom + gap * 1.2f, gap, true);
+        float inner = barline ? sourceInner
+                : printedLedgerLine(gray, width, height, head, bottom + gap * 1.2f, gap, true);
         if (!Float.isFinite(inner) && Float.isFinite(sourceInner))
             inner = insetLowerLedgerRow(gray, width, height, head, sourceInner, gap);
         if (!Float.isFinite(inner) || inner - bottom < gap * .96f || inner - bottom > gap * 1.38f
@@ -44684,6 +44752,24 @@ final class OmrScoreInterpreter {
         float between = printedLedgerLine(gray, width, height, head, (inner + outer) * .5f, gap, true);
         return Float.isFinite(between) && shortLedgerRule(gray, width, Math.round(between), head, gap)
                 ? Float.NaN : outer;
+    }
+
+    /** The inner ledger may meet its neighbor at the edge of a measure. */
+    private static float expandedLowerLedgerAtBarline(byte[] ink, int width, int height,
+            Component head, float bottom, float gap) {
+        int first = head.maxX + 1, last = head.maxX + Math.round(gap * .32f);
+        int top = Math.round(bottom - gap), end = Math.round(head.centerY + 1.25f * gap);
+        if (last >= width || top < 0 || end >= height) return Float.NaN;
+        for (int x = first; x <= last; x++) {
+            int dark = 0;
+            for (int y = top; y <= end; y++)
+                if ((ink[y * width + x] & 255) < 165) dark++;
+            if (dark >= (end - top + 1) * .86f) {
+                float inner = printedLedgerLine(ink, width, height, head, bottom + gap * 1.2f, gap, false);
+                return expandedLowerLedgerCenter(ink, width, height, head, bottom, gap, inner, true);
+            }
+        }
+        return Float.NaN;
     }
 
     private static float insetLowerLedgerRow(byte[] ink, int width, int height,

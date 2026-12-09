@@ -84,6 +84,53 @@ final class OctaveDottedRibbonInk {
         return false;
     }
 
+    /** Follow a short rising dash line until its own downward dotted hook. */
+    static float shortRisingOctaveEnd(
+            byte[] gray, int width, int height, InkBox numeral, PlayingTechniqueDetector.Staff staff) {
+        float gap = staff.gap();
+        if (gap < 10 || gap > 24) return -1;
+        int left = numeral.right(), top = numeral.top() - Math.round(gap);
+        int right = Math.min(width - 1, left + Math.round(gap * 9));
+        int bottom = numeral.top() + Math.round(gap * 1.45f);
+        if (top < 0 || bottom >= height || right - left < gap * 6) return -1;
+        // Defining dash cores at a lower threshold keeps adjacent dashes separate.
+        var frame = RawNumeralComponents.captureLongWindow(gray, width, height, left, top, right, bottom, 145);
+        RawNumeralComponents.Component first = null, last = null;
+        int count = 0;
+        for (var dash : dottedComponents(frame, gap, .64f)) {
+            float x = dotX(dash), y = dotY(dash);
+            if (first == null) {
+                if (x - left > gap * .70f) break;
+                if (y < numeral.top() + gap * .12f || y > numeral.top() + gap * .65f) continue;
+                first = dash;
+            } else {
+                float step = x - dotX(last);
+                float rise = dotY(last) - y;
+                if (step > gap * .76f) break;
+                if (step < gap * .38f || rise < -gap * .10f || rise > gap * .23f) continue;
+            }
+            last = dash;
+            count++;
+        }
+        if (count < 9) return -1;
+        float x = dotX(last), y = dotY(last);
+        float rise = dotY(first) - y;
+        if (rise < gap * .48f || rise > gap * 1.15f) return -1;
+        var dots = dottedComponents(frame, gap, .38f);
+        for (var middle : dots) {
+            float middleY = dotY(middle);
+            if (Math.abs(dotX(middle) - x) > gap * .16f
+                    || middleY - y < gap * .45f || middleY - y > gap * .78f) continue;
+            for (var end : dots) {
+                float endY = dotY(end);
+                if (Math.abs(dotX(end) - x) <= gap * .16f
+                        && endY - middleY >= gap * .45f && endY - middleY <= gap * .78f)
+                    return last.right;
+            }
+        }
+        return -1;
+    }
+
     static List<RawNumeralComponents.Component> dottedComponents(
             RawNumeralComponents field, float gap, float maxWidth) {
         return field.components().stream()

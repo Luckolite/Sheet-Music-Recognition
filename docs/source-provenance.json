@@ -6486,6 +6486,10 @@
         "app_test_lf_sha256": "5b9494fd59f5b9671e582993757c00942efb5713c5a94269661a40160401f9c0",
         "standalone_test": "LongClosedDottedOctaveTest.java",
         "standalone_test_lf_sha256": "e2d29151f5f01c26d9011d21f475c7b5e44465cd69ceb3f338540a8fcb14721f"
+      },
+      "historical_piano_ledger_and_octave_review": {
+        "app_commit": "b7921331f74881b6f0ee39d8a09f62845dd91d24",
+        "scope": "The same shared rising-ribbon trace and numeral proof feed the existing app hook and standalone closed-ribbon adapters. All three paths shift the same four retained attacks. Earlier detector source differences remain tracked."
       }
     },
     "OctaveWordShapes.java": {
@@ -6798,6 +6802,10 @@
         "app_lf_sha256": "86256536304d79439d773eb42fccea8812168cc588490cf0af096e3394d8c0c9",
         "standalone_lf_sha256": "4219e6b3655c98f0cec1f5c9125d266e5dbee183ac17e04826a7cab6334e449e",
         "scope": "Matching bilateral staff-rule proof before counting partially sampled rows in detached-flag recovery. Existing fixture covers retained true detached flags; original synthetic regression demonstrates a staff rule cannot supply one. Prior whole-file drift remains recorded."
+      },
+      "historical_piano_ledger_and_octave_review": {
+        "app_commit": "b7921331f74881b6f0ee39d8a09f62845dd91d24",
+        "scope": "Identical normalized changes for bounded second-ledger pitch, first-ledger space, and bass dyad beam admission. Earlier source differences are outside this scoped review."
       }
     },
     "OnnxOcrInference.java": {
@@ -15639,13 +15647,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveDottedRibbonInk.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OctaveDottedRibbonInk.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "5c179499508102838f8fa1c577fca661351af22d",
+      "reviewed_app_commit": "b7921331f74881b6f0ee39d8a09f62845dd91d24",
       "reviewed_source_state": "committed-app-source",
       "parallel_interpreter_review": "Shared crossed-slur and terminal hook geometry moved from the detector.",
-      "source_sha256": "a13101a554d29e85fdecbd31664896ca352b6e6ce25c3b5b7f4f8974e9bd85a1",
-      "source_normalized_sha256": "a13101a554d29e85fdecbd31664896ca352b6e6ce25c3b5b7f4f8974e9bd85a1",
-      "standalone_sha256": "9361cf400f1582e69c9e6e5707bb1ce69b90a7887f2a8ca30812420c18c4fc49",
-      "standalone_normalized_sha256": "9361cf400f1582e69c9e6e5707bb1ce69b90a7887f2a8ca30812420c18c4fc49"
+      "source_sha256": "048d51eab7407c52dbf6c5e91b6ef29a6bc390e371a238859d6d96915d22aa30",
+      "source_normalized_sha256": "048d51eab7407c52dbf6c5e91b6ef29a6bc390e371a238859d6d96915d22aa30",
+      "standalone_sha256": "ccb5df7dba54176c3c62e53ec4c49fc2bb816fa2bd210d3d44f4a276cf3d723d",
+      "standalone_normalized_sha256": "ccb5df7dba54176c3c62e53ec4c49fc2bb816fa2bd210d3d44f4a276cf3d723d",
+      "historical_piano_ledger_and_octave_review": "Exact Java body after namespace normalization. A short rising printed ottava requires its ordered dash chain and two downward terminal dashes."
     },
     "OctaveMarkInkEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OctaveMarkInkEvidence.java",
@@ -17650,15 +17659,16 @@
     },
     "ExpandedSecondLowerLedgerTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/ExpandedSecondLowerLedgerTest.java",
-      "source_sha256": "875795084bdff556eb6dae3ce410bfe55ff5da7984fb735f34f8275f33d5499c",
-      "source_normalized_sha256": "875795084bdff556eb6dae3ce410bfe55ff5da7984fb735f34f8275f33d5499c",
+      "source_sha256": "3fdb02405427320234ec75627f151ad0e0a029cd5664d32304ecce0e3823415b",
+      "source_normalized_sha256": "3fdb02405427320234ec75627f151ad0e0a029cd5664d32304ecce0e3823415b",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/ExpandedSecondLowerLedgerTest.java",
-      "standalone_sha256": "dbc5ffff1b9c60980df711d187666390cf9cdea17fa7fd9b01036f33ad2d884e",
-      "reviewed_app_commit": "2e052d3ff5fcd07f84f560170bce9d3948542c35",
+      "standalone_sha256": "ace9149c3f0c853d51f44b8f4199071d19ecbd168abe17e29a87e9fe4066cf3a",
+      "reviewed_app_commit": "b7921331f74881b6f0ee39d8a09f62845dd91d24",
       "license": "Apache-2.0",
       "review_note": "Package-normalized source with paired focused recognition checks.",
-      "standalone_normalized_sha256": "dbc5ffff1b9c60980df711d187666390cf9cdea17fa7fd9b01036f33ad2d884e",
-      "reviewed_source_state": "Committed."
+      "standalone_normalized_sha256": "ace9149c3f0c853d51f44b8f4199071d19ecbd168abe17e29a87e9fe4066cf3a",
+      "reviewed_source_state": "Committed.",
+      "historical_piano_ledger_and_octave_review": "Exact generated Java regression after namespace normalization. Requires a bounded second ledger near a barline independently on both source planes."
     },
     "RegionalStaffTail.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RegionalStaffTail.java",

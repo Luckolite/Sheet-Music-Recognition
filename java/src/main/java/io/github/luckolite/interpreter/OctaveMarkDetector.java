@@ -2079,6 +2079,8 @@ final class OctaveMarkDetector {
     /** A wider italic eight needs its own regular dotted line and a physical endpoint. */
     private static SystemRibbonEnd diagonalNumeralRibbon(
             byte[] gray, int width, int height, InkBox numeral, PlayingTechniqueDetector.Staff staff) {
+        float shortEnd = shortRisingOctaveEnd(gray, width, height, numeral, staff);
+        if (shortEnd >= 0) return new SystemRibbonEnd(shortEnd, false, true, true);
         float gap = staff.gap();
         int span = numeral.right - numeral.left + 1;
         int tall = numeral.bottom - numeral.top + 1;
@@ -2100,6 +2102,15 @@ final class OctaveMarkDetector {
         return open != null && open.continuesAtStaffEdge
                 ? new SystemRibbonEnd(open.right, true, true, true)
                 : null;
+    }
+
+    private static float shortRisingOctaveEnd(
+            byte[] gray, int width, int height, InkBox box, PlayingTechniqueDetector.Staff staff) {
+        float gap = staff.gap();
+        if (staff.top() - box.bottom < gap * .9f || staff.top() - box.bottom > gap * 2.2f
+                || !canRepairEight(gray, width, box, gap)) return -1;
+        float end = OctaveDottedRibbonInk.shortRisingOctaveEnd(gray, width, height, box, staff);
+        return end >= 0 && brokenEightShape(gray, width, box, gap) ? end : -1;
     }
 
     /** Recover two real light-ink counters within a bounded contour. */

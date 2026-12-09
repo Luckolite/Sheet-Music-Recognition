@@ -52,6 +52,31 @@ public class ExpandedSecondLowerLedgerTest {
         assertFalse(proves(shortened, displaced));
     }
 
+    @Test
+    public void barlineDoesNotPreventRecognitionWhenTheShortInnerRowMeetsItsNeighbor() throws Exception {
+        byte[] decoder = page(104, CY), source = page(103, CY + 1);
+        line(decoder, 23, 59, 104);
+        line(source, 23, 59, 103);
+        barline(decoder);
+        barline(source);
+        assertTrue(proves(decoder, source));
+
+        byte[] withoutBarline = page(103, CY + 1);
+        line(withoutBarline, 23, 59, 103);
+        assertFalse(proves(decoder, withoutBarline));
+
+        byte[] withoutInner = page(103, CY + 1);
+        for (int y = 102; y <= 104; y++)
+            Arrays.fill(withoutInner, y * WIDTH + 60, y * WIDTH + 88, (byte) 255);
+        line(withoutInner, 23, 59, 103);
+        barline(withoutInner);
+        assertFalse(proves(decoder, withoutInner));
+    }
+
+    private static void barline(byte[] page) {
+        for (int y = 53; y <= 158; y++) page[y * WIDTH + 88] = 35;
+    }
+
     private static boolean proves(byte[] decoder, byte[] source) throws Exception {
         Class<?> component = Arrays.stream(OmrScoreInterpreter.class.getDeclaredClasses())
                 .filter(type -> type.getSimpleName().equals("Component")).findFirst().orElseThrow();
