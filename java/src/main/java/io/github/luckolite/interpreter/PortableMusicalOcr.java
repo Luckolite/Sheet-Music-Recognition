@@ -172,9 +172,9 @@ final class PortableMusicalOcr {
             throws Exception {
         var words = new ArrayList<PlayingTechniqueDetector.Word>();
         for (var r : CrossRowPortamento.regions(gray, width, height, staffs, measures, notes)) {
-            var twice = readCrop(reader, gray, width, height, r.left(), r.top(), r.right(), r.bottom(), 2);
-            var thrice = readCrop(reader, gray, width, height, r.left(), r.top(), r.right(), r.bottom(), 3);
-            var word = CrossRowPortamento.consensus(twice, thrice, r, width, height);
+            var word = CrossRowPortamento.readConsensus(
+                    scale -> readCrop(reader, gray, width, height,
+                            r.left(), r.top(), r.right(), r.bottom(), scale), r, width, height);
             if (word != null) words.add(word);
         }
         return List.copyOf(words);

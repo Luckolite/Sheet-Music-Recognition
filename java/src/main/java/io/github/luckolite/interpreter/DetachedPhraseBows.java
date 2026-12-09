@@ -294,8 +294,11 @@ final class DetachedPhraseBows {
         int b = Math.min(height - 1, Math.round(side < 0 ? lo - .12f * gap : lo + 4 * gap));
         if (r - l < 12 || b <= t || r - l > 340 || b - t > 195) return List.of();
         var found = new ArrayList<Stroke>();
+        var batch = RawNumeralComponents.batchLongWindow(gray, width, height, l, t, r, b, levels);
         for (int threshold : levels) {
-            var ink = RawNumeralComponents.captureLongWindow(gray, width, height, l, t, r, b, threshold);
+            var ink = batch == null
+                    ? RawNumeralComponents.captureLongWindow(gray, width, height, l, t, r, b, threshold)
+                    : batch.captureNext();
             for (var c : ink.components()) {
                 int span = c.right - c.left + 1;
                 if (span < Math.max(12, 1.23f * gap) || c.left == l || c.right == r

@@ -7,7 +7,7 @@ import java.nio.FloatBuffer;
 import java.util.*;
 
 /** Optional runtime binding shared by the desktop and Android validation builds. */
-public final class OnnxOcrInference implements PortableOcr.DirectDetectorInference, PortableOcr.RepeatableNumberInference, AutoCloseable {
+public final class OnnxOcrInference implements PortableOcr.ReusableDetectorInference, PortableOcr.RepeatableNumberInference, AutoCloseable {
     static final boolean SUPPORTS_REQUEST_OPTIONS = false;
     private final OrtEnvironment environment = OrtEnvironment.getEnvironment();
     private final OrtSession detector, recognizer;
@@ -15,6 +15,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
     private final boolean repeatableNumbers;
     private volatile boolean closed;
     private final OrtSession.SessionOptions recognizerOptions, detectorOptions;
+    private final OcrRasterPacking.DetectorInputArena detectorInputs;
     private static String pinnedLibrary;
     private static final String PACKED_LIBRARY_SHA =
             "33e277d9de0a25cbe2568f220d0765dd53772c40efa8100ff900acd73be5d054";
@@ -123,6 +124,7 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
             throw failure;
         }
         detector = openedDetector;
+        detectorInputs = detector == null ? null : new OcrRasterPacking.DetectorInputArena();
         recognizer = openedRecognizer;
         recognizerOptions = packedOptions;
         detectorOptions = registeredDetectorOptions;
@@ -150,12 +152,17 @@ public final class OnnxOcrInference implements PortableOcr.DirectDetectorInferen
         return OnnxOcrSessionCalls.detectDirect(environment, detector, input, width, height, null);
     }
 
+    @Override public OcrRasterPacking.DetectorInputArena.Lease borrowDetectorInput(int width, int height) {
+        return closed || detectorInputs == null ? null : detectorInputs.borrow(width, height);
+    }
+
     public float[][] recognize(float[] input, int width, int height) throws Exception {
         return OnnxOcrSessionCalls.recognize(environment, recognizer, dictionary, input, width, height, null);
     }
 
     public void close() throws OrtException {
         closed = true;
+        if (detectorInputs != null) detectorInputs.close();
         OnnxOcrSessionCalls.closeSessions(detector, recognizer, recognizerOptions, detectorOptions);
         try {
             if (recognizerOptions != null) recognizerOptions.close();

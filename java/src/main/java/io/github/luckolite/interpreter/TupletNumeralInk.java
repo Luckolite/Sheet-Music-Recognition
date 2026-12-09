@@ -118,13 +118,16 @@ final class TupletNumeralInk {
         int ww = right - left + 1, hh = bottom - top + 1;
         if (ww < 3 || hh < 3) return null;
         int[] histogram = new int[256];
+        int[] rowRunLengths = new int[hh];
         for (int y = 0; y < hh;) {
             int offset = (top + y) * w + left;
             int repeat = matchingRows(gray, offset, ww, w, hh - y);
+            rowRunLengths[y] = repeat;
             for (int x = offset; x < offset + ww; x++) histogram[gray[x] & 255] += repeat;
             y += repeat;
         }
-        return new Crop(gray, w, left, top, ww, hh, percentile(histogram, ww * hh, .85f) - 22, gap, histogram);
+        return new Crop(gray, w, left, top, ww, hh, percentile(histogram, ww * hh, .85f) - 22,
+                gap, histogram, new RowRuns(rowRunLengths));
     }
 
     private static int matchingRows(byte[] gray, int offset, int width, int stride, int remaining) {
@@ -209,8 +212,15 @@ final class TupletNumeralInk {
         }
     }
 
+    // The source raster is read-only for the lifetime of this local retry crop.
+    private record RowRuns(int[] lengths) {}
+
     record Crop(byte[] gray, int sourceWidth, int left, int top, int width, int height,
-                int paperLimit, float gap, int[] histogram) {
+                int paperLimit, float gap, int[] histogram, RowRuns rowRuns) {
+        private int rowRunLength(int row) {
+            return rowRuns.lengths()[row];
+        }
+
         int effectiveThreshold(int requested) {
             int threshold = Math.min(requested, paperLimit);
             if (threshold < 100) return -1;
@@ -240,7 +250,7 @@ final class TupletNumeralInk {
         boolean anyInk = false, possibleEdges = false;
         for (int y = 0; y < hh;) {
             int source = (top + y) * w + left, target = y * ww;
-            int repeat = matchingRows(gray, source, ww, w, hh - y);
+            int repeat = crop.rowRunLength(y);
             int inkCount = 0;
             int x = 0;
             for (; PackedRasterBytes.PREFER_PACKED_TUPLET_WINDOW && x <= ww - Long.BYTES;

@@ -2,6 +2,10 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
 /** Conservative fallback for stacked music-font numerals that ordinary text OCR omits. */
 public final class MeterGlyphMatcher {
     public record Reading(String text, float topScore, float bottomScore) {}
@@ -32,6 +36,28 @@ public final class MeterGlyphMatcher {
                     : new String(new char[] {(char) (0xe080 + value / 10), last});
         }
     }
+
+    /** Reuses small raw masks for one fixed, deterministic font rasterizer. */
+    static Rasterizer cachedFontRasterizer(Rasterizer render) {
+        var masks = Collections.synchronizedMap(
+                new LinkedHashMap<FontKey, Glyph>(256, .75f, true) {
+                    @Override
+                    protected boolean removeEldestEntry(Map.Entry<FontKey, Glyph> eldest) {
+                        return size() > 512;
+                    }
+                });
+        return (glyphs, size) -> {
+            var key = new FontKey(glyphs, size);
+            Glyph mask = masks.get(key);
+            if (mask != null) return mask;
+            mask = render.render(glyphs, size);
+            if (mask.width() > 0 && mask.height() > 0 && mask.ink().length <= 4096)
+                masks.put(key, mask);
+            return mask;
+        };
+    }
+
+    private record FontKey(String glyphs, int size) {}
 
     private final Rasterizer rasterizer;
 
@@ -530,10 +556,30 @@ public final class MeterGlyphMatcher {
             }
             rows[y] = bits;
         }
+        int[] targets = interiorTargets(width, gw, gh, height, rows, valid);
+        int[] rectangleInk = targets == null ? null : new int[height + 1];
         float best = 0;
         for (int dx = -4; dx <= Math.min(width - 1, width - gw + 4); dx++) {
             for (int y = 0; y < gh; y++) {
                 shifted[y] = dx < 0 ? rows[y] >>> -dx : rows[y] << dx;
+            }
+            if (targets != null && dx >= 0 && dx + gw <= width) {
+                long window = (-1L >>> (Long.SIZE - gw)) << dx;
+                for (int y = 0; y < height; y++)
+                    rectangleInk[y + 1] = rectangleInk[y] + Long.bitCount(source[y] & window);
+                for (int dy = -4; dy <= height - gh + 4; dy++) {
+                    int first = Math.max(0, -dy), end = Math.min(gh, height - dy);
+                    if (first >= end) continue;
+                    int target = targets[dy + 4];
+                    int denom = Math.max(1, sourceCount + target);
+                    int upper = Math.min(target, rectangleInk[end + dy] - rectangleInk[first + dy]);
+                    if (cannotBeat(upper, denom, best)) continue;
+                    int tp = 0;
+                    for (int y = first; y < end; y++)
+                        tp += Long.bitCount(shifted[y] & source[y + dy]);
+                    best = Math.max(best, 2f * tp / denom);
+                }
+                continue;
             }
             for (int dy = -4; dy <= height - gh + 4; dy++) {
                 int tp = 0, targetCount = 0;
@@ -548,6 +594,35 @@ public final class MeterGlyphMatcher {
         return best;
     }
 
+
+    private static boolean cannotBeat(int upper, int denominator, float best) {
+        // All operands of the original quotient are exactly represented at normal crop sizes.
+        // The binary64 product of this binary32 incumbent and an exact small integer is exact.
+        return upper <= 1 << 23 && denominator <= 1 << 24
+                ? 2.0 * upper <= (double) best * denominator
+                : 2f * upper / denominator <= best;
+    }
+
+    /** Unclipped horizontal shifts preserve target counts on full-width visible rows. */
+    private static int[] interiorTargets(
+            int width, int glyphWidth, int glyphHeight, int height, long[] rows, long[] valid) {
+        if (width - glyphWidth < 3 || height - glyphHeight + 9 <= 0) return null;
+        long full = -1L >>> (Long.SIZE - width);
+        for (long mask : valid)
+            if (mask != 0 && mask != full) return null;
+
+        int[] rowCounts = new int[glyphHeight];
+        for (int y = 0; y < glyphHeight; y++) rowCounts[y] = Long.bitCount(rows[y]);
+        int[] targets = new int[height - glyphHeight + 9];
+        for (int dy = -4; dy <= height - glyphHeight + 4; dy++) {
+            int count = 0;
+            int end = Math.min(glyphHeight, height - dy);
+            for (int y = Math.max(0, -dy); y < end; y++)
+                if (valid[y + dy] != 0) count += rowCounts[y];
+            targets[dy + 4] = count;
+        }
+        return targets;
+    }
 
     private static float bestPackedWideInk(
             Glyph glyph, int width, int sourceCount, long[] source, long[] valid,

@@ -46,6 +46,7 @@ final class PaperDynamicLiteralReproof {
         var crop = PaperDynamicWord.crop(seed, width, height);
         if (crop == null) return null;
         var twice = reader.read(crop, 2);
+        if (!PaperDynamicWord.firstScaleCovers(seed, twice, crop, width, height)) return null;
         var thrice = reader.read(crop, 3);
         var agreed = PaperDynamicWord.agree(seed, twice, thrice, crop, width, height, competitors);
         if (agreed == null

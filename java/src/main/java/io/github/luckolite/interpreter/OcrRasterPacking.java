@@ -134,8 +134,29 @@ abstract class OcrRasterPacking {
                 || (long) paddedWidth * outHeight > 5_000_000)
             throw new IllegalArgumentException("Invalid OCR resize");
         float[] output = new float[paddedWidth * outHeight * 3];
-        int planeSize;
-        if (CACHES_PACKING_GEOMETRY) planeSize = paddedWidth * outHeight;
+        normalizeArgbRows(pixels, width, left, top, right, bottom,
+                outWidth, outHeight, paddedWidth, detector, output, null);
+        return output;
+    }
+
+    static void normalizeArgbDetectorInto(int[] pixels, int width, int height, int outWidth,
+            int outHeight, DetectorInputArena.Lease lease) {
+        normalizeArgbRows(pixels, width, 0, 0, width, height,
+                outWidth, outHeight, outWidth, true, lease.row(), lease.input());
+        lease.input().position(0);
+    }
+
+    static void normalizeGrayDetectorInto(GrayView gray, int width, int height, int outWidth,
+            int outHeight, DetectorInputArena.Lease lease) {
+        normalizeGrayRows(gray, 0, 0, width, height, outWidth, outHeight, outWidth, true,
+                lease.row(), lease.input());
+        lease.input().position(0);
+    }
+
+    private static void normalizeArgbRows(int[] pixels, int width, int left, int top,
+            int right, int bottom, int outWidth, int outHeight, int paddedWidth,
+            boolean detector, float[] output, FloatBuffer direct) {
+        int planeStride = direct == null ? paddedWidth * outHeight : paddedWidth;
         float[] mean = {.485f, .456f, .406f}, std = {.229f, .224f, .225f};
         int[] xs0 = new int[outWidth], xs1 = new int[outWidth];
         float[] fractions = new float[outWidth];
@@ -158,8 +179,7 @@ abstract class OcrRasterPacking {
             int y0 = (int) sy, y1 = Math.min(bottom - 1, y0 + 1);
             float fy = (float) (sy - y0);
             int row0 = y0 * width, row1 = y1 * width;
-            int outputRow;
-            if (CACHES_PACKING_GEOMETRY) outputRow = y * paddedWidth;
+            int outputRow = direct == null ? y * paddedWidth : 0;
             for (int x = 0; x < outWidth; x++) {
                 int x0 = xs0[x], x1 = xs1[x];
                 float fx = fractions[x];
@@ -175,13 +195,12 @@ abstract class OcrRasterPacking {
                     float value =
                             Math.round((a + (b - a) * fx) * (1 - fy) + (d + (e - d) * fx) * fy)
                                     / 255f;
-                    output[CACHES_PACKING_GEOMETRY ? c * planeSize + outputRow + x
-                            : c * paddedWidth * outHeight + y * paddedWidth + x] =
+                    output[c * planeStride + outputRow + x] =
                             detector ? (value - mean[c]) / std[c] : (value - .5f) / .5f;
                 }
             }
+            if (direct != null) putDirectRow(direct, output, paddedWidth, outHeight, y);
         }
-        return output;
     }
 
     /** Use the same resize and normalization for an opaque unsigned gray raster. */
@@ -338,10 +357,83 @@ abstract class OcrRasterPacking {
                         output[c * planeStride + destination + x] = normalized;
                 }
             }
-            if (direct != null) {
-                for (int plane = 0; plane < 3; plane++) {
-                    direct.position((plane * outHeight + y) * paddedWidth);
-                    direct.put(output, plane * paddedWidth, paddedWidth);
+            if (direct != null) putDirectRow(direct, output, paddedWidth, outHeight, y);
+        }
+    }
+
+    private static void putDirectRow(FloatBuffer direct, float[] row, int width, int height, int y) {
+        for (int plane = 0; plane < 3; plane++) {
+            direct.position((plane * height + y) * width);
+            direct.put(row, plane * width, width);
+        }
+    }
+
+    /** One lazily allocated, non-blocking lease per native detector session. */
+    static final class DetectorInputArena implements AutoCloseable {
+        static final int MAX_WIDTH = 2048;
+        static final int MAX_HEIGHT = 192;
+        private static final boolean TRACE = Boolean.getBoolean("reader.ocr.detector.input.trace");
+
+        private FloatBuffer storage;
+        private float[] row;
+        private boolean borrowed;
+        private boolean closed;
+
+        synchronized Lease borrow(int width, int height) {
+            if (closed || borrowed || width != MAX_WIDTH || height < 64 || height > MAX_HEIGHT
+                    || height % 32 != 0) return null;
+            if (storage == null) {
+                var buffer = ByteBuffer.allocateDirect(3 * MAX_WIDTH * MAX_HEIGHT * Float.BYTES)
+                        .order(ByteOrder.nativeOrder()).asFloatBuffer();
+                var scratch = new float[3 * MAX_WIDTH];
+                storage = buffer;
+                row = scratch;
+                if (TRACE) System.err.printf("OCR_BULK_INPUT_ALLOC owner=%x bytes=%d rowBytes=%d%n",
+                        System.identityHashCode(this), buffer.capacity() * Float.BYTES, scratch.length * Float.BYTES);
+            }
+            FloatBuffer view = storage.duplicate();
+            view.clear().limit(3 * width * height);
+            var lease = new Lease(view, row);
+            borrowed = true;
+            return lease;
+        }
+
+        @Override public synchronized void close() {
+            closed = true;
+            storage = null;
+            row = null;
+        }
+
+        final class Lease implements AutoCloseable {
+            private FloatBuffer input;
+            private float[] row;
+
+            private Lease(FloatBuffer input, float[] row) {
+                this.input = input;
+                this.row = row;
+            }
+
+            FloatBuffer input() {
+                if (input == null) throw new IllegalStateException("Detector input lease is closed");
+                return input;
+            }
+
+            float[] row() {
+                if (row == null) throw new IllegalStateException("Detector input lease is closed");
+                return row;
+            }
+
+            void trace(boolean gray, int width, int height) {
+                if (TRACE) System.err.printf("OCR_BULK_INPUT_CALL owner=%x raster=%s width=%d height=%d%n",
+                        System.identityHashCode(DetectorInputArena.this), gray ? "gray" : "argb", width, height);
+            }
+
+            @Override public void close() {
+                synchronized (DetectorInputArena.this) {
+                    if (input == null) return;
+                    input = null;
+                    row = null;
+                    borrowed = false;
                 }
             }
         }

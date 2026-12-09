@@ -140,10 +140,27 @@ final class CrossRowPortamento {
         return List.copyOf(result);
     }
 
+    @FunctionalInterface
+    interface ScaleReader {
+        OcrText read(int scale) throws Exception;
+    }
+
+    /** A failed first reading cannot be rescued by the corroborating scale. */
+    static PlayingTechniqueDetector.Word readConsensus(
+            ScaleReader reader, Region region, int width, int height) throws Exception {
+        var first = reading(reader.read(2), region, 2, width, height);
+        if (first == null) return null;
+        return agree(first, reading(reader.read(3), region, 3, width, height), region, width, height);
+    }
+
     static PlayingTechniqueDetector.Word consensus(
             OcrText twice, OcrText thrice, Region region, int width, int height) {
-        var a = reading(twice, region, 2, width, height);
-        var b = reading(thrice, region, 3, width, height);
+        return agree(reading(twice, region, 2, width, height),
+                reading(thrice, region, 3, width, height), region, width, height);
+    }
+
+    private static PlayingTechniqueDetector.Word agree(
+            PlayingTechniqueDetector.Word a, PlayingTechniqueDetector.Word b, Region region, int width, int height) {
         if (a == null || b == null) return null;
         if (Math.abs(a.left() + a.right() - b.left() - b.right()) * width > region.gap() * 1.5f
                 || Math.abs(a.top() + a.bottom() - b.top() - b.bottom()) * height
@@ -190,7 +207,7 @@ final class CrossRowPortamento {
             List<PlayingTechniqueDetector.Word> words) {
         var regions = regions(gray, width, height, staffs, measures, notes);
         if (regions.isEmpty()) return List.of();
-        byte[] normalized = RestPaperTone.normalize(gray, width, height, regions.get(0).gap());
+        byte[] normalized = null;
         var result = new ArrayList<Found>();
         for (var r : regions) {
             boolean printed = false;
@@ -211,6 +228,7 @@ final class CrossRowPortamento {
                             && y <= r.bottom()) printed = true;
                 }
             if (!printed) continue;
+            if (normalized == null) normalized = RestPaperTone.normalize(gray, width, height, regions.get(0).gap());
             int sign =
                     Integer.signum(
                             notes.get(r.sourceIndex()).staffStep()

@@ -29,6 +29,7 @@ final class PaperDynamicSupplement {
             if (crop == null) continue;
             try {
                 var twice = read.read(crop, 2);
+                if (!PaperDynamicWord.firstScaleCovers(proposal, twice, crop, width, height)) continue;
                 var thrice = read.read(crop, 3);
                 var agreed = PaperDynamicWord.agree(proposal, twice, thrice, crop, width, height, words);
                 if (agreed != null && ScoreDynamicsDetector.containsInk(agreed, gray, width, height))

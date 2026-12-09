@@ -61,6 +61,14 @@ final class PaperDynamicWord {
                 a.text(), box.left(), box.top(), box.right(), box.bottom());
     }
 
+    /** Failure of the first scale cannot be rescued by the corroborating scale. */
+    static boolean firstScaleCovers(
+            PlayingTechniqueDetector.Word box, OcrText text, Crop crop, int width, int height) {
+        if (!valid(box) || crop == null || width <= 0 || height <= 0) return false;
+        var first = reading(text, crop, 2, width, height);
+        return first != null && covers(first, box);
+    }
+
     private static PlayingTechniqueDetector.Word reading(
             OcrText text, Crop crop, int scale, int width, int height) {
         if (text == null) return null;

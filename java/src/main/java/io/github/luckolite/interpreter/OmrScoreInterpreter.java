@@ -1193,9 +1193,13 @@ final class OmrScoreInterpreter {
                 if (own == null && !sparseCandidate) continue;
                 boolean proved = false;
                 for (Component main : extensionOnly || own == null ? List.<Component>of() : heads) {
+                    // A head beyond the staff's ledger range cannot reach the beam check.
                     if (retained != null
-                            && !FilledSparseBeamHead.matches(
-                                    gray, width, height, main.centerX, main.centerY, owner.gap))
+                            && ((main.centerY < owner.top
+                                            && owner.top - main.centerY > owner.gap * MAX_HEAD_LEDGER_GAPS)
+                                    || main.centerY > owner.bottom + owner.gap * 6.75f
+                                    || !FilledSparseBeamHead.matches(
+                                            gray, width, height, main.centerX, main.centerY, owner.gap)))
                         continue;
                     if (nearestHeadStaff(staffs, main.centerY) != owner
                             || !sparseCandidate

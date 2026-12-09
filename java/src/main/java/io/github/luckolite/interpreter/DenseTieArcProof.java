@@ -100,7 +100,7 @@ final class DenseTieArcProof {
                             paper = Math.max(paper, gray[(y - distance) * width + x] & 255);
                         if (y + distance < height)
                             paper = Math.max(paper, gray[(y + distance) * width + x] & 255);
-                        if (DenseTieArcContinuity.SPARSE_FRONTIERS && paper >= shade + 20) break;
+                        if (paper >= shade + 20) break;
                     }
                     if (paper < shade + 20) continue;
                 }

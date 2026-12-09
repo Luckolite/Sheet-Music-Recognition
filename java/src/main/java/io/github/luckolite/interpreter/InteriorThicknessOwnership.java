@@ -339,6 +339,55 @@ final class InteriorThicknessOwnership {
     }
   }
 
+  /** Fit-local cache of the first exact member in each sampled 3x3 contour window. */
+  private static final class ContourNeighbors {
+    private static final int MISS = 10;
+    private final boolean[] exact;
+    private final byte[] gray, ordinals;
+    private final int localW, localH, ox, oy, w, h, cutoff, stride;
+
+    ContourNeighbors(boolean[] exact, int localW, int localH, int ox, int oy,
+                     byte[] gray, int w, int h, int cutoff) {
+      this.exact = exact;
+      this.localW = localW;
+      this.localH = localH;
+      this.ox = ox;
+      this.oy = oy;
+      this.gray = gray;
+      this.w = w;
+      this.h = h;
+      this.cutoff = cutoff;
+      stride = localW + 2;
+      ordinals = new byte[stride * (localH + 2)];
+    }
+
+    int first(int x, int y, boolean dark) {
+      int lx = x - ox + 1, ly = y - oy + 1;
+      if (lx < 0 || lx >= stride || ly < 0 || ly >= localH + 2) return MISS;
+      int index = ly * stride + lx;
+      int packed = ordinals[index] & 255;
+      if (packed == 0) {
+        int exactHit = MISS, darkHit = MISS, ordinal = 0;
+        search:
+        for (int yy = y - 1; yy <= y + 1; yy++) {
+          for (int xx = x - 1; xx <= x + 1; xx++) {
+            ordinal++;
+            if (xx < 0 || xx >= w || yy < 0 || yy >= h
+                    || !exactAt(exact, localW, localH, ox, oy, xx, yy)) continue;
+            if (exactHit == MISS) exactHit = ordinal;
+            if ((gray[yy * w + xx] & 255) <= cutoff) {
+              darkHit = ordinal;
+              break search;
+            }
+          }
+        }
+        packed = exactHit | darkHit << 4;
+        ordinals[index] = (byte) packed;
+      }
+      return dark ? packed >>> 4 : packed & 15;
+    }
+  }
+
   private static Fit fit(Seed seed,boolean[] exact,int localW,int localH,int ox,int oy,byte[] gray,byte[] labels,int w,int h,int paper,float gap,Budget budget){
     double sx=0,sy=0,sxx=0,syy=0,sxy=0;int count=0;double radius=gap*.95,r2=radius*radius;
     for(int ly=1;ly<localH-1;ly++)for(int lx=1;lx<localW-1;lx++){
@@ -359,6 +408,7 @@ final class InteriorThicknessOwnership {
         prefix[y * stride + x + 1] = dark;
       }
     }
+    ContourNeighbors neighbors = null;
     Fit best=null;double bestScore=-1;
     for(int dy=-2;dy<=2;dy++)for(int dx=-2;dx<=2;dx++)for(int da=-2;da<=2;da++)for(int db=-2;db<=2;db++)for(int dt=-2;dt<=2;dt++){
       if(!budget.add(1))return null;double a=major+da*.5,b=minor+db*.5,angle=theta+Math.toRadians(dt*5);if(a/b<1.15||a/b>3.1)continue;double co=Math.cos(angle),si=Math.sin(angle),cx=mx+dx,cy=my+dy;
@@ -380,9 +430,35 @@ final class InteriorThicknessOwnership {
       int inside = interior.pixels;
       int occupied = interior.occupied(prefix, stride, localH, l - ox, t - oy);
       if(inside<8)continue;double fill=occupied/(double)inside;if(fill<.78)continue;
-      int supported=0,samples=CONTOUR_SAMPLES;for(int k=0;k<samples;k++){if(!budget.add(1))return null;double X=a*CONTOUR_COS[k],Y=b*CONTOUR_SIN[k],x0=cx+X*co-Y*si,y0=cy+X*si+Y*co;boolean hit=false;int ix=(int)Math.round(x0),iy=(int)Math.round(y0);for(int yy=iy-1;yy<=iy+1&&!hit;yy++)for(int xx=ix-1;xx<=ix+1;xx++){if(!budget.add(1))return null;if(xx<0||xx>=w||yy<0||yy>=h)continue;if(exactAt(exact,localW,localH,ox,oy,xx,yy)&&(gray[yy*w+xx]&255)<=paper-25){hit=true;break;}}if(hit)supported++;}
+      if (neighbors == null) {
+        neighbors = new ContourNeighbors(exact, localW, localH, ox, oy, gray, w, h, paper - 25);
+      }
+      int supported = 0, samples = CONTOUR_SAMPLES;
+      for (int k = 0; k < samples; k++) {
+        if (!budget.add(1)) return null;
+        double X = a*CONTOUR_COS[k], Y = b*CONTOUR_SIN[k];
+        double x0 = cx+X*co-Y*si, y0 = cy+X*si+Y*co;
+        int ordinal = neighbors.first((int)Math.round(x0), (int)Math.round(y0), true);
+        if (!budget.add(Math.min(9, ordinal))) {
+          // A scalar refusal consumed all successful unit visits before the first failed visit.
+          budget.used = MAX_WORK;
+          return null;
+        }
+        if (ordinal <= 9) supported++;
+      }
       double contour=supported/(double)samples;if(contour<.82)continue;
-      int outsideHits=0;for(int k=0;k<samples;k++){if(!budget.add(1))return null;double X=a*1.22*CONTOUR_COS[k],Y=b*1.22*CONTOUR_SIN[k],px=cx+X*co-Y*si,py=cy+X*si+Y*co;int ix=(int)Math.round(px),iy=(int)Math.round(py);boolean hit=false;for(int yy=iy-1;yy<=iy+1&&!hit;yy++)for(int xx=ix-1;xx<=ix+1;xx++){if(!budget.add(1))return null;if(xx<0||xx>=w||yy<0||yy>=h)continue;if(exactAt(exact,localW,localH,ox,oy,xx,yy)){hit=true;break;}}if(hit)outsideHits++;}
+      int outsideHits = 0;
+      for (int k = 0; k < samples; k++) {
+        if (!budget.add(1)) return null;
+        double X = a*1.22*CONTOUR_COS[k], Y = b*1.22*CONTOUR_SIN[k];
+        double px = cx+X*co-Y*si, py = cy+X*si+Y*co;
+        int ordinal = neighbors.first((int)Math.round(px), (int)Math.round(py), false);
+        if (!budget.add(Math.min(9, ordinal))) {
+          budget.used = MAX_WORK;
+          return null;
+        }
+        if (ordinal <= 9) outsideHits++;
+      }
       double outside=outsideHits/(double)samples;if(outside>.30)continue;double score=.45*contour+.35*fill+.20*(1-outside);Fit f=new Fit(cx,cy,a,b,angle,l,t,r,bt,score);if(score>bestScore){best=f;bestScore=score;}
     }
     return best;

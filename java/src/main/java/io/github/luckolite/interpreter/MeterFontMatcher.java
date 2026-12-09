@@ -8,9 +8,7 @@ import java.awt.image.BufferedImage;
 import java.awt.image.DataBufferByte;
 import java.io.File;
 import java.io.IOException;
-import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -18,7 +16,6 @@ import java.util.TreeMap;
 
 public final class MeterFontMatcher {
     public record Reading(String text, float topScore, float bottomScore) {}
-    private record FontKey(String glyphs, int size) {}
 
     private static final class GrayRaster {
         private static final FontRenderContext MEASURE_CONTEXT;
@@ -52,20 +49,7 @@ public final class MeterFontMatcher {
     }
 
     static MeterGlyphMatcher.Rasterizer fontRasterizer(Font font) {
-        // Reuse small numeral masks across numerator, denominator and crop retries.
-        var masks =
-                Collections.synchronizedMap(
-                        new LinkedHashMap<FontKey, MeterGlyphMatcher.Glyph>(256, .75f, true) {
-                            @Override
-                            protected boolean removeEldestEntry(
-                                    Map.Entry<FontKey, MeterGlyphMatcher.Glyph> eldest) {
-                                return size() > 512;
-                            }
-                        });
-        return (glyphs, size) -> {
-            var key = new FontKey(glyphs, size);
-            var cached = masks.get(key);
-            if (cached != null) return cached;
+        return MeterGlyphMatcher.cachedFontRasterizer((glyphs, size) -> {
             Font scaled = font.deriveFont((float) size);
             var bounds =
                     scaled.createGlyphVector(GrayRaster.MEASURE_CONTEXT, glyphs)
@@ -87,10 +71,8 @@ public final class MeterFontMatcher {
             byte[] samples = buffer.getData();
             for (int i = 0; i < shape.length; i++) shape[i] = GrayRaster.INK[samples[i] & 255];
 
-            var result = new MeterGlyphMatcher.Glyph(gw, gh, shape);
-            if (shape.length <= 4096) masks.put(key, result);
-            return result;
-        };
+            return new MeterGlyphMatcher.Glyph(gw, gh, shape);
+        });
     }
 
     MeterGlyphMatcher.Reading readGlyphs(

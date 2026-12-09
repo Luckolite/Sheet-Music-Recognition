@@ -37,6 +37,11 @@ public final class PortableOcr extends OcrRasterPacking {
         float[][] detectDirect(FloatBuffer input, int width, int height) throws Exception;
     }
 
+    /** Optional arena owner for bounded ordinary detector requests. */
+    interface ReusableDetectorInference extends DirectDetectorInference {
+        DetectorInputArena.Lease borrowDetectorInput(int width, int height);
+    }
+
     private final Inference inference;
     // Full-page detector inputs can otherwise allocate tens of MiB twice.
     private static final int DIRECT_DETECTOR_MIN_PIXELS = 2_000_000;
@@ -101,10 +106,7 @@ public final class PortableOcr extends OcrRasterPacking {
         double scale = Math.min(1, 2048.0 / Math.max(width, height));
         int dw = Math.max(32, (int) Math.round(width * scale / 32) * 32);
         int dh = Math.max(32, (int) Math.round(height * scale / 32) * 32);
-        float[][] prediction = gray == null
-                ? inference.detect(normalize(argb, width, height, 0, 0, width, height, dw, dh, dw, true),
-                        dw, dh)
-                : detectGray(gray, width, height, dw, dh);
+        float[][] prediction = detectOrdinary(argb, gray, width, height, dw, dh);
         IntPredicate isInk = gray == null
                 ? index -> isColorInk(argb[index])
                 : gray.ink(width);
@@ -150,6 +152,26 @@ public final class PortableOcr extends OcrRasterPacking {
             if (!words.isEmpty()) lines.add(new OcrText.Line(decoded.text(), box, words));
         }
         return OcrDetectedRegions.groupLines(lines);
+    }
+
+    private float[][] detectOrdinary(int[] argb, GrayView gray, int width, int height,
+            int detectorWidth, int detectorHeight) throws Exception {
+        if (inference instanceof ReusableDetectorInference reusable) {
+            try (var lease = reusable.borrowDetectorInput(detectorWidth, detectorHeight)) {
+                if (lease != null) {
+                    if (gray == null)
+                        normalizeArgbDetectorInto(argb, width, height, detectorWidth, detectorHeight, lease);
+                    else normalizeGrayDetectorInto(gray, width, height, detectorWidth, detectorHeight, lease);
+                    var prediction = reusable.detectDirect(lease.input(), detectorWidth, detectorHeight);
+                    lease.trace(gray != null, detectorWidth, detectorHeight);
+                    return prediction;
+                }
+            }
+        }
+        return gray == null
+                ? inference.detect(normalize(argb, width, height, 0, 0, width, height,
+                        detectorWidth, detectorHeight, detectorWidth, true), detectorWidth, detectorHeight)
+                : detectGray(gray, width, height, detectorWidth, detectorHeight);
     }
 
     private float[][] detectGray(

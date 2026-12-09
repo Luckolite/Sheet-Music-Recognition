@@ -15,8 +15,9 @@ final class FilledSparseBeamHead {
         int reach = (int) Math.ceil(gap);
         if (x - reach < 0 || x + reach >= w || y - reach < 0 || y + reach >= h) return false;
         int total = 0, dark = 0;
-        for (int dy = -reach; dy <= reach; dy++)
-            for (int dx = -reach; dx <= reach; dx++) {
+        int support = coreReach(gap, reach);
+        for (int dy = -support; dy <= support; dy++)
+            for (int dx = -support; dx <= support; dx++) {
                 if (dx * dx / (rx * rx) + (dy + .4f * dx) * (dy + .4f * dx) / (ry * ry) > .45f)
                     continue;
                 int ink = gray[Math.round(y + dy) * w + Math.round(x + dx)] & 255;
@@ -68,8 +69,9 @@ final class FilledSparseBeamHead {
         if (x - reach < 0 || x + reach >= w || y - reach < 0 || y + reach >= h) return false;
         int[] total = new int[4], filled = new int[4];
         int samples = 0;
-        for (int dy = -reach; dy <= reach; dy++)
-            for (int dx = -reach; dx <= reach; dx++) {
+        int support = coreReach(gap, reach);
+        for (int dy = -support; dy <= support; dy++)
+            for (int dx = -support; dx <= support; dx++) {
                 float tilted = dy + .4f * dx;
                 if (dx * dx / (rx * rx) + tilted * tilted / (ry * ry) > .45f) continue;
                 int sector = (tilted >= 0 ? 2 : 0) + (dx >= 0 ? 1 : 0);
@@ -81,6 +83,13 @@ final class FilledSparseBeamHead {
         int complete = 0;
         for (int q = 0; q < 4; q++) if (total[q] > 0 && filled[q] == total[q]) complete++;
         return samples >= Math.ceil(gap * gap * .18f) && complete >= 3;
+    }
+
+    // Inside the ellipse, |dx| <= sqrt(.45) * .69 * gap and
+    // |dy| <= sqrt(.45) * (.4 + .4 * .69) * gap. Half a gap
+    // conservatively encloses both rounded pixel-coordinate bounds.
+    private static int coreReach(float gap, int reach) {
+        return gap <= 1024 ? (int) Math.ceil(gap * .5f) : reach;
     }
 
     static boolean rootedEnds(

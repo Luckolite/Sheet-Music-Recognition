@@ -71,10 +71,11 @@ class OnnxOcrLifecycleTest(unittest.TestCase):
             source.write_bytes(instrumented)
             source_calls = source.with_name(calls.name)
             source_calls.write_bytes(instrumented_calls)
+            packing = ROOT / 'java/src/main/java/io/github/luckolite/interpreter/OcrRasterPacking.java'
             classes = work / 'classes'
             classes.mkdir()
             arguments = ['--release', '17', '-encoding', 'UTF-8', '-d', str(classes),
-                         str(source), str(source_calls), *map(str, fixtures)]
+                         str(source), str(source_calls), str(packing), *map(str, fixtures)]
             argument_file = work / 'javac arguments.txt'
             argument_file.write_text('\n'.join(json.dumps(arg.replace('\\', '/')) for arg in arguments) + '\n', encoding='utf-8')
             compiled = subprocess.run([build_java.jdk_tool('javac'), '-J-XX:ActiveProcessorCount=1',

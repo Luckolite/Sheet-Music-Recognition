@@ -6,6 +6,9 @@ import java.nio.FloatBuffer;
 import java.util.List;
 
 public final class PortableOcr {
+    static final boolean CACHES_PACKING_GEOMETRY = true;
+    static final boolean SKIPS_OPAQUE_ALPHA_BLEND = true;
+
     /** Opt-in for a fixed, deterministic pair of number OCR sessions while it remains open. */
     interface RepeatableNumberInference extends Inference {
         boolean canReuseSystemNumberText();
@@ -21,5 +24,9 @@ public final class PortableOcr {
 
     interface DirectDetectorInference extends Inference {
         float[][] detectDirect(FloatBuffer input, int width, int height) throws Exception;
+    }
+
+    interface ReusableDetectorInference extends DirectDetectorInference {
+        OcrRasterPacking.DetectorInputArena.Lease borrowDetectorInput(int width, int height);
     }
 }
