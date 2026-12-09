@@ -2117,6 +2117,8 @@ final class OmrScoreInterpreter {
         var printedValueRoutes = new java.util.IdentityHashMap<Component, PrintedValueDecision>();
         var printedValueAdmissions = new java.util.IdentityHashMap<Component, List<String>>();
         var openingLedgerOctave = new IdentityHashMap<Component, Component>();
+        var openingLowerLedgerNaturals = java.util.Collections.newSetFromMap(
+                new IdentityHashMap<Component, Boolean>());
         List<DetectedNote> detected = new ArrayList<>();
 
         var bassLedgerRows = new IdentityHashMap<Component, NoteArticulationDetector.LedgerRows>();
@@ -2197,6 +2199,9 @@ final class OmrScoreInterpreter {
                 openingLedgerOctave.put(head, openingOctavePartner);
             }
             boolean paleBassFlag = paleBassFlagStep != 0;
+            boolean lowerOpeningQuarter = !paleBassFlag && lowerCrossedDyad == null
+                    && openingCenteredLowerLedgerQuarter(
+                            labels, gray, annotationGray, width, height, head, staff, measures, heads);
             if (recoveredFadedHeads.contains(head) && !recoveredCreaseGraces.containsKey(head)
                     && onCompactGraceRail(head, compactGraceRails)) continue;
             if (isHeavyRestCount(gray, width, height, head, staff)) continue;
@@ -2415,6 +2420,7 @@ final class OmrScoreInterpreter {
                     && pairedStretchedUpperLedgerSpace(gray, annotationGray, width, height, head,
                             physicalStaff.pitchBottom, physicalStaff.pitchGap);
             if (crossedFlaggedStem == 0 && lowerCrossedDyad == null
+                    && !lowerOpeningQuarter
                     && !stretchedUpperLedgerSpace
                     && !pairedLowerLedgerSpace
                     && !paleBassFlag
@@ -3261,6 +3267,18 @@ final class OmrScoreInterpreter {
                                              width, height, glyph, head, accidentalGap))) {
                     writtenChoice = writtenChoice.withAccidental(ScoreNoteEvent.ACCIDENTAL_NATURAL);
                 }
+                if (staff.count == 2 && staff.index == 0 && beamCount == 0
+                        && unbeamedDuration == ScoreNoteEvent.DURATION_QUARTER
+                        && writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_SHARP
+                        && writtenChoice.glyph() instanceof Component glyph) {
+                    var natural = detachedFootNaturalInTrebleThird(labels, gray, annotationGray, width, height,
+                            glyph, head, heads, localAccidentals, accidentalGap);
+                    if (natural != null) {
+                        sourceProvedNaturals.put(head, natural);
+                        writtenChoice = new WrittenAccidentalChoice(
+                                ScoreNoteEvent.ACCIDENTAL_NATURAL, natural, head, 1, 1, false);
+                    }
+                }
                 if (staff.count == 1 && !accidentalGraces.contains(head)
                         && writtenChoice.glyph() instanceof Component glyph) {
                     boolean fragmentIsNatural = (writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_SHARP
@@ -3969,6 +3987,21 @@ final class OmrScoreInterpreter {
                 unbeamedDuration = ScoreNoteEvent.DURATION_QUARTER;
                 admissions.add("INVERTED_FERMATA_CROSSES_BARE_QUARTER_SHAFT");
             }
+            if (!unpitched && lowerOpeningQuarter) {
+                step = -4;
+                beamCount = 0;
+                augmentationDots = 0;
+                unbeamedDuration = ScoreNoteEvent.DURATION_QUARTER;
+                if (StackedNaturalColumn.naturalBesideCrossedOctave(labels, annotationGray, gray, width, height,
+                        head.centerX, head.centerY, staff.pitchGap)) {
+                    writtenAccidental = ScoreNoteEvent.ACCIDENTAL_NATURAL;
+                    openingLowerLedgerNaturals.add(head);
+                    var choice = writtenAccidentalChoices.get(head);
+                    if (choice != null && choice.glyph() != null)
+                        writtenAccidentalChoices.put(head, choice.withAccidental(writtenAccidental));
+                }
+                admissions.add("OWNED_LOWER_LEDGER_OCTAVE_QUARTER");
+            }
             ScoreNoteEvent event =
                     new ScoreNoteEvent(
                                     measureIndex,
@@ -3989,6 +4022,7 @@ final class OmrScoreInterpreter {
                             .withStemDirection(unpitched ? crossStem[2]
                                     : terminalFermataQuarter ? -1
                                     : crossedFlaggedStem != 0 ? crossedFlaggedStem
+                                    : lowerOpeningQuarter ? 1
                                     : openingOctavePartner != null ? -1
                                     : paleBassFlagStep == -4 ? 1
                                     : interruptedTripleBass ? -1
@@ -4775,6 +4809,9 @@ final class OmrScoreInterpreter {
         if (!recoveredInlineFlats.isEmpty())
             rests = rests.stream().filter(rest -> !inlineSplitFlatOwnsEighthRest(
                     rest, measures, joined, recoveredInlineFlats, width, height)).toList();
+        if (!openingLowerLedgerNaturals.isEmpty())
+            rests = rests.stream().filter(rest -> !openingLowerLedgerNaturalOwnsRest(
+                    rest, joined, openingLowerLedgerNaturals, measures, width, height)).toList();
         List<ScoreNoteEvent> withRests = new ArrayList<>();
         for (DetectedNote note : joined) {
             ScoreNoteEvent event = note.event;
@@ -5587,6 +5624,8 @@ final class OmrScoreInterpreter {
                 voicedNotes, rests, measures, gray, annotationGray, width, height);
         voicedNotes = WrittenPlacementResolution.retainSupportedOpticalGrace(voicedNotes);
         rests = recoverParallelTerminalQuarterRests(rests, voicedNotes, measures, restStaffs,
+                labels, gray, annotationGray, width, height);
+        rests = SixteenthRestDetector.recoverOpposedClosingQuarter(rests, voicedNotes, measures, restStaffs,
                 labels, gray, annotationGray, width, height);
         rests = restoreRepeatedQuarterRestKinds(rests, measures, restStaffs,
                 labels, gray, annotationGray, width, height);
@@ -23564,7 +23603,7 @@ final class OmrScoreInterpreter {
         }
         if (members.size() != 4
                 || members.stream().filter(i -> events.get(i).unbeamedDurationBeats() == 1).count() < 2
-                || members.stream().anyMatch(i -> !ordinaryPaleChordHead(printed.get(i).head,
+                || members.stream().anyMatch(i -> !crossedOpeningChordMember(printed.get(i).head,
                         events.get(i), gray, raw, width, gap))) return;
         var lowest = members.stream().map(i -> printed.get(i).head)
                 .max(Comparator.comparingDouble(h -> h.centerY)).orElseThrow();
@@ -23582,6 +23621,14 @@ final class OmrScoreInterpreter {
                 events.set(i, events.get(i).withBeamDotsAndStem(0, 0, -1, ScoreNoteEvent.DURATION_QUARTER));
             return;
         }
+    }
+
+    private static boolean crossedOpeningChordMember(Component head, ScoreNoteEvent event,
+            byte[] gray, byte[] raw, int width, float gap) {
+        // A previously recognized plain quarter can anchor the shaft even if preparation clips its oval.
+        byte[] shape = event.beamCount() == 0 && event.unbeamedDurationBeats() == ScoreNoteEvent.DURATION_QUARTER
+                ? raw : gray;
+        return ordinaryPaleChordHead(head, event, shape, raw, width, gap);
     }
 
     /** A lower bass octave head can borrow a rail label even when the two heads share one quarter stem. */
@@ -23635,8 +23682,11 @@ final class OmrScoreInterpreter {
         if (gray == raw || !sameRaster(gray, raw)) return;
         for (int i = 0; i < events.size(); i++) {
             var lower = events.get(i);
+            boolean aliasedBeam = lower.staffStep() == -5 && lower.staffIndex() == 0 && lower.staffCount() == 2
+                    && lower.beamCount() > 0 && lower.beamCount() <= 2 && lower.stemDirection() == 1
+                    && regularDenseBeamHead(lower) && NoteOrnament.tremoloBeams(lower.articulations()) == 0;
             if (lower.staffStep() != -5 || lower.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
-                    || lower.positionInMeasure() < .68f || !plainUpperQuarterUpstem(lower)) continue;
+                    || lower.positionInMeasure() < .68f || !(plainUpperQuarterUpstem(lower) || aliasedBeam)) continue;
             Component low = printed.get(i).head;
             float gap = printed.get(i).staffGap;
             Component high = null;
@@ -23652,8 +23702,17 @@ final class OmrScoreInterpreter {
                 }
                 high = peer;
             }
-            if (high != null && hasSharedLedgerOctave(high, low, gray, raw, width, height, gap))
-                events.set(i, lower.withStaffStep(-6));
+            if (high == null || !hasSharedLedgerOctave(high, low, gray, raw, width, height, gap)) continue;
+            if (aliasedBeam) {
+                int blank = Math.max(2, Math.round(gap * .16f));
+                int[] ready = attachedRawStem(gray, width, height, high, gap, blank, 205);
+                int[] source = attachedRawStem(raw, width, height, high, gap, blank, 205);
+                if (!pairedUpstem(ready, source, high, gap, 4.05f)
+                        || !clearQuarterTip(gray, width, ready[0], ready[1], gap)
+                        || !clearQuarterTip(raw, width, source[0], source[1], gap)) continue;
+                lower = lower.withBeamAndStem(0, 1, ScoreNoteEvent.DURATION_QUARTER);
+            }
+            events.set(i, lower.withStaffStep(-6));
         }
     }
 
@@ -24511,10 +24570,14 @@ final class OmrScoreInterpreter {
     }
 
     private static boolean pairedUpstem(int[] stem, int[] source, Component head, float gap) {
+        return pairedUpstem(stem, source, head, gap, 3.25f);
+    }
+
+    private static boolean pairedUpstem(int[] stem, int[] source, Component head, float gap, float maxLength) {
         return stem != null && source != null && stem[2] == -1 && source[2] == -1
                 && Math.abs(stem[0] - source[0]) <= gap * .16f && Math.abs(stem[1] - source[1]) <= gap * .21f
                 && Math.abs(stem[0] - head.maxX) <= gap * .26f
-                && head.centerY - stem[1] >= gap * 2.15f && head.centerY - stem[1] <= gap * 3.25f;
+                && head.centerY - stem[1] >= gap * 2.15f && head.centerY - stem[1] <= gap * maxLength;
     }
 
     private static boolean hollowBelowBassRule(
@@ -37131,6 +37194,33 @@ final class OmrScoreInterpreter {
         return false;
     }
 
+    /** A right spine can fade after its second connector and resume by the lower chord head. */
+    private static Component detachedFootNaturalInTrebleThird(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component selected, Component head, List<Component> heads,
+            List<AccidentalCandidate> candidates, float gap) {
+        boolean lower = heads.stream().anyMatch(other -> other.centerY - head.centerY >= gap * .82f
+                && other.centerY - head.centerY <= gap * 1.17f
+                && Math.abs(other.centerX - head.centerX) <= gap * .20f);
+        if (!lower) return null;
+        Component natural = null;
+        for (var candidate : candidates) {
+            var glyph = candidate.component;
+            int span = glyph.maxX - glyph.minX + 1, depth = glyph.maxY - glyph.minY + 1;
+            float clearance = head.minX - glyph.maxX;
+            if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY
+                    || Math.abs(selected.minX - glyph.minX) > gap * .16f
+                    || span < gap * .52f || span > gap * .83f || depth < gap * 1.75f || depth > gap * 2.20f
+                    || clearance < gap * .20f || clearance > gap * .60f
+                    || Math.abs(glyph.centerY - head.centerY) > gap * .19f
+                    || !StackedNaturalColumn.naturalWithDetachedFoot(
+                            labels, raw, gray, width, height, glyph.minX, glyph.maxX, head.centerY, gap))
+                continue;
+            if (natural != null && !natural.equals(glyph)) return null;
+            natural = glyph;
+        }
+        return natural;
+    }
+
     /** A ledger wing can make an offset cancellation look like a sharp's overhanging bar. */
     private static Component naturalJoinedToUpperLedger(
             byte[] labels, byte[] gray, byte[] raw, int width, int height,
@@ -45209,6 +45299,81 @@ final class OmrScoreInterpreter {
         return true;
     }
 
+    /** Two short rules and the complete bare upstem admit the lower quarter of an opening bass octave. */
+    private static boolean openingCenteredLowerLedgerQuarter(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component low, Staff staff, List<MeasureRegion> measures, List<Component> heads) {
+        if (staff.index != 1 || staff.count != 2 || raw == gray || !sameRaster(gray, raw)
+                || low.centerY - staff.bottom < staff.gap * 1.5f
+                || low.centerY - staff.bottom > staff.gap * 2.3f) return false;
+        int measure = containingMeasureForStaff(measures, low.centerX / width, low.centerY / height, staff, height);
+        if (measure < 0) return false;
+        float[] local = localStaffPitch(labels, gray, width, height, staff, low);
+        float bottom = local[0], gap = local[1];
+        float inset = low.centerX - measures.get(measure).left() * width;
+        if (gap < 13 || gap > 26 || inset < gap * .65f || inset > gap * 2.6f
+                || Math.abs((low.centerY - bottom) / gap - 2f) > .27f
+                || !printedFilledOval(gray, width, low, gap) || !printedFilledOval(raw, width, low, gap)
+                || !pairedOpeningLedgerContrast(gray, raw, width, height, low, gap, bottom + gap, false)
+                || !pairedOpeningLedgerContrast(gray, raw, width, height, low, gap, low.centerY, true)) return false;
+
+        Component high = null;
+        for (var peer : heads) {
+            float rise = (low.centerY - peer.centerY) / gap;
+            if (rise < 3.24f || rise > 3.76f || Math.abs(low.centerX - peer.centerX) > gap * .18f) continue;
+            if (high != null) return false;
+            high = peer;
+        }
+        if (high == null || !printedFilledOval(gray, width, high, gap)
+                || !printedFilledOval(raw, width, high, gap)) return false;
+
+        int[] prepared = attachedRawStem(gray, width, height, high, gap);
+        int[] original = attachedRawStem(raw, width, height, high, gap);
+        if (prepared == null || original == null || prepared[2] != -1 || original[2] != -1
+                || Math.abs(prepared[0] - original[0]) > gap * .12f
+                || Math.abs(prepared[1] - original[1]) > gap * .18f) return false;
+        int shaft = Math.round((prepared[0] + original[0]) * .5f);
+        int tip = Math.round((prepared[1] + original[1]) * .5f);
+        float length = high.centerY - tip;
+        int flank = Math.round(gap * .27f), first = Math.round(high.centerY + gap * .53f);
+        int last = Math.round(low.centerY - gap * .59f);
+        return shaft - flank >= 0 && shaft + flank < width && first >= 0 && last < height
+                && Math.abs(shaft - low.maxX) <= gap * .21f
+                && length >= gap * 1.88f && length <= gap * 3.14f
+                && bassShaftContrast(gray, raw, width, shaft, first, last, flank, true, .67f, gap * .48f)
+                && unbranchedOpeningOctaveTip(gray, width, height, shaft, tip, bottom - 4 * gap, gap)
+                && unbranchedOpeningOctaveTip(raw, width, height, shaft, tip, bottom - 4 * gap, gap);
+    }
+
+    private static boolean unbranchedOpeningOctaveTip(byte[] ink, int width, int height,
+            int shaft, int tip, float staffTop, float gap) {
+        int near = Math.round(gap * .26f), far = Math.round(gap * .58f);
+        int top = tip - Math.round(gap * .14f);
+        int bottom = Math.min(tip + Math.round(gap * .30f), Math.round(staffTop - gap * .13f));
+        if (shaft - far < 0 || shaft + far >= width || top < 0 || bottom >= height || bottom - tip < 2) return false;
+        for (int y = top; y <= bottom; y++)
+            for (int i = near; i <= far; i++)
+                if ((ink[y * width + shaft - i] & 255) < 175
+                        || (ink[y * width + shaft + i] & 255) < 175) return false;
+        return true;
+    }
+
+    /** The already proved natural beside the lower octave head can masquerade as a quarter rest. */
+    private static boolean openingLowerLedgerNaturalOwnsRest(ScoreRestEvent rest, List<DetectedNote> notes,
+            java.util.Set<Component> naturalOwners, List<MeasureRegion> measures, int width, int height) {
+        if (rest.staffCount() != 2 || rest.staffIndex() != 1 || rest.kind() != ScoreRestEvent.Kind.LITERAL
+                || rest.durationBeats() != 1 || rest.measureIndex() >= measures.size()) return false;
+        var measure = measures.get(rest.measureIndex());
+        float x = (measure.left() + rest.positionInMeasure() * (measure.right() - measure.left())) * width;
+        float y = rest.pageY() * height;
+        for (var note : notes) {
+            if (note.event.measureIndex() != rest.measureIndex() || !naturalOwners.contains(note.head)) continue;
+            float gap = note.staffGap, dx = note.head.centerX - x;
+            if (dx >= gap * .78f && dx <= gap * 1.41f && Math.abs(note.head.centerY - y) <= gap * .35f)
+                return true;
+        }
+        return false;
+    }
+
     /** Recover a ledger-space octave whose shared downstem fades between the two heads. */
     private static Component openingLedgerOctavePartner(
             byte[] labels, byte[] gray, byte[] raw, int width, int height, Component low,
@@ -46973,7 +47138,7 @@ final class OmrScoreInterpreter {
         return changed;
     }
 
-    /** A displaced second can borrow two false rails from an accidental beside its bare downstem. */
+    /** A displaced second can borrow a beam label from ink beside its bare downstem. */
     private static java.util.Set<Component> restoreOpeningTrebleChordQuarters(List<DetectedNote> notes,
             List<ScoreNoteEvent> events, byte[] gray, byte[] raw, int width, int height) {
         if (!sameRaster(gray, raw) || gray == raw) return java.util.Set.of();
@@ -46994,13 +47159,14 @@ final class OmrScoreInterpreter {
             var d = notes.get(last).head;
             float gap = notes.get(last).staffGap;
             float displaced = a.centerX - b.centerX;
+            int upperBeams = events.get(first).beamCount();
             if (displaced < .74f * gap || displaced > 1.18f * gap
                     || Math.abs(a.centerX - d.centerX) > .22f * gap
                     || Math.abs(c.centerX - d.centerX) > .20f * gap
                     || (b.centerY - a.centerY) < .38f * gap || (b.centerY - a.centerY) > .72f * gap
                     || (c.centerY - b.centerY) < 1.35f * gap || (c.centerY - b.centerY) > 2.55f * gap
                     || (d.centerY - c.centerY) < .48f * gap || (d.centerY - c.centerY) > 1.30f * gap
-                    || events.get(first).beamCount() != 2 || events.get(second).beamCount() != 2
+                    || upperBeams < 1 || upperBeams > 2 || events.get(second).beamCount() != upperBeams
                     || events.get(lower).beamCount() != 0 || events.get(last).beamCount() != 0
                     || chord.stream().anyMatch(i -> !ordinaryPaleChordHead(
                             notes.get(i).head, events.get(i), gray, raw, width, gap))) continue;

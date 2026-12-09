@@ -25,6 +25,24 @@ public class CrossedOctaveNaturalInkTest {
         assertFalse(proves(complete, glyph(true, false)));
     }
 
+    @Test
+    public void aSharedOnePixelSpineCapShiftSurvivesRounding() {
+        byte[] prepared = shiftedCap();
+        assertTrue(proves(prepared, shiftedCap()));
+        byte[] missingCap = shiftedCap();
+        for (int y = 39; y <= 49; y++) missingCap[y * WIDTH + 52] = (byte) 244;
+        assertFalse(proves(prepared, missingCap));
+        assertFalse(proves(missingCap, prepared));
+    }
+
+    private static byte[] shiftedCap() {
+        byte[] pixels = glyph(true, true);
+        pixels[41 * WIDTH + 52] = 33;
+        pixels[45 * WIDTH + 52] = (byte) 244;
+        pixels[46 * WIDTH + 52] = (byte) 244;
+        return pixels;
+    }
+
     private static boolean proves(byte[] prepared, byte[] original) {
         byte[] labels = new byte[WIDTH * HEIGHT];
         for (int i = 0; i < labels.length; i++) if ((prepared[i] & 255) < 120) labels[i] = 3;

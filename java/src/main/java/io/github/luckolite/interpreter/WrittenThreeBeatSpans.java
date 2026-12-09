@@ -30,6 +30,7 @@ final class WrittenThreeBeatSpans {
                 recovered.set(bar);
         }
         applyCrossStaffTripletRows(score, spans, recovered);
+        applyCounterStaffTripletSpans(score, gray, source, width, height, spans, recovered);
         for (int bar : restClosedTriplets(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
         for (int bar : crossedOctaveTripletClocks(score).keySet())
@@ -37,6 +38,21 @@ final class WrittenThreeBeatSpans {
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
             spans[bar] = 3;
+    }
+
+    private static void applyCounterStaffTripletSpans(ScorePageInterpretation score, byte[] gray, byte[] source,
+            int width, int height, float[] spans, BitSet recovered) {
+        var regions = score.measures();
+        var closed = RepeatedBeamedTriplets.closedCounterStaffMeasures(score);
+        for (int bar = closed.nextSetBit(0); bar >= 0; bar = closed.nextSetBit(bar + 1)) {
+            if (spans[bar] != 4 || recovered.get(bar)) continue;
+            var region = regions.get(bar);
+            boolean startsRow = bar == 0 || !sameRow(regions.get(bar - 1), region);
+            boolean endsRow = bar + 1 == regions.size() || !sameRow(region, regions.get(bar + 1));
+            if ((startsRow || literalBoundary(regions, bar - 1, bar + 1, gray, source, width, height))
+                    && literalBoundary(regions, bar, endsRow ? bar + 1 : bar + 2, gray, source, width, height))
+                recovered.set(bar);
+        }
     }
 
     /** Three literal cross-staff triplets close on a shared pulse with their opposed lower voice. */
@@ -430,7 +446,11 @@ final class WrittenThreeBeatSpans {
     }
 
     private record RestLedEighthRun(List<List<ScoreNoteEvent>> columns,
-            ScoreNoteEvent firstHalf, ScoreNoteEvent secondHalf) {}
+            ScoreNoteEvent firstHalf, ScoreNoteEvent secondHalf, CoincidentBassCadence opposed) {}
+
+    /** The quarter and upper half are separate written voices even when their decoded positions coincide. */
+    private record CoincidentBassCadence(ScoreNoteEvent quarter, ScoreNoteEvent upperHalf,
+            ScoreNoteEvent lowerHalf, ScoreNoteEvent closing) {}
 
     /** Keep the two displaced hollow heads on the same beat underneath the second upper attack. */
     static java.util.Map<ScoreNoteEvent, Double> restLedEighthBassOnsets(ScorePageInterpretation score) {
@@ -445,13 +465,21 @@ final class WrittenThreeBeatSpans {
                 rows.computeIfAbsent(note.measureIndex(), k -> new ArrayList<>()).add(note);
         }
         var onsets = new java.util.IdentityHashMap<ScoreNoteEvent, Double>();
+        var printedUpper = RestLedEighthChords.opposedBassProof(score);
         for (var row : rows.entrySet()) {
-            var restLed = restLedEighthRun(row.getValue(), openingRests.get(row.getKey()));
+            var restLed = restLedEighthRun(row.getValue(), openingRests.get(row.getKey()), printedUpper);
             if (restLed == null) continue;
             onsets.put(restLed.firstHalf(), 1.0);
             onsets.put(restLed.secondHalf(), 1.0);
             var bass = lane(row.getValue(), 1);
             if (bass.size() != 6) continue;
+            if (restLed.opposed() != null) {
+                onsets.put(bass.get(0), 0.0);
+                onsets.put(bass.get(1), 0.0);
+                onsets.put(restLed.opposed().quarter(), 1.0);
+                onsets.put(restLed.opposed().closing(), 2.0);
+                continue;
+            }
             if (hasDisplacedBassQuarter(bass, restLed.columns())) {
                 onsets.put(bass.get(0), 0.0);
                 onsets.put(bass.get(1), 0.0);
@@ -474,7 +502,8 @@ final class WrittenThreeBeatSpans {
         return onsets;
     }
 
-    private static RestLedEighthRun restLedEighthRun(List<ScoreNoteEvent> row, List<ScoreRestEvent> rests) {
+    private static RestLedEighthRun restLedEighthRun(List<ScoreNoteEvent> row, List<ScoreRestEvent> rests,
+            java.util.Map<ScoreNoteEvent, Double> printedUpper) {
         if (rests.size() != 1) return null;
         var rest = rests.get(0);
         if (rest.staffIndex() != 0 || rest.staffCount() != 2 || rest.kind() != ScoreRestEvent.Kind.LITERAL
@@ -496,7 +525,8 @@ final class WrittenThreeBeatSpans {
             columns.add(List.of(first, second));
             previous = x;
         }
-        if (previous < .86f) return null;
+        var opposed = upper.stream().allMatch(printedUpper::containsKey) ? coincidentBassCadence(bass, columns) : null;
+        if (previous < (opposed == null ? .86f : .85f)) return null;
 
         var opening = bass.get(0);
         var octave = bass.get(1);
@@ -505,15 +535,36 @@ final class WrittenThreeBeatSpans {
                 || Math.abs(opening.positionInMeasure() - rest.positionInMeasure()) > .055f
                 || octave.positionInMeasure() - opening.positionInMeasure() > CHORD) return null;
         int firstSustain = hasDisplacedBassQuarter(bass, columns) ? 3 : 2;
-        var firstHalf = bass.get(firstSustain);
-        var secondHalf = bass.get(firstSustain + 1);
+        var firstHalf = opposed == null ? bass.get(firstSustain) : opposed.upperHalf();
+        var secondHalf = opposed == null ? bass.get(firstSustain + 1) : opposed.lowerHalf();
         float secondAttack = upper.get(2).positionInMeasure();
         if (literal(firstHalf) != 2 || literal(secondHalf) != 2
                 || firstHalf.positionInMeasure() < secondAttack - .075f
                 || secondHalf.positionInMeasure() > secondAttack + .075f
                 || Math.abs(firstHalf.staffStep() - secondHalf.staffStep()) > 2) return null;
 
-        return new RestLedEighthRun(columns, firstHalf, secondHalf);
+        return new RestLedEighthRun(columns, firstHalf, secondHalf, opposed);
+    }
+
+    private static CoincidentBassCadence coincidentBassCadence(List<ScoreNoteEvent> bass,
+            List<List<ScoreNoteEvent>> upper) {
+        if (bass.size() != 6) return null;
+        var first = bass.get(2);
+        var second = bass.get(3);
+        var quarter = literal(first) == 1 ? first : second;
+        var sameHalf = quarter == first ? second : first;
+        var lowerHalf = bass.get(4);
+        var closing = bass.get(5);
+        if (literal(quarter) != 1 || literal(sameHalf) != 2 || literal(lowerHalf) != 2 || literal(closing) != 1
+                || quarter.stemDirection() != 1 || sameHalf.stemDirection() != -1 || lowerHalf.stemDirection() != -1
+                || closing.stemDirection() < 0 || quarter.staffStep() != sameHalf.staffStep()
+                || sameHalf.staffStep() - lowerHalf.staffStep() != 2
+                || Math.abs(quarter.positionInMeasure() - sameHalf.positionInMeasure()) > .004f
+                || Math.abs(quarter.pageY() - sameHalf.pageY()) > .001f
+                || lowerHalf.positionInMeasure() - sameHalf.positionInMeasure() > .05f
+                || Math.abs(closing.positionInMeasure() - upper.get(3).get(0).positionInMeasure()) > CHORD)
+            return null;
+        return new CoincidentBassCadence(quarter, sameHalf, lowerHalf, closing);
     }
 
     /** The onset of a separate quarter precedes the displaced written half-chord heads on the page. */
@@ -535,14 +586,19 @@ final class WrittenThreeBeatSpans {
 
     /** An opening eighth rest and a single run can close the upper lane above a quarter and a half. */
     private static boolean provesRestLedEighthRun(List<ScoreNoteEvent> row, MeasureRegion region,
-            List<ScoreRestEvent> rests, ScorePageInterpretation score, byte[] gray, byte[] source, int width, int height) {
-        var run = restLedEighthRun(row, rests);
+            List<ScoreRestEvent> rests, ScorePageInterpretation score, byte[] gray, byte[] source, int width,
+            int height, boolean terminal, java.util.Map<ScoreNoteEvent, Double> printedUpper) {
+        var run = restLedEighthRun(row, rests, printedUpper);
         if (run == null || region.cadenceQuarterBeats() != 0) return false;
         var firstHalf = run.firstHalf();
         var secondHalf = run.secondHalf();
         var columns = run.columns();
         float gap = (region.bottom() - region.top()) * height / 18f;
         if (gap < 11 || gap > 27) return false;
+        if (run.opposed() != null)
+            return gray != source && provesCoincidentBassCadence(run.opposed(), region, gray, width, height, gap)
+                    && provesCoincidentBassCadence(run.opposed(), region, source, width, height, gap);
+        if (terminal) return false;
         if (hasDisplacedBassQuarter(lane(row, 1), columns)) {
             var upperHalf = firstHalf.staffStep() > secondHalf.staffStep() ? firstHalf : secondHalf;
             var lowerHalf = upperHalf == firstHalf ? secondHalf : firstHalf;
@@ -566,6 +622,76 @@ final class WrittenThreeBeatSpans {
                 return false;
         }
         return true;
+    }
+
+    /** Attach paired lower-lane evidence to the already proved upper rail. */
+    static ScorePageInterpretation captureCoincidentBass(ScorePageInterpretation score, byte[] gray, byte[] raw,
+            int width, int height) {
+        if (gray == raw) return score;
+        var upper = RestLedEighthChords.onsets(score);
+        if (upper.isEmpty()) return score;
+        var bars = score.measures();
+        var beams = score.beamSource();
+        var proved = new java.util.HashSet<String>();
+        for (var group : beams.resolve().groups()) {
+            var edge = group.source();
+            if (!RestLedEighthChords.restLedRail(edge) || RestLedEighthChords.hasOpposedBassProof(edge)
+                    || !group.columns().get(0).usable()) continue;
+            int bar = score.notes().get(group.columns().get(0).owners().get(0)).measureIndex();
+            if (bar < 1 || bar >= bars.size() || !sameRow(bars.get(bar - 1), bars.get(bar))) continue;
+            var region = bars.get(bar);
+            int end = bar + 1;
+            if (end < bars.size() && sameRow(region, bars.get(end))) end++;
+            var run = restLedEighthRun(score.notes().stream().filter(n -> n.measureIndex() == bar).toList(),
+                    score.rests().stream().filter(rest -> rest.measureIndex() == bar).toList(), upper);
+            float gap = (region.bottom() - region.top()) * height / 18f;
+            if (run == null || run.opposed() == null || gap < 11 || gap > 27 || region.cadenceQuarterBeats() != 0
+                    || !literalBoundary(bars, bar - 1, end, gray, raw, width, height)
+                    || !literalBoundary(bars, bar, end, gray, raw, width, height)
+                    || !provesCoincidentBassCadence(run.opposed(), region, gray, width, height, gap)
+                    || !provesCoincidentBassCadence(run.opposed(), region, raw, width, height, gap)) continue;
+            proved.add(edge.id());
+        }
+        if (proved.isEmpty()) return score;
+        var groups = beams.groups().stream()
+                .map(group -> proved.contains(group.id()) ? RestLedEighthChords.withOpposedBassProof(group) : group)
+                .toList();
+        return score.withBeamSource(new ScoreBeamSource(groups, beams.detachedColumns(), beams.noteOrigins()));
+    }
+
+    /** Prove the displaced hollow pocket, its shared downstem and the two filled attacks. */
+    private static boolean provesCoincidentBassCadence(CoincidentBassCadence cadence, MeasureRegion region,
+            byte[] ink, int width, int height, float gap) {
+        float quarterX = bassX(cadence.quarter(), region, width);
+        float quarterY = cadence.quarter().pageY() * height;
+        float lowerX = bassX(cadence.lowerHalf(), region, width);
+        float lowerY = cadence.lowerHalf().pageY() * height;
+        float closeX = bassX(cadence.closing(), region, width);
+        float closeY = cadence.closing().pageY() * height;
+        if (quarterX < 2 * gap || lowerX + 2 * gap >= width || closeX + 2 * gap >= width
+                || Math.min(quarterY, closeY) < 3 * gap || lowerY + 3.5f * gap >= height
+                || lowerX - quarterX < gap * .28f || lowerX - quarterX > gap * .9f
+                || !FilledSparseBeamHead.completeInterior(ink, width, height, quarterX - .48f * gap, quarterY, gap)
+                || !FilledSparseBeamHead.completeInterior(ink, width, height, closeX, closeY, gap)
+                || !PrintedCadenceDurations.hollowPocket(ink, width, height, lowerX, quarterY, gap)
+                || !PrintedCadenceDurations.hollowPocket(ink, width, height, lowerX, lowerY, gap)
+                || !cadenceUpShaft(ink, width, quarterX, quarterY, gap)
+                || !cadenceUpShaft(ink, width, closeX + .4f * gap, closeY, gap)) return false;
+        var down = PairedTremoloInk.stem(ink, width, height, lowerX, lowerY, gap, -1, 195);
+        return down != null && Math.abs(down.x() - quarterX) <= gap * .18f
+                && down.endY() - lowerY >= 2.5f * gap && down.endY() - lowerY <= 3.35f * gap;
+    }
+
+    private static float bassX(ScoreNoteEvent n, MeasureRegion region, int width) {
+        return (region.left() + (region.right() - region.left()) * n.positionInMeasure()) * width;
+    }
+
+    private static boolean cadenceUpShaft(byte[] ink, int width, float x, float y, float gap) {
+        int center = Math.round(x), radius = Math.round(gap * .15f);
+        for (int at = center - radius; at <= center + radius; at++)
+            if (ShadedLedgerRule.shaftBetween(ink, width, at, y - 2.54f * gap, y - .65f * gap, gap, .48f))
+                return true;
+        return false;
     }
 
     private static boolean upperEighth(ScoreNoteEvent note, float leading) {
@@ -600,6 +726,7 @@ final class WrittenThreeBeatSpans {
                 rests[rest.measureIndex()][rest.staffIndex()] = true;
 
         var regions = score.measures();
+        var printedUpper = RestLedEighthChords.opposedBassProof(score);
         for (int start = 0; start < spans.length; ) {
             int end = start + 1;
             while (end < spans.length && sameRow(regions.get(end - 1), regions.get(end))) end++;
@@ -614,11 +741,12 @@ final class WrittenThreeBeatSpans {
                             start, end, gray, source, width, height))
                 Arrays.fill(spans, start, end, 3);
             else if (end - start >= 3) {
-                for (int bar = start + 1; bar + 1 < end; bar++) {
+                for (int bar = start + 1; bar < end; bar++) {
                     if (spans[bar] != 4 || !rests[bar][0] || rests[bar][1] || recovered.get(bar)) continue;
                     int index = bar;
                     var literalRests = score.rests().stream().filter(r -> r.measureIndex() == index).toList();
-                    if (provesRestLedEighthRun(bars.get(bar), regions.get(bar), literalRests, score, gray, source, width, height)
+                    if (provesRestLedEighthRun(bars.get(bar), regions.get(bar), literalRests, score, gray, source,
+                            width, height, bar + 1 == end, printedUpper)
                             && literalBoundary(regions, bar - 1, end, gray, source, width, height)
                             && literalBoundary(regions, bar, end, gray, source, width, height)) recovered.set(bar);
                 }

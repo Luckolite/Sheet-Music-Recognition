@@ -13,6 +13,7 @@ import java.util.Map;
 /** Keeps a literal eighth rest and a closed lane of five single-beamed chords on their own clock. */
 final class RestLedEighthChords {
     static final double SPAN = 3;
+    private static final String OPPOSED_BASS = ":paired-opposed-bass";
     private static final String PREFIX = "rest-led-eighth-chords:";
     private static final List<Integer> RAIL = List.of(1, 1, 1, 1);
 
@@ -55,7 +56,8 @@ final class RestLedEighthChords {
             source = supplemented;
         }
         var edited = source == score.beamSource() ? score : score.withBeamSource(source);
-        if (recovered.isEmpty() && rewritten.isEmpty()) return edited;
+        if (recovered.isEmpty() && rewritten.isEmpty())
+            return WrittenThreeBeatSpans.captureCoincidentBass(edited, gray, raw, width, height);
         var notes = new ArrayList<ScoreNoteEvent>();
         var owners = new ArrayList<Integer>();
         for (int i = 0; i < score.notes().size(); i++) {
@@ -67,7 +69,7 @@ final class RestLedEighthChords {
                 owners.add(-1);
             }
         }
-        return edited.withNotes(notes, owners);
+        return WrittenThreeBeatSpans.captureCoincidentBass(edited.withNotes(notes, owners), gray, raw, width, height);
     }
 
     /** The shared shaft and the exposed lower rim can prove a half note crossed by a staff rule. */
@@ -239,11 +241,34 @@ final class RestLedEighthChords {
         return true;
     }
 
+    static boolean restLedRail(ScoreBeamSource.Group group) {
+        return group.id().startsWith(PREFIX);
+    }
+
+    static boolean hasOpposedBassProof(ScoreBeamSource.Group group) {
+        return restLedRail(group) && group.id().endsWith(OPPOSED_BASS);
+    }
+
+    static ScoreBeamSource.Group withOpposedBassProof(ScoreBeamSource.Group group) {
+        return new ScoreBeamSource.Group(group.id() + OPPOSED_BASS,
+                group.columns(), group.bridges(), group.hooks(), group.tupletMark());
+    }
+
     static Map<ScoreNoteEvent, Double> onsets(ScorePageInterpretation score) {
-        if (score.beamSource().groups().stream().noneMatch(g -> g.id().startsWith(PREFIX))) return Map.of();
+        return onsets(score, false);
+    }
+
+    static Map<ScoreNoteEvent, Double> opposedBassProof(ScorePageInterpretation score) {
+        return onsets(score, true);
+    }
+
+    private static Map<ScoreNoteEvent, Double> onsets(ScorePageInterpretation score, boolean opposedBassOnly) {
+        if (score.beamSource().groups().stream()
+                .noneMatch(g -> opposedBassOnly ? hasOpposedBassProof(g) : restLedRail(g))) return Map.of();
         var printed = new HashSet<List<List<Integer>>>();
         for (var group : score.beamSource().resolve().groups()) {
-            if (!group.source().id().startsWith(PREFIX) || !group.source().bridges().equals(RAIL)
+            if ((opposedBassOnly ? !hasOpposedBassProof(group.source()) : !restLedRail(group.source()))
+                    || !group.source().bridges().equals(RAIL)
                     || group.source().tupletMark() != null || !group.source().hooks().isEmpty()
                     || group.columns().stream().anyMatch(c -> !c.usable() || c.owners().size() != 2)) continue;
             printed.add(group.columns().stream().map(c -> c.owners().stream().sorted().toList()).toList());

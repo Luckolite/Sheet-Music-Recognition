@@ -1373,6 +1373,14 @@ final class RepeatedBeamedTriplets {
                 .withClockContextSource(score.clockContextSource());
     }
 
+    /** Two triplets and a quarter fill three beats over the two lower quarters and rest. */
+    static BitSet closedCounterStaffMeasures(ScorePageInterpretation score) {
+        var closed = new BitSet();
+        for (var bar : counterStaffBars(score, true))
+            closed.set(score.notes().get(bar.upper().get(0).get(0)).measureIndex());
+        return closed;
+    }
+
     static java.util.Map<ScoreNoteEvent, Double> counterStaffOnsets(ScorePageInterpretation score) {
         var bars = counterStaffBars(score, true);
         if (bars.isEmpty()) return java.util.Map.of();

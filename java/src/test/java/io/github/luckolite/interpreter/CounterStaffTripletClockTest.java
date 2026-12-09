@@ -55,6 +55,25 @@ public class CounterStaffTripletClockTest {
         assertWrittenClock(score(true, false, false));
     }
 
+    @Test
+    public void closedTripletVoicesNeedThePrintedBoundaryInBothPlanes() {
+        var score = RepeatedBeamedTriplets.restoreCounterStaffRatios(score(true, false, false));
+        int width = 200, height = 240;
+        var paper = new byte[width * height];
+        java.util.Arrays.fill(paper, (byte) 255);
+        var ruled = paper.clone();
+        for (int y = 34; y <= 192; y++) ruled[y * width + 180] = 0;
+        float[] spans = {4};
+        WrittenThreeBeatSpans.apply(score, ruled, ruled.clone(), width, height, spans);
+        assertEquals(3, spans[0], 0);
+        spans[0] = 4;
+        WrittenThreeBeatSpans.apply(score, ruled, paper, width, height, spans);
+        assertEquals(4, spans[0], 0);
+        var explicit = score.withMeterChanges(List.of(new ScoreMeterChange(0, 4, 4)));
+        WrittenThreeBeatSpans.apply(explicit, ruled, ruled.clone(), width, height, spans);
+        assertEquals(4, spans[0], 0);
+    }
+
     @Test public void alignedQuarterClockCanCorroborateTwoSurvivingBeamFragments() {
         assertWrittenClock(score(true, true, false));
     }

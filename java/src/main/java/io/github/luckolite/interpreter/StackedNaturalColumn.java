@@ -30,7 +30,7 @@ final class StackedNaturalColumn {
 
     static boolean naturalBesideSixth(byte[] labels, byte[] raw, byte[] prepared,
             int width, int height, float x, float y, float gap) {
-        return naturalBesideHead(labels, raw, prepared, width, height, x, y, gap, .81f);
+        return naturalBesideHead(labels, raw, prepared, width, height, x, y, gap, .81f, 0);
     }
 
     /** Crossed octave ownership can anchor a natural whose thin spines partially drop out. */
@@ -39,11 +39,11 @@ final class StackedNaturalColumn {
         return labels != null && raw != null && prepared != null && raw != prepared
                 && raw.length == (long) width * height && prepared.length == raw.length
                 && labels.length == raw.length
-                && naturalBesideHead(labels, raw, prepared, width, height, x, y, gap, .52f);
+                && naturalBesideHead(labels, raw, prepared, width, height, x, y, gap, .52f, 1);
     }
 
     private static boolean naturalBesideHead(byte[] labels, byte[] raw, byte[] prepared,
-            int width, int height, float x, float y, float gap, float spineSupport) {
+            int width, int height, float x, float y, float gap, float spineSupport, int capJitter) {
         int first = Math.round(x - gap * 1.63f), last = Math.round(x - gap * 1.10f);
         int minDistance = Math.round(gap * .39f), maxDistance = Math.round(gap * .68f);
         if (!(gap >= 12 && gap <= 26) || first < 1 || last + maxDistance + 1 >= width
@@ -52,8 +52,7 @@ final class StackedNaturalColumn {
             for (int distance = minDistance; distance <= maxDistance; distance++) {
                 int right = left + distance;
                 if (x - right < gap * .58f || x - right > gap * .95f) continue;
-                if (hasNaturalEndcaps(raw, width, left, right, y, y, gap, .89f, spineSupport)
-                        && hasNaturalEndcaps(prepared, width, left, right, y, y, gap, .89f, spineSupport)
+                if (pairedNaturalCaps(raw, prepared, width, left, right, y, gap, spineSupport, capJitter)
                         && hasNaturalConnectors(labels, raw, prepared, width, left, right, y, gap, true))
                     return true;
             }
@@ -61,14 +60,57 @@ final class StackedNaturalColumn {
         return false;
     }
 
+    /** A faint right foot may be segmented separately below a natural's two connectors. */
+    static boolean naturalWithDetachedFoot(byte[] labels, byte[] raw, byte[] prepared,
+            int width, int height, int leftEdge, int rightEdge, float y, float gap) {
+        if (labels == null || raw == null || prepared == null || raw == prepared
+                || raw.length != (long) width * height || prepared.length != raw.length
+                || labels.length != raw.length || gap < 14 || gap > 25 || leftEdge < 2
+                || rightEdge + 1 >= width || y - gap * 1.25f < 0 || y + gap * 1.53f >= height) return false;
+        for (int left = leftEdge; left <= leftEdge + 2; left++) {
+            for (int right = rightEdge - 2; right <= rightEdge; right++) {
+                float span = right - left;
+                if (span < gap * .41f || span > gap * .68f
+                        || !detachedNaturalCaps(raw, width, left, right, y, gap)
+                        || !detachedNaturalCaps(prepared, width, left, right, y, gap)) continue;
+                if (hasNaturalConnectors(labels, raw, prepared, width, left, right, y, gap, true)) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean detachedNaturalCaps(byte[] ink, int width, int left, int right, float y, float gap) {
+        int top = Math.round(y - gap * 1.19f), bottom = Math.round(y + gap * 1.13f);
+        int length = Math.max(4, Math.round(gap * .28f));
+        int upperLeft = 0, lowerRight = 0;
+        for (int k = 0; k < length; k++) {
+            if (shaftTone(ink, width, left, top + k) < 168 && shaftTone(ink, width, right, top + k) >= 186)
+                upperLeft++;
+            if (shaftTone(ink, width, right, bottom + k) < 182 && shaftTone(ink, width, left, bottom + k) >= 190)
+                lowerRight++;
+        }
+        return upperLeft >= length * .75f && lowerRight >= length * .75f;
+    }
+
+    private static boolean pairedNaturalCaps(byte[] raw, byte[] prepared, int width, int left, int right,
+            float headY, float gap, float spineSupport, int capJitter) {
+        // Apply any cap registration shift to both planes. The spine and connector bands stay anchored.
+        for (int shift = -capJitter; shift <= capJitter; shift++) {
+            if (hasNaturalEndcaps(raw, width, left, right, headY, headY, gap, .89f, spineSupport, shift)
+                    && hasNaturalEndcaps(prepared, width, left, right, headY, headY, gap, .89f, spineSupport, shift)) return true;
+        }
+        return false;
+    }
+
     private static boolean hasStackedEndcaps(byte[] ink, int width, int left, int right,
             float upperY, float lowerY, float gap) {
-        return hasNaturalEndcaps(ink, width, left, right, upperY, lowerY, gap, 1.04f, .81f);
+        return hasNaturalEndcaps(ink, width, left, right, upperY, lowerY, gap, 1.04f, .81f, 0);
     }
 
     private static boolean hasNaturalEndcaps(byte[] ink, int width, int left, int right,
-            float upperY, float lowerY, float gap, float lowerCap, float spineSupport) {
-        int top = Math.round(upperY - gap * 1.17f), bottom = Math.round(lowerY + gap * lowerCap);
+            float upperY, float lowerY, float gap, float lowerCap, float spineSupport, int capShift) {
+        int top = Math.round(upperY - gap * 1.17f) + capShift;
+        int bottom = Math.round(lowerY + gap * lowerCap) + capShift;
         int band = Math.max(4, Math.round(gap * .24f));
         int exposedLeft = 0, exposedRight = 0, spineLeft = 0, spineRight = 0;
         for (int y = top; y < top + band; y++)

@@ -974,6 +974,167 @@ final class SixteenthRestDetector {
         return added == null ? existing : List.copyOf(added);
     }
 
+    /** A closed cross-staff triplet can obscure a quarter rest opposite the last upper octave. */
+    static List<ScoreRestEvent> recoverOpposedClosingQuarter(List<ScoreRestEvent> existing,
+            List<ScoreNoteEvent> notes, List<MeasureRegion> bars, List<Staff> staffs,
+            byte[] labels, byte[] prepared, byte[] original, int width, int height) {
+        if (prepared == null || original == null || prepared == original || labels == null
+                || prepared.length != (long) width * height || original.length != prepared.length
+                || labels.length != prepared.length) return existing;
+        var crossed = new java.util.HashMap<Integer, List<ScoreNoteEvent>>();
+        for (var note : notes)
+            if (note.staffCount() == 2 && note.crossStaffBeam() && note.beamCount() == 1
+                    && note.tupletDivisor() == 3 && note.tupletNormalNotes() == 2)
+                crossed.computeIfAbsent(note.measureIndex(), ignored -> new ArrayList<>(6)).add(note);
+        List<ScoreRestEvent> restored = null;
+        for (var entry : crossed.entrySet()) {
+            int m = entry.getKey();
+            if (m < 1 || m >= bars.size() || !crossedOctaveColumns(entry.getValue())) continue;
+            var bar = bars.get(m);
+            var preceding = bars.get(m - 1);
+            if (!WrittenThreeBeatSpans.sameRow(preceding, bar)) continue;
+            float span = (bar.right() - bar.left()) * width;
+            for (var staff : staffs) {
+                float gap = staff.gap();
+                if (staff.index() != 1 || staff.count() != 2 || gap < 12 || gap > 25
+                        || span < gap * 10 || span > gap * 24
+                        || (staff.top() + staff.bottom()) * .5f / height < bar.top()
+                        || (staff.top() + staff.bottom()) * .5f / height > bar.bottom()) continue;
+                float tolerance = gap * .65f / span;
+                float x = terminalUpperOctave(notes, m, entry.getValue().get(5).positionInMeasure(), tolerance);
+                if (!Float.isFinite(x)) continue;
+                boolean occupied = false;
+                ScoreRestEvent exemplar = null;
+                for (var rest : existing) {
+                    if (rest.staffIndex() != 1 || rest.staffCount() != 2) continue;
+                    if (rest.measureIndex() == m && Math.abs(rest.positionInMeasure() - x) <= tolerance)
+                        occupied = true;
+                    if (rest.measureIndex() != m - 1 || rest.kind() != ScoreRestEvent.Kind.LITERAL
+                            || rest.durationBeats() != 1 || rest.positionInMeasure() < .68f
+                            || rest.positionInMeasure() > .88f) continue;
+                    if (exemplar != null) {
+                        occupied = true;
+                        break;
+                    }
+                    exemplar = rest;
+                }
+                if (occupied || exemplar == null) continue;
+                float sourceX = (preceding.left() + exemplar.positionInMeasure()
+                        * (preceding.right() - preceding.left())) * width;
+                float target = bar.left() * width + x * span;
+                var matched = opposedQuarterInk(labels, prepared, original, width, height,
+                        sourceX, exemplar.pageY() * height, target, staff);
+                if (matched == null) continue;
+                if (restored == null) restored = new ArrayList<>(existing);
+                restored.add(new ScoreRestEvent(m, (matched[0] - bar.left() * width) / span,
+                        matched[1] / height, matched[2] / height, 1, 2, 1));
+                break;
+            }
+        }
+        if (restored == null) return existing;
+        restored.sort(java.util.Comparator.comparingInt(ScoreRestEvent::measureIndex)
+                .thenComparingDouble(ScoreRestEvent::positionInMeasure).thenComparingInt(ScoreRestEvent::staffIndex));
+        return List.copyOf(restored);
+    }
+
+    private static boolean crossedOctaveColumns(List<ScoreNoteEvent> group) {
+        if (group.size() != 6) return false;
+        group.sort(java.util.Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+        for (int i = 0; i < 6; i += 2) {
+            var a = group.get(i);
+            var b = group.get(i + 1);
+            int staff = i == 2 ? 0 : 1;
+            int stem = i == 2 ? -1 : 1;
+            if (a.staffIndex() != staff || b.staffIndex() != staff || a.stemDirection() != stem
+                    || b.stemDirection() != stem || Math.abs(a.staffStep() - b.staffStep()) != 7
+                    || b.positionInMeasure() - a.positionInMeasure() > .018f
+                    || i > 0 && a.positionInMeasure() - group.get(i - 1).positionInMeasure() < .08f)
+                return false;
+        }
+        return true;
+    }
+
+    /** The last two written notes form a bare octave on the upper staff. */
+    private static float terminalUpperOctave(List<ScoreNoteEvent> notes, int measure, float previous,
+            float tolerance) {
+        ScoreNoteEvent first = null;
+        ScoreNoteEvent second = null;
+        for (var note : notes) {
+            if (note.measureIndex() != measure || note.positionInMeasure() < previous + .055f) continue;
+            if (note.staffIndex() != 0 || note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || note.beamCount() != 0 || note.unbeamedDurationBeats() != 1 || note.augmentationDots() != 0
+                    || note.crossStaffBeam() || note.tupletDivisor() != 1 || note.tiedFromPrevious()
+                    || (note.articulations() & NoteOrnament.GRACE) != 0 || second != null) return Float.NaN;
+            if (first == null) first = note;
+            else second = note;
+        }
+        if (second == null || Math.abs(first.staffStep() - second.staffStep()) != 7
+                || Math.abs(first.positionInMeasure() - second.positionInMeasure()) > tolerance) return Float.NaN;
+        float x = (first.positionInMeasure() + second.positionInMeasure()) * .5f;
+        return x >= .72f && x <= .86f ? x : Float.NaN;
+    }
+
+    /** Compare phase-aligned source ink, omitting the printed staff lines in each plane. */
+    private static float[] opposedQuarterInk(byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            float sourceX, float sourceY, float targetX, Staff staff) {
+        var source = PrintedRestFrameEvidence.restFrame(staff, sourceX);
+        var target = PrintedRestFrameEvidence.restFrame(staff, targetX);
+        float gap = target[1];
+        if (Math.abs(source[1] - gap) > gap * .10f) return null;
+        var pa = PrintedDirectionStaff.printedRules(gray, width, height, sourceX, source[0], source[1]);
+        var pb = PrintedDirectionStaff.printedRules(gray, width, height, targetX, target[0], gap);
+        var ra = PrintedDirectionStaff.printedRules(raw, width, height, sourceX, source[0], source[1]);
+        var rb = PrintedDirectionStaff.printedRules(raw, width, height, targetX, target[0], gap);
+        if (pa == null || pb == null || ra == null || rb == null
+                || Math.abs(pa[0] - ra[0]) > gap * .15f || Math.abs(pb[0] - rb[0]) > gap * .15f
+                || Math.abs(pa[1] - ra[1]) > gap * .08f || Math.abs(pb[1] - rb[1]) > gap * .08f
+                || Math.abs(pa[0] - pa[1] * 2.35f - sourceY) > gap * .48f) return null;
+        int shift = Math.round(gap * .28f);
+        float best = .83f, found = Float.NaN;
+        for (int dx = -shift; dx <= shift; dx++) {
+            int x = Math.round(targetX) + dx;
+            float prepared = opposedQuarterMatch(labels, gray, width, height, Math.round(sourceX), pa, x, pb, gap);
+            if (prepared < best) continue;
+            float original = opposedQuarterMatch(labels, raw, width, height, Math.round(sourceX), ra, x, rb, gap);
+            float joint = Math.min(prepared, original);
+            if (joint < best) continue;
+            best = joint;
+            found = x;
+        }
+        return Float.isFinite(found) ? new float[]{found, pb[0] - pb[1] * 2.35f, gap * 2.60f} : null;
+    }
+
+    private static float opposedQuarterMatch(byte[] labels, byte[] ink, int width, int height,
+            int source, float[] sourceFrame, int target, float[] targetFrame, float gap) {
+        int reach = Math.round(gap * .65f);
+        if (Math.min(source, target) < reach || Math.max(source, target) + reach >= width) return 0;
+        int original = 0, repeated = 0, common = 0, labeled = 0;
+        int upper = 0, lower = 0;
+        for (int y = 0; y < 58; y++) {
+            float phase = .52f + y * (2.70f / 57);
+            if (Math.abs(phase - Math.round(phase)) < .18f) continue;
+            int a = Math.round(sourceFrame[0] - (4 - phase) * sourceFrame[1]);
+            int b = Math.round(targetFrame[0] - (4 - phase) * targetFrame[1]);
+            if (Math.min(a, b) < 0 || Math.max(a, b) >= height) return 0;
+            for (int dx = -reach; dx <= reach; dx++) {
+                int sourcePixel = a * width + source + dx, targetPixel = b * width + target + dx;
+                boolean seen = (ink[sourcePixel] & 255) < 161;
+                boolean found = (ink[targetPixel] & 255) < 161;
+                if (seen) original++;
+                if (found) repeated++;
+                if (seen && found) {
+                    common++;
+                    if (phase < 1.8f) upper++;
+                    if (phase > 2.2f) lower++;
+                    if (labels[targetPixel] == OmrMeasurePostProcessor.STEM_OR_REST) labeled++;
+                }
+            }
+        }
+        if (Math.min(original, repeated) < gap * gap * .36f || Math.min(upper, lower) < gap * 2.6f
+                || labeled < gap * gap * .055f) return 0;
+        return 2f * common / (original + repeated);
+    }
+
     /** Adjacent quarter rests can look like separated bulbs where they cross dark local rules. */
     record ClosingQuarterPairs(List<ScoreRestEvent> rests, List<ScoreNoteEvent> crossedAttacks) {}
 
