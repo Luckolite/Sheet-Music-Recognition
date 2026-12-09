@@ -6830,6 +6830,10 @@
       "historical_piano_crossed_octave_triplet_review": {
         "app_commit": "82b80feb6fd941be27f191045a26d92500bda0f4",
         "scope": "Paired recognition and playback for a numbered crossed triplet of three octave dyads, plus the corresponding local three-beat span. Existing caller-specific raster names and staff guards are preserved."
+      },
+      "historical_piano_closed_crossed_octave_review": {
+        "app_commit": "e38a322249e904db3443511d26b1965ab300689f",
+        "scope": "Paired historical piano optical and rhythm changes, with exact retained notehead, accidental and clock controls. Normalized production changes match the shared Android and native worker source."
       }
     },
     "OnnxOcrInference.java": {
@@ -7045,7 +7049,11 @@
         "prior_source_normalized_sha256": "55f16f69151502b332f81e483a5219a926eb91162ee093cf6df4c09e1ee966f2",
         "basis": "Exact source match after normalizing line endings and the leading Java package declaration."
       },
-      "december_03_double_beam_review": "Shared complete four-attack downstem beam and rail-owned false head proof. Focused generated and exact paired saved-source checks."
+      "december_03_double_beam_review": "Shared complete four-attack downstem beam and rail-owned false head proof. Focused generated and exact paired saved-source checks.",
+      "historical_piano_closed_crossed_octave_review": {
+        "app_commit": "e38a322249e904db3443511d26b1965ab300689f",
+        "scope": "Paired historical piano optical and rhythm changes, with exact retained notehead, accidental and clock controls. Normalized production changes match the shared Android and native worker source."
+      }
     },
     "PairedTremoloInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PairedTremoloInk.java",
@@ -8605,7 +8613,11 @@
       "closed_phrase_clock_review": "Same-pass complete printed beam ownership resolves remote/shared-stem phrase caps and cross-staff written clock. Asymmetric arches have independent IDs preserving old arcs. Literal unique opposed-stem single-beam partners sustain independently of faster bass attacks. Optional bounded proofs preserve legacy on refusal. One existing clock capture follows final value projection. Original procedural regressions only; no score data, observers, weights or layouts.",
       "recognition139_review_note": "Reviewed namespace-equivalent source port.",
       "shared_compact_rail_review": "Android and Windows share compact closing-slur capture and cached printed rail reconstruction. Both runtimes matched the 64 standalone slur cases and 960 rail reads. 85 focused Java tests passed.",
-      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace."
+      "shared_namespace_review": "The committed source and standalone match after normalizing line endings and the Java namespace.",
+      "historical_piano_faded_long_slur_review": {
+        "app_commit": "e38a322249e904db3443511d26b1965ab300689f",
+        "scope": "Identical normalized faded-entrance and continued slur recognition. Verified raw/prepared endpoint and contour controls."
+      }
     },
     "PrintedStaffAdmission.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedStaffAdmission.java",
@@ -10933,7 +10945,11 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedLedgerRule.java",
       "standalone_sha256": "3233ea92f5ee44fc1f4c3e10b4a6c40514839c5060c6ab64641b675dacce55ee",
       "license": "Apache-2.0",
-      "standalone_normalized_sha256": "3233ea92f5ee44fc1f4c3e10b4a6c40514839c5060c6ab64641b675dacce55ee"
+      "standalone_normalized_sha256": "3233ea92f5ee44fc1f4c3e10b4a6c40514839c5060c6ab64641b675dacce55ee",
+      "historical_piano_closed_crossed_octave_review": {
+        "app_commit": "e38a322249e904db3443511d26b1965ab300689f",
+        "scope": "Paired historical piano optical and rhythm changes, with exact retained notehead, accidental and clock controls. Normalized production changes match the shared Android and native worker source."
+      }
     },
     "ShadedNoteheadRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedNoteheadRecovery.java",
@@ -11610,7 +11626,11 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/StackedNaturalColumn.java",
       "standalone_sha256": "953b3cff5cbb144b02bc4f7605d127e1382fae8d3ace0e3bcfb17a3fa3f868ad",
       "standalone_normalized_sha256": "953b3cff5cbb144b02bc4f7605d127e1382fae8d3ace0e3bcfb17a3fa3f868ad",
-      "license": "Apache-2.0"
+      "license": "Apache-2.0",
+      "historical_piano_closed_crossed_octave_review": {
+        "app_commit": "e38a322249e904db3443511d26b1965ab300689f",
+        "scope": "Paired historical piano optical and rhythm changes, with exact retained notehead, accidental and clock controls. Normalized production changes match the shared Android and native worker source."
+      }
     },
     "StackedVoiceRestEvidence.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StackedVoiceRestEvidence.java",

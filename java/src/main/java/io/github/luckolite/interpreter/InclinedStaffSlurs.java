@@ -128,7 +128,7 @@ final class InclinedStaffSlurs {
     }
 
     static StaffPitchTrack refit(byte[] raw, byte[] ready, int width, int height,
-            PrintedSlurOwners.Head a, PrintedSlurOwners.Head b, ScoreNoteEvent first,
+            PrintedSlurOwners.Location a, PrintedSlurOwners.Location b, ScoreNoteEvent first,
             ScoreNoteEvent last, float gap) {
         float firstFloor = a.y() + first.staffStep() * gap * .5f;
         float lastFloor = b.y() + last.staffStep() * gap * .5f;

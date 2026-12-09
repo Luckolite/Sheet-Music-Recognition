@@ -126,6 +126,33 @@ final class ShadedLedgerRule {
                 last.y() + .34f * gap, last.y() + .78f * gap, gap, radius, axis, .47f) >= 0;
     }
 
+    /** A long, narrow tail follows the same shaft that connects the displaced head to the lower column. */
+    static boolean bareStaggeredChordDownstem(byte[] prepared, byte[] original, int width, int height,
+            int leftEdge, float displacedY, float lowerY, float bottomY, float gap) {
+        if (prepared == null || original == null || prepared == original
+                || (long) width * height != prepared.length || original.length != prepared.length
+                || gap < 12 || gap > 26 || leftEdge < 2 * gap || leftEdge + 2 * gap >= width
+                || displacedY < 0 || lowerY <= displacedY || bottomY < lowerY
+                || bottomY + 3.2f * gap >= height) return false;
+        int margin = Math.round(.16f * gap);
+        for (int axis = leftEdge - margin; axis <= leftEdge + margin; axis++) {
+            if (staggeredChordShaft(prepared, width, axis, displacedY, lowerY, bottomY, gap)
+                    && staggeredChordShaft(original, width, axis, displacedY, lowerY, bottomY, gap))
+                return true;
+        }
+        return false;
+    }
+
+    private static boolean staggeredChordShaft(byte[] ink, int width, int axis,
+            float displacedY, float lowerY, float bottomY, float gap) {
+        if (!shaftBetween(ink, width, axis, displacedY + .54f * gap, lowerY - .52f * gap, gap, .60f)
+                || !shaftBetween(ink, width, axis, bottomY + .76f * gap, bottomY + 1.96f * gap, gap, .62f))
+            return false;
+        for (float offset : new float[] {0, .55f, 1.10f, 1.65f})
+            if (!bareTail(ink, width, axis, bottomY + offset * gap, gap)) return false;
+        return true;
+    }
+
     private static int joinedShaftAxis(byte[] prepared, byte[] original, int width, ChordHead a, ChordHead b,
             float from, float through, float gap, int radius, int previous, float support) {
         int lo = Math.max(a.left(), b.left()) - radius;

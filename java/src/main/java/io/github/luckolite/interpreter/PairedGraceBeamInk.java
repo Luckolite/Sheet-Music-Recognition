@@ -171,6 +171,42 @@ final class PairedGraceBeamInk {
         return true;
     }
 
+    /** The printed seam can be filled in the middle while both outer bridges remain separate. */
+    static boolean closedMiddleSeamQuartet(byte[] prepared, byte[] original,
+            int width, int height, float[] xs, float[] ys, float gap) {
+        if (prepared == original) return false;
+        var raw = closedDownstemQuartet(original, original, width, height, xs, ys, gap);
+        if (raw == null) return false;
+        int left = Math.round(xs[0] - gap * .54f), right = Math.round(xs[3] - gap * .54f);
+        int inset = Math.round((raw.bottom - raw.top) * .25f);
+        int inner = raw.top + inset, outer = raw.bottom - inset;
+        // The upper rail can meet a staff rule after preparation. The original
+        // must still close both rails, and the prepared lower rail must also close.
+        if (!quartetRail(prepared, width, left, right, gap, raw.axis, raw.slope, inner, 150, false)
+                || !quartetRail(prepared, width, left, right, gap, raw.axis, raw.slope, outer, 150, true)
+                || !quartetShaftsReach(prepared, width, xs, ys, gap, raw.axis, raw.slope, inner, 3))
+            return false;
+
+        int trim = Math.round(gap * .22f);
+        for (int bridge = 1; bridge < 4; bridge++) {
+            int start = Math.round(xs[bridge - 1] - gap * .54f) + trim;
+            int end = Math.round(xs[bridge] - gap * .54f) - trim;
+            byte[] plane = bridge == 2 ? original : prepared;
+            int contrast = bridge == 2 ? 12 : 30;
+            int separators = 0;
+            for (int x = start; x <= end; x++) {
+                int shift = Math.round(raw.offset(x)), light = 0;
+                int a = plane[(inner + shift) * width + x] & 255;
+                int b = plane[(outer + shift) * width + x] & 255;
+                for (int row = inner + trim; row <= outer - trim; row++)
+                    light = Math.max(light, plane[(row + shift) * width + x] & 255);
+                if (light >= Math.max(a, b) + contrast) separators++;
+            }
+            if (separators < (end - start + 1) * (bridge == 2 ? .60f : .72f)) return false;
+        }
+        return true;
+    }
+
     record ClosedSingleBeam(int left, int right, float axis, float slope, int row) {
         float at(float x) { return row + (x - axis) * slope; }
     }
@@ -369,21 +405,26 @@ final class PairedGraceBeamInk {
 
     private static boolean closedQuartetRails(byte[] gray, int width, int left, int right, float gap,
             float axis, float slope, int first, int second, int cutoff) {
-        int inner = Math.round(gap * .22f), outer = Math.round(gap * .55f);
-        for (int y : new int[] {first, second}) {
-            for (int side : new int[] {-1, 1}) {
-                int out = (side < 0 ? left : right) + side * outer;
-                if ((gray[Math.round(y + (out - axis) * slope) * width + out] & 255) <= cutoff)
-                    return false;
-            }
-            int hits = 0;
-            for (int x = left + inner; x <= right - inner; x++) {
-                int row = Math.round(y + (x - axis) * slope);
-                if ((gray[row * width + x] & 255) <= cutoff + 9) hits++;
-            }
-            if (hits < (right - left - 2 * inner + 1) * .89f) return false;
+        return quartetRail(gray, width, left, right, gap, axis, slope, first, cutoff, true)
+                && quartetRail(gray, width, left, right, gap, axis, slope, second, cutoff, true);
+    }
+
+    private static boolean quartetRail(byte[] gray, int width, int left, int right, float gap,
+            float axis, float slope, int y, int cutoff, boolean closed) {
+        int inner = Math.round(gap * .22f);
+        if (closed) {
+            int outer = Math.round(gap * .55f);
+            int a = left - outer, b = right + outer;
+            if ((gray[Math.round(y + (a - axis) * slope) * width + a] & 255) <= cutoff
+                    || (gray[Math.round(y + (b - axis) * slope) * width + b] & 255) <= cutoff)
+                return false;
         }
-        return true;
+        int hits = 0;
+        for (int x = left + inner; x <= right - inner; x++) {
+            int row = Math.round(y + (x - axis) * slope);
+            if ((gray[row * width + x] & 255) <= cutoff + 9) hits++;
+        }
+        return hits >= (right - left - 2 * inner + 1) * (closed ? .89f : .95f);
     }
 
     private static boolean quartetShaftsReach(byte[] gray, int width, float[] xs, float[] ys, float gap,
