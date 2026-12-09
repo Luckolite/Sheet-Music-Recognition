@@ -13,7 +13,8 @@ import java.util.stream.IntStream;
 final class OpeningRestAndBeamPair {
     private OpeningRestAndBeamPair() {}
 
-    record Repair(ScoreNoteEvent first, ScoreRestEvent rest, ScoreRestEvent replaced) {}
+    record Repair(ScoreNoteEvent first, ScoreRestEvent rest, ScoreRestEvent replaced,
+            List<ScoreNoteEvent> bass) {}
 
     static Repair prove(ScorePageInterpretation score, List<ScoreNoteEvent> notes, int measure,
             int rowStart, int rowEnd, byte[] gray, byte[] source, int width, int height) {
@@ -24,7 +25,8 @@ final class OpeningRestAndBeamPair {
         var upper = staff(notes, 0);
         var bass = staff(notes, 1);
         if (upper.size() != 6 || bass.size() != 8 || bass.stream().anyMatch(n -> !ordinary(n)
-                || n.beamCount() != 2 || n.stemDirection() != -1 || n.leadingRestBeats() != 0)) return null;
+                || n.beamCount() < 1 || n.beamCount() > 2 || n.stemDirection() > 0
+                || n.leadingRestBeats() != 0)) return null;
         for (int i = 0; i < 6; i++) {
             var n = upper.get(i);
             if (!ordinary(n) || n.beamCount() != (i < 3 ? 2 : 1)
@@ -53,6 +55,12 @@ final class OpeningRestAndBeamPair {
 
         float gap = ShortSixteenthMeasure.sourceDownwardQuartets(bass, bar, source, width, height);
         if (gap == 0) return null;
+        var repairedBass = bass.stream().filter(n -> n.beamCount() != 2 || n.stemDirection() != -1).toList();
+        if (!repairedBass.isEmpty()) {
+            if (gray == source) return null;
+            float preparedGap = ShortSixteenthMeasure.sourceDownwardQuartets(bass, bar, gray, width, height);
+            if (preparedGap == 0 || Math.abs(gap - preparedGap) > gap * .12f) return null;
+        }
         float left = measure == rowStart ? bar.left() : (regions.get(measure - 1).right() + bar.left()) * .5f;
         float right = measure + 1 == rowEnd ? bar.right() : (bar.right() + regions.get(measure + 1).left()) * .5f;
         if (!WrittenTwoBeatSpans.contrastedDivider(bar, left, source, width, height, gap)
@@ -62,7 +70,12 @@ final class OpeningRestAndBeamPair {
         float y = a.pageY() * height;
         var original = RawBeamedTwoBulbRests.openingRest(source, width, height, x, y, gap);
         var prepared = gray == source ? original : RawBeamedTwoBulbRests.openingRest(gray, width, height, x, y, gap);
-        if (original == null || prepared == null || Math.abs(original.upper().x() - prepared.upper().x()) > .2f * gap
+        if (prepared == null) return null;
+        if (original == null) {
+            if (gray == source || !RawBeamedTwoBulbRests.confirmsOpeningRest(source, width, height, prepared, gap))
+                return null;
+            original = prepared;
+        } else if (Math.abs(original.upper().x() - prepared.upper().x()) > .2f * gap
                 || Math.abs(original.lower().y() - prepared.lower().y()) > .2f * gap) return null;
         float rx = (original.left() + original.right()) * .5f / width;
         float ry = (original.top() + original.bottom()) * .5f / height;
@@ -70,7 +83,7 @@ final class OpeningRestAndBeamPair {
         if (position < 0 || position > .20f || Math.abs(bass.get(0).positionInMeasure() - position) > .055f
                 || retained != null && Math.abs(retained.positionInMeasure() - position) > .045f) return null;
         return new Repair(a, new ScoreRestEvent(measure, position, ry,
-                (original.bottom() - original.top() + 1f) / height, 0, 2, .25), retained);
+                (original.bottom() - original.top() + 1f) / height, 0, 2, .25), retained, repairedBass);
     }
 
     private static List<ScoreNoteEvent> staff(List<ScoreNoteEvent> notes, int staff) {
@@ -121,6 +134,11 @@ final class OpeningRestAndBeamPair {
             int note = notes.indexOf(repair.first());
             notes.set(note, repair.first().withLeadingRest(.25f));
             noteOwners.add(note);
+            for (var bass : repair.bass()) {
+                int index = notes.indexOf(bass);
+                notes.set(index, bass.withBeamAndStem(2, -1));
+                noteOwners.add(index);
+            }
             if (repair.replaced() == null) rests.add(repair.rest());
             else {
                 int rest = rests.indexOf(repair.replaced());

@@ -122,10 +122,13 @@ final class WrittenTwoBeatSpans {
                     var flagged = flaggedEighthsOverDownQuartets(regions, bars.get(bar), bar, start, end,
                             gray, source, width, height);
                     if (flagged != null) {
-                        var opening = flagged.melody().get(0);
+                        var rhythm = flagged.rhythm();
+                        var opening = rhythm.melody().get(0);
                         if (opening.beamCount() == 2)
                             correctedBeams.put(opening, opening.withBeamAndStem(1, 1));
-                        for (var moving : flagged.moving()) {
+                        if (flagged.replacedTail() != null)
+                            correctedBeams.put(flagged.replacedTail(), rhythm.moving().get(7));
+                        for (var moving : rhythm.moving()) {
                             if (moving.stemDirection() == 0)
                                 correctedBeams.put(moving, moving.withBeamAndStem(2, -1));
                         }
@@ -773,14 +776,31 @@ final class WrittenTwoBeatSpans {
     }
 
     /** A separately closed bass chord and quarter corroborate the two opposed upper clocks. */
-    private static OpposedSixteenthVoice.EighthQuarterOverQuartets flaggedEighthsOverDownQuartets(
+    private record FlaggedDuple(OpposedSixteenthVoice.EighthQuarterOverQuartets rhythm,
+            ScoreNoteEvent replacedTail) {}
+
+    private static FlaggedDuple flaggedEighthsOverDownQuartets(
             List<MeasureRegion> regions, List<ScoreNoteEvent> notes, int measure, int rowStart, int rowEnd,
             byte[] gray, byte[] source, int width, int height) {
         if (notes.size() < 14 || notes.size() > 16) return null;
         var bar = regions.get(measure);
         if (bar.cadenceQuarterBeats() != 0 || gray == source) return null;
-        var rhythm = OpposedSixteenthVoice.eighthQuarterOverQuartets(lane(notes, 0), true);
+        var upper = lane(notes, 0);
+        var rhythm = OpposedSixteenthVoice.eighthQuarterOverQuartets(upper, true);
+        ScoreNoteEvent replacedTail = null;
+        // A closing ledger head can inherit the upper voice's bare stem.
+        // Require the full paired two-rail proof before changing its decoded value.
+        if (rhythm == null && upper.size() == 11) {
+            var tail = upper.get(10);
+            if (tail.stemDirection() == 1 && tail.beamCount() == 0 && tail.unbeamedDurationBeats() == 1) {
+                var refit = new ArrayList<>(upper);
+                refit.set(10, tail.withBeamAndStem(2, -1, 0));
+                rhythm = OpposedSixteenthVoice.eighthQuarterOverQuartets(refit, true);
+                replacedTail = tail;
+            }
+        }
         if (rhythm == null) return null;
+        boolean tailRefit = replacedTail != null;
         var bass = lane(notes, 1);
         if (bass.size() < 3 || bass.size() > 5) return null;
         var close = bass.get(bass.size() - 1);
@@ -788,9 +808,10 @@ final class WrittenTwoBeatSpans {
         var first = bass.get(0);
         float x0 = rhythm.moving().get(0).positionInMeasure();
         float x4 = rhythm.moving().get(4).positionInMeasure();
+        float openingOffset = tailRefit ? .062f : .022f;
         if (bass.stream().anyMatch(n -> !ordinary(n) || n.augmentationDots() != 0
                 || n.beamCount() != 0 || n.unbeamedDurationBeats() != 1)
-                || opening.stream().anyMatch(n -> Math.abs(n.positionInMeasure() - x0) > .022f)
+                || opening.stream().anyMatch(n -> Math.abs(n.positionInMeasure() - x0) > openingOffset)
                 || Math.abs(close.positionInMeasure() - x4) > .025f) return null;
         var chordBottom = opening.stream().min(Comparator.comparingInt(ScoreNoteEvent::staffStep)).orElseThrow();
 
@@ -808,32 +829,40 @@ final class WrittenTwoBeatSpans {
                 || !printedGrandStaffOpening(rhythm.moving().get(0), first, bar, gray, width, height, preparedGap, true)))
             return null;
         boolean explicitFlag = rhythm.melody().get(0).unbeamedDurationBeats() == .5f;
+        boolean staggeredChord = tailRefit && opening.size() == 4 && chordBottom.tiedFromPrevious()
+                && pairedPaleBassShaft(chordBottom, bar, gray, source, width, height, gap, true);
         if ((OpposedSixteenthVoice.sourceStem(chordBottom, bar, source, width, height, gap, -1) == null
                 || OpposedSixteenthVoice.sourceStem(chordBottom, bar, gray, width, height, preparedGap, -1) == null)
-                && (!explicitFlag || !pairedPaleBassShaft(chordBottom, bar, gray, source, width, height, gap)))
+                && !staggeredChord && (!explicitFlag || !pairedPaleBassShaft(chordBottom, bar, gray, source, width, height, gap)))
             return null;
         for (byte[] plane : List.of(source, gray)) {
             float scale = plane == source ? gap : preparedGap;
             var low = OpposedSixteenthVoice.sourceStem(close, bar, plane, width, height, scale, 1);
             if (low == null || OmrScoreInterpreter.printedUpFlag(plane, width, height, low, scale)
                     || !printedEighthQuarterEighth(rhythm.melody(), bar, plane, width, height, scale,
-                            plane == source ? null : source)) return null;
+                            plane == source ? null : source, tailRefit)) return null;
         }
-        return rhythm;
+        return new FlaggedDuple(rhythm, replacedTail);
     }
 
     private static boolean pairedPaleBassShaft(ScoreNoteEvent bottom, MeasureRegion bar,
             byte[] gray, byte[] raw, int width, int height, float gap) {
+        return pairedPaleBassShaft(bottom, bar, gray, raw, width, height, gap, false);
+    }
+
+    private static boolean pairedPaleBassShaft(ScoreNoteEvent bottom, MeasureRegion bar,
+            byte[] gray, byte[] raw, int width, int height, float gap, boolean staggered) {
         if (!bottom.tiedFromPrevious() && bottom.stemDirection() != -1) return false;
         int xHead = Math.round((bar.left() + widthOf(bar) * bottom.positionInMeasure()) * width);
         int yHead = Math.round(bottom.pageY() * height);
+        if (staggered) xHead += Math.round(gap * .94f);
         int first = xHead - Math.round(gap * .65f), last = xHead - Math.round(gap * .36f);
         int belowHead = Math.round(gap * .60f), end = Math.round(gap * 2.68f);
         int flank = Math.round(gap * .32f);
         if (first - flank < 0 || last + flank >= width || yHead < 0 || yHead + end >= height) return false;
         for (int axis = first; axis <= last; axis++) {
-            if ((raw[yHead * width + axis + 2] & 255) > 170
-                    || (gray[yHead * width + axis + 2] & 255) > 155) continue;
+            int contact = yHead * width + axis + (staggered ? 0 : 2);
+            if ((raw[contact] & 255) > 170 || (gray[contact] & 255) > 155) continue;
             int both = 0, longest = 0;
             for (int offset = belowHead; offset <= end; offset++) {
                 int at = (yHead + offset) * width + axis;
@@ -901,6 +930,11 @@ final class WrittenTwoBeatSpans {
 
     private static boolean printedEighthQuarterEighth(List<ScoreNoteEvent> notes, MeasureRegion bar,
             byte[] ink, int width, int height, float gap, byte[] sourceForShaft) {
+        return printedEighthQuarterEighth(notes, bar, ink, width, height, gap, sourceForShaft, false);
+    }
+
+    private static boolean printedEighthQuarterEighth(List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] ink, int width, int height, float gap, byte[] sourceForShaft, boolean refitTerminalFlag) {
         for (int i = 0; i < notes.size(); i++) {
             var note = notes.get(i);
             var stem = OpposedSixteenthVoice.sourceStem(note, bar, ink, width, height, gap, 1);
@@ -914,6 +948,13 @@ final class WrittenTwoBeatSpans {
                 var belowRule = new PairedTremoloInk.Stem(stem.x(), stem.headY(),
                         stem.endY() + Math.round(.32f * gap));
                 flag = OmrScoreInterpreter.printedUpFlag(ink, width, height, belowRule, gap);
+            }
+            if (!flag && i == 2 && refitTerminalFlag) {
+                // A staff rule can shift the fit of this flag's shaft by a pixel.
+                for (int dx = -1; dx <= 1 && !flag; dx++) {
+                    var adjacent = new PairedTremoloInk.Stem(stem.x() + dx, stem.headY(), stem.endY() + 1);
+                    flag = OmrScoreInterpreter.printedUpFlag(ink, width, height, adjacent, gap);
+                }
             }
             if (flag != (i != 1)) return false;
         }

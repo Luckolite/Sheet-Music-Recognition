@@ -2108,6 +2108,7 @@ final class OmrScoreInterpreter {
         heads.addAll(recoverSymbolBassChordMembers(labels, gray, annotationGray, width, height, staffs, heads));
         var printedValueRoutes = new java.util.IdentityHashMap<Component, PrintedValueDecision>();
         var printedValueAdmissions = new java.util.IdentityHashMap<Component, List<String>>();
+        var openingLedgerOctave = new IdentityHashMap<Component, Component>();
         List<DetectedNote> detected = new ArrayList<>();
 
         var bassLedgerRows = new IdentityHashMap<Component, NoteArticulationDetector.LedgerRows>();
@@ -2165,6 +2166,15 @@ final class OmrScoreInterpreter {
             if (staff == null) continue;
             int paleBassFlagStep = paleOpeningBassFlagStep(labels, gray, annotationGray,
                     width, height, head, staff, staff, measures, staffs, headComponents);
+            Component openingOctavePartner = paleBassFlagStep == 0 && staff.index == 1
+                    && head.centerY > staff.bottom + staff.gap * 1.45f
+                    && !measures.isEmpty() && head.centerX < measures.get(0).right() * width
+                    ? openingLedgerOctavePartner(labels, gray, annotationGray, width, height,
+                            head, staff, measures, headComponents) : null;
+            if (openingOctavePartner != null) {
+                paleBassFlagStep = -5;
+                openingLedgerOctave.put(head, openingOctavePartner);
+            }
             boolean paleBassFlag = paleBassFlagStep != 0;
             if (recoveredFadedHeads.contains(head) && !recoveredCreaseGraces.containsKey(head)
                     && onCompactGraceRail(head, compactGraceRails)) continue;
@@ -2608,8 +2618,10 @@ final class OmrScoreInterpreter {
                     && expandedSecondUpperLedger(gray, annotationGray, width, height, head,
                             localPitch[0], localGap)) step = 12;
             if (!unpitched && staff.count == 2 && staff.index == 1 && step == 14
-                    && expandedUpperBassLedgerSpace(gray, annotationGray, width, height, head, localPitch[0],
-                            localGap)) step = 13;
+                    && (expandedUpperBassLedgerSpace(gray, annotationGray, width, height, head, localPitch[0],
+                            localGap)
+                        || literalTwoLedgerBassSpace(gray, annotationGray, width, height, head, localPitch[0],
+                            localGap))) step = 13;
             if (!unpitched && staff.count == 2 && staff.index == 0
                     && expandedUpperLedgerLine(gray, annotationGray, width, height, head,
                             localPitch[0], localGap, step)) step--;
@@ -3911,6 +3923,7 @@ final class OmrScoreInterpreter {
                             .withStemDirection(unpitched ? crossStem[2]
                                     : terminalFermataQuarter ? -1
                                     : crossedFlaggedStem != 0 ? crossedFlaggedStem
+                                    : openingOctavePartner != null ? -1
                                     : paleBassFlagStep == -4 ? 1
                                     : interruptedTripleBass ? -1
                                     : highBass != null && highBass.isolatedQuarter() ? highBass.quarterStemDirection()
@@ -5461,6 +5474,7 @@ final class OmrScoreInterpreter {
                 labels, gray, annotationGray, width, height, printedValueAdmissions, printedValueRoutes);
         voicedNotes = restoreLeadingOpposedBassFlag(voicedNotes, clockFinalHeads, rests,
                 labels, gray, annotationGray, width, height);
+        voicedNotes = finishOpeningLedgerOctave(voicedNotes, clockFinalHeads, openingLedgerOctave);
         var capturedAnalysis =
                 new Analysis(
                         voicedNotes,
@@ -43836,6 +43850,48 @@ final class OmrScoreInterpreter {
     }
 
     /** Two short ledgers and the actual staff boundary prove the filled space above them. */
+    /** Two printed ledgers below the oval can outweigh a compressed bass pitch frame. */
+    private static boolean literalTwoLedgerBassSpace(byte[] gray, byte[] raw, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 12 || gap > 24
+                || head.maxX - head.minX + 1 > 1.5f * gap || head.maxY - head.minY + 1 > 1.3f * gap)
+            return false;
+        var prepared = literalTwoLedgerBassRows(gray, width, height, head, bottom, gap);
+        if (prepared == null) return false;
+        var original = literalTwoLedgerBassRows(raw, width, height, head, bottom, gap);
+        if (original == null) return false;
+        for (int i = 0; i < prepared.length; i++)
+            if (Math.abs(prepared[i] - original[i]) > .14f * gap) return false;
+
+        var a = attachedRawStem(gray, width, height, head, gap);
+        var b = attachedRawStem(raw, width, height, head, gap);
+        return a != null && b != null && a[2] == 1 && b[2] == 1
+                && Math.abs(a[0] - b[0]) <= .17f * gap && Math.abs(b[0] - head.minX) <= .25f * gap
+                && Math.min(a[1], b[1]) >= prepared[0] + 1.25f * gap;
+    }
+
+    private static float[] literalTwoLedgerBassRows(byte[] ink, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!printedFilledOval(ink, width, head, gap)) return null;
+        float expected = bottom - 4 * gap;
+        float top = printedLedgerLine(ink, width, height, head, expected, gap, false);
+        float next = printedLedgerLine(ink, width, height, head, expected + gap, gap, false);
+        float staffGap = next - top;
+        if (!Float.isFinite(staffGap) || staffGap < .90f * gap || staffGap > 1.16f * gap
+                || shortLedgerRule(ink, width, Math.round(top), head, gap)
+                || shortLedgerRule(ink, width, Math.round(next), head, gap)) return null;
+        float inner = upperLedgerWing(ink, width, height, head, top - staffGap, gap);
+        float near = upperLedgerWing(ink, width, height, head, top - 2 * staffGap, gap);
+        float spacing = inner - near, space = near - head.centerY;
+        if (!Float.isFinite(spacing) || top - inner < .87f * staffGap || top - inner > 1.22f * staffGap
+                || spacing < .86f * staffGap || spacing > 1.17f * staffGap
+                || space < .48f * staffGap || space > .82f * staffGap
+                || Float.isFinite(upperLedgerWing(ink, width, height, head, head.centerY, gap))
+                || Float.isFinite(upperLedgerWing(ink, width, height, head, near - spacing, gap))) return null;
+        return new float[] {top, next, inner, near};
+    }
+
+
     private static boolean expandedUpperBassLedgerSpace(byte[] gray, byte[] raw, int width, int height,
             Component head, float staffBottom, float gap) {
         if (!sameRaster(gray, raw) || gap < 12 || gap > 24
@@ -44225,6 +44281,79 @@ final class OmrScoreInterpreter {
                 return false;
         }
         return true;
+    }
+
+    /** Recover a ledger-space octave whose shared downstem fades between the two heads. */
+    private static Component openingLedgerOctavePartner(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height, Component low,
+            Staff staff, List<MeasureRegion> measures, List<Component> heads) {
+        if (staff.count != 2 || staff.index != 1 || measures.isEmpty()
+                || !sameRaster(gray, raw) || gray == raw) return null;
+        var bar = measures.get(0);
+        float[] phase = localStaffPitch(labels, gray, width, height, staff, low);
+        float gap = phase[1], depth = (low.centerY - phase[0]) / gap;
+        float inset = low.centerX - bar.left() * width;
+        if (gap < 14 || gap > 26 || inset < gap * 2.25f || inset > gap * 3.8f
+                || (staff.top + staff.bottom) * .5f / height < bar.top()
+                || (staff.top + staff.bottom) * .5f / height > bar.bottom()
+                || depth < 2.48f || depth > 2.84f || !plausibleHead(low, gap)
+                || !lowBassCore(gray, width, height, low, gap)
+                || !lowBassCore(raw, width, height, low, gap)) return null;
+        Component upper = null;
+        int stack = 0;
+        for (var head : heads) {
+            float rise = (low.centerY - head.centerY) / gap;
+            if (Math.abs(low.centerX - head.centerX) > gap * .30f
+                    || rise < 3.2f || rise > 9.4f || !plausibleHead(head, gap)) continue;
+            if (rise <= 3.7f) {
+                if (upper != null) return null;
+                upper = head;
+            } else {
+                stack++;
+            }
+        }
+        if (upper == null || stack < 3) return null;
+        int deep = pairedShortBassLedger(gray, raw, width, height, low, gap, .45f, .82f, .62f);
+        int shallow = pairedShortBassLedger(gray, raw, width, height, low, gap, 1.47f, 1.85f, .49f);
+        if (shallow < 0 || deep < 0 || deep - shallow < gap * .78f || deep - shallow > gap * 1.22f)
+            return null;
+        int left = low.minX - Math.round(gap * .08f), right = low.minX + Math.round(gap * .20f);
+        int first = Math.round(low.centerY + gap * 2.62f);
+        int last = Math.round(low.centerY + gap * 3.15f);
+        for (int x = left; x <= right; x++) {
+            if (!pairedFlagShaft(gray, raw, width, height, x,
+                    Math.round(upper.centerY), Math.round(low.centerY), gap)) continue;
+            for (int end = first; end <= last; end++) {
+                if (pairedFlagShaft(gray, raw, width, height, x, Math.round(low.centerY), end, gap)
+                        && rootedPaleFlag(labels, gray, width, height, low, gap, x, end, false)
+                        && rootedPaleFlag(labels, raw, width, height, low, gap, x, end, false)) return upper;
+            }
+        }
+        return null;
+    }
+
+    private static List<ScoreNoteEvent> finishOpeningLedgerOctave(
+            List<ScoreNoteEvent> notes, List<Component> heads, Map<Component, Component> partners) {
+        if (partners.isEmpty() || notes.size() != heads.size()) return notes;
+        List<ScoreNoteEvent> result = null;
+        for (int i = 0; i < notes.size(); i++) {
+            var near = partners.get(heads.get(i));
+            if (near == null) continue;
+            int j = heads.indexOf(near);
+            if (j < 0) continue;
+            var low = notes.get(i);
+            var upper = notes.get(j);
+            if (low.measureIndex() != 0 || upper.measureIndex() != 0
+                    || low.staffCount() != 2 || upper.staffCount() != 2
+                    || low.staffIndex() != 1 || upper.staffIndex() != 1
+                    || low.kind() != ScoreNoteEvent.Kind.PITCHED || upper.kind() != ScoreNoteEvent.Kind.PITCHED
+                    || low.staffStep() + 7 != upper.staffStep()
+                    || low.beamCount() != 1 || upper.beamCount() != 0
+                    || upper.unbeamedDurationBeats() != 1 || upper.augmentationDots() != 0) continue;
+            if (result == null) result = new ArrayList<>(notes);
+            result.set(j, upper.withBeamAndStem(1, -1, 0));
+        }
+        return result == null ? notes : result;
     }
 
     /** Two short ledger rules and a separately rooted flag prove an isolated bass eighth. */

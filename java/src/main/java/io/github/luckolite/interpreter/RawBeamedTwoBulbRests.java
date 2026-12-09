@@ -871,6 +871,32 @@ final class RawBeamedTwoBulbRests {
                 Math.round(a.x() + gap * .55f), Math.round(b.y() + gap * 1.03f), a, b);
     }
 
+    /** A prepared glyph can locate each original lobe where staff ink joins neighboring stems. */
+    static boolean confirmsOpeningRest(byte[] ink, int width, int height, Glyph prepared, float gap) {
+        return compactOpeningRestLobe(ink, width, height, prepared.upper(), gap)
+                && compactOpeningRestLobe(ink, width, height, prepared.lower(), gap)
+                && descendingTail(ink, width, height, prepared.lower(), gap);
+    }
+
+    private static boolean compactOpeningRestLobe(byte[] ink, int width, int height, Core lobe, float gap) {
+        int x = Math.round(lobe.x()), y = Math.round(lobe.y());
+        int radius = Math.max(2, Math.round(gap * .21f));
+        int flank = Math.round(gap * .49f);
+        if (x - flank < 0 || x + flank >= width || y - radius < 0 || y + radius >= height) return false;
+        int tested = 0, dark = 0, leftPaper = 0, rightPaper = 0;
+        for (int dy = -radius; dy <= radius; dy++) {
+            int row = (y + dy) * width;
+            for (int dx = -radius; dx <= radius; dx++) {
+                if (dx * dx + dy * dy > radius * radius) continue;
+                tested++;
+                if ((ink[row + x + dx] & 255) < 170) dark++;
+            }
+            if ((ink[row + x - flank] & 255) >= 178) leftPaper++;
+            if ((ink[row + x + flank] & 255) >= 178) rightPaper++;
+        }
+        return dark >= tested * .84f && Math.max(leftPaper, rightPaper) >= radius;
+    }
+
     private static boolean descendingTail(byte[] gray, int width, int height, Core b, float gap) {
         int tailStart = Math.round(b.y() + gap * .54f), tailEnd = Math.round(b.y() + gap * 1.1f);
         int tailLeft = Math.round(b.x() + gap * .14f), tailRight = Math.round(b.x() + gap * .72f);

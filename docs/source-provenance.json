@@ -8991,17 +8991,18 @@
     "RawBeamedTwoBulbRests.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RawBeamedTwoBulbRests.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RawBeamedTwoBulbRests.java",
-      "source_sha256": "1e9878d1d1e34321f9b48bc6d4ba7f040f609cafc85ae9c9f99b7846fcc4da03",
-      "source_normalized_sha256": "1e9878d1d1e34321f9b48bc6d4ba7f040f609cafc85ae9c9f99b7846fcc4da03",
-      "standalone_sha256": "1121e45dca76bcb7993cfa731cf5438dce6e92ab48ade963d27c3c26df87cbb5",
+      "source_sha256": "83182fe046ded79a7aa1835cd3832663501e51657f27265cee64d5aa1c734063",
+      "source_normalized_sha256": "17294d851da557874f11c867f6f4e86ac259c0006ab4499369f043cabd7634b8",
+      "standalone_sha256": "5da5bed7e451947be7a40736fef47bddb70fc2665b125f27b2cde0badd907b9f",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "reviewed_app_commit": "3435679f8382cbd66436d7e63f2939fdb7f290ac",
       "reviewed_app_state": "Reviewed recognition95 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "c5697fc470bc723a0b3a46b52574904c29127b41d5d43ce1be3adb06b0655286",
+      "standalone_normalized_sha256": "73cbfad51627067292c9225e7b85377480856320e4c519cf688cf20022d08302",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization."
+      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
+      "historical_piano_opening_rhythm_review": "Uses the same narrow source-guided proof to recover the printed opening sixteenth rest."
     },
     "RawHeadFringeCapOriginalTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/RawHeadFringeCapOriginalTest.java",
@@ -17759,13 +17760,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenTwoBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenTwoBeatSpans.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
-      "source_sha256": "12ac6229a45c0a10b5b09bb26b45c1650f4de830cc97fea20ebdaf1f95b1b97e",
-      "source_normalized_sha256": "12ac6229a45c0a10b5b09bb26b45c1650f4de830cc97fea20ebdaf1f95b1b97e",
-      "standalone_sha256": "b8f1c119e59a29584367436261d4a22e69f365c1ce2e42cfac8a00c792f551c0",
-      "standalone_normalized_sha256": "b8f1c119e59a29584367436261d4a22e69f365c1ce2e42cfac8a00c792f551c0",
+      "reviewed_app_commit": "3435679f8382cbd66436d7e63f2939fdb7f290ac",
+      "source_sha256": "fa540b3053e7d7f4aa73f3afcc53ac1aee53d04309fe0374ebc04bfafd3de53a",
+      "source_normalized_sha256": "fa540b3053e7d7f4aa73f3afcc53ac1aee53d04309fe0374ebc04bfafd3de53a",
+      "standalone_sha256": "25b375693b3e46c1f01ad3e6ae52437f8da2e48c8d25300fbba4903e0f6cb779",
+      "standalone_normalized_sha256": "25b375693b3e46c1f01ad3e6ae52437f8da2e48c8d25300fbba4903e0f6cb779",
       "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership.",
-      "historical_piano_meter_and_beam_review": "Uses the same paired faint-quarter-shaft proof and two-beat closure."
+      "historical_piano_meter_and_beam_review": "Uses the same paired faint-quarter-shaft proof and two-beat closure.",
+      "historical_piano_opening_rhythm_review": "Uses the same two-beat scope and paired tail refit, staggered bass chord and returning flag checks."
     },
     "note-rhythm.java.inc": {
       "source_path": "tools/guide-sources/fragments/note-rhythm.java.inc",
@@ -17788,6 +17790,17 @@
       "standalone_sha256": "15f7c9542aa85ead2ac3cf966a2dff0cec7b919107298f7c3abb9a322f5bcecc",
       "standalone_normalized_sha256": "15f7c9542aa85ead2ac3cf966a2dff0cec7b919107298f7c3abb9a322f5bcecc",
       "historical_piano_ownership_review": "Identical shared source for replacing a false quarter rest with its printed natural owner."
+    },
+    "OpeningRestAndBeamPair.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpeningRestAndBeamPair.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpeningRestAndBeamPair.java",
+      "license": "Apache-2.0",
+      "reviewed_app_commit": "3435679f8382cbd66436d7e63f2939fdb7f290ac",
+      "source_sha256": "a431531d656db2f59a3ed9bae471479fc9777fea50b8f85b7bf7943b5475ecd4",
+      "source_normalized_sha256": "a431531d656db2f59a3ed9bae471479fc9777fea50b8f85b7bf7943b5475ecd4",
+      "standalone_sha256": "a676003aa69595402b2002dbd6cc8e2856cd0a1625a3b5467dbca6b140b7ca9f",
+      "standalone_normalized_sha256": "a676003aa69595402b2002dbd6cc8e2856cd0a1625a3b5467dbca6b140b7ca9f",
+      "historical_piano_opening_rhythm_review": "Uses the same two-plane proof for the opening treble rest and continuous bass sixteenth groups."
     }
   },
   "finite_curved_approach_review": {
