@@ -2131,6 +2131,9 @@ final class OmrScoreInterpreter {
                 Staff lower = closest.index == 1 ? closest : firstStaffBelow(staffs, head.centerY);
                 if (lower != null && lower.count == 2 && lower.index == 1) {
                     highBass = paleUpstemHighBass(labels, gray, annotationGray, width, height, head, lower, heads);
+                    if (highBass == null)
+                        highBass = closingUpperLedgerBassQuarter(labels, gray, annotationGray, width, height,
+                                head, lower, measures, heads);
                     if (highBass != null) {
                         bassLedgerRows.put(head, highBass.ownedLedgers());
                         paleBassOwners.put(head, highBass.staff());
@@ -2646,6 +2649,9 @@ final class OmrScoreInterpreter {
                     && pairedSpaceAboveFirstLedger(gray, annotationGray, width, height, head, localPitch[0],
                             localGap);
             if (upperLedgerSpace) step = 11;
+            if (!unpitched && staff.count == 2 && staff.index == 0 && step == -3
+                    && pairedCenteredFirstLowerLedger(gray, annotationGray, width, height, head,
+                            localPitch[0], localGap)) step = -2;
             if (!unpitched && staff.count == 2 && staff.index == 0 && step == -4
                     && (stretchedFirstLedgerChordSpace(gray, annotationGray, width, height, head,
                                     heads, localPitch[0], localGap)
@@ -21378,9 +21384,9 @@ final class OmrScoreInterpreter {
             return Float.NaN;
         float rule = printedLedgerLine(ink, width, height, lower, top, gap, false);
         if (!Float.isFinite(rule) || Math.abs(rule - lower.centerY) > gap * .75f) return Float.NaN;
-        float ledger = upperLedgerWing(ink, width, height, upper, rule - gap * 1.52f, gap);
+        float ledger = ledgerLineWithSingleWing(ink, width, height, upper, rule - gap * 1.52f, gap);
         if (rule - ledger < gap * 1.32f || rule - ledger > gap * 1.65f
-                || Float.isFinite(upperLedgerWing(ink, width, height, upper, ledger - gap, gap)))
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, upper, ledger - gap, gap)))
             return Float.NaN;
         return ledger;
     }
@@ -21554,7 +21560,7 @@ final class OmrScoreInterpreter {
                 || Math.abs(shaft[0] - head.minX) > gap * .16f) return null;
         int wingStart = head.maxX + 1, wingEnd = head.maxX + Math.round(gap * .19f);
         int flank = Math.round(gap * .37f);
-        float outer = upperLedgerWing(ink, width, height, head, head.centerY, gap);
+        float outer = ledgerLineWithSingleWing(ink, width, height, head, head.centerY, gap);
         if (!Float.isFinite(outer) || Math.abs(outer - head.centerY) > gap * .13f
                 || wingEnd >= width || outer - flank < 0 || outer + flank >= height) return null;
         int y = Math.round(outer);
@@ -21646,7 +21652,7 @@ final class OmrScoreInterpreter {
         if (shaft == null || shaft[2] != 1 || shaft[1] < top + 1.55f * gap
                 || Math.abs(shaft[0] - head.minX) > .16f * gap
                 || !FilledSparseBeamHead.completeInterior(ink, width, height, head.centerX, head.centerY, gap)
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, head.centerY, gap))) return null;
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, head.centerY, gap))) return null;
         int first = crossedInnerLedgerRow(ink, width, height, head, shaft[0], top - gap, gap, .24f, true);
         int second = crossedInnerLedgerRow(ink, width, height, head, shaft[0], top - 2 * gap, gap, .24f, false);
         int near = wingBelowFilledHead(ink, width, height, head, shaft[0], gap);
@@ -22408,12 +22414,12 @@ final class OmrScoreInterpreter {
         float top = printedLedgerLine(ink, width, height, head, bottom - 4 * gap, gap, false);
         if (!Float.isFinite(top) || !FlagRootStaffRule.matches(ink, width, height, Math.round(top),
                 Math.round(head.centerX), gap, 185)) return null;
-        float ledger = upperLedgerWing(ink, width, height, head, top - gap, gap);
+        float ledger = ledgerLineWithSingleWing(ink, width, height, head, top - gap, gap);
         float interval = top - ledger, space = ledger - head.centerY;
         if (!Float.isFinite(interval) || interval < .87f * gap || interval > 1.22f * gap
                 || space < .47f * gap || space > .88f * gap
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, head.centerY, gap))
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, ledger - interval, gap))) return null;
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, head.centerY, gap))
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, ledger - interval, gap))) return null;
         return new float[] {top, ledger};
     }
 
@@ -22426,8 +22432,8 @@ final class OmrScoreInterpreter {
         if (!Float.isFinite(original)) return false;
         float prepared = upperFirstLedgerSpace(gray, width, height, head, bottom, gap, true);
         if (Math.abs(original - prepared) > .14f * gap || !Float.isFinite(prepared)
-                || Float.isFinite(upperLedgerWing(gray, width, height, head, head.centerY, gap))
-                || Float.isFinite(upperLedgerWing(raw, width, height, head, head.centerY, gap))) return false;
+                || Float.isFinite(ledgerLineWithSingleWing(gray, width, height, head, head.centerY, gap))
+                || Float.isFinite(ledgerLineWithSingleWing(raw, width, height, head, head.centerY, gap))) return false;
         var a = directionalVoiceShaft(gray, width, height, head, gap, 1);
         var b = directionalVoiceShaft(raw, width, height, head, gap, 1);
         return corroboratesVoiceShaft(a, b, gap) && Math.abs(b[0] - head.minX) <= .24f * gap
@@ -22482,7 +22488,7 @@ final class OmrScoreInterpreter {
         float expected = staff - 1.06f * gap;
         float ledger = printedLedgerLine(ink, width, height, head, expected, gap, true);
         if (!Float.isFinite(ledger) && allowOneWing)
-            ledger = upperLedgerWing(ink, width, height, head, expected, gap);
+            ledger = ledgerLineWithSingleWing(ink, width, height, head, expected, gap);
         return staff - ledger >= .89f * gap && staff - ledger <= 1.25f * gap
                 && ledger - head.centerY >= .47f * gap && ledger - head.centerY <= .77f * gap
                 && shortLedgerRule(ink, width, Math.round(ledger), head, gap)
@@ -23010,11 +23016,11 @@ final class OmrScoreInterpreter {
                 || !printedFilledOval(ink, width, upper, gap)
                 || !FilledSparseBeamHead.completeInterior(ink, width, height, lower.centerX, lower.centerY, gap))
             return null;
-        float ledger = upperLedgerWing(ink, width, height, upper, top - gap * 1.38f, gap);
+        float ledger = ledgerLineWithSingleWing(ink, width, height, upper, top - gap * 1.38f, gap);
         if (!Float.isFinite(ledger) || (ledger - upper.centerY) / gap < .39f
                 || (ledger - upper.centerY) / gap > .72f
                 || (lower.centerY - ledger) / gap < .67f || (lower.centerY - ledger) / gap > 1.02f
-                || Float.isFinite(upperLedgerWing(ink, width, height, upper, ledger - gap, gap))) return null;
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, upper, ledger - gap, gap))) return null;
         int[] a = directionalVoiceShaft(ink, width, height, upper, gap, 1);
         int[] b = directionalVoiceShaft(ink, width, height, lower, gap, 1);
         if (!corroboratesVoiceShaft(a, b, gap) || Math.abs(a[0] - upper.minX) > gap * .18f
@@ -23187,10 +23193,10 @@ final class OmrScoreInterpreter {
         int[] source = attachedRawStem(raw, width, height, head, gap, blank, 205);
         if (!pairedUpstem(stem, source, head, gap)) return null;
         float outer = owner.pitchBottom - 6 * gap;
-        float first = upperLedgerWing(gray, width, height, head, outer, gap);
-        float second = upperLedgerWing(gray, width, height, head, outer + gap, gap);
-        float sourceFirst = upperLedgerWing(raw, width, height, head, outer, gap);
-        float sourceSecond = upperLedgerWing(raw, width, height, head, outer + gap, gap);
+        float first = ledgerLineWithSingleWing(gray, width, height, head, outer, gap);
+        float second = ledgerLineWithSingleWing(gray, width, height, head, outer + gap, gap);
+        float sourceFirst = ledgerLineWithSingleWing(raw, width, height, head, outer, gap);
+        float sourceSecond = ledgerLineWithSingleWing(raw, width, height, head, outer + gap, gap);
         return Math.abs(first - sourceFirst) <= gap * .16f && Math.abs(second - sourceSecond) <= gap * .16f
                 && Math.abs(second - first - gap) <= gap * .20f
                 && first - head.centerY >= gap * .29f && first - head.centerY <= gap * .63f
@@ -23206,10 +23212,10 @@ final class OmrScoreInterpreter {
                 || !printedFilledOval(gray, width, head, gap)
                 || !printedFilledOval(raw, width, head, gap)) return false;
         float outer = head.centerY + .50f * gap, inner = head.centerY + 1.40f * gap;
-        float rawOuter = upperLedgerWing(raw, width, height, head, outer, gap);
-        float rawInner = upperLedgerWing(raw, width, height, head, inner, gap);
-        return Math.abs(rawOuter - upperLedgerWing(gray, width, height, head, outer, gap)) <= .14f * gap
-                && Math.abs(rawInner - upperLedgerWing(gray, width, height, head, inner, gap)) <= .14f * gap
+        float rawOuter = ledgerLineWithSingleWing(raw, width, height, head, outer, gap);
+        float rawInner = ledgerLineWithSingleWing(raw, width, height, head, inner, gap);
+        return Math.abs(rawOuter - ledgerLineWithSingleWing(gray, width, height, head, outer, gap)) <= .14f * gap
+                && Math.abs(rawInner - ledgerLineWithSingleWing(gray, width, height, head, inner, gap)) <= .14f * gap
                 && rawInner - rawOuter >= .78f * gap && rawInner - rawOuter <= 1.10f * gap;
     }
 
@@ -24099,6 +24105,36 @@ final class OmrScoreInterpreter {
     }
 
     /** Occupied ledgers and the printed tip can own an upstem in the interstaff gap. */
+    /** A closing quarter above two bass ledgers can sit nearer an unrelated treble ledger pattern. */
+    private static HighBassLedger closingUpperLedgerBassQuarter(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component head, Staff lower, List<MeasureRegion> measures, List<Component> heads) {
+        if (gray == raw || lower.top - head.centerY < lower.gap * 2.1f
+                || lower.top - head.centerY > lower.gap * 2.75f) return null;
+        int bar = containingMeasureForStaff(measures, head.centerX / width, head.centerY / height, lower, height);
+        if (bar < 0) return null;
+        float gap = lower.pitchGap, toEnd = measures.get(bar).right() * width - head.centerX;
+        if (toEnd < gap * 1.65f || toEnd > gap * 3.65f) return null;
+        var ledgers = twoUpperLedgerBassSpace(gray, raw, width, height, head, lower);
+        if (ledgers == null) return null;
+
+        int blank = Math.max(2, Math.round(gap * .16f));
+        int[] stem = attachedRawStem(gray, width, height, head, gap, blank, 205);
+        int[] source = attachedRawStem(raw, width, height, head, gap, blank, 205);
+        if (!pairedUpstem(stem, source, head, gap)
+                || !clearQuarterTip(gray, width, stem[0], stem[1], gap)
+                || !clearQuarterTip(raw, width, source[0], source[1], gap)
+                || hasCurvedFlag(labels, gray, width, height, head, gap, stem[0], stem[1], true)
+                || hasCurvedFlag(labels, raw, width, height, head, gap, source[0], source[1], true))
+            return null;
+
+        var upper = heads.stream().filter(peer -> Math.abs(peer.centerX - head.centerX) <= gap * .22f
+                && head.centerY - peer.centerY >= 5 * gap && head.centerY - peer.centerY <= 9.5f * gap
+                && printedFilledOval(gray, width, peer, gap) && printedFilledOval(raw, width, peer, gap)).toList();
+        if (upper.size() != 2) return null;
+        float separation = Math.abs(upper.get(0).centerY - upper.get(1).centerY) / gap;
+        return separation >= 1.8f && separation <= 3.0f ? new HighBassLedger(lower, 13, 1, ledgers) : null;
+    }
+
     private static HighBassLedger paleUpstemHighBass(byte[] labels, byte[] gray, byte[] raw,
             int width, int height, Component head, Staff lower, List<Component> heads) {
         if (!sameRaster(gray, raw) || gray == raw || (lower.top - head.centerY) < lower.gap * 2.05f
@@ -24113,8 +24149,8 @@ final class OmrScoreInterpreter {
         float previous = top;
         float[] rows = new float[count];
         for (int i = 0; i < count; i++) {
-            float a = upperLedgerWing(gray, width, height, head, previous - gap, gap);
-            float b = upperLedgerWing(raw, width, height, head, previous - gap, gap);
+            float a = ledgerLineWithSingleWing(gray, width, height, head, previous - gap, gap);
+            float b = ledgerLineWithSingleWing(raw, width, height, head, previous - gap, gap);
             float row = (a + b) * .5f;
             if (!Float.isFinite(row) || Math.abs(a - b) > gap * .13f
                     || previous - row < gap * .86f || previous - row > gap * (i == 0 ? 1.24f : 1.15f)) return null;
@@ -24361,16 +24397,16 @@ final class OmrScoreInterpreter {
     private static NoteArticulationDetector.LedgerRows pairedTwoLedgerBassSpace(byte[] gray, byte[] raw, int width, int height,
             Component head, float top, float gap) {
         float near = head.centerY + .72f * gap, far = near + gap;
-        float ga = upperLedgerWing(gray, width, height, head, near, gap);
-        float gb = upperLedgerWing(gray, width, height, head, far, gap);
-        float ra = upperLedgerWing(raw, width, height, head, near, gap);
-        float rb = upperLedgerWing(raw, width, height, head, far, gap);
+        float ga = ledgerLineWithSingleWing(gray, width, height, head, near, gap);
+        float gb = ledgerLineWithSingleWing(gray, width, height, head, far, gap);
+        float ra = ledgerLineWithSingleWing(raw, width, height, head, near, gap);
+        float rb = ledgerLineWithSingleWing(raw, width, height, head, far, gap);
         return Math.abs(ga - ra) <= .14f * gap && Math.abs(gb - rb) <= .14f * gap
                 && ra - head.centerY >= .37f * gap && ra - head.centerY <= .94f * gap
                 && rb - ra >= .76f * gap && rb - ra <= 1.15f * gap
                 && top - rb >= .82f * gap && top - rb <= 1.40f * gap
-                && !Float.isFinite(upperLedgerWing(gray, width, height, head, head.centerY, gap))
-                && !Float.isFinite(upperLedgerWing(raw, width, height, head, head.centerY, gap))
+                && !Float.isFinite(ledgerLineWithSingleWing(gray, width, height, head, head.centerY, gap))
+                && !Float.isFinite(ledgerLineWithSingleWing(raw, width, height, head, head.centerY, gap))
                 ? new NoteArticulationDetector.LedgerRows(ra, rb) : null;
     }
 
@@ -24394,8 +24430,8 @@ final class OmrScoreInterpreter {
         float prior = top;
         for (int i = 0; i < 3; i++) {
             float expected = i == 2 ? head.centerY : prior - gap;
-            float fromGray = upperLedgerWing(gray, width, height, head, expected, gap);
-            float fromRaw = upperLedgerWing(raw, width, height, head, expected, gap);
+            float fromGray = ledgerLineWithSingleWing(gray, width, height, head, expected, gap);
+            float fromRaw = ledgerLineWithSingleWing(raw, width, height, head, expected, gap);
             if (!Float.isFinite(fromGray) || !Float.isFinite(fromRaw)
                     || Math.abs(fromGray - fromRaw) > gap * .16f) return null;
             float y = (fromGray + fromRaw) * .5f;
@@ -24448,8 +24484,8 @@ final class OmrScoreInterpreter {
         for (int i = 0; i < 3; i++) {
             boolean occupied = occupiedThird && i == 2;
             float expected = occupied ? head.centerY : previous - gap;
-            float a = upperLedgerWing(gray, width, height, head, expected, gap);
-            float b = upperLedgerWing(raw, width, height, head, expected, gap);
+            float a = ledgerLineWithSingleWing(gray, width, height, head, expected, gap);
+            float b = ledgerLineWithSingleWing(raw, width, height, head, expected, gap);
             if (!Float.isFinite(a) || !Float.isFinite(b) || Math.abs(a - b) > gap * .12f)
                 return 0;
             float row = (a + b) * .5f;
@@ -24460,8 +24496,8 @@ final class OmrScoreInterpreter {
             previous = row;
         }
         if (thirdLedger) return Math.abs(head.centerY - previous) <= gap * .20f ? 14 : 0;
-        float a = upperLedgerWing(gray, width, height, head, previous - gap, gap);
-        float b = upperLedgerWing(raw, width, height, head, previous - gap, gap);
+        float a = ledgerLineWithSingleWing(gray, width, height, head, previous - gap, gap);
+        float b = ledgerLineWithSingleWing(raw, width, height, head, previous - gap, gap);
         if (Float.isFinite(a) || Float.isFinite(b))
             return Float.isFinite(a) && Float.isFinite(b) && Math.abs(a - b) <= gap * .12f
                     && Math.abs(head.centerY - (a + b) * .5f) <= gap * .20f ? 16 : 0;
@@ -25087,9 +25123,9 @@ final class OmrScoreInterpreter {
         for (int line = 10; line <= outer; line += 2) {
             float row = physical.pitchBottom - line * gap * .5f;
             float prepared = solo ? printedLedgerLine(gray, width, height, head, row, gap, true)
-                    : upperLedgerWing(gray, width, height, head, row, gap);
+                    : ledgerLineWithSingleWing(gray, width, height, head, row, gap);
             float source = solo ? printedLedgerLine(raw, width, height, head, row, gap, true)
-                    : upperLedgerWing(raw, width, height, head, row, gap);
+                    : ledgerLineWithSingleWing(raw, width, height, head, row, gap);
             boolean confirmed = Float.isFinite(prepared) && Float.isFinite(source)
                     && Math.abs(prepared - source) <= gap * .10f;
             if ((solo || line == outer) && !confirmed) return false;
@@ -25130,7 +25166,7 @@ final class OmrScoreInterpreter {
         return Math.max(left, right) - ink;
     }
 
-    private static float upperLedgerWing(
+    private static float ledgerLineWithSingleWing(
             byte[] gray, int width, int height, Component head, float expected, float gap) {
         float paired = printedLedgerLine(gray, width, height, head, expected, gap, true);
         if (Float.isFinite(paired)) return paired;
@@ -27831,8 +27867,8 @@ final class OmrScoreInterpreter {
                 || !printedFilledOval(gray, width, head, gap) || !printedFilledOval(raw, width, head, gap)
                 || !denseRunLedgerWing(gray, raw, width, height, head.centerX, bottom - 5 * gap, gap))
             return false;
-        float occupied = upperLedgerWing(gray, width, height, head, head.centerY, gap);
-        float originalOccupied = upperLedgerWing(raw, width, height, head, head.centerY, gap);
+        float occupied = ledgerLineWithSingleWing(gray, width, height, head, head.centerY, gap);
+        float originalOccupied = ledgerLineWithSingleWing(raw, width, height, head, head.centerY, gap);
         if (!Float.isFinite(occupied) || !Float.isFinite(originalOccupied)
                 || Math.abs(occupied - originalOccupied) > .16f * gap
                 || Math.abs(occupied - head.centerY) > .21f * gap) return false;
@@ -27890,7 +27926,7 @@ final class OmrScoreInterpreter {
         int inner = Math.max(1, (int) Math.floor(distance - .65f));
         for (int line = 1; line <= inner; line++) {
             float row = staff.top - line * gap;
-            if (Float.isFinite(upperLedgerWing(raw, width, height, head, row, gap))
+            if (Float.isFinite(ledgerLineWithSingleWing(raw, width, height, head, row, gap))
                     || Float.isFinite(printedLedgerLine(raw, width, height, head, row, gap, true, 196))
                     || shortGraceLedgerRule(raw, width, height, head, gap, row)
                     || BilateralLedgerContrast.proved(
@@ -29963,18 +29999,21 @@ final class OmrScoreInterpreter {
     /** The mask's pixels lie inside a real bass beam jointly owned by two printed dyads. */
     private static boolean railHasBassDyadOwners(byte[] labels, byte[] gray, byte[] raw, int width, int height,
             Component mask, List<Component> heads, float gap, boolean nearCoarseRules) {
-        if (railHasBassDyadOwners(labels, gray, raw, width, height, mask, heads, gap, nearCoarseRules, false, -1)
+        if (railHasBassDyadOwners(labels, gray, raw, width, height, mask, heads, gap, nearCoarseRules, false, -1, false)
                 || (nearCoarseRules || mask.maxX - mask.minX + 1 < gap * .64f)
                         && railHasBassDyadOwners(
-                                labels, gray, raw, width, height, mask, heads, gap, nearCoarseRules, true, -1))
+                                labels, gray, raw, width, height, mask, heads, gap, nearCoarseRules, true, -1, false))
             return true;
         int leadingCap = leadingBassRailCap(gray, raw, width, height, mask, gap);
-        return leadingCap >= 0
-                && railHasBassDyadOwners(labels, gray, raw, width, height, mask, heads, gap, false, false, leadingCap);
+        if (leadingCap >= 0 && railHasBassDyadOwners(
+                labels, gray, raw, width, height, mask, heads, gap, false, false, leadingCap, false)) return true;
+        leadingCap = leadingBassRailCap(gray, raw, width, height, mask, gap, true);
+        return leadingCap >= 0 && railHasBassDyadOwners(
+                labels, gray, raw, width, height, mask, heads, gap, false, false, leadingCap, true);
     }
 
     private static boolean railHasBassDyadOwners(byte[] labels, byte[] gray, byte[] raw, int width, int height,
-            Component mask, List<Component> heads, float gap, boolean nearCoarseRules, boolean extendNearRail, int leadingCap) {
+            Component mask, List<Component> heads, float gap, boolean nearCoarseRules, boolean extendNearRail, int leadingCap, boolean shortRail) {
         int span = mask.maxX - mask.minX + 1, depth = mask.maxY - mask.minY + 1;
         boolean narrow = span < gap * .64f;
         if (span > gap * 3.75f || depth > gap * .89f
@@ -30008,14 +30047,14 @@ final class OmrScoreInterpreter {
             if (dy < gap * 2.18f || dy > gap * 5.1f || Math.abs(owner.centerX - mask.centerX) > gap * (leadingCap >= 0 ? 10.6f : extendNearRail ? 10.3f : 4.55f)
                     || !bassDyadRailHead(gray, width, height, owner, gap)
                     || !bassDyadRailHead(raw, width, height, owner, gap)) continue;
-            boolean stacked = false;
+            Component stackedHead = null;
             for (var upper : heads) {
                 float distance = owner.centerY - upper.centerY;
                 if (distance >= gap * 1.35f && distance <= gap * 3.0f
                         && Math.abs(owner.centerX - upper.centerX) <= gap * .23f
                         && bassDyadRailHead(gray, width, height, upper, gap)
                         && bassDyadRailHead(raw, width, height, upper, gap)) {
-                    stacked = true;
+                    stackedHead = upper;
                     break;
                 }
             }
@@ -30029,15 +30068,25 @@ final class OmrScoreInterpreter {
                     if (anchor == null)
                         anchor = pairedBassBeamStrip(gray, raw, width, height, x + offset, y, gap);
                 }
-                if (anchor == null || !bassShaftContrast(gray, raw, width, x,
-                        Math.round(owner.centerY + gap * .42f), anchor.top() - 2,
-                        flank, true, .66f, gap * .80f)) continue;
-                shafts.merge(x, stacked, (one, two) -> one || two);
+                if (anchor == null) continue;
+                int from = Math.round(owner.centerY + gap * .42f), to = anchor.top() - 2;
+                boolean attached = bassShaftContrast(gray, raw, width, x,
+                        from, to, flank, true, .66f, gap * .80f);
+                // The first shaft can fade below the lower head before it joins the wide cap.
+                if (!attached && shortRail && stackedHead != null && Math.abs(x - leadingCap) <= gap * .20f
+                        && Math.abs(x - stackedHead.minX) <= gap * .20f) {
+                    attached = bassShaftContrast(gray, raw, width, x, from, to, flank, false, .52f, gap * .75f)
+                            && bassShaftContrast(gray, raw, width, x,
+                                    Math.round(stackedHead.centerY + gap * .32f),
+                                    Math.round(owner.centerY - gap * .32f), flank, false, .80f, gap * .30f);
+                }
+                if (!attached) continue;
+                shafts.merge(x, stackedHead != null, (one, two) -> one || two);
                 break;
             }
         }
         if (leadingCap >= 0)
-            return leadingBassRailHasOwners(gray, raw, width, height, mask, shafts, leadingCap, y, gap);
+            return leadingBassRailHasOwners(gray, raw, width, height, mask, shafts, leadingCap, y, gap, shortRail);
         if (extendNearRail) {
             // A small island at the middle shaft needs three full dyads on one rail,
             // like an obscured strip near a staff rule. Retain any separate lower shaft.
@@ -30100,8 +30149,14 @@ final class OmrScoreInterpreter {
     /** Establish the paper-to-ink boundary of a compact mask at the closed left end of its rail. */
     private static int leadingBassRailCap(byte[] gray, byte[] raw, int width, int height,
             Component mask, float gap) {
-        if (mask.area > gap * gap * .32f || mask.maxX - mask.minX + 1 > gap * .96f
-                || mask.maxY - mask.minY + 1 > gap * .61f) return -1;
+        return leadingBassRailCap(gray, raw, width, height, mask, gap, false);
+    }
+
+    private static int leadingBassRailCap(byte[] gray, byte[] raw, int width, int height,
+            Component mask, float gap, boolean shortRail) {
+        if (mask.area > gap * gap * (shortRail ? .57f : .32f)
+                || mask.maxX - mask.minX + 1 > gap * (shortRail ? 1.08f : .96f)
+                || mask.maxY - mask.minY + 1 > gap * (shortRail ? .72f : .61f)) return -1;
         int y = Math.round(mask.centerY), radius = Math.round(.17f * gap);
         int start = mask.minX - Math.round(.65f * gap), end = mask.minX + Math.round(.15f * gap);
         int extension = Math.round(gap * 1.75f);
@@ -30130,16 +30185,27 @@ final class OmrScoreInterpreter {
     }
 
     private static boolean leadingBassRailHasOwners(byte[] gray, byte[] raw, int width, int height,
-            Component mask, java.util.NavigableMap<Integer, Boolean> shafts, int cap, int y, float gap) {
+            Component mask, java.util.NavigableMap<Integer, Boolean> shafts, int cap, int y, float gap, boolean shortRail) {
         for (var first : shafts.entrySet()) {
             int a = first.getKey();
             if (!first.getValue() || Math.abs(a - cap) > gap * .31f || a >= mask.centerX) continue;
             for (var last : shafts.tailMap(a, false).entrySet()) {
                 int b = last.getKey();
-                if (!last.getValue() || b - a < gap * 6.1f || b - a > gap * 10.6f
-                        || shafts.subMap(a, false, b, false).keySet().stream().noneMatch(
+                if (!last.getValue() || b - a < gap * (shortRail ? 3.7f : 6.1f)
+                        || b - a > gap * (shortRail ? 5.15f : 10.6f)
+                        || !shortRail && shafts.subMap(a, false, b, false).keySet().stream().noneMatch(
                                 x -> x - a >= gap * 1.55f && b - x >= gap * 1.55f)) continue;
-                if (continuousBassBeamStrip(gray, raw, width, height, a, b, y, gap)) return true;
+                if (!shortRail) {
+                    if (continuousBassBeamStrip(gray, raw, width, height, a, b, y, gap)) return true;
+                    continue;
+                }
+                for (var middle : shafts.subMap(a, false, b, false).entrySet()) {
+                    int c = middle.getKey();
+                    if (middle.getValue() && c - a >= gap * 1.55f && b - c >= gap * 1.55f
+                            && c - a <= gap * 2.8f && b - c <= gap * 2.8f
+                            && continuousBassBeamStrip(gray, raw, width, height, a, c, y, gap, true)
+                            && continuousBassBeamStrip(gray, raw, width, height, c, b, y, gap, true)) return true;
+                }
             }
         }
         return false;
@@ -32108,8 +32174,12 @@ final class OmrScoreInterpreter {
                     && ShortDownstemGrace.proves(raw, width, height, x, y, gap)
                     && ShortDownstemGrace.proves(gray, width, height, x, y, gap);
             boolean up = !down && event.stemDirection() >= 0
-                    && ShortDownstemGrace.provesUpstem(raw, width, height, x, y, gap)
-                    && ShortDownstemGrace.provesUpstem(gray, width, height, x, y, gap);
+                    && (ShortDownstemGrace.provesUpstem(raw, width, height, x, y, gap)
+                                && ShortDownstemGrace.provesUpstem(gray, width, height, x, y, gap)
+                        || event.kind() == ScoreNoteEvent.Kind.PITCHED && event.beamCount() == 1
+                                && smallGraceHead(detected)
+                                && SlashedGraceFlagInk.detachedUpstemPrefix(
+                                        gray, raw, width, height, x, y, detected.head.maxX, gap));
             if (down || up) events.set(i, event.withArticulations(
                     event.articulations() | NoteOrnament.GRACE_SLASH));
         }
@@ -43663,6 +43733,29 @@ final class OmrScoreInterpreter {
         return true;
     }
 
+    /** A first ledger can be stretched below the staff and visible on one side of a filled oval. */
+    private static boolean pairedCenteredFirstLowerLedger(byte[] gray, byte[] raw, int width, int height,
+            Component head, float bottom, float gap) {
+        if (!sameRaster(gray, raw) || gray == raw || gap < 12 || gap > 24
+                || head.centerY - bottom < 1.22f * gap || head.centerY - bottom > 1.61f * gap
+                || !filledBeamEndpointCore(gray, width, height, head, gap)
+                || !filledBeamEndpointCore(raw, width, height, head, gap)) return false;
+        float a = centeredFirstLowerLedger(gray, width, height, head, bottom, gap);
+        float b = centeredFirstLowerLedger(raw, width, height, head, bottom, gap);
+        return Math.abs(a - b) <= gap * .12f;
+    }
+
+    private static float centeredFirstLowerLedger(byte[] ink, int width, int height,
+            Component head, float bottom, float gap) {
+        var rules = PrintedDirectionStaff.printedRules(ink, width, height, head.centerX, bottom, gap);
+        if (rules == null || Math.abs(rules[0] - bottom) > .22f * gap
+                || Math.abs(rules[1] - gap) > .09f * gap) return Float.NaN;
+        float row = ledgerLineWithSingleWing(ink, width, height, head, head.centerY, rules[1]);
+        if (Math.abs(row - head.centerY) > .17f * rules[1]) return Float.NaN;
+        float below = (row - rules[0]) / rules[1];
+        return below >= 1.20f && below <= 1.55f ? row : Float.NaN;
+    }
+
     private static float printedLedgerBottom(
             byte[] gray, int width, int height, Component head, float bottom, float gap) {
         if (gray == null || gap < 8) return bottom;
@@ -44108,14 +44201,14 @@ final class OmrScoreInterpreter {
         if (!Float.isFinite(staffGap) || staffGap < .90f * gap || staffGap > 1.16f * gap
                 || shortLedgerRule(ink, width, Math.round(top), head, gap)
                 || shortLedgerRule(ink, width, Math.round(next), head, gap)) return null;
-        float inner = upperLedgerWing(ink, width, height, head, top - staffGap, gap);
-        float near = upperLedgerWing(ink, width, height, head, top - 2 * staffGap, gap);
+        float inner = ledgerLineWithSingleWing(ink, width, height, head, top - staffGap, gap);
+        float near = ledgerLineWithSingleWing(ink, width, height, head, top - 2 * staffGap, gap);
         float spacing = inner - near, space = near - head.centerY;
         if (!Float.isFinite(spacing) || top - inner < .87f * staffGap || top - inner > 1.22f * staffGap
                 || spacing < .86f * staffGap || spacing > 1.17f * staffGap
                 || space < .48f * staffGap || space > .82f * staffGap
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, head.centerY, gap))
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, near - spacing, gap))) return null;
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, head.centerY, gap))
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, near - spacing, gap))) return null;
         return new float[] {top, next, inner, near};
     }
 
@@ -44154,8 +44247,8 @@ final class OmrScoreInterpreter {
                 || near < head.maxY || offset < .67f * staffGap || offset > .79f * staffGap
                 || !shortLedgerRule(ink, width, Math.round(inner), head, gap)
                 || !shortLedgerRule(ink, width, Math.round(near), head, gap)
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, head.centerY, gap))
-                || Float.isFinite(upperLedgerWing(ink, width, height, head, near - step, gap))) return null;
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, head.centerY, gap))
+                || Float.isFinite(ledgerLineWithSingleWing(ink, width, height, head, near - step, gap))) return null;
         return new float[] {top, next, inner, near};
     }
 
@@ -44481,11 +44574,11 @@ final class OmrScoreInterpreter {
             var head = group.get(i);
             if (!FilledSparseBeamHead.completeInterior(ink, width, height, head.centerX, head.centerY, gap))
                 return false;
-            float first = upperLedgerWing(ink, width, height, head, bottom - 5 * gap, gap);
+            float first = ledgerLineWithSingleWing(ink, width, height, head, bottom - 5 * gap, gap);
             if (!Float.isFinite(first)) return false;
             float distance = (first - head.centerY) / gap;
             if (i == 1) {
-                float second = upperLedgerWing(ink, width, height, head, first - gap, gap);
+                float second = ledgerLineWithSingleWing(ink, width, height, head, first - gap, gap);
                 if (!Float.isFinite(second) || Math.abs(second - head.centerY) > gap * .20f
                         || distance < .86f || distance > 1.31f) return false;
             } else if (distance < .44f || distance > .86f) return false;
@@ -45679,9 +45772,9 @@ final class OmrScoreInterpreter {
             float preparedY = prepared[0] - line * prepared[1];
             float originalY = original[0] - line * original[1];
             // The one ledger below the first space can meet nearby accidental ink on one flank.
-            float p = step == 11 ? upperLedgerWing(gray, width, height, head, preparedY, prepared[1])
+            float p = step == 11 ? ledgerLineWithSingleWing(gray, width, height, head, preparedY, prepared[1])
                     : printedLedgerLine(gray, width, height, head, preparedY, prepared[1], true);
-            float q = step == 11 ? upperLedgerWing(source, width, height, head, originalY, original[1])
+            float q = step == 11 ? ledgerLineWithSingleWing(source, width, height, head, originalY, original[1])
                     : printedLedgerLine(source, width, height, head, originalY, original[1], true);
             if (!Float.isFinite(p) || !Float.isFinite(q) || Math.abs(p - q) > gap * .15f)
                 return null;
@@ -45720,11 +45813,11 @@ final class OmrScoreInterpreter {
             byte[] gray, int width, int height, Component head, float[] phase) {
         float bottom = phase[0], gap = phase[1], near = bottom - 6 * gap;
         if (!FilledSparseBeamHead.completeInterior(gray, width, height, head.centerX, head.centerY, gap)
-                || Float.isFinite(upperLedgerWing(gray, width, height, head, head.centerY, gap))
-                || Float.isFinite(upperLedgerWing(gray, width, height, head, near - gap, gap)))
+                || Float.isFinite(ledgerLineWithSingleWing(gray, width, height, head, head.centerY, gap))
+                || Float.isFinite(ledgerLineWithSingleWing(gray, width, height, head, near - gap, gap)))
             return null;
-        float outer = upperLedgerWing(gray, width, height, head, near, gap);
-        float inner = upperLedgerWing(gray, width, height, head, near + gap, gap);
+        float outer = ledgerLineWithSingleWing(gray, width, height, head, near, gap);
+        float inner = ledgerLineWithSingleWing(gray, width, height, head, near + gap, gap);
         float offset = outer - head.centerY, separation = inner - outer;
         return offset >= gap * .34f && offset <= gap * .65f
                         && separation >= gap * .87f && separation <= gap * 1.13f

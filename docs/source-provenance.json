@@ -6818,6 +6818,10 @@
       "historical_piano_grace_rest_bass_review": {
         "app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
         "scope": "The reduced grace ledger proof is the same in both ports. Joined cross ownership uses the same physical crop and head exclusivity with existing platform accidental adapters."
+      },
+      "historical_piano_grace_and_ledger_review": {
+        "app_commit": "6334c02b3690db879055eed9cb70688487437454",
+        "scope": "Identical normalized changed lines recover the detached grace slash and the centered first lower ledger, reject a false bass beam cap, and restore the printed bass closing ledger quarter. Prior broader source differences remain tracked."
       }
     },
     "OnnxOcrInference.java": {

@@ -253,4 +253,43 @@ public class SlashedGraceFlagInkTest {
         assertTrue(ShortDownstemGrace.singleFlag(gray, gray.clone(), W, H, 95f, 120f, 16f, -1));
         assertFalse(ShortDownstemGrace.singleFlag(unbound, gray, W, H, 95f, 120f, 16f, -1));
     }
+
+    @Test
+    public void alreadyRecognizedGraceRetainsItsDetachedSlashOnlyWithBothPlanes() throws Exception {
+        flag();
+        line(100, 76, 100, 107, 1, 30);
+        byte[] unslashed = gray.clone();
+        slash();
+        assertFalse(ShortDownstemGrace.provesUpstem(gray, W, H, 96, 120, 16));
+
+        var grace = new ScoreNoteEvent(0, .3f, 10, 0, 2, .4f, false, 0, 1,
+                ScoreNoteEvent.ACCIDENTAL_FROM_KEY, 0).withArticulations(NoteOrnament.GRACE);
+
+        assertEquals(grace.withArticulations(NoteOrnament.GRACE | NoteOrnament.GRACE_SLASH),
+                retainGraceSlash(gray, gray.clone(), grace));
+        assertEquals(grace, retainGraceSlash(gray, unslashed, grace));
+        assertEquals(grace, retainGraceSlash(unslashed, gray, grace));
+        var ordinary = grace.withArticulations(0);
+        assertEquals(ordinary, retainGraceSlash(gray, gray.clone(), ordinary));
+    }
+
+    private static ScoreNoteEvent retainGraceSlash(byte[] prepared, byte[] source, ScoreNoteEvent event)
+            throws Exception {
+        String name = OmrScoreInterpreter.class.getName();
+        Class<?> component = Class.forName(name + "$Component");
+        var head = component.getDeclaredConstructor(int.class, int.class, int.class,
+                int.class, int.class, float.class, float.class);
+        head.setAccessible(true);
+        Class<?> detectedNote = Class.forName(name + "$DetectedNote");
+        var detected = detectedNote.getDeclaredConstructor(ScoreNoteEvent.class, component, float.class);
+        detected.setAccessible(true);
+        Object grace = detected.newInstance(event, head.newInstance(80, 91, 101, 115, 125, 96f, 120f), 16f);
+        var events = new ArrayList<>(List.of(event));
+        var retain = OmrScoreInterpreter.class.getDeclaredMethod("retainPrintedGraceSlashes",
+                byte[].class, byte[].class, int.class, int.class, List.class, List.class);
+        retain.setAccessible(true);
+        retain.invoke(null, prepared, source, W, H, List.of(grace), events);
+        return events.get(0);
+    }
+
 }
