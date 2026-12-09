@@ -154,10 +154,15 @@ final class RepeatedTripleRailBass {
 
     private static boolean ledgerWings(byte[] gray, int width, int height, float x, float y, float gap,
             float leftWing, float rightWing) {
+        return ledgerWingRow(gray, width, height, x, y, gap, leftWing, rightWing, 1.45f) >= 0;
+    }
+
+    private static int ledgerWingRow(byte[] gray, int width, int height, float x, float y, float gap,
+            float leftWing, float rightWing, float span) {
         int center = Math.round(x);
         int radius = Math.round(1.6f * gap), margin = Math.round(.23f * gap);
         int top = Math.round(y) - margin, bottom = Math.round(y) + margin;
-        if (center - radius < 0 || center + radius >= width || top < 0 || bottom >= height) return false;
+        if (center - radius < 0 || center + radius >= width || top < 0 || bottom >= height) return -1;
         int consecutive = 0;
         for (int row = top; row <= bottom; row++) {
             int offset = row * width, left = center, right = center;
@@ -166,11 +171,11 @@ final class RepeatedTripleRailBass {
             boolean shortRule = (gray[offset + center] & 255) < 135
                     && left > center - radius && right < center + radius
                     && center - left >= leftWing * gap && right - center >= rightWing * gap
-                    && right - left + 1 >= 1.45f * gap;
+                    && right - left + 1 >= span * gap;
             consecutive = shortRule ? consecutive + 1 : 0;
-            if (consecutive >= 2) return true;
+            if (consecutive >= 2) return row;
         }
-        return false;
+        return -1;
     }
 
     // A locally missing beam classification does not require the whole bass lane to have
@@ -788,10 +793,22 @@ final class RepeatedTripleRailBass {
                 }
                 if (refit < 0 && ledgerTremoloCandidate(note)
                         && (hasTremoloPair(score.tremoloSource(), owner)
-                                || !onlyLedgerCrossings(gray, width, height, xs[i], ys[i], gap, stem, rules,
-                                        note.staffStep() == -5)))
+                                || !(direction < 0
+                                    ? onlyHighLedgerCrossings(gray, width, height, xs[i], ys[i],
+                                            gap, stem, rules, note.staffStep())
+                                    : onlyLedgerCrossings(gray, width, height, xs[i], ys[i], gap, stem,
+                                            rules, note.staffStep() == -5))))
                     return UNPROVED_LANE;
                 if (previous != null && !ownsThreeRails(gray, width, height, previous, stem, rules, gap, direction)) {
+                    if (direction == -1 && i < start + GROUP_SIZE - 1) {
+                        var following = bassStem(gray, width, height, xs[i + 1], ys[i + 1], gap, direction);
+                        var fitted = refitDriftingDownstem(gray, width, height, previous, stem, following, gap, rules);
+                        if (fitted != null) {
+                            beforePrevious = previous;
+                            previous = fitted;
+                            continue;
+                        }
+                    }
                     // A nearby ledger or rule can extend a shaft trace beyond the actual sloping rail.
                     boolean tail = terminalAlias && start == NOTE_COUNT - GROUP_SIZE;
                     var cap = tail || refit >= 0 && i == start + GROUP_SIZE - 1
@@ -853,11 +870,35 @@ final class RepeatedTripleRailBass {
                 && provesDarkRailBridge(ink, width, height, fitted, right, rules, gap, -1) ? fitted : null;
     }
 
+    /** A faint prepared shaft can move one column before meeting the same attached rails. */
+    private static PairedTremoloInk.Stem refitDriftingDownstem(byte[] ink, int width, int height,
+            PairedTremoloInk.Stem previous, PairedTremoloInk.Stem clipped, PairedTremoloInk.Stem following,
+            float gap, int[] rules) {
+        if (following == null || following.x() - previous.x() > 4.8f * gap) return null;
+        int start = clipped.endY() - Math.round(.60f * gap);
+        if (start <= clipped.headY() || start >= height) return null;
+        for (int x : new int[] {clipped.x() - 1, clipped.x() + 1}) {
+            if (x <= previous.x() || x >= following.x() || x < 0 || x >= width) continue;
+            int at = start * width + x;
+            if ((ink[at] & 255) >= 165) continue;
+            int length = shaftExtent(ink, width, height, x, start, gap, -1, 0, 4f, 3);
+            int end = start + length;
+            if (end - clipped.endY() < .62f * gap || end - clipped.endY() > 3.25f * gap) continue;
+            var candidate = new PairedTremoloInk.Stem(x, clipped.headY(), end);
+            if (provesDarkRailBridge(ink, width, height, previous, candidate, rules, gap, -1)
+                    && provesDarkRailBridge(ink, width, height, candidate, following, rules, gap, -1))
+                return candidate;
+        }
+        return null;
+    }
+
+
     private static boolean ledgerTremoloCandidate(ScoreNoteEvent note) {
-        return note.stemDirection() == 1 && note.beamCount() == 3
-                && (note.staffStep() == -4 || note.staffStep() == -5
-                        && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY)
-                && NoteOrnament.tremoloBeams(note.articulations()) == 4;
+        if (note.beamCount() != 3 || NoteOrnament.tremoloBeams(note.articulations()) != 4) return false;
+        int step = note.staffStep();
+        return note.stemDirection() == -1 && (step == 13 || step == 14)
+                || note.stemDirection() == 1 && (step == -4 || step == -5
+                        && note.writtenAccidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY);
     }
 
     private static boolean hasTremoloPair(ScoreTremoloSource source, int owner) {
@@ -888,6 +929,43 @@ final class RepeatedTripleRailBass {
         }
         return from < until;
     }
+
+    /** Independently printed ledger and staff rules are not four strokes on a high downstem. */
+    private static boolean onlyHighLedgerCrossings(byte[] ink, int width, int height,
+            float x, float y, float gap, PairedTremoloInk.Stem stem, int[] rules, int step) {
+        int top = rules[4], next = rules[3];
+        if (top < 0 || next < 0 || Math.abs(next - top - gap) > .22f * gap
+                || Math.abs(top - y - (step - 8) * .5f * gap) > .34f * gap) return false;
+        int inner = ledgerWingRow(ink, width, height, x, top - gap, gap, .68f, .16f, 1.02f);
+        int outer = ledgerWingRow(ink, width, height, x, top - 2 * gap, gap, .54f, .36f, 1.25f);
+        if (inner < 0 || outer < 0 || step == 14 && !ledgerWings(ink, width, height, x, y, gap, .48f, .48f))
+            return false;
+        int side = Math.round(.42f * gap), reach = Math.round(.35f * gap);
+        int from = Math.round(y + .62f * gap);
+        int cap = followShaftCap(ink, width, height, stem, gap, -1).endY();
+        int until = cap - Math.round(2.35f * gap);
+        if (stem.x() - side < 0 || stem.x() + side >= width || from < 0 || until >= height
+                || until - from < 2.6f * gap) return false;
+        for (int row = from; row <= until; row++) {
+            if ((ink[row * width + stem.x() - side] & 255) >= 155 || knownHighLedgerOrStaff(row, top, inner, outer, gap))
+                continue;
+            for (int other = Math.max(from, row - reach); other <= Math.min(until, row + reach); other++)
+                if ((ink[other * width + stem.x() + side] & 255) < 155
+                        && !knownHighLedgerOrStaff(other, top, inner, outer, gap)) return false;
+        }
+        return true;
+    }
+
+    private static boolean knownHighLedgerOrStaff(int y, int staffTop, int inner, int outer, float gap) {
+        if (Math.abs(y - inner) <= .22f * gap || Math.abs(y - outer) <= .22f * gap) return true;
+        float phase = (y - staffTop) / gap;
+        return phase >= -.23f && phase <= 4.23f && Math.abs(phase - Math.round(phase)) <= .23f;
+    }
+
+
+
+
+
 
     private static boolean knownRule(int row, float innerRule, int[] rules, float gap) {
         if (Math.abs(row - innerRule) <= .23f * gap) return true;

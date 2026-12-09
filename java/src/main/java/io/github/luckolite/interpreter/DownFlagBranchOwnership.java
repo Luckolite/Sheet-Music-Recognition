@@ -153,6 +153,21 @@ final class DownFlagBranchOwnership {
                 .anyMatch(column -> profile(raw, width, height, head, column.x(), column.endY(), head.gap()));
     }
 
+    /** A line crossing may interrupt the strict shaft without obscuring its returning flag. */
+    static boolean provesPairedTracedDownFlag(
+            byte[] gray, byte[] raw, int width, int height, NoteSlideDetector.Head head) {
+        if (gray == null || raw == null || gray == raw || gray.length != (long) width * height
+                || raw.length != gray.length) return false;
+        float gap = head.gap();
+        var prepared = PairedTremoloInk.stem(gray, width, height, head.x(), head.y(), gap, -1, 165);
+        var original = PairedTremoloInk.stem(raw, width, height, head.x(), head.y(), gap, -1, 165);
+        return prepared != null && original != null
+                && Math.abs(prepared.x() - original.x()) <= gap * .15f
+                && Math.abs(prepared.endY() - original.endY()) <= gap * .20f
+                && profile(gray, width, height, head, prepared.x(), prepared.endY(), gap)
+                && profile(raw, width, height, head, original.x(), original.endY(), gap);
+    }
+
     /** Raw counterpart of the existing narrow curved-flag profile, without invented labels. */
     private static boolean profile(
             byte[] raw, int w, int h, NoteSlideDetector.Head head, int sx, int end, float gap) {

@@ -15,7 +15,11 @@ public final class RestClosedCrossStaffTripletTest {
 
     @Test
     public void movingStaffChangesDoNotRestartTheTripletClock() {
-        var score = score(true, true, 1, .70f);
+        verifyClock(score(true, true, 1, .70f));
+        verifyClock(score(true, true, 1, .70f, -1));
+    }
+
+    private static void verifyClock(ScorePageInterpretation score) {
         float[] spans = spans(score);
         assertArrayEquals(new float[] {3}, spans, 0);
         try (var ignored = ScoreNoteTiming.beginTimingSession(score)) {
@@ -53,6 +57,11 @@ public final class RestClosedCrossStaffTripletTest {
     }
 
     private static ScorePageInterpretation score(boolean allGroups, boolean opposed, int restStaff, float restX) {
+        return score(allGroups, opposed, restStaff, restX, 1);
+    }
+
+    private static ScorePageInterpretation score(
+            boolean allGroups, boolean opposed, int restStaff, float restX, int upperDirection) {
         float[] positions = {.07f, .19f, .27f, .36f, .49f, .61f, .70f, .82f, .95f};
         var notes = new ArrayList<ScoreNoteEvent>();
         var origins = new ArrayList<Optional<ScoreBeamSource.Anchor>>();
@@ -64,7 +73,7 @@ public final class RestClosedCrossStaffTripletTest {
                 var anchor = new ScoreBeamSource.Anchor(0, i);
                 origins.add(Optional.of(anchor));
                 columns.add(new ScoreBeamSource.Column(List.of(anchor)));
-                notes.add(note(positions[i], staff, 1, 4 + j).withTupletRatio(3, 2));
+                notes.add(note(positions[i], staff, staff == 1 ? 1 : upperDirection, 4 + j).withTupletRatio(3, 2));
             }
             if (allGroups || pulse != 1)
                 groups.add(new ScoreBeamSource.Group("triplet:" + pulse, columns,

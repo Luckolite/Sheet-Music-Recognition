@@ -5459,6 +5459,8 @@ final class OmrScoreInterpreter {
                 labels, gray, annotationGray, width, height, printedValueAdmissions, printedValueRoutes);
         rests = restoreDownstemDoubleBeamRests(voicedNotes, clockFinalHeads, rests, measures, restStaffs,
                 labels, gray, annotationGray, width, height, printedValueAdmissions, printedValueRoutes);
+        voicedNotes = restoreLeadingOpposedBassFlag(voicedNotes, clockFinalHeads, rests,
+                labels, gray, annotationGray, width, height);
         var capturedAnalysis =
                 new Analysis(
                         voicedNotes,
@@ -64066,6 +64068,78 @@ final class OmrScoreInterpreter {
     }
 
 
+
+    /** Recover the first independent eighth of two opposed bass pairs before a quarter rest. */
+    private static List<ScoreNoteEvent> restoreLeadingOpposedBassFlag(
+            List<ScoreNoteEvent> notes, List<Component> heads, List<ScoreRestEvent> rests,
+            byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        if (notes.size() != heads.size() || !sameRaster(gray, raw) || gray == raw
+                || gray.length != (long) width * height) return notes;
+        var bass = new java.util.HashMap<Integer, List<Integer>>();
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffCount() == 2 && note.staffIndex() == 1)
+                bass.computeIfAbsent(note.measureIndex(), key -> new ArrayList<>(4)).add(i);
+        }
+        List<ScoreNoteEvent> repaired = null;
+        for (var rest : rests) {
+            if (!closingQuarterOnStaff(rest, 1)) continue;
+            var owners = bass.get(rest.measureIndex());
+            if (owners == null || owners.size() != 4) continue;
+            int leading = -1, answering = -1;
+            for (int index : owners) {
+                var note = notes.get(index);
+                if (note.stemDirection() != -1 || !plainOpposedFlagHead(note)) continue;
+                if (note.beamCount() == 0 && note.unbeamedDurationBeats() == 1
+                        && note.positionInMeasure() < .20f) leading = index;
+                if (note.beamCount() == 1 && note.positionInMeasure() > .25f
+                        && note.positionInMeasure() < rest.positionInMeasure() - .10f) answering = index;
+            }
+            if (leading < 0 || answering < 0) continue;
+            var first = heads.get(leading);
+            var second = heads.get(answering);
+            var firstLead = bassOppositeHead(notes, heads, owners, leading);
+            var secondLead = bassOppositeHead(notes, heads, owners, answering);
+            if (firstLead == null || secondLead == null) continue;
+            float gap = rest.pageHeight() * height / 2.8f;
+            if (gap < 13 || gap > 26 || second.centerX - first.centerX < gap * 3
+                    || second.centerX - first.centerX > gap * 8
+                    || Math.abs(firstLead.centerX - first.centerX) > gap * .20f
+                    || Math.abs(secondLead.centerX - second.centerX) > gap * .20f
+                    || first.centerY - firstLead.centerY < gap * .70f
+                    || first.centerY - firstLead.centerY > gap * 1.33f
+                    || second.centerY - secondLead.centerY < gap * .70f
+                    || second.centerY - secondLead.centerY > gap * 1.33f) continue;
+            if (!DownFlagBranchOwnership.provesPairedTracedDownFlag(gray, raw, width, height,
+                        new NoteSlideDetector.Head(first.centerX, first.centerY, gap, 1, rest.measureIndex()))
+                    || !DownFlagBranchOwnership.provesPairedTracedDownFlag(gray, raw, width, height,
+                        new NoteSlideDetector.Head(second.centerX, second.centerY, gap, 1, rest.measureIndex()))
+                    || rawDetachedFlags(gray, labels, width, height, first, gap) != 1
+                    || rawDetachedFlags(raw, labels, width, height, first, gap) != 1) continue;
+            if (repaired == null) repaired = new ArrayList<>(notes);
+            repaired.set(leading, notes.get(leading).withBeamAndStem(1, -1, 0));
+        }
+        return repaired == null ? notes : repaired;
+    }
+
+    private static Component bassOppositeHead(List<ScoreNoteEvent> notes, List<Component> heads,
+            List<Integer> owners, int index) {
+        var target = notes.get(index);
+        for (int peer : owners) {
+            var note = notes.get(peer);
+            if (note.stemDirection() == 1 && note.beamCount() == 1 && plainOpposedFlagHead(note)
+                    && note.staffStep() == target.staffStep() + 2
+                    && Math.abs(note.positionInMeasure() - target.positionInMeasure()) <= .02f)
+                return heads.get(peer);
+        }
+        return null;
+    }
+
+    private static boolean plainOpposedFlagHead(ScoreNoteEvent note) {
+        return note.kind() == ScoreNoteEvent.Kind.PITCHED && note.visualSize() == ScoreNoteEvent.VisualSize.FULL
+                && note.augmentationDots() == 0 && note.leadingRestBeats() == 0
+                && (note.articulations() & NoteOrnament.GRACE) == 0;
+    }
 
     /** Opposed shafts can place two printed bass quarter chords entirely beside the treble staff. */
     private static List<ScoreNoteEvent> restoreOpposedBassQuarterChords(

@@ -148,7 +148,7 @@ final class WrittenThreeBeatSpans {
             if (notes.stream().anyMatch(java.util.Objects::isNull)) continue;
             int bar = notes.get(0).measureIndex();
             if (notes.stream().anyMatch(note -> note.measureIndex() != bar
-                    || !restClosedTripletEighth(note) || note.stemDirection() != 1
+                    || !restClosedTripletEighth(note) || note.stemDirection() == 0
                     || note.tupletDivisor() != 3 || note.tupletNormalNotes() != 2)) continue;
             groups.computeIfAbsent(bar, key -> new ArrayList<>()).add(notes);
         }
@@ -168,6 +168,8 @@ final class WrittenThreeBeatSpans {
             var second = triplets.get(1).get(0);
             var third = triplets.get(2).get(0);
             if (first.staffIndex() != 1 || second.staffIndex() != 1 || third.staffIndex() != 0
+                    || first.stemDirection() != 1 || second.stemDirection() != 1
+                    || !sharesUpperTripletStemDirection(triplets)
                     || first.positionInMeasure() > .19f || third.positionInMeasure() < .57f
                     || triplets.get(2).get(2).positionInMeasure() < .86f
                     || Math.abs(rest.positionInMeasure() - third.positionInMeasure()) > .035f) continue;
@@ -190,6 +192,12 @@ final class WrittenThreeBeatSpans {
             result.put(bar, new RestClosedTriplets(triplets, bass));
         }
         return result;
+    }
+
+    private static boolean sharesUpperTripletStemDirection(List<List<ScoreNoteEvent>> triplets) {
+        int direction = triplets.get(2).get(0).stemDirection();
+        return triplets.stream().flatMap(List::stream)
+                .allMatch(note -> note.staffIndex() == 1 || note.stemDirection() == direction);
     }
 
     private static boolean restClosedTripletEighth(ScoreNoteEvent note) {

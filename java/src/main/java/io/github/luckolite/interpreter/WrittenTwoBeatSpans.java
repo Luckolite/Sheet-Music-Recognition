@@ -125,6 +125,10 @@ final class WrittenTwoBeatSpans {
                         var opening = flagged.melody().get(0);
                         if (opening.beamCount() == 2)
                             correctedBeams.put(opening, opening.withBeamAndStem(1, 1));
+                        for (var moving : flagged.moving()) {
+                            if (moving.stemDirection() == 0)
+                                correctedBeams.put(moving, moving.withBeamAndStem(2, -1));
+                        }
                         proved = true;
                     }
                 }
@@ -803,15 +807,49 @@ final class WrittenTwoBeatSpans {
                 || !printedGrandStaffOpening(rhythm.moving().get(0), first, bar, source, width, height, gap, true)
                 || !printedGrandStaffOpening(rhythm.moving().get(0), first, bar, gray, width, height, preparedGap, true)))
             return null;
+        boolean explicitFlag = rhythm.melody().get(0).unbeamedDurationBeats() == .5f;
+        if ((OpposedSixteenthVoice.sourceStem(chordBottom, bar, source, width, height, gap, -1) == null
+                || OpposedSixteenthVoice.sourceStem(chordBottom, bar, gray, width, height, preparedGap, -1) == null)
+                && (!explicitFlag || !pairedPaleBassShaft(chordBottom, bar, gray, source, width, height, gap)))
+            return null;
         for (byte[] plane : List.of(source, gray)) {
             float scale = plane == source ? gap : preparedGap;
             var low = OpposedSixteenthVoice.sourceStem(close, bar, plane, width, height, scale, 1);
-            if (OpposedSixteenthVoice.sourceStem(chordBottom, bar, plane, width, height, scale, -1) == null
-                    || low == null || OmrScoreInterpreter.printedUpFlag(plane, width, height, low, scale)
+            if (low == null || OmrScoreInterpreter.printedUpFlag(plane, width, height, low, scale)
                     || !printedEighthQuarterEighth(rhythm.melody(), bar, plane, width, height, scale,
                             plane == source ? null : source)) return null;
         }
         return rhythm;
+    }
+
+    private static boolean pairedPaleBassShaft(ScoreNoteEvent bottom, MeasureRegion bar,
+            byte[] gray, byte[] raw, int width, int height, float gap) {
+        if (!bottom.tiedFromPrevious() && bottom.stemDirection() != -1) return false;
+        int xHead = Math.round((bar.left() + widthOf(bar) * bottom.positionInMeasure()) * width);
+        int yHead = Math.round(bottom.pageY() * height);
+        int first = xHead - Math.round(gap * .65f), last = xHead - Math.round(gap * .36f);
+        int belowHead = Math.round(gap * .60f), end = Math.round(gap * 2.68f);
+        int flank = Math.round(gap * .32f);
+        if (first - flank < 0 || last + flank >= width || yHead < 0 || yHead + end >= height) return false;
+        for (int axis = first; axis <= last; axis++) {
+            if ((raw[yHead * width + axis + 2] & 255) > 170
+                    || (gray[yHead * width + axis + 2] & 255) > 155) continue;
+            int both = 0, longest = 0;
+            for (int offset = belowHead; offset <= end; offset++) {
+                int at = (yHead + offset) * width + axis;
+                if (shadeOnShaft(raw, at, flank) >= 12 && shadeOnShaft(gray, at, flank) >= 37) {
+                    both++;
+                    longest = offset;
+                }
+            }
+            if (both >= (end - belowHead + 1) * .75f && longest >= gap * 2.26f) return true;
+        }
+        return false;
+    }
+
+    private static int shadeOnShaft(byte[] plane, int at, int flank) {
+        int inner = Math.min(plane[at] & 255, plane[at + 1] & 255);
+        return Math.min(plane[at - flank] & 255, plane[at + flank] & 255) - inner;
     }
 
     /** Opposing double-beamed quartets and a separate eighth-quarter-eighth bass close at two. */

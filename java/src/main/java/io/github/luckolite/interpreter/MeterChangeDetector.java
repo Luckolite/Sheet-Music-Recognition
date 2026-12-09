@@ -521,25 +521,71 @@ public final class MeterChangeDetector {
                 || openingNotes.stream().noneMatch(note -> note.staffIndex() == 1)) return null;
         var opening = List.of(measures.get(0));
         float edge = opening.get(0).left() * width;
-        var copies = new ArrayList<Crop>();
+        var copies = new ArrayList<DetachedDupleCopy>();
         for (var crop : candidates(labels, gray, width, height, opening, openingNotes)) {
             float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
             float span = crop.right() - crop.left();
             if (gap < 9 || gap > 28 || span < gap * 1.25f || span > gap * 2.1f
                     || center < edge - gap * .4f || center > edge + gap * 1.4f
                     || followingMeasure(crop, width, height, opening) != 0
-                    || !precedesNotes(crop, labels, gray, width, height, 0, opening, openingNotes)
-                    || !detachedEngravedTwoFour(labels, source, width, height, crop)) continue;
-            for (var prior : copies) {
+                    || !precedesNotes(crop, labels, gray, width, height, 0, opening, openingNotes)) continue;
+            boolean detached = detachedEngravedTwoFour(labels, source, width, height, crop);
+            boolean highCrossbar = source != gray
+                    && highCrossbarTwoFour(labels, source, width, height, crop)
+                    && highCrossbarTwoFour(labels, gray, width, height, crop);
+            if (!detached && !highCrossbar) continue;
+            for (var copy : copies) {
+                var prior = copy.crop();
                 float separation = Math.abs(crop.firstLine() - prior.firstLine());
-                if (separation >= gap * 6 && separation <= gap * 15
-                        && Math.abs(gap - prior.gap()) <= gap * .11f
-                        && Math.abs(center - (prior.left() + prior.right()) * .5f) <= gap * .35f)
+                if (separation < gap * 6 || separation > gap * 15
+                        || Math.abs(gap - prior.gap()) > gap * .11f
+                        || Math.abs(center - (prior.left() + prior.right()) * .5f) > gap * .35f) continue;
+                if (detached && copy.detached() || highCrossbar && copy.highCrossbar()
+                        && samePrintedMeterPair(gray, width, height, prior, crop)
+                        && samePrintedMeterPair(source, width, height, prior, crop))
                     return new ScoreMeterChange(0, 2, 4);
             }
-            copies.add(crop);
+            copies.add(new DetachedDupleCopy(crop, detached, highCrossbar));
         }
         return null;
+    }
+
+    private record DetachedDupleCopy(Crop crop, boolean detached, boolean highCrossbar) {}
+
+    /** A bulb-topped 2 can be printed above a 4 whose crossbar sits high on the stem. */
+    private static boolean highCrossbarTwoFour(byte[] labels, byte[] ink, int width, int height, Crop crop) {
+        float gap = crop.gap(), center = (crop.left() + crop.right()) * .5f;
+        int left = Math.round(center - gap * .96f), right = Math.round(center + gap * .96f);
+        if (left < 0 || right >= width || crop.firstLine() < 0 || crop.firstLine() + 4 * gap >= height)
+            return false;
+        var bowl = new StrokeRows();
+        var waist = new StrokeRows();
+        var foot = new StrokeRows();
+        var cap = new StrokeRows();
+        var crossbar = new StrokeRows();
+        var tail = new StrokeRows();
+        int[] upper = new int[2], lower = new int[2];
+        for (int y = crop.firstLine(); y < crop.firstLine() + 4 * gap; y++) {
+            float phase = (y - crop.firstLine()) / gap;
+            if (Math.abs(phase - Math.round(phase)) < .14f) continue;
+            var row = engravedMeterRow(labels, ink, width, y, left, right, phase < 2 ? upper : lower, true);
+            if (row == null) continue;
+            if (phase > .48f && phase < .90f && row.inkRuns() == 2
+                    && Math.min(row.leftWidth(), row.rightWidth()) >= gap * .19f && row.space() >= gap * .13f)
+                bowl.add((row.second() + row.last()) * .5f);
+            if (row.inkRuns() != 1) continue;
+            float middle = (row.first() + row.last()) * .5f, span = row.width() / gap;
+            if (phase > 1.18f && phase < 1.44f && span >= .09f && span <= .48f) waist.add(middle);
+            if (phase > 1.48f && phase < 1.76f && span >= .72f) foot.add(row.first());
+            if (phase > 2.19f && phase < 2.53f && span >= .14f && span <= .45f) cap.add(middle);
+            if (phase > 3.20f && phase < 3.44f && span >= .88f) crossbar.add(row.first());
+            if (phase > 3.50f && phase < 3.81f && span >= .19f && span <= .58f) tail.add(middle);
+        }
+        return ownDigitInk(upper, gap) && ownDigitInk(lower, gap)
+                && bowl.count >= gap * .24f && waist.count >= gap * .08f && foot.count >= gap * .14f
+                && cap.count >= gap * .17f && crossbar.count >= gap * .11f && tail.count >= gap * .13f
+                && bowl.center() - waist.center() >= gap * .22f && waist.center() - foot.center() >= gap * .13f
+                && tail.center() - cap.center() >= gap * -.10f && tail.center() - crossbar.center() >= gap * .39f;
     }
 
     /** A detached numeral 2 and a left-capped 4 found in older printed scores. */
@@ -605,10 +651,16 @@ public final class MeterChangeDetector {
 
     private static EngravedMeterRow engravedMeterRow(
             byte[] labels, byte[] gray, int width, int y, int left, int right, int[] digitInk) {
+        return engravedMeterRow(labels, gray, width, y, left, right, digitInk, false);
+    }
+
+    private static EngravedMeterRow engravedMeterRow(byte[] labels, byte[] gray, int width, int y,
+            int left, int right, int[] digitInk, boolean ownedContour) {
         int first = -1, last = -1, firstEnd = -1, second = -1, runs = 0, ink = 0, symbols = 0;
         for (int x = left; x <= right; x++) {
             int at = y * width + x;
-            if ((gray[at] & 255) >= 155) continue;
+            if ((gray[at] & 255) >= (ownedContour ? 185 : 155)
+                    || ownedContour && labels[at] != OmrMeasurePostProcessor.SYMBOL) continue;
             if (x == left || x == right) return null;
             if (first < 0) {
                 first = x;

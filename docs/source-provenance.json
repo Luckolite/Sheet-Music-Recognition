@@ -3793,12 +3793,15 @@
     },
     "DownFlagBranchOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DownFlagBranchOwnership.java",
-      "source_sha256": "922f42c8fe7ef70abe134515f479777727e4b22bbe92501bebe4106038c52e17",
-      "source_normalized_sha256": "922f42c8fe7ef70abe134515f479777727e4b22bbe92501bebe4106038c52e17",
+      "source_sha256": "9f16e86a9481608d153f1dae76006ea2a08019df97303d80964a02c04ed6dec2",
+      "source_normalized_sha256": "9f16e86a9481608d153f1dae76006ea2a08019df97303d80964a02c04ed6dec2",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DownFlagBranchOwnership.java",
-      "standalone_sha256": "9e75aedb5fd2050227e2f41cd1e41193869b8a182b238e7e328fb353679f1aae",
+      "standalone_sha256": "7e4c834a9f0d17207e9e867f080744c4335ff51b58d3f057b6b925e58017fa17",
       "license": "Apache-2.0",
-      "review_note": "Down-flag branches require complete bounded raw subtree ownership, unique branch/head pairing, and preserved unknown-branch refusal; source-free procedural controls only."
+      "review_note": "Down-flag branches require complete bounded raw subtree ownership, unique branch/head pairing, and preserved unknown-branch refusal; source-free procedural controls only.",
+      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
+      "standalone_normalized_sha256": "7e4c834a9f0d17207e9e867f080744c4335ff51b58d3f057b6b925e58017fa17",
+      "historical_piano_meter_and_beam_review": "Uses the same paired returning-flag proof for the opposed bass eighth."
     },
     "DynamicBarlineCrop.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicBarlineCrop.java",
@@ -5567,16 +5570,16 @@
         "standalone_lf_sha256": "47f66703935a1da16c1195c672a2a359ce7b28403490ca80e23022fdf85b597b",
         "scope": "Opening two-over-four repair. The production patches match after path normalization. Broader source differences remain subject to review."
       },
-      "source_sha256": "a94719d7ddf6dc562a107e047d116de20219c45d08c476c09bffa251c31f07b9",
+      "source_sha256": "4e1136500e04390fab7d42d234fa9338cc72b466f658458fb2d983c2bd221208",
       "review_note": "Append complete component seeds after existing projected crops; preserve existing crop order, caller eligibility and total 48-crop budget. No numeric meter value is inferred from semantic labels.",
-      "source_normalized_sha256": "a94719d7ddf6dc562a107e047d116de20219c45d08c476c09bffa251c31f07b9",
-      "standalone_sha256": "50caa21051dadfeaeaeb88da7ccd98a3f21c0b0f0a96f55796ecb3486aca94f9",
-      "reviewed_app_commit": "7abb7b4d6d97eef190c4fb9cfbce434b61a02892",
+      "source_normalized_sha256": "dbf7b4baa4507d407b53d8a1a09b570965602b899214a456561aa814aff4bd65",
+      "standalone_sha256": "c1fc31fec3389d8a60c444c6138c74de9d625286db536f76e21cae17ec7e3b62",
+      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterChangeDetector.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
       "reviewed_app_state": "Reviewed recognition95 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "6ad19dddbf5cb89695b0f0b8f3d07dcd4537baf1b7ff92ae873e1013395517f9",
+      "standalone_normalized_sha256": "c1fc31fec3389d8a60c444c6138c74de9d625286db536f76e21cae17ec7e3b62",
       "current_source_review": "Shared OCR-only half-note meter admissibility and written-bar contradiction. Standalone uses equivalent read-only stream results and its own package, retaining the same raster and note authority.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -5628,7 +5631,8 @@
         "scope": "Shared accepted crop ownership check. Desktop reader vote gates remain intact and Android uses the helper after syntax admission. Whole-file drift remains open."
       },
       "parallel_interpreter_review": "Direct counter proof calls retargeted to the shared ink owner with unchanged arguments.",
-      "reviewed_source_state": "committed-app-source"
+      "reviewed_source_state": "committed-app-source",
+      "historical_piano_meter_and_beam_review": "Uses the same paired opening proof for high-crossbar two-four engraving."
     },
     "MeterComponentSeeds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterComponentSeeds.java",
@@ -14827,19 +14831,20 @@
     "WrittenThreeBeatSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenThreeBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenThreeBeatSpans.java",
-      "source_sha256": "94507f382e9c44baef32a6a4a93481a6e45d2ee508043269fb80b95b4717bcc9",
-      "source_normalized_sha256": "94507f382e9c44baef32a6a4a93481a6e45d2ee508043269fb80b95b4717bcc9",
-      "standalone_sha256": "c12470720e82deefd7dcb0a913df813e18c6006831b10ae34fc0be42361e88ad",
-      "standalone_normalized_sha256": "c12470720e82deefd7dcb0a913df813e18c6006831b10ae34fc0be42361e88ad",
+      "source_sha256": "a59dfe420c79cf4b3c849be3117b1aeb3514877b7417208728e12e3f1549a5e3",
+      "source_normalized_sha256": "a59dfe420c79cf4b3c849be3117b1aeb3514877b7417208728e12e3f1549a5e3",
+      "standalone_sha256": "2e628d30c144d5eaecfc9c5bee60a240190111577405b35545752b76f81f99f3",
+      "standalone_normalized_sha256": "2e628d30c144d5eaecfc9c5bee60a240190111577405b35545752b76f81f99f3",
       "reviewed_source_state": "committed-app-source",
-      "reviewed_app_commit": "73b92febe4e5e629f21a539c1d0fa943374a05b6",
+      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Two physical staves and closed printed rhythms prove three-quarter bar spans.",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
       "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
       "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence.",
       "historical_piano_cross_staff_review": "Exact Java source after namespace and newline normalization. The three-beat cross-staff closure uses the same source-beam groups and paired adjacent-bar proof.",
-      "historical_piano_rest_closed_triplet_review": "Exact Java body after namespace and newline normalization. Source beam groups and the separately printed bass rest establish the same three-beat closure."
+      "historical_piano_rest_closed_triplet_review": "Exact Java body after namespace and newline normalization. Source beam groups and the separately printed bass rest establish the same three-beat closure.",
+      "historical_piano_meter_and_beam_review": "Recognizes the same mirrored upper stem orientations and bass-rest closure."
     },
     "PickupExpressionClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PickupExpressionClockTest.java",
@@ -14989,16 +14994,17 @@
     "OpposedSixteenthVoice.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/OpposedSixteenthVoice.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/OpposedSixteenthVoice.java",
-      "source_sha256": "89c17c8ad63a9f0de34401d04e244d61ee5a894dd0b5d018b8479ef687786c88",
-      "source_normalized_sha256": "89c17c8ad63a9f0de34401d04e244d61ee5a894dd0b5d018b8479ef687786c88",
-      "standalone_sha256": "02f2d98238c2ad32e2fba05324ad943f32cc30deca9c5a8fec51471630705aee",
-      "standalone_normalized_sha256": "02f2d98238c2ad32e2fba05324ad943f32cc30deca9c5a8fec51471630705aee",
-      "reviewed_app_commit": "a363dbed5fdd667d420199c64922236074822004",
+      "source_sha256": "a484789639472cc87c40d0f51223246fdd61b2d3996f2aa1b1b636531ee67554",
+      "source_normalized_sha256": "a484789639472cc87c40d0f51223246fdd61b2d3996f2aa1b1b636531ee67554",
+      "standalone_sha256": "50217d36a6d9cdd7f481e429780cc1d60a8a34b0e0366ae4169913d825aa2672",
+      "standalone_normalized_sha256": "50217d36a6d9cdd7f481e429780cc1d60a8a34b0e0366ae4169913d825aa2672",
+      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
       "reviewed_source_state": "committed-app-source",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
       "license": "Apache-2.0",
       "parallel_interpreter_review": "Shared opposed-stem and rest-led placement calculations, with existing timing caches retained.",
-      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
+      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership.",
+      "historical_piano_meter_and_beam_review": "Recognizes the same explicit flag and optically repaired unknown stems."
     },
     "OpposedEighthClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/OpposedEighthClockTest.java",
@@ -17125,16 +17131,17 @@
     },
     "RepeatedTripleRailBass.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RepeatedTripleRailBass.java",
-      "source_sha256": "1e2a62e36aadd055958355c24143310bc1e4a0e8f618d58136ff5d0f4ce97318",
-      "source_normalized_sha256": "1e2a62e36aadd055958355c24143310bc1e4a0e8f618d58136ff5d0f4ce97318",
+      "source_sha256": "a8400d18e2f777d8694c42b84be8b6c5772a7fa3ef3aa5088d27d68eb1c8ac12",
+      "source_normalized_sha256": "a8400d18e2f777d8694c42b84be8b6c5772a7fa3ef3aa5088d27d68eb1c8ac12",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RepeatedTripleRailBass.java",
-      "standalone_sha256": "4f83a506eca68789872fdab35619fe86bde056b454d9daa013ee38e3618b5f1f",
-      "reviewed_app_commit": "6c7dda915def59b9f96c5a3090ac322a2c922136",
+      "standalone_sha256": "5908feee9204852204e6057e14b59b901f32d75ec3f2349b3f61fa33a127a36f",
+      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
       "license": "Apache-2.0",
       "review_note": "Package-normalized interpreter source with paired focused recognition checks.",
-      "standalone_normalized_sha256": "4f83a506eca68789872fdab35619fe86bde056b454d9daa013ee38e3618b5f1f",
+      "standalone_normalized_sha256": "5908feee9204852204e6057e14b59b901f32d75ec3f2349b3f61fa33a127a36f",
       "reviewed_source_state": "Committed, source-equivalent after package declaration.",
-      "historical_piano_ownership_review": "Exact shared source for the terminal bass beam proof and bracketing the recovered ledger head."
+      "historical_piano_ownership_review": "Exact shared source for the terminal bass beam proof and bracketing the recovered ledger head.",
+      "historical_piano_meter_and_beam_review": "Uses the same adjacent shaft fit and paired rail proof."
     },
     "RepeatedTripleRailBassTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/RepeatedTripleRailBassTest.java",
@@ -17752,12 +17759,13 @@
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenTwoBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenTwoBeatSpans.java",
       "license": "Apache-2.0",
-      "reviewed_app_commit": "a363dbed5fdd667d420199c64922236074822004",
-      "source_sha256": "56ecadde8b951edaa309fc75ab874942abd7e197366ad18a576cb2fe4de3c900",
-      "source_normalized_sha256": "56ecadde8b951edaa309fc75ab874942abd7e197366ad18a576cb2fe4de3c900",
-      "standalone_sha256": "10b1e1a5d462afe447d9c35231b75cf4ae68ac5cde155018ec18cdae24ea2a6c",
-      "standalone_normalized_sha256": "10b1e1a5d462afe447d9c35231b75cf4ae68ac5cde155018ec18cdae24ea2a6c",
-      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership."
+      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
+      "source_sha256": "12ac6229a45c0a10b5b09bb26b45c1650f4de830cc97fea20ebdaf1f95b1b97e",
+      "source_normalized_sha256": "12ac6229a45c0a10b5b09bb26b45c1650f4de830cc97fea20ebdaf1f95b1b97e",
+      "standalone_sha256": "b8f1c119e59a29584367436261d4a22e69f365c1ce2e42cfac8a00c792f551c0",
+      "standalone_normalized_sha256": "b8f1c119e59a29584367436261d4a22e69f365c1ce2e42cfac8a00c792f551c0",
+      "historical_piano_rhythm_and_pedal_review": "Exact Java source after namespace and newline normalization. Generated and retained source checks verify the two-beat rhythm and repeated pedal ownership.",
+      "historical_piano_meter_and_beam_review": "Uses the same paired faint-quarter-shaft proof and two-beat closure."
     },
     "note-rhythm.java.inc": {
       "source_path": "tools/guide-sources/fragments/note-rhythm.java.inc",

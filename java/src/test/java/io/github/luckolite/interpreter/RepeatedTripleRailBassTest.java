@@ -335,6 +335,51 @@ public class RepeatedTripleRailBassTest {
     }
 
 
+    @Test
+    public void highDownstemStaffCrossingsDoNotBecomeTremoloStrokes() {
+        var plain = page();
+        var notes = new ArrayList<>(plain.notes());
+        int index = 7, x = headX(index), y = 174;
+        notes.set(index, note(x, y, 14, 1, 3).withArticulations(NoteOrnament.withTremolo(0, 4)));
+        var score = new ScorePageInterpretation(plain.measures(), notes);
+        var source = raster();
+        for (int row = y; row < 375; row++) source[row * WIDTH + shaftX(index)] = 50;
+        for (int rule : new int[] {228, 246, 264, 282, 300})
+            Arrays.fill(source, rule * WIDTH + LEFT, rule * WIDTH + RIGHT, (byte) 50);
+        for (int rule : new int[] {174, 192, 210})
+            for (int row = rule; row <= rule + 2; row++)
+                Arrays.fill(source, row * WIDTH + x - 15, row * WIDTH + x + 15, (byte) 50);
+
+        var restored = RepeatedTripleRailBass.capture(score, source, source.clone(), WIDTH, HEIGHT, 0);
+        assertEquals(18, RepeatedTripleRailBass.onsets(restored).size());
+        assertEquals(0, NoteOrnament.tremoloBeams(restored.notes().get(index).articulations()));
+
+        var stroke = source.clone();
+        for (int row = 318; row <= 321; row++)
+            Arrays.fill(stroke, row * WIDTH + shaftX(index) - 9, row * WIDTH + shaftX(index) + 10, (byte) 50);
+        assertSame(score, RepeatedTripleRailBass.capture(score, source, stroke, WIDTH, HEIGHT, 0));
+        assertSame(score, RepeatedTripleRailBass.capture(score, stroke, source, WIDTH, HEIGHT, 0));
+    }
+
+    @Test
+    public void aOneColumnStemShiftNeedsBothAdjacentRailBridges() {
+        var score = page();
+        var source = raster();
+        var shifted = source.clone();
+        int x = shaftX(2);
+        for (int y = 307; y < 375; y++) shifted[y * WIDTH + x + 1] = 50;
+        for (int y = 321; y < 337; y++) shifted[y * WIDTH + x] = (byte) 255;
+        var restored = RepeatedTripleRailBass.capture(score, shifted, source, WIDTH, HEIGHT, 0);
+        assertEquals(18, RepeatedTripleRailBass.onsets(restored).size());
+
+        var broken = shifted.clone();
+        for (int y = 351; y <= 360; y++)
+            Arrays.fill(broken, y * WIDTH + x + 4, y * WIDTH + shaftX(3) - 2, (byte) 255);
+        assertSame(score, RepeatedTripleRailBass.capture(score, broken, source, WIDTH, HEIGHT, 0));
+    }
+
+
+
     private static ScorePageInterpretation page() {
         return page(0);
     }

@@ -432,7 +432,7 @@ final class OpposedSixteenthVoice {
         }
     }
 
-    static EighthQuarterOverQuartets eighthQuarterOverQuartets(List<ScoreNoteEvent> upper, boolean allowFirstExtraBeam) {
+    static EighthQuarterOverQuartets eighthQuarterOverQuartets(List<ScoreNoteEvent> upper, boolean allowOpticalRepair) {
         if (upper.size() != 11) return null;
         var melody = new ArrayList<ScoreNoteEvent>(3);
         var moving = new ArrayList<ScoreNoteEvent>(8);
@@ -444,12 +444,14 @@ final class OpposedSixteenthVoice {
                     || (note.articulations() & NoteOrnament.GRACE) != 0
                     || NoteOrnament.tremoloBeams(note.articulations()) != 0) return null;
             if (note.stemDirection() == 1) melody.add(note);
-            else if (note.stemDirection() == -1 && note.beamCount() == 2) moving.add(note);
+            else if ((note.stemDirection() == -1 || allowOpticalRepair && note.stemDirection() == 0)
+                    && note.beamCount() == 2) moving.add(note);
             else return null;
         }
         if (melody.size() != 3 || moving.size() != 8) return null;
         int opening = melody.get(0).beamCount();
-        if (opening != 1 && !(allowFirstExtraBeam && opening == 2)
+        boolean explicitFlag = opening == 0 && melody.get(0).unbeamedDurationBeats() == .5f;
+        if (!explicitFlag && opening != 1 && !(allowOpticalRepair && opening == 2)
                 || melody.get(1).beamCount() != 0 || melody.get(1).unbeamedDurationBeats() != 1
                 || melody.get(2).beamCount() != 1) return null;
 
