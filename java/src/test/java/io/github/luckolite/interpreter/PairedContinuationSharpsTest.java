@@ -5,6 +5,7 @@ package io.github.luckolite.interpreter;
 import java.lang.reflect.Constructor;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import org.junit.Test;
 import static org.junit.Assert.assertEquals;
 
@@ -27,7 +28,20 @@ public class PairedContinuationSharpsTest {
         assertEquals(0, read(true, false));
     }
 
+    @Test
+    public void croppedContinuationCanReplaceAPartialVoteOnlyWithAPairedCompleteKey() throws Exception {
+        assertEquals(4, read(true, true, true, Map.of(2, 1)));
+        assertEquals(0, read(true, false, true, Map.of(2, 1)));
+        assertEquals(0, read(true, true, true, Map.of(-2, 1)));
+        assertEquals(0, read(true, true, true, Map.of(2, 3)));
+    }
+
     private static int read(boolean correctedFourth, boolean originalFourth) throws Exception {
+        return read(correctedFourth, originalFourth, false, Map.of(2, 1));
+    }
+
+    private static int read(boolean correctedFourth, boolean originalFourth, boolean cropped,
+            Map<Integer, Integer> votes) throws Exception {
         String owner = OmrScoreInterpreter.class.getName();
         Class<?> staff = Class.forName(owner + "$Staff");
         Class<?> component = Class.forName(owner + "$Component");
@@ -52,12 +66,12 @@ public class PairedContinuationSharpsTest {
         List<?> clefs = List.of(glyph.newInstance(treble, OmrMeasurePostProcessor.CLEF_OR_KEY),
                 glyph.newInstance(bass, OmrMeasurePostProcessor.CLEF_OR_KEY));
         var measure = new MeasureRegion(169f / WIDTH, .94f, .08f, .77f);
-        var proof = OmrScoreInterpreter.class.getDeclaredMethod("pairedLeftOpeningSharps",
+        var proof = OmrScoreInterpreter.class.getDeclaredMethod("recoverOpeningSharpFifths",
                 byte[].class, byte[].class, int.class, int.class, MeasureRegion.class,
-                List.class, List.class, boolean.class);
+                List.class, List.class, Map.class);
         proof.setAccessible(true);
         return (int) proof.invoke(null, draw(correctedFourth), draw(originalFourth), WIDTH, HEIGHT,
-                measure, List.of(upper, lower, next), clefs, true);
+                measure, cropped ? List.of(upper, lower) : List.of(upper, lower, next), clefs, votes);
     }
 
     private static Constructor<?> constructor(Class<?> owner, Class<?>... arguments) throws Exception {

@@ -38,6 +38,31 @@ public final class InlineLongNaturalInkTest {
         assertFalse(proved(flat, flat.clone()));
     }
 
+    @Test
+    public void aStaffRuleCanCrossTheCounterWithoutOwningTheNatural() {
+        byte[] gray = natural();
+        for (int row = Y - 1; row <= Y + 2; row++)
+            Arrays.fill(gray, row * WIDTH + 20, row * WIDTH + 105, (byte) 12);
+        assertTrue(throughRule(gray, gray.clone()));
+
+        byte[] removedRule = natural();
+        assertFalse(throughRule(gray, removedRule));
+        byte[] filledCounter = gray.clone();
+        for (int row = Y - 6; row <= Y + 6; row++)
+            Arrays.fill(filledCounter, row * WIDTH + 51, row * WIDTH + 60, (byte) 12);
+        assertFalse(throughRule(gray, filledCounter));
+
+        byte[] sharp = gray.clone();
+        stem(sharp, 59, 70, 85);
+        stem(sharp, 50, 116, 129);
+        assertFalse(throughRule(sharp, sharp.clone()));
+    }
+
+    private static boolean throughRule(byte[] gray, byte[] source) {
+        return OmrScoreInterpreter.provesLongNaturalInk(gray, source, WIDTH, HEIGHT,
+                48, 61, 69, 130, Y, 20, true);
+    }
+
     private static boolean proved(byte[] gray, byte[] source) {
         return OmrScoreInterpreter.provesLongNaturalInk(gray, source, WIDTH, HEIGHT,
                 48, 61, 69, 130, Y, 20);

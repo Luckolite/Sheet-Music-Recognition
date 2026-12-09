@@ -52,6 +52,28 @@ public class ClippedFlatRecoveryTest {
         assertFalse(completeBowlOwnsAlias(64));
     }
 
+    @Test
+    public void upperLedgerNaturalAliasRequiresTheSameCompleteFlatInBothPlanes() throws Exception {
+        var prepared = gray.clone();
+        var original = gray.clone();
+        assertTrue(pairedUpperLedgerFlat(prepared, original));
+
+        ink(34, 41, 48, 64, 255);
+        assertFalse(pairedUpperLedgerFlat(prepared, gray));
+        assertFalse(pairedUpperLedgerFlat(gray, original));
+    }
+
+    private boolean pairedUpperLedgerFlat(byte[] prepared, byte[] original) throws Exception {
+        var glyph = make("Component", 170, 30, 41, 25, 64, 34f, 48f);
+        var head = make("Component", 120, 46, 62, 49, 61, 54f, 55f);
+        var method = OmrScoreInterpreter.class.getDeclaredMethod(
+                "pairedUpperLedgerFlatAtNatural", byte[].class, byte[].class, int.class, int.class,
+                glyph.getClass(), head.getClass(), float.class);
+        method.setAccessible(true);
+        return (boolean) method.invoke(null, prepared, original, W, H, glyph, head, 16f);
+    }
+
+
     private boolean completeBowlOwnsAlias(int wholeBottom) throws Exception {
         var clipped = make("AccidentalCandidate",
                 make("Component", 160, 30, 41, 25, 59, 33f, 47f), (byte) 3);

@@ -5570,16 +5570,16 @@
         "standalone_lf_sha256": "47f66703935a1da16c1195c672a2a359ce7b28403490ca80e23022fdf85b597b",
         "scope": "Opening two-over-four repair. The production patches match after path normalization. Broader source differences remain subject to review."
       },
-      "source_sha256": "4e1136500e04390fab7d42d234fa9338cc72b466f658458fb2d983c2bd221208",
+      "source_sha256": "6fe450503f09cc5b21f0e3d464252b61fdf6485e1e21b1b989dce240d7a4f81f",
       "review_note": "Append complete component seeds after existing projected crops; preserve existing crop order, caller eligibility and total 48-crop budget. No numeric meter value is inferred from semantic labels.",
-      "source_normalized_sha256": "dbf7b4baa4507d407b53d8a1a09b570965602b899214a456561aa814aff4bd65",
-      "standalone_sha256": "c1fc31fec3389d8a60c444c6138c74de9d625286db536f76e21cae17ec7e3b62",
-      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
+      "source_normalized_sha256": "5d960ecade6d73ebb4606cf871c66d1b85fb3dea7a2ccb5e8fd024b14c2468e8",
+      "standalone_sha256": "ae24bab9f95a6319f88f5b543e76d306f2921a624c73b93edb4e00132b941428",
+      "reviewed_app_commit": "1de8da39e6224fe99ee7642a505b3ce5894d8690",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeterChangeDetector.java",
       "license": "Apache-2.0",
       "recognition95_review_note": "Reviewed recognition95: preserve positively recognized printed multi-rest identity through the score, source selections, joins, Guide292 MRG1 cache/native/Python/Hub records, MusicXML and compact layout without changing logical rest timing. Complete raw two-bulb rest recovery uses finite upper-cap ownership and a prepaid optional raster work bound. Raw-proved returning-pitch slur candidates require a same-part nonoverlapping intervening different-pitch attack; exact ties retain precedence and candidate XML endpoints must share the emitted part. Original synthetic regressions only; models, dependencies and audio97 unchanged.",
       "reviewed_app_state": "Reviewed recognition95 source committed; cumulative matched rollout deferred during active goal.",
-      "standalone_normalized_sha256": "c1fc31fec3389d8a60c444c6138c74de9d625286db536f76e21cae17ec7e3b62",
+      "standalone_normalized_sha256": "ae24bab9f95a6319f88f5b543e76d306f2921a624c73b93edb4e00132b941428",
       "current_source_review": "Shared OCR-only half-note meter admissibility and written-bar contradiction. Standalone uses equivalent read-only stream results and its own package, retaining the same raster and note authority.",
       "november_24_flesch_app_review": {
         "app_commit": "d0622b051dfaa40ad1ac76a2cd1ed7072186bb90",
@@ -5632,7 +5632,8 @@
       },
       "parallel_interpreter_review": "Direct counter proof calls retargeted to the shared ink owner with unchanged arguments.",
       "reviewed_source_state": "committed-app-source",
-      "historical_piano_meter_and_beam_review": "Uses the same paired opening proof for high-crossbar two-four engraving."
+      "historical_piano_meter_and_beam_review": "Uses the same paired opening proof for high-crossbar two-four engraving.",
+      "historical_piano_key_glyph_review": "Exact shared Java source. The same registered two-over-four bounds separate its preceding key glyphs from subsequent local accidentals."
     },
     "MeterComponentSeeds.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeterComponentSeeds.java",
@@ -6806,6 +6807,10 @@
       "historical_piano_ledger_and_octave_review": {
         "app_commit": "b7921331f74881b6f0ee39d8a09f62845dd91d24",
         "scope": "Identical normalized changes for bounded second-ledger pitch, first-ledger space, and bass dyad beam admission. Earlier source differences are outside this scoped review."
+      },
+      "historical_piano_key_and_accidental_review": {
+        "app_commit": "1de8da39e6224fe99ee7642a505b3ce5894d8690",
+        "scope": "Equivalent proofs recover printed opening key rows, natural signs crossed by thin staff rules, and split flat bowls. The app routes component lists and standalone uses its existing natural maps. Historical differences remain tracked."
       }
     },
     "OnnxOcrInference.java": {

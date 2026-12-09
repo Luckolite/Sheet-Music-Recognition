@@ -514,6 +514,14 @@ public final class MeterChangeDetector {
 
     static ScoreMeterChange pairedOpeningDetachedDuple(byte[] labels, byte[] gray, byte[] source,
             int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
+        return pairedOpeningDetachedDupleInk(labels, gray, source, width, height, measures, notes) == null
+                ? null : new ScoreMeterChange(0, 2, 4);
+    }
+
+    record OpeningDupleInk(Crop upper, Crop lower) {}
+
+    static OpeningDupleInk pairedOpeningDetachedDupleInk(byte[] labels, byte[] gray, byte[] source,
+            int width, int height, List<MeasureRegion> measures, List<ScoreNoteEvent> notes) {
         if (source == null || source.length != (long) width * height || measures.isEmpty()) return null;
         var openingNotes = notes.stream().filter(note -> note.measureIndex() == 0 && note.staffCount() == 2
                 && note.kind() == ScoreNoteEvent.Kind.PITCHED).toList();
@@ -543,7 +551,8 @@ public final class MeterChangeDetector {
                 if (detached && copy.detached() || highCrossbar && copy.highCrossbar()
                         && samePrintedMeterPair(gray, width, height, prior, crop)
                         && samePrintedMeterPair(source, width, height, prior, crop))
-                    return new ScoreMeterChange(0, 2, 4);
+                    return prior.firstLine() < crop.firstLine()
+                            ? new OpeningDupleInk(prior, crop) : new OpeningDupleInk(crop, prior);
             }
             copies.add(new DetachedDupleCopy(crop, detached, highCrossbar));
         }
