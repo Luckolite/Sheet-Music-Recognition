@@ -280,6 +280,7 @@ final class OmrScoreInterpreter {
         }
         rawHeadComponents.addAll(wholeColumnEnds);
         var physicalSplitCache = new java.util.IdentityHashMap<Component, List<Component>>();
+        var compactBassHalfSeconds = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         var crossedFlaggedHeads = new IdentityHashMap<Component, Integer>();
         var wideLedgerThirdHeads = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
         boolean sharedLedgerStorage = false;
@@ -311,6 +312,11 @@ final class OmrScoreInterpreter {
                 if (bridged.isEmpty()) bridged = splitOpeningDownThird(
                         labels, gray, annotationGray, width, height, original, staffs,
                         rawHeadComponents, measures, memberCollector);
+                if (bridged.isEmpty()) {
+                    bridged = splitCompactBassHollowSecond(labels, gray, annotationGray, width, height, original,
+                            nearestHeadStaff(staffs, original.centerY), memberCollector);
+                    compactBassHalfSeconds.addAll(bridged);
+                }
                 if (!bridged.isEmpty()) exactSplit = bridged;
             }
             boolean wideLedgerThird = false;
@@ -2106,6 +2112,8 @@ final class OmrScoreInterpreter {
         }
         heads.removeAll(accentMarks);
         heads.addAll(recoverSymbolBassChordMembers(labels, gray, annotationGray, width, height, staffs, heads));
+        var closedTrebleDyads = recoverClosedTrebleDyads(gray, annotationGray, width, height, staffs,
+                measures, heads, recoveredFilledFragmentHeads, recoveredFadedHeads, recoveredSingleBeamHeads);
         var printedValueRoutes = new java.util.IdentityHashMap<Component, PrintedValueDecision>();
         var printedValueAdmissions = new java.util.IdentityHashMap<Component, List<String>>();
         var openingLedgerOctave = new IdentityHashMap<Component, Component>();
@@ -2145,6 +2153,9 @@ final class OmrScoreInterpreter {
                     ? twoUpperLedgerBassSpace(gray, annotationGray, width, height, head, closest) : null;
             Component bassSpaceFlat = ledgerRows == null ? null
                     : flatBesideBassLedgerSpace(labels, gray, annotationGray, width, height, head, closest.pitchGap);
+            if (ledgerRows != null && bassSpaceFlat == null)
+                bassSpaceFlat = slurJoinedFlatBesideBassLedgerSpace(labels, gray, annotationGray,
+                        width, height, head, closest.pitchGap, localAccidentals);
             boolean bassSpaceHead = bassSpaceFlat != null;
             if (bassSpaceHead) bassLedgerRows.put(head, ledgerRows);
             boolean stoppedLedger = closest != null && head.centerY > closest.bottom + closest.gap * 1.65f
@@ -2851,6 +2862,11 @@ final class OmrScoreInterpreter {
                             annotationGray);
             printedValueRoutes.put(head, printedValue);
             int provedHalfShaft = unlabelledHalfShafts.getOrDefault(head, 0);
+            if (!unpitched && compactBassHalfSeconds.contains(head)) {
+                beamCount = 0;
+                provedHalfShaft = -1;
+                admissions.add("COMPACT_BASS_HOLLOW_SECOND");
+            }
             float unbeamedDuration = !unpitched && beamCount == 0 && provedHalfShaft != 0
                     ? ScoreNoteEvent.DURATION_HALF : printedValue.value();
             if (!unpitched
@@ -5154,6 +5170,13 @@ final class OmrScoreInterpreter {
             if (printedValueAdmissions.getOrDefault(printed.head, List.of())
                     .contains("OWNED_INTERRUPTED_HIGH_BASS_TRIPLE")) printedDirection = -1;
             if (splitTripleGraceHeads.contains(printed.head)) printedDirection = 1;
+            if (compactBassHalfSeconds.contains(printed.head)) {
+                var event = tiedNotes.get(i);
+                var bar = measures.get(event.measureIndex());
+                float x = clamp((printed.head.centerX / width - bar.left()) / (bar.right() - bar.left()));
+                voicedNotes.add(event.withPositionInMeasure(x).withStemDirection(-1));
+                continue;
+            }
             voicedNotes.add(
                     tiedNotes
                             .get(i)
@@ -5248,6 +5271,30 @@ final class OmrScoreInterpreter {
             printedValueAdmissions.put(repaired, List.copyOf(facts));
             printedValueRoutes.computeIfPresent(repaired,
                     (head, route) -> route.withCallerState(ScoreNoteEvent.DURATION_QUARTER, 0, facts));
+        }
+        for (var repaired : restoreClosingTrebleDyadRhythm(
+                joined, voicedNotes, labels, gray, annotationGray, width, height)) {
+            var facts = new ArrayList<>(printedValueAdmissions.getOrDefault(repaired.head, List.of()));
+            facts.add(repaired.event.beamCount() == 0
+                    ? "OWNED_BARE_CLOSING_DYAD_SHAFT" : "OWNED_CLOSING_DYAD_BACKWARD_HOOK");
+            printedValueAdmissions.put(repaired.head, List.copyOf(facts));
+            printedValueRoutes.computeIfPresent(repaired.head,
+                    (head, route) -> route.withCallerState(
+                            repaired.event.unbeamedDurationBeats(), repaired.event.beamCount(), facts));
+        }
+        for (int i = 0; i < joined.size(); i++) {
+            var head = joined.get(i).head;
+            var note = voicedNotes.get(i);
+            if (!closedTrebleDyads.contains(head) || note.staffIndex() != 0 || note.staffCount() != 2
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || note.tupletDivisor() != 1 || note.crossStaffBeam()
+                    || note.augmentationDots() != 0 || (note.articulations() & NoteOrnament.GRACE) != 0
+                    || note.beamCount() == 1 && note.unbeamedDurationBeats() == 0) continue;
+            voicedNotes.set(i, note.withBeamAndStem(1, -1, 0));
+            var facts = new ArrayList<>(printedValueAdmissions.getOrDefault(head, List.of()));
+            facts.add("OWNED_CLOSED_TREBLE_DYAD_RAIL");
+            printedValueAdmissions.put(head, List.copyOf(facts));
+            printedValueRoutes.computeIfPresent(head, (component, route) -> route.withCallerState(0, 1, facts));
         }
         voicedNotes =
                 CrossStaffBeamDetector.markOpposed(voicedNotes, beamHeads, gray, width, height);
@@ -11255,7 +11302,7 @@ final class OmrScoreInterpreter {
         return true;
     }
 
-    private static boolean bassShaftContrast(byte[] gray, byte[] raw, int width, int x, int first, int last,
+    static boolean bassShaftContrast(byte[] gray, byte[] raw, int width, int x, int first, int last,
             int flank, boolean bothSides, float required, float interruption) {
         int hits = 0, hole = 0;
         for (int y = first; y <= last; y++) {
@@ -18839,6 +18886,46 @@ final class OmrScoreInterpreter {
                 && Math.min(rows[edge], rows[h - 1 - edge]) <= Math.round(peak * .86f);
     }
 
+    /** Compact displaced hollow seconds can share one downstem at the division of their mask. */
+    private static List<Component> splitCompactBassHollowSecond(
+            byte[] labels, byte[] gray, byte[] raw, int width, int height, Component source,
+            Staff staff, ExactComponentMembers.Collector collector) {
+        if (staff == null || staff.index != 1 || staff.count != 2 || gray == raw || !sameRaster(gray, raw))
+            return List.of();
+        float gap = staff.pitchGap;
+        int w = source.maxX - source.minX + 1, h = source.maxY - source.minY + 1;
+        if (w < gap * 1.92f || w >= gap * 2.1f || h < gap * 1.38f || h > gap * 1.86f
+                || Math.abs(source.centerY - staff.top) > gap * .56f) return List.of();
+        int seam = (source.minX + source.maxX) / 2;
+        var left = horizontalHeadSlice(labels, width, source, source.minX, seam);
+        var right = horizontalHeadSlice(labels, width, source, seam + 1, source.maxX);
+        if (left == null || right == null || Math.min(left.area, right.area) < gap * gap * .48f)
+            return List.of();
+        float offset = left.centerY - right.centerY;
+        if (offset < gap * .37f || offset > gap * .76f || right.centerX - left.centerX < gap * .75f)
+            return List.of();
+        for (var oval : List.of(left, right))
+            if (!printedOpenOval(labels, gray, width, height, oval, gap)
+                    || !printedOpenOval(labels, raw, width, height, oval, gap)
+                    || !hasRawUnisonHollowCore(gray, width, height, oval)
+                    || !hasRawUnisonHollowCore(raw, width, height, oval)) return List.of();
+        var shaft = attachedRawStem(gray, width, height, source, gap);
+        if (shaft == null || shaft[2] != 1 || Math.abs(shaft[0] - seam) > gap * .17f) return List.of();
+        int start = source.maxY + 1, stop = shaft[1] - Math.round(gap * .40f);
+        int flank = Math.round(gap * .27f);
+        if (shaft[0] - flank < 0 || shaft[0] + flank >= width || stop >= height
+                || stop - start < gap * 1.65f || stop - start > gap * 3.2f
+                || !bassShaftContrast(gray, raw, width, shaft[0], start, stop, flank, true, .70f, gap * .50f))
+            return List.of();
+
+        var lineage = collector.beginSplit(source, labels, width);
+        if (lineage == null) return List.of();
+        var ownedLeft = horizontalHeadSlice(labels, width, source, source.minX, seam, lineage);
+        var ownedRight = horizontalHeadSlice(labels, width, source, seam + 1, source.maxX, lineage);
+        var parts = List.of(ownedLeft, ownedRight);
+        return lineage.commit(parts) ? parts : List.of();
+    }
+
     /** Peel independently open outer ovals until a displaced hollow second remains. */
     private static List<Component> splitHollowSecondChord(
             byte[] labels,
@@ -23249,6 +23336,42 @@ final class OmrScoreInterpreter {
         return glyph;
     }
 
+    /** A slur may widen a flat's labeled box without hiding its original spine or bowl. */
+    private static Component slurJoinedFlatBesideBassLedgerSpace(byte[] labels, byte[] gray, byte[] raw,
+            int width, int height, Component head, float gap, List<AccidentalCandidate> candidates) {
+        if (gray == raw) return null;
+        int blank = Math.max(2, Math.round(gap * .16f));
+        int[] stem = attachedRawStem(gray, width, height, head, gap, blank, 205);
+        int[] sourceStem = attachedRawStem(raw, width, height, head, gap, blank, 205);
+        if (!pairedUpstem(stem, sourceStem, head, gap)
+                || !clearQuarterTip(gray, width, stem[0], stem[1], gap)
+                || !clearQuarterTip(raw, width, sourceStem[0], sourceStem[1], gap)
+                || hasCurvedFlag(labels, gray, width, height, head, gap, stem[0], stem[1], true)
+                || hasCurvedFlag(labels, raw, width, height, head, gap, sourceStem[0], sourceStem[1], true))
+            return null;
+        Component match = null;
+        for (var candidate : candidates) {
+            Component c = candidate.component;
+            float separation = head.minX - c.maxX;
+            if (candidate.label != OmrMeasurePostProcessor.CLEF_OR_KEY
+                    || separation < gap * .10f || separation > gap * .42f
+                    || Math.abs(flatPitchCenter(labels, width, candidate, gap) - head.centerY) > gap * .32f
+                    || !PrintedFlatGlyph.matches(gray, width, height, c.minX, c.minY, c.maxX, c.maxY, gap)
+                    || !hasSingleUpperFlatSpine(gray, width, c, gap) || !hasSingleUpperFlatSpine(raw, width, c, gap))
+                continue;
+            int left = c.minX - 2, top = Math.round(head.centerY - gap * .74f);
+            int right = head.minX - 1, bottom = Math.round(head.centerY + gap * .80f);
+            float pocketX = c.minX + gap * .32f;
+            if (!WholeHeadPocketEvidence.hasEnclosedOpening(gray, width, height, left, top, right, bottom,
+                            pocketX, head.centerY, gap, 9, 3)
+                    || !WholeHeadPocketEvidence.hasEnclosedOpening(raw, width, height, left, top, right, bottom,
+                            pocketX, head.centerY, gap, 9, 3)) continue;
+            if (match != null) return null;
+            match = c;
+        }
+        return match;
+    }
+
     /** The lower staff's actual rails and a reaching downstem outweigh incidental ink above. */
     private static int followingSoloLedgerStep(
             byte[] labels, byte[] gray, byte[] source, int width, int height,
@@ -23328,11 +23451,14 @@ final class OmrScoreInterpreter {
     /** Three short treble ledgers and the common crossed shaft own a low member of the dyad. */
     private static CrossedLedgerDyads sharedLowerCrossedLedgerDyad(byte[] labels, byte[] gray, byte[] raw,
             int width, int height, Component head, Staff current, List<Staff> staffs, List<Component> heads) {
-        if (current == null || current.count != 2 || current.index != 1 || gray == raw || !sameRaster(gray, raw)
-                || current.top - head.centerY < current.gap * 2.3f
-                || current.top - head.centerY > current.gap * 3.15f) return null;
-        Staff upper = staffs.stream().filter(lane -> lane.index == 0 && lane.count == 2
-                && lane.bottom < head.centerY).max(Comparator.comparingDouble(lane -> lane.bottom)).orElse(null);
+        if (current == null || current.count != 2 || gray == raw || !sameRaster(gray, raw)) return null;
+        Staff lower = current.index == 1 ? current : firstStaffBelow(staffs, head.centerY);
+        if (lower == null || lower.count != 2 || lower.index != 1
+                || lower.top - head.centerY < lower.gap * 2.3f
+                || lower.top - head.centerY > lower.gap * 3.15f) return null;
+        Staff upper = current.index == 0 ? current : staffs.stream()
+                .filter(lane -> lane.index == 0 && lane.count == 2 && lane.bottom < head.centerY)
+                .max(Comparator.comparingDouble(lane -> lane.bottom)).orElse(null);
         // The upper staff can slope away from the system-wide bottom at the crossed shaft.
         if (upper == null || Math.abs((head.centerY - upper.bottom) / upper.gap - 3) > .65f) return null;
         float[] pitch = localStaffPitch(labels, gray, width, height, upper, head);
@@ -23369,6 +23495,11 @@ final class OmrScoreInterpreter {
         if (lowerLeft == null || lowerRight == null
                 || !registeredCrossedTriplet(gray, raw, width, height, head, lowerLeft, lowerRight, gap)) return null;
         int[] a = attachedRawStem(gray, width, height, left, gap, 3, 205);
+        if (a == null || a[2] != -1) {
+            a = attachedRawStem(gray, width, height, left, gap, Math.max(3, Math.round(gap * .27f)), 205);
+            int[] original = attachedRawStem(raw, width, height, left, gap, 3, 205);
+            if (!pairedUpstem(a, original, left, gap)) return null;
+        }
         int rightAxis = right.maxX - Math.round(gap * .10f);
         if (a == null || a[2] != -1 || rightAxis <= a[0]) return null;
         var l = new PrintedBeamShafts.Shaft(a[0], a[0], Math.round(left.centerY), a[1], -1, List.of());
@@ -46884,6 +47015,275 @@ final class OmrScoreInterpreter {
             }
         }
         return changed;
+    }
+
+    /** Recover a filled companion only when all five equal-interval columns prove one owned beam. */
+    private static java.util.Set<Component> recoverClosedTrebleDyads(byte[] gray, byte[] raw,
+            int width, int height, List<Staff> staffs, List<MeasureRegion> measures, List<Component> heads,
+            List<Component> filledRecoveries, List<Component> recoveredHeads, List<Component> singleBeamHeads) {
+        if (!sameRaster(gray, raw) || gray == raw) return java.util.Set.of();
+        var result = java.util.Collections.newSetFromMap(new IdentityHashMap<Component, Boolean>());
+        for (var staff : staffs) {
+            float gap = staff.gap;
+            if (staff.count != 2 || staff.index != 0 || gap < 12 || gap > 26) continue;
+            for (var region : measures) {
+                float mid = (staff.top + staff.bottom) * .5f / height;
+                if (mid < region.top() || mid > region.bottom()) continue;
+                float left = region.left() * width, right = region.right() * width;
+                var upper = heads.stream().filter(h -> h.centerX > left && h.centerX < right
+                        && h.centerY >= staff.top - gap * 2.45f && h.centerY <= staff.top + gap * .20f)
+                        .sorted(Comparator.comparingDouble(h -> h.centerX)).toList();
+                if (upper.size() != 5) continue;
+                var low = new ArrayList<Component>(5);
+                int missing = -1;
+                boolean valid = true;
+                for (int i = 0; i < upper.size(); i++) {
+                    var high = upper.get(i);
+                    if (i > 0 && (high.centerX - upper.get(i - 1).centerX < gap * 1.95f
+                            || high.centerX - upper.get(i - 1).centerX > gap * 3.55f)) {
+                        valid = false;
+                        break;
+                    }
+                    var partners = heads.stream().filter(h -> Math.abs(h.centerX - high.centerX) <= gap * .19f
+                            && h.centerY - high.centerY >= gap * 2.36f
+                            && h.centerY - high.centerY <= gap * 2.66f).toList();
+                    if (partners.size() > 1 || partners.isEmpty() && missing >= 0) {
+                        valid = false;
+                        break;
+                    }
+                    if (partners.isEmpty()) missing = i;
+                    low.add(partners.isEmpty() ? null : partners.get(0));
+                }
+                if (!valid) continue;
+                if (missing >= 0) {
+                    var high = upper.get(missing);
+                    float dx = 0, dy = 0;
+                    for (int i = 0; i < upper.size(); i++) {
+                        if (i == missing) continue;
+                        dx += low.get(i).centerX - upper.get(i).centerX;
+                        dy += low.get(i).centerY - upper.get(i).centerY;
+                    }
+                    float x = high.centerX + dx / 4, y = high.centerY + dy / 4;
+                    if (heads.stream().anyMatch(h -> Math.abs(h.centerX - x) < gap * .52f
+                            && Math.abs(h.centerY - y) < gap * .57f)) continue;
+                    int hw = Math.round(gap * .54f), hh = Math.round(gap * .50f);
+                    var recovered = new Component(Math.round(gap * gap * .79f),
+                            Math.round(x) - hw, Math.round(x) + hw, Math.round(y) - hh, Math.round(y) + hh, x, y);
+                    if (!PrintedSingleRailCore.proved(gray, width, height, recovered.minX, recovered.minY,
+                            recovered.maxX, recovered.maxY, x, y, gap)
+                            || !PrintedSingleRailCore.proved(raw, width, height, recovered.minX, recovered.minY,
+                                    recovered.maxX, recovered.maxY, x, y, gap)) continue;
+                    low.set(missing, recovered);
+                }
+                if (!provedClosedTrebleDyads(gray, raw, width, height, upper, low, gap, staff.top)) continue;
+                if (missing >= 0) {
+                    var recovered = low.get(missing);
+                    heads.add(recovered);
+                    filledRecoveries.add(recovered);
+                    recoveredHeads.add(recovered);
+                    singleBeamHeads.add(recovered);
+                }
+                result.addAll(upper);
+                result.addAll(low);
+            }
+        }
+        return result;
+    }
+
+    private static boolean provedClosedTrebleDyads(byte[] gray, byte[] raw, int width, int height,
+            List<Component> upper, List<Component> low, float gap, float staffTop) {
+        int[][] shafts = new int[5][];
+        for (int i = 0; i < shafts.length; i++) {
+            var high = upper.get(i);
+            var bottom = low.get(i);
+            int x = Math.round(bottom.centerX);
+            if (x < 2 * gap || x + 2 * gap >= width || high.centerY < gap
+                    || bottom.centerY + 4.4f * gap >= height
+                    || !FilledSparseBeamHead.completeInterior(gray, width, height, high.centerX, high.centerY, gap)
+                    || !FilledSparseBeamHead.completeInterior(raw, width, height, high.centerX, high.centerY, gap)
+                    || !FilledSparseBeamHead.completeInterior(gray, width, height, bottom.centerX, bottom.centerY, gap)
+                    || !FilledSparseBeamHead.completeInterior(raw, width, height, bottom.centerX, bottom.centerY, gap))
+                return false;
+            int[] stem = attachedRawStem(gray, width, height, bottom, gap);
+            if (stem == null || stem[2] != 1 || stem[1] - bottom.centerY < gap * 2.32f
+                    || stem[1] - bottom.centerY > gap * 4.15f || stem[0] < gap || stem[0] + gap >= width)
+                return false;
+            shafts[i] = stem;
+            float from = high.centerY + gap * .51f, to = bottom.centerY - gap * .45f;
+            boolean paired = false;
+            int radius = Math.round(gap * .14f);
+            for (int axis = stem[0] - radius; axis <= stem[0] + radius; axis++)
+                if (ShadedLedgerRule.shaftBetween(gray, width, axis, from, to, gap, .53f)
+                        && ShadedLedgerRule.shaftBetween(raw, width, axis, from, to, gap, .53f)) paired = true;
+            if (!paired || !ShadedLedgerRule.shaftBetween(raw, width, stem[0], bottom.centerY + .45f * gap,
+                    stem[1] - .48f * gap, gap, .53f)) return false;
+        }
+        return PrintedSingleBeamPath.closedShadedDyadRail(gray, raw, width, height, shafts, gap, staffTop);
+    }
+
+    /** A terminal dyad can borrow an eighth from the preceding beam despite its own bare shaft. */
+    private static List<DetectedNote> restoreClosingTrebleDyadRhythm(List<DetectedNote> notes,
+            List<ScoreNoteEvent> events, byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        if (!sameRaster(gray, raw) || gray == raw) return List.of();
+        var endings = new HashMap<Integer, List<Integer>>();
+        for (int i = 0; i < events.size(); i++) {
+            var note = events.get(i);
+            if (note.staffCount() == 2 && note.staffIndex() == 0)
+                endings.computeIfAbsent(note.measureIndex(), key -> new ArrayList<>()).add(i);
+        }
+        var repaired = new ArrayList<DetectedNote>();
+        for (var owners : endings.values()) {
+            if (owners.size() < 3) continue;
+            owners.sort(Comparator.comparingDouble(i -> notes.get(i).head.centerX));
+            int last = owners.size() - 1, left = owners.get(last - 1), right = owners.get(last);
+            restoreBackwardDyadHook(notes, events, owners, gray, raw, width, height, repaired);
+            int upper = notes.get(left).head.centerY < notes.get(right).head.centerY ? left : right;
+            int lower = upper == left ? right : left;
+            var a = notes.get(upper).head;
+            var b = notes.get(lower).head;
+            float gap = notes.get(lower).staffGap;
+            var top = events.get(upper);
+            var bottom = events.get(lower);
+            int previous = owners.get(last - 2);
+            float separation = a.centerX - notes.get(previous).head.centerX;
+            if (gap < 14 || gap > 26 || top.positionInMeasure() < .77f
+                    || Math.abs(a.centerX - b.centerX) > gap * .20f
+                    || b.centerY - a.centerY < gap * 1.65f || b.centerY - a.centerY > gap * 3.1f
+                    || separation < gap * 1.35f || separation > gap * 3.2f
+                    || events.get(previous).beamCount() == 0 || top.beamCount() != 1 || bottom.beamCount() != 0
+                    || bottom.unbeamedDurationBeats() != ScoreNoteEvent.DURATION_QUARTER
+                    || !ordinaryPaleChordHead(a, top, gray, raw, width, gap)
+                    || !ordinaryPaleChordHead(b, bottom, gray, raw, width, gap)
+                    || !bareTerminalDyadShaft(labels, gray, raw, width, height, a, b, gap)) continue;
+            var corrected = top.withBeamAndStem(0, -1, ScoreNoteEvent.DURATION_QUARTER);
+            events.set(upper, corrected);
+            repaired.add(new DetectedNote(corrected, a, gap));
+        }
+        return repaired;
+    }
+
+    /** One head can lose the short backward hook while its partner owns the same printed shaft. */
+    private static void restoreBackwardDyadHook(List<DetectedNote> notes, List<ScoreNoteEvent> events,
+            List<Integer> owners, byte[] gray, byte[] raw, int width, int height, List<DetectedNote> repaired) {
+        int size = owners.size();
+        if (size < 6) return;
+        int a = owners.get(size - 4), b = owners.get(size - 3);
+        int upper = notes.get(a).head.centerY < notes.get(b).head.centerY ? a : b;
+        int lower = upper == a ? b : a;
+        var top = events.get(upper);
+        var bottom = events.get(lower);
+        var h = notes.get(upper).head;
+        var l = notes.get(lower).head;
+        float gap = notes.get(lower).staffGap;
+        int priorA = owners.get(size - 6), priorB = owners.get(size - 5);
+        var priorTop = notes.get(priorA).head;
+        var priorLow = notes.get(priorB).head;
+        if (priorTop.centerY > priorLow.centerY) {
+            var swap = priorTop;
+            priorTop = priorLow;
+            priorLow = swap;
+        }
+        if (gap < 14 || gap > 26 || top.positionInMeasure() < .53f || top.beamCount() != 1
+                || bottom.beamCount() != 2 || !ordinaryPaleChordHead(h, top, gray, raw, width, gap)
+                || !ordinaryPaleChordHead(l, bottom, gray, raw, width, gap)
+                || h.centerY + gap * 1.6f > l.centerY || l.centerY - h.centerY > gap * 3.1f
+                || Math.abs(h.centerX - l.centerX) > gap * .20f
+                || Math.abs(priorTop.centerX - priorLow.centerX) > gap * .20f
+                || Math.abs(l.centerY - priorLow.centerY) > gap * .35f
+                || events.get(priorA).beamCount() != 1 || events.get(priorB).beamCount() != 1
+                || events.get(priorA).augmentationDots() != 1 || events.get(priorB).augmentationDots() != 1)
+            return;
+        if (!sharedBackwardDyadHook(gray, raw, width, height, h, l, priorLow, gap)) return;
+        var corrected = top.withBeamAndStem(2, -1, 0);
+        events.set(upper, corrected);
+        repaired.add(new DetectedNote(corrected, h, gap));
+    }
+
+    private static boolean sharedBackwardDyadHook(byte[] gray, byte[] raw, int width, int height,
+            Component upper, Component lower, Component preceding, float gap) {
+        int margin = Math.round(gap * .17f), flank = Math.round(gap * .27f);
+        int begin = preceding.minX + margin, end = Math.min(upper.minX, lower.minX) - margin;
+        int first = Math.round(lower.centerY + gap * 2.9f), last = Math.round(lower.centerY + gap * 4.05f);
+        if (begin < 0 || end - begin < gap * 1.8f || end - begin > gap * 3.2f || last >= height
+                || upper.minX - margin - flank < 1 || lower.minX + Math.round(gap) >= width - 1)
+            return false;
+        int start = first;
+        while (start <= last && !primaryDyadRail(gray, raw, width, begin, end, start)) start++;
+        int bottom = start;
+        while (bottom <= last && primaryDyadRail(gray, raw, width, begin, end, bottom)) bottom++;
+        if (bottom - start < gap * .34f || bottom - start > gap * .73f) return false;
+        for (int x = Math.max(upper.minX, lower.minX) - margin; x <= end + 2 * margin; x++) {
+            if (bassShaftContrast(gray, raw, width, x, Math.round(upper.centerY + gap * .38f),
+                        Math.round(lower.centerY - gap * .38f), flank, false, .65f, gap * .50f)
+                    && shortBackwardHook(gray, width, x, start, gap)
+                    && shortBackwardHook(raw, width, x, start, gap)) return true;
+        }
+        return false;
+    }
+
+    private static boolean primaryDyadRail(byte[] gray, byte[] raw, int width, int left, int right, int row) {
+        int required = Math.round((right - left + 1) * .88f);
+        return grayInk(gray, width, left, right, row, row, 165) >= required
+                && grayInk(raw, width, left, right, row, row, 165) >= required;
+    }
+
+    private static boolean shortBackwardHook(byte[] ink, int width, int shaft, int primary, float gap) {
+        int top = primary - Math.round(gap * .92f), bottom = primary - Math.round(gap * .14f);
+        int thick = Math.round(gap * .32f), hits = 0;
+        int near = Math.round(gap * .18f), far = Math.round(gap * .70f);
+        for (int dx = near; dx <= far; dx++) {
+            if (grayInk(ink, width, shaft - dx, shaft - dx, top, bottom, 165) >= thick) hits++;
+            if (grayInk(ink, width, shaft + dx, shaft + dx, top, bottom, 165) >= thick) return false;
+        }
+        if (hits < (far - near + 1) * .78f) return false;
+        for (int dx = Math.round(gap * .88f); dx <= Math.round(gap * 1.20f); dx++)
+            if (grayInk(ink, width, shaft - dx, shaft - dx, top, bottom, 165) >= thick) return false;
+        return true;
+    }
+
+    private static boolean hasDyadTailBranch(byte[] ink, int width, int shaft, int tip, float gap) {
+        int near = Math.round(gap * .26f), far = Math.round(gap * 1.05f), flank = Math.round(gap * 1.45f);
+        if (shaft - flank < 0 || shaft + flank >= width) return true;
+        int streak = 0;
+        for (int y = tip - Math.round(gap * 1.55f); y <= tip; y++) {
+            int left = ink[y * width + shaft - flank] & 255;
+            int right = ink[y * width + shaft + flank] & 255;
+            int limit = Math.min(177, Math.max(left, right) - 23);
+            boolean wing = (left >= 181 || right >= 181)
+                    && (grayInk(ink, width, shaft - far, shaft - near, y, y, limit) >= (far - near + 1) * .65f
+                        || grayInk(ink, width, shaft + near, shaft + far, y, y, limit) >= (far - near + 1) * .65f);
+            streak = wing ? streak + 1 : 0;
+            if (streak >= Math.max(3, Math.round(gap * .16f))) return true;
+        }
+        return false;
+    }
+
+    private static boolean bareTerminalDyadShaft(byte[] labels, byte[] gray, byte[] raw, int width, int height,
+            Component upper, Component lower, float gap) {
+        int reach = Math.round(gap * .18f), flank = Math.round(gap * .27f);
+        int left = Math.max(upper.minX, lower.minX) - reach, right = Math.min(upper.minX, lower.minX) + reach;
+        int start = lower.maxY + 1, limit = Math.round(lower.centerY + gap * 3.75f);
+        if (left - flank < 1 || right + flank >= width - 1 || limit >= height) return false;
+        for (int x = left; x <= right; x++) {
+            if (!bassShaftContrast(gray, raw, width, x, Math.round(upper.centerY + gap * .38f),
+                    Math.round(lower.centerY - gap * .38f), flank, false, .70f, gap * .46f)) continue;
+            int original = start - 1, prepared = start - 1;
+            for (int y = start; y <= limit; y++) {
+                int at = y * width + x;
+                if (bassShaftContrast(raw, at, flank, true)) original = y;
+                if (bassShaftContrast(gray, at, flank, true)) prepared = y;
+            }
+            int tip = Math.min(original, prepared);
+            if (tip - lower.centerY < gap * 2.85f || tip - lower.centerY > gap * 3.52f
+                    || Math.abs(original - prepared) > gap * .17f
+                    || !bassShaftContrast(gray, raw, width, x, start, tip, flank, true, .72f, gap * .43f)
+                    || !PlainQuarterShaftInk.clear(labels, gray, width, height, x, prepared, 1, gap)
+                    || !PlainQuarterShaftInk.clear(labels, raw, width, height, x, original, 1, gap)
+                    || hasDyadTailBranch(gray, width, x, prepared, gap)
+                    || hasDyadTailBranch(raw, width, x, original, gap)) continue;
+            return true;
+        }
+        return false;
     }
 
     private static boolean ordinaryPaleChordHead(Component head, ScoreNoteEvent event,

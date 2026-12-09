@@ -139,6 +139,7 @@ final class RepeatedBeamedTriplets {
         closed = restoreExchangedEighthTriplets(closed, inherited, gray, raw, width, height);
         closed = restoreClosedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
         closed = restoreRestLedUpperTriplets(closed, inherited, labels, gray, raw, width, height);
+        closed = restoreCounterStaffEndpoints(closed, inherited, labels, gray, raw, width, height);
         return restoreBassAnchoredTriplets(closed, labels, raw, width, height, inherited, gray);
     }
 
@@ -1144,6 +1145,11 @@ final class RepeatedBeamedTriplets {
 
     /** A written quarter/rest/quarter bass can disambiguate the two upper eighth-note triples. */
     private static List<CounterBar> counterStaffBars(ScorePageInterpretation score, boolean written) {
+        return counterStaffBars(score, written, false);
+    }
+
+    private static List<CounterBar> counterStaffBars(
+            ScorePageInterpretation score, boolean written, boolean allowDetachedEndpoint) {
         var beams = score.beamSource();
         if (beams.groups().size() < 2 || score.rests().isEmpty()) return List.of();
         var rests = new java.util.HashMap<Integer, ScoreRestEvent>();
@@ -1193,7 +1199,8 @@ final class RepeatedBeamedTriplets {
             if (upperColumns.get(quarter).size() != 3) continue;
             var firstTriple = upperColumns.subList(quarter == 0 ? 1 : 0, quarter == 0 ? 4 : 3);
             var secondTriple = upperColumns.subList(quarter == 0 ? 4 : 3, quarter == 0 ? 7 : 6);
-            if (!counterGroup(firstTriple, score, written) || !counterGroup(secondTriple, score, written))
+            if (!counterGroup(firstTriple, score, written, allowDetachedEndpoint)
+                    || !counterGroup(secondTriple, score, written, allowDetachedEndpoint))
                 continue;
             if (!counterQuarter(upperColumns.get(quarter), notes, 0)
                     || !counterQuarter(bassColumns.get(0), notes, 1)
@@ -1235,7 +1242,8 @@ final class RepeatedBeamedTriplets {
     }
 
     private static boolean counterGroup(
-            List<List<Integer>> group, ScorePageInterpretation score, boolean written) {
+            List<List<Integer>> group, ScorePageInterpretation score, boolean written,
+            boolean allowDetachedEndpoint) {
         var notes = score.notes();
         if (group.stream().anyMatch(column -> column.size() != 1)) return false;
         float first = counterX(group.get(0), notes);
@@ -1246,12 +1254,18 @@ final class RepeatedBeamedTriplets {
             return false;
         var beamSource = score.beamSource();
         var owners = new java.util.HashSet<ScoreBeamSource.Anchor>();
-        int stem = notes.get(group.get(0).get(0)).stemDirection();
+        int firstIndex = group.get(0).get(0);
+        var lead = notes.get(firstIndex);
+        int stem = lead.stemDirection();
+        boolean detached = allowDetachedEndpoint && lead.beamCount() == 0 && lead.unbeamedDurationBeats() == 1
+                && lead.boundaryTies() == 0 && !lead.tiedFromPrevious();
         for (var column : group) {
             int i = column.get(0);
             var n = notes.get(i);
-            if (stem == 0 || n.stemDirection() != stem || n.beamCount() != 1
-                    || n.unbeamedDurationBeats() != 0 || n.followingRestBeats() != 0
+            boolean endpoint = detached && i == firstIndex;
+            if (stem == 0 || n.stemDirection() != stem
+                    || !endpoint && (n.beamCount() != 1 || n.unbeamedDurationBeats() != 0)
+                    || n.followingRestBeats() != 0
                     || n.tupletDivisor() != (written ? 3 : 1)
                     || n.tupletNormalNotes() != (written ? 2 : 1)) return false;
             owners.add(beamSource.noteOrigins().get(i).orElseThrow());
@@ -1260,13 +1274,89 @@ final class RepeatedBeamedTriplets {
         for (var beam : beamSource.groups()) {
             if (beam.columns().stream().noneMatch(c -> c.members().stream().anyMatch(owners::contains)))
                 continue;
-            if (!beam.hooks().isEmpty() || beam.tupletMark() != null
+            if (detached && (beam.columns().size() != 2
+                        || beam.columns().stream().anyMatch(c -> c.members().contains(
+                                beamSource.noteOrigins().get(firstIndex).orElseThrow())))
+                    || !beam.hooks().isEmpty() || beam.tupletMark() != null
                     || beam.bridges().stream().anyMatch(mask -> mask != 1)
                     || beam.columns().stream().anyMatch(c -> c.members().size() != 1
                             || !owners.contains(c.members().get(0)))) return false;
             retainedBridge = true;
         }
         return retainedBridge;
+    }
+
+    /** Complete a proved counter-staff measure when a single beam endpoint reads as a quarter. */
+    private static ScorePageInterpretation restoreCounterStaffEndpoints(ScorePageInterpretation score,
+            ScoreMeterChange meter, byte[] labels, byte[] gray, byte[] raw, int width, int height) {
+        var candidates = counterStaffBars(score, false, true);
+        if (candidates.isEmpty()) return score;
+        var notes = score.notes();
+        List<ScoreNoteEvent> corrected = null;
+        var beams = score.beamSource();
+        var changed = new java.util.HashSet<Integer>();
+        List<PlayingTechniqueDetector.Staff> staffs = null;
+        for (var row : candidates) {
+            var upper = row.upper();
+            var detached = upper.stream().filter(column -> column.size() == 1)
+                    .map(column -> column.get(0)).filter(i -> notes.get(i).beamCount() == 0).toList();
+            if (detached.size() != 1) continue;
+            int index = detached.get(0);
+            var lead = notes.get(index);
+            int measure = lead.measureIndex();
+            var time = meter;
+            for (var change : score.meterChanges()) {
+                if (change.measureIndex() > measure) break;
+                time = change;
+            }
+            if (time != null && (time.numerator() != 3 || time.denominator() != 4)) continue;
+            var region = score.measures().get(measure);
+            int start = upper.indexOf(List.of(index));
+            var group = upper.subList(start, start + 3).stream().map(column -> column.get(0)).toList();
+            var peer = notes.get(group.get(1));
+            if (staffs == null) staffs = OmrScoreInterpreter.techniqueStaffs(labels, gray, width, height, score.measures());
+            var staff = staffs.stream().filter(s -> s.count() == 2 && s.index() == 0
+                            && (s.top() + s.bottom()) * .5f / height >= region.top()
+                            && (s.top() + s.bottom()) * .5f / height <= region.bottom())
+                    .min(Comparator.comparingDouble(s -> Math.abs(s.top() - lead.pageY() * height))).orElse(null);
+            if (staff == null || !pairedCounterStaffEndpoint(gray, raw, width, height, region, lead, peer, staff.gap()))
+                continue;
+            var projected = ClosedArpeggioTriplets.replaceGroups(beams, group, List.of(List.of(1, 1)), 0);
+            if (projected == beams) continue;
+            beams = projected;
+            if (corrected == null) corrected = new ArrayList<>(notes);
+            corrected.set(index, lead.withBeamAndStem(1, lead.stemDirection(), 0));
+            changed.add(index);
+        }
+        if (corrected == null) return score;
+        return score.withBeamSource(beams).withNotes(corrected, IntStream.range(0, notes.size()).boxed().toList())
+                .withClockContextSource(score.clockContextSource().withoutNoteObservations(changed));
+    }
+
+    private static boolean pairedCounterStaffEndpoint(byte[] gray, byte[] raw, int width, int height,
+            MeasureRegion region, ScoreNoteEvent lead, ScoreNoteEvent peer, float gap) {
+        if (gap < 13 || gap > 26) return false;
+        float x = bassPageX(lead, region, width), y = lead.pageY() * height;
+        int direction = -lead.stemDirection();
+        var budget = new PrintedBeamShafts.Budget(800_000);
+        var a = PrintedBeamShafts.at(gray, width, height, x, y, gap, budget);
+        var b = PrintedBeamShafts.at(gray, width, height, bassPageX(peer, region, width), peer.pageY() * height,
+                gap, budget);
+        if (a.size() != 1 || b.size() != 1 || a.get(0).direction() != direction
+                || b.get(0).direction() != direction) return false;
+        var left = a.get(0);
+        var right = b.get(0);
+        int flank = Math.round(gap * .27f);
+        int headward = Math.round(y + direction * gap * .50f);
+        int railward = left.endY() - direction * Math.round(gap * .32f);
+        if (left.left() - flank < 0 || left.left() + flank >= width || right.left() <= left.left()
+                || Math.min(headward, railward) < 0 || Math.max(headward, railward) >= height
+                || (railward - headward) * direction < gap
+                || !OmrScoreInterpreter.bassShaftContrast(gray, raw, width, left.left(),
+                        Math.min(headward, railward), Math.max(headward, railward), flank, true, .74f, gap * .34f))
+            return false;
+        return WrappedEighthTriplets.matchesBeamRails(gray, width, height, left, right, gap, 1)
+                && WrappedEighthTriplets.matchesBeamRails(raw, width, height, left, right, gap, 1);
     }
 
     static ScorePageInterpretation restoreCounterStaffRatios(ScorePageInterpretation score) {

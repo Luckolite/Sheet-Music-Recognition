@@ -248,7 +248,7 @@ final class ShadedLedgerRule {
         return value <= 186 && value + 28 <= shoulder;
     }
 
-    private static boolean shaftBetween(byte[] ink, int width, int axis, float from, float through,
+    static boolean shaftBetween(byte[] ink, int width, int axis, float from, float through,
             float gap, float required) {
         int start = Math.round(from), end = Math.round(through);
         if (end - start < .21f * gap) return false;

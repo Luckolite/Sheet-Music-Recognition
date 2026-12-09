@@ -53,7 +53,68 @@ final class PrintedSingleBeamPath {
     }
 
 
+    /** The prepared stem endpoints anchor one continuous beam in both optical planes. */
+    static boolean closedShadedDyadRail(byte[] gray, byte[] raw, int width, int height,
+            int[][] shafts, float gap, float staffTop) {
+        if (shafts.length != 5 || gray == raw || !Float.isFinite(gap + staffTop) || gap < 12 || gap > 26)
+            return false;
+        int single = 0;
+        for (int i = 1; i < shafts.length; i++) {
+            var a = shafts[i - 1];
+            var b = shafts[i];
+            if (a == null || b == null || a[2] != 1 || b[2] != 1 || b[0] <= a[0]
+                    || !connects(gray, width, height, a, b, gap)
+                    || !connects(raw, width, height, a, b, gap, 185)
+                    || PairedGraceBeamInk.countPrintedSize(gray, width, height, a, b, gap, staffTop, null) > 1
+                    || PairedGraceBeamInk.countPrintedSize(raw, width, height, a, b, gap, staffTop, null) > 1
+                    || secondaryHook(gray, width, height, a, b, gap, staffTop)
+                    || secondaryHook(raw, width, height, a, b, gap, staffTop)) return false;
+            if (PairedGraceBeamInk.countSinglePrinted(gray, width, height, a, b, gap, staffTop, null) == 1
+                    && PairedGraceBeamInk.countSinglePrinted(raw, width, height, a, b, gap, staffTop, null) == 1)
+                single++;
+        }
+        return single >= 3;
+    }
+
+    /** A compact beam hook may not reach middle-of-link beam counters. */
+    static boolean secondaryHook(byte[] ink, int width, int height, int[] a, int[] b,
+            float gap, float staffTop) {
+        int across = Math.round(gap * .88f), start = Math.round(gap * .26f);
+        int thickness = Math.max(4, (int) Math.ceil(gap * .25f));
+        for (int side : new int[] {-1, 1}) {
+            int[] end = side > 0 ? a : b;
+            for (int rise = Math.round(gap * .54f); rise <= Math.round(gap * 1.15f); rise++) {
+                int witnesses = 0;
+                for (int from = start; from <= across; from++) {
+                    int x = end[0] + side * from;
+                    int root = Math.round(a[1] + (x - a[0]) * (b[1] - a[1]) / (float) (b[0] - a[0]));
+                    int y = root - rise;
+                    float center = y - (thickness - 1) * .5f;
+                    int rule = Math.round((center - staffTop) / gap);
+                    int depth = rule >= 0 && rule <= 4 && Math.abs(center - staffTop - rule * gap) <= .24f * gap
+                            ? Math.round(gap * .37f) : thickness;
+                    if (x < 0 || x >= width || y - depth < 0 || root >= height) return true;
+                    int paper = ink[(y - depth) * width + x] & 255;
+                    int gapY = (y + root - Math.round(gap * .23f)) / 2;
+                    int between = ink[gapY * width + x] & 255;
+                    boolean filled = true;
+                    for (int d = 0; d < depth; d++) {
+                        int tone = ink[(y - d) * width + x] & 255;
+                        if (tone > Math.min(paper, between) - 24) filled = false;
+                    }
+                    if (filled) witnesses++;
+                }
+                if (witnesses >= (across - start + 1) * .82f) return true;
+            }
+        }
+        return false;
+    }
+
     static boolean connects(byte[] gray, int width, int height, int[] a, int[] b, float gap) {
+        return connects(gray, width, height, a, b, gap, 225);
+    }
+
+    private static boolean connects(byte[] gray, int width, int height, int[] a, int[] b, float gap, int paperFloor) {
         if (gray == null
                 || width < 3
                 || height < 3
@@ -88,7 +149,7 @@ final class PrintedSingleBeamPath {
                 values[d + radius] = gray[(expected + d) * width + x] & 255;
             java.util.Arrays.sort(values);
             int paper = values[values.length * 4 / 5];
-            if (paper < 225) return false;
+            if (paper < paperFloor) return false;
             int limit = Math.min(205, paper - 30);
             boolean[] current = new boolean[height];
             boolean any = false;

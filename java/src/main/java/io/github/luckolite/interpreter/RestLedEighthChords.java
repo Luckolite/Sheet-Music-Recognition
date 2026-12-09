@@ -28,9 +28,10 @@ final class RestLedEighthChords {
         var source = score.beamSource();
         var recovered = new HashMap<Integer, ScoreNoteEvent>();
         var rewritten = new HashMap<Integer, ScoreNoteEvent>();
-        for (var run : runs(score)) {
+        for (var run : runs(score, true)) {
             var bar = score.measures().get(run.rest().measureIndex());
             var rail = printed(run, score.notes(), bar, raw, gray, width, height);
+            if (rail == null) rail = shadedDyadRail(run, score.notes(), bar, raw, gray, width, height);
             if (rail == null) continue;
             var columns = run.columns().stream().map(column -> new ScoreBeamSource.Column(column.stream()
                     .map(i -> new ScoreBeamSource.Anchor(page, i)).toList())).toList();
@@ -42,12 +43,19 @@ final class RestLedEighthChords {
                     && (gray == raw || endsHere(gray, width, height, rail))) {
                 supplemented = replaceFragments(source, captured, run.columns(), page);
             }
-            if (gray != raw && supplemented.groups().stream().anyMatch(g -> g.id().equals(group.id())))
-                recoverOpenBassHalf(score, bar, run, rail, gray, raw, width, height, recovered, rewritten);
+            if (supplemented.groups().stream().anyMatch(g -> g.id().equals(group.id()))) {
+                for (var column : run.columns()) for (int owner : column) {
+                    var note = score.notes().get(owner);
+                    if (note.beamCount() != 1)
+                        rewritten.put(owner, note.withBeamAndStem(1, -1, 0));
+                }
+                if (gray != raw)
+                    recoverOpenBassHalf(score, bar, run, rail, gray, raw, width, height, recovered, rewritten);
+            }
             source = supplemented;
         }
         var edited = source == score.beamSource() ? score : score.withBeamSource(source);
-        if (recovered.isEmpty()) return edited;
+        if (recovered.isEmpty() && rewritten.isEmpty()) return edited;
         var notes = new ArrayList<ScoreNoteEvent>();
         var owners = new ArrayList<Integer>();
         for (int i = 0; i < score.notes().size(); i++) {
@@ -242,7 +250,7 @@ final class RestLedEighthChords {
         }
         if (printed.isEmpty()) return Map.of();
         var result = new IdentityHashMap<ScoreNoteEvent, Double>();
-        for (var run : runs(score)) if (printed.contains(run.columns())) {
+        for (var run : runs(score, false)) if (printed.contains(run.columns())) {
             for (int c = 0; c < run.columns().size(); c++) {
                 for (int i : run.columns().get(c)) result.put(score.notes().get(i), (c + 1) * .5);
             }
@@ -250,7 +258,7 @@ final class RestLedEighthChords {
         return result;
     }
 
-    private static List<Run> runs(ScorePageInterpretation score) {
+    private static List<Run> runs(ScorePageInterpretation score, boolean repairOneMember) {
         var rests = new HashMap<Integer, ScoreRestEvent>();
         var rejected = new HashSet<Integer>();
         for (var rest : score.rests()) {
@@ -277,13 +285,14 @@ final class RestLedEighthChords {
             if (ids.size() != 10) continue;
             ids.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
             var rest = rests.get(bar);
-            var columns = columns(notes, ids, rest);
+            var columns = columns(notes, ids, rest, repairOneMember);
             if (!columns.isEmpty()) result.add(new Run(rest, columns));
         }
         return result;
     }
 
-    private static List<List<Integer>> columns(List<ScoreNoteEvent> notes, List<Integer> ids, ScoreRestEvent rest) {
+    private static List<List<Integer>> columns(List<ScoreNoteEvent> notes, List<Integer> ids,
+            ScoreRestEvent rest, boolean repairOneMember) {
         var columns = new ArrayList<List<Integer>>(5);
         int clef = notes.get(ids.get(0)).clefBottomDiatonic();
         float previous = rest.positionInMeasure();
@@ -294,18 +303,22 @@ final class RestLedEighthChords {
             float dx = a.positionInMeasure() - previous;
             if (dx < .10f || dx > .22f || b.positionInMeasure() - a.positionInMeasure() > .013f
                     || Math.abs(a.staffStep() - b.staffStep()) < 3 || Math.abs(a.staffStep() - b.staffStep()) > 7
-                    || !ordinary(a, clef, i == 0) || !ordinary(b, clef, i == 0)
+                    || !ordinary(a, clef, i == 0, repairOneMember)
+                    || !ordinary(b, clef, i == 0, repairOneMember)
+                    || a.beamCount() != 1 && b.beamCount() != 1
                     || a.stemDirection() == 0 && b.stemDirection() == 0) return List.of();
             columns.add(ai < bi ? List.of(ai, bi) : List.of(bi, ai));
             previous = a.positionInMeasure();
         }
-        return previous < .86f || previous > .98f ? List.of() : columns;
+        return previous < .85f || previous > .98f ? List.of() : columns;
     }
 
-    private static boolean ordinary(ScoreNoteEvent n, int clef, boolean first) {
+    private static boolean ordinary(ScoreNoteEvent n, int clef, boolean first, boolean repairOneMember) {
         return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.visualSize() == ScoreNoteEvent.VisualSize.FULL && n.clefBottomDiatonic() == clef
-                && n.beamCount() == 1 && n.augmentationDots() == 0 && n.tupletDivisor() == 1
+                && (n.beamCount() == 1 || repairOneMember
+                        && (n.beamCount() == 0 && n.unbeamedDurationBeats() == 1 || n.beamCount() == 2))
+                && n.augmentationDots() == 0 && n.tupletDivisor() == 1
                 && n.tupletNormalNotes() == 1 && n.stemDirection() <= 0 && !n.crossStaffBeam()
                 && !n.tiedFromPrevious() && n.boundaryTies() == 0 && n.followingRestBeats() == 0
                 && n.leadingRestBeats() == (first ? .5 : 0) && (n.articulations() & NoteOrnament.GRACE) == 0
@@ -358,6 +371,85 @@ final class RestLedEighthChords {
             previous = lower;
         }
         return new RailSpan(first, previous, gap);
+    }
+
+    /** Close a pale dyad rail only where each pair has two physical heads on the same shaft. */
+    private static RailSpan shadedDyadRail(Run run, List<ScoreNoteEvent> notes, MeasureRegion bar,
+            byte[] raw, byte[] gray, int width, int height) {
+        if (raw == gray) return null;
+        var high = new ArrayList<ScoreNoteEvent>(5);
+        var low = new ArrayList<ScoreNoteEvent>(5);
+        float gap = 0;
+        for (var col : run.columns()) {
+            var a = notes.get(col.get(0));
+            var b = notes.get(col.get(1));
+            var top = a.staffStep() > b.staffStep() ? a : b;
+            var bottom = top == a ? b : a;
+            if (top.staffStep() - bottom.staffStep() != 5) return null;
+            high.add(top);
+            low.add(bottom);
+            gap += 2 * (bottom.pageY() - top.pageY()) * height / 25;
+        }
+        if (!(gap >= 12 && gap <= 26)
+                || !shiftedRestInk(raw, gray, width, height, x(bar, run.rest().positionInMeasure(), width),
+                        run.rest().pageY() * height, gap)) return null;
+        int[][] shafts = new int[5][];
+        var lowerStems = new PairedTremoloInk.Stem[5];
+        float staffTop = 0;
+        for (int i = 0; i < shafts.length; i++) {
+            var top = high.get(i);
+            var bottom = low.get(i);
+            float topY = top.pageY() * height, lowY = bottom.pageY() * height;
+            float topX = x(bar, top.positionInMeasure(), width), lowX = x(bar, bottom.positionInMeasure(), width);
+            if (topX < 2 * gap || topX + 2 * gap >= width || topY < gap || lowY + 4.4f * gap >= height
+                    || !FilledSparseBeamHead.completeInterior(gray, width, height, topX, topY, gap)
+                    || !FilledSparseBeamHead.completeInterior(raw, width, height, topX, topY, gap)
+                    || !FilledSparseBeamHead.completeInterior(gray, width, height, lowX, lowY, gap)
+                    || !FilledSparseBeamHead.completeInterior(raw, width, height, lowX, lowY, gap)) return null;
+            var shaft = stem(bottom, bar, gray, width, height, gap);
+            if (shaft == null || shaft.endY() - lowY < 2.32f * gap || shaft.endY() - lowY > 4.15f * gap)
+                return null;
+            lowerStems[i] = shaft;
+            shafts[i] = new int[]{shaft.x(), shaft.endY(), 1};
+            staffTop += (topY + (top.staffStep() - 8) * gap / 2) / shafts.length;
+            if (!sharedShaft(raw, gray, width, shaft.x(), topY + .51f * gap, lowY - .45f * gap, gap)
+                    || !ShadedLedgerRule.shaftBetween(raw, width, shaft.x(), lowY + .45f * gap,
+                            shaft.endY() - .48f * gap, gap, .53f)) return null;
+        }
+        int originalSingles = 0;
+        int inset = Math.round(.19f * gap);
+        for (int i = 1; i < shafts.length; i++) {
+            var a = shafts[i - 1];
+            var b = shafts[i];
+            if (!singleRail(gray, width, height, lowerStems[i - 1], lowerStems[i], gap)
+                    || !BeamInkConnectivity.connected(raw, width, height, a[0], a[1] - inset,
+                            b[0], b[1] - inset, gap)
+                    || PrintedSingleBeamPath.secondaryHook(gray, width, height, a, b, gap, staffTop)
+                    || PrintedSingleBeamPath.secondaryHook(raw, width, height, a, b, gap, staffTop)
+                    || PairedGraceBeamInk.countPrintedSize(raw, width, height, a, b, gap, staffTop, null) > 1)
+                return null;
+            if (singleRail(raw, width, height, lowerStems[i - 1], lowerStems[i], gap)
+                    || PairedGraceBeamInk.countSinglePrinted(raw, width, height, a, b, gap, staffTop, null) == 1)
+                originalSingles++;
+        }
+        return originalSingles < 3 ? null : new RailSpan(lowerStems[0], lowerStems[4], gap);
+    }
+
+    private static boolean sharedShaft(byte[] raw, byte[] gray, int width, int x, float from, float to, float gap) {
+        int radius = Math.round(gap * .14f);
+        for (int at = x - radius; at <= x + radius; at++)
+            if (ShadedLedgerRule.shaftBetween(gray, width, at, from, to, gap, .53f)
+                    && ShadedLedgerRule.shaftBetween(raw, width, at, from, to, gap, .53f)) return true;
+        return false;
+    }
+
+    private static boolean shiftedRestInk(byte[] raw, byte[] gray, int width, int height, float x, float y, float gap) {
+        int horizontal = Math.round(.12f * gap), vertical = Math.round(.20f * gap);
+        for (int dy = -vertical; dy <= vertical; dy++)
+            for (int dx = -horizontal; dx <= horizontal; dx++)
+                if (restInk(raw, width, height, x + dx, y + dy, gap)
+                        && restInk(gray, width, height, x + dx, y + dy, gap)) return true;
+        return false;
     }
 
     private static boolean singleRail(byte[] ink, int width, int height,

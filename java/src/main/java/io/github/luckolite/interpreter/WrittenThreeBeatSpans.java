@@ -700,7 +700,7 @@ final class WrittenThreeBeatSpans {
             double duration = i == 2 ? .75 : i == 4 ? .25 : 1;
             if (!columnsTogether(upper, i, i + 1)
                     || mixedWrittenDuration(a) != duration || mixedWrittenDuration(b) != duration
-                    || a.stemDirection() != upperStem || b.stemDirection() != upperStem
+                    || !joiningDottedStems(a, b, upperStem, i == 2 || i == 4)
                     || Math.abs(a.staffStep() - b.staffStep()) < 3) return null;
         }
         for (int i = 0; i < 2; i++) {
@@ -725,7 +725,7 @@ final class WrittenThreeBeatSpans {
             }
             if (literal(note) != 1 || note.stemDirection() != bassStem) return null;
             if (Math.abs(x - first.positionInMeasure()) <= .04f) opening.add(note);
-            else if (Math.abs(x - dotted.positionInMeasure()) <= .075f) middle.add(note);
+            else if (Math.abs(x - dotted.positionInMeasure()) <= .105f) middle.add(note);
             else if (Math.abs(x - last.positionInMeasure()) <= .04f) closing.add(note);
             else return null;
         }
@@ -733,6 +733,12 @@ final class WrittenThreeBeatSpans {
                 || sustain.size() != 2 || closing.size() != 1
                 || sustain.stream().noneMatch(n -> n.stemDirection() == -bassStem)) return null;
         return new DottedDyadBassBar(opening, middle.get(0), sustain, closing.get(0));
+    }
+
+    private static boolean joiningDottedStems(ScoreNoteEvent a, ScoreNoteEvent b, int stem, boolean beamed) {
+        if (a.stemDirection() == stem && b.stemDirection() == stem) return true;
+        return beamed && (a.stemDirection() == stem && b.stemDirection() == 0
+                || a.stemDirection() == 0 && b.stemDirection() == stem);
     }
 
     private static boolean provedDottedDyadBass(DottedDyadBassBar bar, List<ScoreNoteEvent> notes,
@@ -746,6 +752,13 @@ final class WrittenThreeBeatSpans {
         for (var n : bar.sustain())
             if (!splitHalfHead(n, region, gray, source, width, height, gap)) return false;
         var upper = lane(notes, 0);
+        for (int i : new int[] {2, 4}) {
+            var a = upper.get(i);
+            var b = upper.get(i + 1);
+            if ((a.stemDirection() == 0 || b.stemDirection() == 0)
+                    && !provedJoiningDottedStem(a, b, upper.get(0).stemDirection(),
+                            region, gray, source, width, height, gap)) return false;
+        }
         if (!quietAfterDottedDyad(upper.get(7), region, gray, source, width, height, gap)
                 || !quietAfterDottedDyad(bar.closing(), region, gray, source, width, height, gap))
             return false;
@@ -754,10 +767,28 @@ final class WrittenThreeBeatSpans {
         int axis = Math.round(left + span * moving.positionInMeasure() + bassStem * gap * .52f);
         int head = Math.round(moving.pageY() * height);
         int tip = head - bassStem * Math.round(gap * 2.2f);
+        var dotted = upper.get(2);
+        if (Math.abs(moving.positionInMeasure() - dotted.positionInMeasure()) > .075f) {
+            float dottedAxis = left + span * dotted.positionInMeasure() + upper.get(0).stemDirection() * gap * .52f;
+            if (upper.get(0).stemDirection() == bassStem || Math.abs(axis - dottedAxis) > gap * .30f) return false;
+        }
         int margin = (int) Math.ceil(gap * .5f);
         return axis >= margin && axis < width - margin && tip >= 0 && tip < height
                 && dyadShaft(gray, width, axis, head, tip, gap)
                 && dyadShaft(source, width, axis, head, tip, gap);
+    }
+
+    private static boolean provedJoiningDottedStem(ScoreNoteEvent a, ScoreNoteEvent b, int stem,
+            MeasureRegion region, byte[] gray, byte[] source, int width, int height, float gap) {
+        float center = (a.positionInMeasure() + b.positionInMeasure()) * .5f;
+        int axis = Math.round((region.left() + (region.right() - region.left()) * center) * width
+                + stem * gap * .52f);
+        int margin = Math.round(gap * .39f);
+        int first = Math.round(a.pageY() * height), last = Math.round(b.pageY() * height);
+        return axis >= margin && axis < width - margin && first >= 0 && first < height
+                && last >= 0 && last < height && Math.abs(last - first) >= gap
+                && dyadShaft(gray, width, axis, first, last, gap)
+                && dyadShaft(source, width, axis, first, last, gap);
     }
 
     private static boolean quietAfterDottedDyad(ScoreNoteEvent last, MeasureRegion region,
@@ -765,9 +796,11 @@ final class WrittenThreeBeatSpans {
         float right = region.right() * width;
         float x = (region.left() + last.positionInMeasure() * (region.right() - region.left())) * width;
         float bottom = last.pageY() * height + last.staffStep() * gap * .5f;
-        if (right - x < gap * 2.25f) return false;
+        if (right - x < gap * 2.03f) return false;
         for (byte[] ink : new byte[][] {gray, source}) {
             var rails = PrintedDirectionStaff.printedRules(ink, width, height, x + gap * 1.75f, bottom, gap);
+            if (rails == null && right - x < gap * 2.25f)
+                rails = PrintedDirectionStaff.printedRules(ink, width, height, x + gap * 1.42f, bottom, gap);
             if (rails == null || rails[0] >= height || rails[0] - 4 * rails[1] < 0) return false;
             var staff = new PlayingTechniqueDetector.Staff(rails[0] - 4 * rails[1], rails[0], rails[1], 0, 1);
             if (!PrintedCadenceDurations.emptyOutsideChord(ink, width, staff, x, right, x, x, false))

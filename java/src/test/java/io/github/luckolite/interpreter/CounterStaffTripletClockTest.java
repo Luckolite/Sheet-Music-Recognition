@@ -11,7 +11,11 @@ import static org.junit.Assert.assertSame;
 
 public class CounterStaffTripletClockTest {
     private static ScoreNoteEvent note(int staff, int pitch, float x, int stem, int beams, float rest) {
-        return new ScoreNoteEvent(0, x, pitch, staff, 2, staff == 0 ? .3f : .7f, false,
+        return note(staff, pitch, x, stem, beams, rest, staff == 0 ? .3f : .7f);
+    }
+
+    private static ScoreNoteEvent note(int staff, int pitch, float x, int stem, int beams, float rest, float y) {
+        return new ScoreNoteEvent(0, x, pitch, staff, 2, y, false,
                 0, beams, ScoreNoteEvent.ACCIDENTAL_FROM_KEY, beams == 0 ? 1 : 0, 1, rest,
                 0, 30, false, 0, false, 0, 0, 1, stem, ScoreNoteEvent.Kind.PITCHED,
                 ScoreNoteEvent.VisualSize.FULL, 0, null);
@@ -80,4 +84,41 @@ public class CounterStaffTripletClockTest {
             assertEquals(2, ScoreNoteTiming.beatInMeasure(notes.get(12), notes, 4), 0);
         }
     }
+
+    @Test
+    public void quarterAliasNeedsTheSameSingleRailAndShaftInBothPlanes() throws Exception {
+        int width = 180, height = 145, gap = 18;
+        var region = new MeasureRegion(0, 1, 0, 1);
+        var lead = note(0, 1, 60f / width, -1, 0, 0, 55f / height);
+        var peer = note(0, 4, 107f / width, -1, 1, 0, 35f / height);
+        byte[] complete = pulseRail(width, height, true);
+        byte[] broken = pulseRail(width, height, false);
+        var proof = RepeatedBeamedTriplets.class.getDeclaredMethod("pairedCounterStaffEndpoint",
+                byte[].class, byte[].class, int.class, int.class, MeasureRegion.class,
+                ScoreNoteEvent.class, ScoreNoteEvent.class, float.class);
+        proof.setAccessible(true);
+        assertEquals(true, proof.invoke(null, complete, complete.clone(), width, height, region, lead, peer, (float) gap));
+        assertEquals(false, proof.invoke(null, complete, broken, width, height, region, lead, peer, (float) gap));
+        assertEquals(false, proof.invoke(null, broken, complete, width, height, region, lead, peer, (float) gap));
+    }
+
+    private static byte[] pulseRail(int width, int height, boolean continuous) {
+        byte[] pixels = new byte[width * height];
+        java.util.Arrays.fill(pixels, (byte) 248);
+        for (int[] head : new int[][] {{60, 55, 102}, {107, 35, 85}}) {
+            for (int y = head[1] - 7; y <= head[1] + 7; y++)
+                for (int x = head[0] - 10; x <= head[0] + 10; x++)
+                    if (Math.pow((x - head[0]) / 10.0, 2) + Math.pow((y - head[1]) / 7.0, 2) <= 1)
+                        pixels[y * width + x] = 28;
+            for (int y = head[1]; y <= head[2]; y++)
+                java.util.Arrays.fill(pixels, y * width + head[0] - 10, y * width + head[0] - 7, (byte) 28);
+        }
+        for (int x = 50; x <= 97; x++) {
+            if (!continuous && x >= 66 && x <= 82) continue;
+            int center = 100 - Math.round((x - 50) * .36f);
+            for (int y = center - 3; y <= center + 3; y++) pixels[y * width + x] = 28;
+        }
+        return pixels;
+    }
+
 }

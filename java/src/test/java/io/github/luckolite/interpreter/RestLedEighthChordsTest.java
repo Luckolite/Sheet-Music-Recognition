@@ -129,6 +129,28 @@ public final class RestLedEighthChordsTest {
         assertSame(competing, RestLedEighthChords.capture(competing, pixels, pixels, W, H, 0));
     }
 
+    @Test
+    public void correctMisreadChordMembersOnlyWithThePairedPrintedRail() {
+        var base = score();
+        var notes = new ArrayList<>(base.notes());
+        notes.set(4, notes.get(4).withBeamAndStem(0, 0, 1));
+        notes.set(7, notes.get(7).withBeamAndStem(2, -1, 0));
+        var input = new ScorePageInterpretation(base.measures(), notes).withRests(base.rests());
+        var ink = ink();
+        var repaired = RestLedEighthChords.capture(input, ink, ink.clone(), W, H, 0);
+        assertEquals(10, RestLedEighthChords.onsets(repaired).size());
+        assertEquals(1, repaired.notes().get(4).beamCount());
+        assertEquals(1, repaired.notes().get(7).beamCount());
+        assertEquals(input.notes().get(10), repaired.notes().get(10));
+
+        var secondRail = ink.clone();
+        box(secondRail, 121, 162, 347, 170, 0);
+        assertSame(input, RestLedEighthChords.capture(input, ink, secondRail, W, H, 0));
+        var missingRest = ink.clone();
+        box(missingRest, 64, 102, 90, 145, 255);
+        assertSame(input, RestLedEighthChords.capture(input, missingRest, ink, W, H, 0));
+    }
+
     private static ScorePageInterpretation fragment(
             List<ScoreBeamSource.Column> columns, List<ScoreBeamSource.Hook> hooks) {
         var input = score();
