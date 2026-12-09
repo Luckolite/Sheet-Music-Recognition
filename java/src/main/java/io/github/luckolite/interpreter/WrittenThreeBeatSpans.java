@@ -32,6 +32,8 @@ final class WrittenThreeBeatSpans {
         applyCrossStaffTripletRows(score, spans, recovered);
         for (int bar : restClosedTriplets(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
+        for (int bar : crossedOctaveTripletClocks(score).keySet())
+            if (spans[bar] == 4) recovered.set(bar);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
             spans[bar] = 3;
@@ -116,7 +118,67 @@ final class WrittenThreeBeatSpans {
             for (int pulse = 0; pulse < row.bass().size(); pulse++)
                 onsets.put(row.bass().get(pulse), (double) pulse);
         }
+        for (var row : crossedOctaveTripletClocks(score).values()) {
+            for (var note : row.opening()) onsets.put(note, 0d);
+            for (int i = 0; i < row.triplet().size(); i++) onsets.put(row.triplet().get(i), 1d + (i / 2) / 3d);
+            for (var note : row.closing()) onsets.put(note, 2d);
+        }
         return onsets;
+    }
+
+    private record CrossedOctaveTripletClock(List<ScoreNoteEvent> opening, List<ScoreNoteEvent> triplet,
+            List<ScoreNoteEvent> closing) {}
+
+    /** A numbered crossed triplet of three octave dyads joins the two flanking quarter attacks. */
+    private static java.util.Map<Integer, CrossedOctaveTripletClock> crossedOctaveTripletClocks(
+            ScorePageInterpretation score) {
+        var tripletRows = new java.util.HashMap<Integer, List<ScoreNoteEvent>>();
+        for (var n : score.notes())
+            if (n.crossStaffBeam() && n.staffCount() == 2 && n.tupletDivisor() == 3
+                    && n.tupletNormalNotes() == 2 && n.beamCount() == 1)
+                tripletRows.computeIfAbsent(n.measureIndex(), key -> new ArrayList<>(6)).add(n);
+        var result = new java.util.HashMap<Integer, CrossedOctaveTripletClock>();
+        for (var row : tripletRows.entrySet()) {
+            int bar = row.getKey();
+            if (bar < 0 || bar >= score.measures().size() || row.getValue().size() != 6) continue;
+            var triplet = row.getValue();
+            triplet.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
+            boolean dyads = true;
+            for (int i = 0; i < triplet.size(); i += 2) {
+                var first = triplet.get(i);
+                var second = triplet.get(i + 1);
+                int lane = i == 2 ? 0 : 1, direction = i == 2 ? -1 : 1;
+                dyads &= first.staffIndex() == lane && second.staffIndex() == lane
+                        && first.stemDirection() == direction && second.stemDirection() == direction
+                        && Math.abs(first.staffStep() - second.staffStep()) == 7
+                        && second.positionInMeasure() - first.positionInMeasure() <= .015f;
+                if (i > 0) dyads &= first.positionInMeasure() - triplet.get(i - 1).positionInMeasure() >= .09f;
+            }
+            if (!dyads) continue;
+            float first = triplet.get(0).positionInMeasure(), last = triplet.get(5).positionInMeasure();
+            var opening = new ArrayList<ScoreNoteEvent>();
+            var closing = new ArrayList<ScoreNoteEvent>();
+            boolean extra = false;
+            for (var other : score.notes()) {
+                if (other.measureIndex() != bar || triplet.contains(other)) continue;
+                if (other.positionInMeasure() < first - .085f && literal(other) == 1) opening.add(other);
+                else if (other.positionInMeasure() > last + .055f && literal(other) == 1 && other.staffIndex() == 0)
+                    closing.add(other);
+                else extra = true;
+            }
+            if (extra || opening.size() < 5 || opening.size() > 6 || closing.size() != 2
+                    || opening.stream().filter(n -> n.staffIndex() == 0).count() != 4
+                    || opening.stream().anyMatch(n -> Math.abs(n.positionInMeasure() - opening.get(0).positionInMeasure()) > CHORD)
+                    || Math.abs(closing.get(0).positionInMeasure() - closing.get(1).positionInMeasure()) > CHORD)
+                continue;
+            var rests = score.rests().stream().filter(rest -> rest.measureIndex() == bar).toList();
+            if (rests.size() != 1) continue;
+            var tail = rests.get(0);
+            if (tail.staffIndex() == 1 && tail.staffCount() == 2 && tail.kind() == ScoreRestEvent.Kind.LITERAL
+                    && tail.durationBeats() == 1 && Math.abs(tail.positionInMeasure() - closing.get(0).positionInMeasure()) <= .045f)
+                result.put(bar, new CrossedOctaveTripletClock(opening, triplet, closing));
+        }
+        return result;
     }
 
     private static java.util.Map<Integer, RestClosedTriplets> restClosedTriplets(ScorePageInterpretation score) {

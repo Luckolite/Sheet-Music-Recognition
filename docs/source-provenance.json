@@ -6826,6 +6826,10 @@
       "historical_piano_triplet_neighbor_and_accidental_review": {
         "app_commit": "4bee76c24be47eb32d8fa255246c150d41098b69",
         "scope": "Identical normalized production deltas recognize the detached grace slash, recover the visible shared shaft in the bass dyad, and match the clipped written sharp on both rasters. Previous broader source differences remain tracked."
+      },
+      "historical_piano_crossed_octave_triplet_review": {
+        "app_commit": "82b80feb6fd941be27f191045a26d92500bda0f4",
+        "scope": "Paired recognition and playback for a numbered crossed triplet of three octave dyads, plus the corresponding local three-beat span. Existing caller-specific raster names and staff guards are preserved."
       }
     },
     "OnnxOcrInference.java": {
@@ -14875,7 +14879,11 @@
       "historical_piano_cross_staff_review": "Exact Java source after namespace and newline normalization. The three-beat cross-staff closure uses the same source-beam groups and paired adjacent-bar proof.",
       "historical_piano_rest_closed_triplet_review": "Exact Java body after namespace and newline normalization. Source beam groups and the separately printed bass rest establish the same three-beat closure.",
       "historical_piano_meter_and_beam_review": "Recognizes the same mirrored upper stem orientations and bass-rest closure.",
-      "historical_piano_grace_rest_bass_review": "Exact shared Java body. The retained upper rail, opposed bass half chord, and separate quarter yield the same 3-beat clocks."
+      "historical_piano_grace_rest_bass_review": "Exact shared Java body. The retained upper rail, opposed bass half chord, and separate quarter yield the same 3-beat clocks.",
+      "historical_piano_crossed_octave_triplet_review": {
+        "app_commit": "82b80feb6fd941be27f191045a26d92500bda0f4",
+        "scope": "Paired recognition and playback for a numbered crossed triplet of three octave dyads, plus the corresponding local three-beat span. Existing caller-specific raster names and staff guards are preserved."
+      }
     },
     "PickupExpressionClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PickupExpressionClockTest.java",
