@@ -11,6 +11,7 @@ import java.util.List;
 /** Local playback spans proved by complete written lanes, without a printed meter decision. */
 final class WrittenThreeBeatSpans {
     private static final float CHORD = .02f;
+    private static final String HELD_BASS_SUFFIX = ":paired-held-bass";
 
     private WrittenThreeBeatSpans() {}
 
@@ -36,6 +37,8 @@ final class WrittenThreeBeatSpans {
         for (int bar : crossedOctaveTripletClocks(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
         for (int bar : closedEighthBassCadences(score).keySet())
+            if (spans[bar] == 4) recovered.set(bar);
+        for (int bar : provedHeldChords(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
@@ -501,6 +504,10 @@ final class WrittenThreeBeatSpans {
                 onsets.put(closing, 2.0);
             }
         }
+        for (var chord : provedHeldChords(score).values()) {
+            for (var note : chord.opening()) onsets.put(note, 0.0);
+            for (var note : chord.halves()) onsets.put(note, 1.0);
+        }
         for (var entry : closedEighthBassCadences(score).entrySet()) {
             var cadence = entry.getValue();
             var bass = lane(score.notes().stream().filter(n -> n.measureIndex() == entry.getKey()).toList(), 1);
@@ -574,7 +581,7 @@ final class WrittenThreeBeatSpans {
             previous = x;
         }
         var opposed = upper.stream().allMatch(printedUpper::containsKey) ? opposedBassCadence(bass, columns, 3, CHORD) : null;
-        if (previous < (opposed == null ? .86f : .85f)) return null;
+        if (previous < (opposed == null ? .86f : .845f)) return null;
 
         var opening = bass.get(0);
         var octave = bass.get(1);
@@ -613,7 +620,7 @@ final class WrittenThreeBeatSpans {
                 || Math.abs(closing.positionInMeasure() - upper.get(closingColumn).get(0).positionInMeasure()) > CHORD)
             return null;
         if (coincident) {
-            if (upperHalf.stemDirection() != -1 || lowerHalf.positionInMeasure() - upperHalf.positionInMeasure() > .05f)
+            if (upperHalf.stemDirection() > 0 || lowerHalf.positionInMeasure() - upperHalf.positionInMeasure() > .05f)
                 return null;
         } else if (upperHalf.stemDirection() > 0
                 || Math.min(lowerHalf.positionInMeasure(), upperHalf.positionInMeasure()) - quarter.positionInMeasure() < .025f
@@ -650,8 +657,8 @@ final class WrittenThreeBeatSpans {
         float gap = (region.bottom() - region.top()) * height / 18f;
         if (gap < 11 || gap > 27) return false;
         if (run.opposed() != null)
-            return gray != source && provesOpposedBassCadence(run.opposed(), region, gray, width, height, gap)
-                    && provesOpposedBassCadence(run.opposed(), region, source, width, height, gap);
+            return gray != source && provesOpposedBassCadence(run.opposed(), region, gray, source, width, height, gap)
+                    && provesOpposedBassCadence(run.opposed(), region, source, gray, width, height, gap);
         if (terminal) return false;
         if (hasDisplacedBassQuarter(lane(row, 1), columns)) {
             var upperHalf = firstHalf.staffStep() > secondHalf.staffStep() ? firstHalf : secondHalf;
@@ -678,12 +685,122 @@ final class WrittenThreeBeatSpans {
         return true;
     }
 
+    private record HeldBassChord(List<ScoreNoteEvent> opening, List<ScoreNoteEvent> halves) {}
+
+    private static HeldBassChord restLedHeldChord(List<ScoreNoteEvent> row, RestLedEighthRun run) {
+        if (run == null) return null;
+        var bass = lane(row, 1);
+        if (bass.size() != 5 || bass.get(0).stemDirection() != 1 || bass.get(1).stemDirection() != 1)
+            return null;
+        var held = bass.subList(2, 5).stream().sorted(Comparator.comparingInt(ScoreNoteEvent::staffStep)).toList();
+        float x = run.columns().get(1).get(0).positionInMeasure();
+        if (held.get(1).staffStep() - held.get(0).staffStep() != 1
+                || held.get(2).staffStep() - held.get(1).staffStep() < 3
+                || held.get(2).staffStep() - held.get(1).staffStep() > 5
+                || held.stream().anyMatch(n -> literal(n) != 2 || n.stemDirection() != -1
+                        || n.kind() != ScoreNoteEvent.Kind.PITCHED || n.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                        || n.leadingRestBeats() != 0 || n.followingRestBeats() != 0 || n.tiedFromPrevious()
+                        || n.crossStaffBeam() || n.tupletDivisor() != 1 || n.tupletNormalNotes() != 1
+                        || Math.abs(n.positionInMeasure() - x) > .045f)) return null;
+        return new HeldBassChord(bass.subList(0, 2), held);
+    }
+
+    private static java.util.Map<Integer, HeldBassChord> provedHeldChords(ScorePageInterpretation score) {
+        if (score.beamSource().groups().stream().noneMatch(WrittenThreeBeatSpans::heldBassProof))
+            return java.util.Map.of();
+        var chords = new java.util.HashMap<Integer, HeldBassChord>();
+        for (var entry : heldBassCandidates(score, RestLedEighthChords.onsets(score), true).entrySet())
+            chords.put(entry.getKey(), entry.getValue().chord());
+        return chords;
+    }
+
+    private record HeldBassCandidate(String group, HeldBassChord chord) {}
+
+    private static java.util.Map<Integer, HeldBassCandidate> heldBassCandidates(ScorePageInterpretation score,
+            java.util.Map<ScoreNoteEvent, Double> upper, boolean proved) {
+        if (upper.isEmpty()) return java.util.Map.of();
+        var result = new java.util.HashMap<Integer, HeldBassCandidate>();
+        for (var group : score.beamSource().resolve().groups()) {
+            var source = group.source();
+            if (!RestLedEighthChords.restLedRail(source) || heldBassProof(source) != proved
+                    || RestLedEighthChords.hasOpposedBassProof(source)
+                    || group.columns().stream().anyMatch(c -> !c.usable() || c.owners().size() != 2)) continue;
+            var bar = score.notes().get(group.columns().get(0).owners().get(0)).measureIndex();
+            if (bar < 0 || bar >= score.measures().size()) continue;
+            if (group.columns().stream().flatMap(c -> c.owners().stream())
+                    .map(score.notes()::get).anyMatch(n -> n.measureIndex() != bar || !upper.containsKey(n)))
+                continue;
+            var row = score.notes().stream().filter(n -> n.measureIndex() == bar).toList();
+            if (row.size() != 15) continue;
+            var rests = score.rests().stream().filter(rest -> rest.measureIndex() == bar).toList();
+            var chord = restLedHeldChord(row, restLedEighthRun(row, rests, upper));
+            if (chord != null) result.put(bar, new HeldBassCandidate(source.id(), chord));
+        }
+        return result;
+    }
+
+    private static boolean heldBassProof(ScoreBeamSource.Group group) {
+        return group.id().endsWith(HELD_BASS_SUFFIX);
+    }
+
+    private static ScorePageInterpretation captureHeldBassChord(ScorePageInterpretation score,
+            java.util.Map<ScoreNoteEvent, Double> upper, byte[] gray, byte[] raw, int width, int height) {
+        if (!score.meterChanges().isEmpty()) return score;
+        var bars = score.measures();
+        var proved = new java.util.HashSet<String>();
+        for (var entry : heldBassCandidates(score, upper, false).entrySet()) {
+            int bar = entry.getKey();
+            var region = bars.get(bar);
+            float gap = (region.bottom() - region.top()) * height / 18f;
+            if (gap < 11 || gap > 27 || region.cadenceQuarterBeats() != 0) continue;
+            boolean startsRow = bar == 0 || !sameRow(bars.get(bar - 1), region);
+            int end = bar + 1;
+            if (end < bars.size() && sameRow(region, bars.get(end))) end++;
+            if (!startsRow && !literalBoundary(bars, bar - 1, end, gray, raw, width, height)
+                    || !literalBoundary(bars, bar, end, gray, raw, width, height)) continue;
+            var chord = entry.getValue().chord();
+            var original = heldBassShaft(chord, region, raw, width, height, gap);
+            var prepared = heldBassShaft(chord, region, gray, width, height, gap);
+            if (original != null && prepared != null && Math.abs(original.x() - prepared.x()) <= gap * .14f
+                    && Math.abs(original.endY() - prepared.endY()) <= gap * .25f)
+                proved.add(entry.getValue().group());
+        }
+        if (proved.isEmpty()) return score;
+        var current = score.beamSource();
+        var groups = current.groups().stream().map(g -> proved.contains(g.id()) ? new ScoreBeamSource.Group(
+                g.id() + HELD_BASS_SUFFIX, g.columns(), g.bridges(), g.hooks(), g.tupletMark()) : g).toList();
+        return score.withBeamSource(new ScoreBeamSource(groups, current.detachedColumns(), current.noteOrigins()));
+    }
+
+    private static PairedTremoloInk.Stem heldBassShaft(HeldBassChord chord, MeasureRegion region,
+            byte[] ink, int width, int height, float gap) {
+        var low = chord.halves().get(0);
+        var middle = chord.halves().get(1);
+        var high = chord.halves().get(2);
+        float middleY = middle.pageY() * height, highY = high.pageY() * height;
+        float lowY = low.pageY() * height;
+        float middleX = bassX(middle, region, width), highX = bassX(high, region, width);
+        if (lowY - middleY < gap * .30f || lowY - middleY > gap * .70f
+                || middleY - highY < gap * 1.25f || middleY - highY > gap * 2.7f) return null;
+        var stem = PairedTremoloInk.stem(ink, width, height, middleX, middleY, gap, -1, 195);
+        var upper = PairedTremoloInk.stem(ink, width, height, highX, highY, gap, -1, 195);
+        if (stem == null || upper == null || Math.abs(stem.x() - upper.x()) > gap * .13f
+                || Math.abs(stem.endY() - upper.endY()) > gap * .24f
+                || stem.endY() - lowY < gap * 2.3f || stem.endY() - lowY > gap * 4.45f
+                || !PrintedCadenceDurations.hollowPocket(ink, width, height, middleX, middleY, gap)
+                || !PrintedCadenceDurations.hollowPocket(ink, width, height, highX, highY, gap)
+                || !PrintedCadenceDurations.hollowPocket(ink, width, height, stem.x() - gap * .43f, lowY, gap))
+            return null;
+        return stem;
+    }
+
     /** Attach paired lower-lane evidence to the already proved upper rail. */
     static ScorePageInterpretation captureOpposedBass(ScorePageInterpretation score, byte[] gray, byte[] raw,
             int width, int height) {
         if (gray == raw) return score;
-        var beams = score.beamSource();
         var upper = RestLedEighthChords.onsets(score);
+        score = captureHeldBassChord(score, upper, gray, raw, width, height);
+        var beams = score.beamSource();
         if (upper.isEmpty() && beams.groups().stream().noneMatch(RestLedEighthChords::closedRail)) return score;
         var bars = score.measures();
         var proved = new java.util.HashSet<String>();
@@ -713,8 +830,8 @@ final class WrittenThreeBeatSpans {
             if (cadence == null || gap < 11 || gap > 27 || region.cadenceQuarterBeats() != 0
                     || !literalBoundary(bars, bar - 1, end, gray, raw, width, height)
                     || !literalBoundary(bars, bar, end, gray, raw, width, height)
-                    || !provesOpposedBassCadence(cadence, region, gray, width, height, gap)
-                    || !provesOpposedBassCadence(cadence, region, raw, width, height, gap)) continue;
+                    || !provesOpposedBassCadence(cadence, region, gray, raw, width, height, gap)
+                    || !provesOpposedBassCadence(cadence, region, raw, gray, width, height, gap)) continue;
             proved.add(edge.id());
         }
         if (proved.isEmpty()) return score;
@@ -726,7 +843,7 @@ final class WrittenThreeBeatSpans {
 
     /** Prove the displaced hollow pocket, its shared downstem and the two filled attacks. */
     private static boolean provesOpposedBassCadence(OpposedBassCadence cadence, MeasureRegion region,
-            byte[] ink, int width, int height, float gap) {
+            byte[] ink, byte[] other, int width, int height, float gap) {
         float quarterX = bassX(cadence.quarter(), region, width);
         float quarterY = cadence.quarter().pageY() * height;
         boolean coincident = cadence.coincident();
@@ -745,13 +862,46 @@ final class WrittenThreeBeatSpans {
                         ink, width, height, quarterX - (coincident ? .48f * gap : 0), quarterY, gap)
                 || !FilledSparseBeamHead.completeInterior(ink, width, height, closeX, closeY, gap)
                 || !PrintedCadenceDurations.hollowPocket(ink, width, height, upperX, upperY, gap)
-                || !lowerBassHollow(ink, width, height, lowerX, lowerY, gap, coincident)
                 || !cadenceUpShaft(ink, width, quarterX + (coincident ? 0 : .4f * gap), quarterY, gap)
                 || !cadenceUpShaft(ink, width, closeX + .4f * gap, closeY, gap)) return false;
         var down = PairedTremoloInk.stem(ink, width, height, lowerX, lowerY, gap, -1, 195);
         float shaft = coincident ? quarterX : lowerX - .55f * gap;
-        return down != null && Math.abs(down.x() - shaft) <= gap * .18f
-                && down.endY() - lowerY >= 2.5f * gap && down.endY() - lowerY <= 3.35f * gap;
+        if (down == null || Math.abs(down.x() - shaft) > gap * .18f)
+            return coincident && cadence.upperHalf().stemDirection() == 0
+                    && lowerBassHollow(ink, width, height, lowerX, lowerY, gap, true)
+                    && faintCoincidentBassDownstem(ink, width, lowerX, lowerY, gap);
+        float length = down.endY() - lowerY;
+        if (length < 2.5f * gap || length > 3.65f * gap) return false;
+        if (length <= 3.35f * gap && lowerBassHollow(ink, width, height, lowerX, lowerY, gap, coincident))
+            return true;
+        // A displaced half can touch the bottom rule with its shaft while both images
+        // still agree on a paper center between the two open diagonal rims.
+        return !coincident && WrittenTwoBeatSpans.pairedOpenHalfAt(
+                ink, other, width, height, lowerX, lowerY, gap);
+    }
+
+    /** A coincident source head may leave its displaced downstem unlabelled. */
+    static boolean faintCoincidentBassDownstem(byte[] ink, int width, float x, float y, float gap) {
+        int center = Math.round(x - .53f * gap), radius = Math.round(.15f * gap);
+        int flank = Math.round(.29f * gap);
+        int first = Math.round(y + 3.30f * gap), last = Math.round(y + 3.47f * gap);
+        if (center - radius - flank < 0 || center + radius + flank >= width || last >= ink.length / width)
+            return false;
+        for (int axis = center - radius; axis <= center + radius; axis++) {
+            if (!ShadedLedgerRule.shaftBetween(ink, width, axis, y + .48f * gap, y + 2.59f * gap, gap, .55f))
+                continue;
+            boolean clear = true;
+            for (int row = first; row <= last; row++) {
+                int at = row * width + axis;
+                int core = Math.min(ink[at] & 255, Math.min(ink[at - 1] & 255, ink[at + 1] & 255));
+                if (core + 13 <= Math.min(ink[at - flank] & 255, ink[at + flank] & 255)) {
+                    clear = false;
+                    break;
+                }
+            }
+            if (clear) return true;
+        }
+        return false;
     }
 
     /** A staff rule can open the lower half pocket in the prepared plane. */

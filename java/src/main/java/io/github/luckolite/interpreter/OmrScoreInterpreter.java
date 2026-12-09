@@ -5671,6 +5671,7 @@ final class OmrScoreInterpreter {
             }
         for (var ambiguous : ambiguousClockBarRoles) clockBarRoles.remove(ambiguous);
 
+        voicedNotes = restoreBareBassQuarterValues(voicedNotes, measures, gray, annotationGray, width, height);
         voicedNotes = restoreSharedBassHalfValue(voicedNotes, measures, gray, annotationGray, width, height);
         var visibleHeads = new IdentityHashMap<Component, ScoreNoteEvent>();
         for (int i = 0; i < clockFinalHeads.size(); i++)
@@ -66375,6 +66376,131 @@ final class OmrScoreInterpreter {
     }
 
     /** Opposed shafts can place two printed bass quarter chords entirely beside the treble staff. */
+    /** Recover unflagged bass quarters whose distant shared stem or nearby slur looks like a flag. */
+    static List<ScoreNoteEvent> restoreBareBassQuarterValues(List<ScoreNoteEvent> notes, List<MeasureRegion> measures,
+            byte[] gray, byte[] raw, int width, int height) {
+        if (gray == raw || !sameRaster(gray, raw) || gray.length != (long) width * height) return notes;
+        List<ScoreNoteEvent> result = null;
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            int measure = note.measureIndex();
+            if (measure < 0 || measure >= measures.size() || note.staffIndex() != 1 || note.staffCount() != 2
+                    || note.kind() != ScoreNoteEvent.Kind.PITCHED || note.visualSize() != ScoreNoteEvent.VisualSize.FULL
+                    || note.clefBottomDiatonic() != ScoreNoteEvent.CLEF_BASS || note.stemDirection() != 1
+                    || note.beamCount() != 1 || note.augmentationDots() != 0 || note.tupletDivisor() != 1
+                    || note.crossStaffBeam() || note.leadingRestBeats() != 0 || note.followingRestBeats() != 0
+                    || NoteOrnament.tremoloBeams(note.articulations()) != 0
+                    || (note.articulations() & NoteOrnament.GRACE) != 0) continue;
+            var bar = measures.get(measure);
+            float gap = (bar.bottom() - bar.top()) * height / 18f;
+            if (!(gap >= 12 && gap <= 25)) continue;
+            float x = bassValueX(note, bar, width), y = note.pageY() * height;
+            if (!FilledSparseBeamHead.completeInterior(gray, width, height, x, y, gap)
+                    || !FilledSparseBeamHead.completeInterior(raw, width, height, x, y, gap)) continue;
+            boolean bare = note.positionInMeasure() <= .20f && note.staffStep() < 0
+                    ? bareBassOctave(notes, note, bar, gray, raw, width, height, x, y, gap)
+                    : bareOpposedBassQuarter(notes, note, bar, gray, raw, width, height, x, y, gap);
+            if (!bare) continue;
+            if (result == null) result = new ArrayList<>(notes);
+            result.set(i, note.withBeamAndStem(0, 1, 1));
+        }
+        return result == null ? notes : result;
+    }
+
+    private static boolean bareBassOctave(List<ScoreNoteEvent> notes, ScoreNoteEvent low, MeasureRegion bar,
+            byte[] gray, byte[] raw, int width, int height, float x, float y, float gap) {
+        ScoreNoteEvent upper = null;
+        for (var peer : notes) {
+            if (peer.measureIndex() != low.measureIndex() || !literalBassValue(peer, 1)
+                    || peer.staffStep() - low.staffStep() != 7 || peer.stemDirection() != 1
+                    || Math.abs(bassValueX(peer, bar, width) - x) > gap * .22f) continue;
+            if (upper != null) return false;
+            upper = peer;
+        }
+        if (upper == null) return false;
+        float highY = upper.pageY() * height, highX = bassValueX(upper, bar, width);
+        if (y - highY < gap * 3.23f || y - highY > gap * 3.79f
+                || !FilledSparseBeamHead.completeInterior(gray, width, height, highX, highY, gap)
+                || !FilledSparseBeamHead.completeInterior(raw, width, height, highX, highY, gap)) return false;
+        int from = Math.round(highX + gap * .29f), to = Math.round(highX + gap * .61f);
+        for (int xStem = from; xStem <= to; xStem++)
+            if (pairedFreeBassUpstem(gray, raw, width, height, xStem, highY, gap)
+                    && ShadedLedgerRule.shaftBetween(gray, width, xStem, highY + .58f * gap, y - .60f * gap, gap, .58f)
+                    && ShadedLedgerRule.shaftBetween(raw, width, xStem, highY + .58f * gap, y - .60f * gap, gap, .58f))
+                return true;
+        return false;
+    }
+
+    private static boolean bareOpposedBassQuarter(List<ScoreNoteEvent> notes, ScoreNoteEvent quarter, MeasureRegion bar,
+            byte[] gray, byte[] raw, int width, int height, float x, float y, float gap) {
+        if (quarter.positionInMeasure() < .23f || quarter.positionInMeasure() > .58f) return false;
+        ScoreNoteEvent alias = null, lower = null;
+        for (var note : notes) {
+            if (note.measureIndex() != quarter.measureIndex() || !literalBassValue(note, 2)) continue;
+            float dx = bassValueX(note, bar, width) - x;
+            if (note.staffStep() == quarter.staffStep() && note.stemDirection() <= 0
+                    && Math.abs(dx) <= gap * .12f && Math.abs(note.pageY() * height - y) <= gap * .12f) {
+                if (alias != null) return false;
+                alias = note;
+            } else if (note.staffStep() == quarter.staffStep() - 2 && note.stemDirection() == -1
+                    && dx >= gap * .45f && dx <= gap * .95f) {
+                if (lower != null) return false;
+                lower = note;
+            }
+        }
+        if (alias == null || lower == null) return false;
+        float lx = bassValueX(lower, bar, width), ly = lower.pageY() * height;
+        if (ly - y < gap * .85f || ly - y > gap * 1.27f
+                || !PrintedCadenceDurations.hollowPocket(gray, width, height, lx, ly, gap)
+                || !PrintedCadenceDurations.hollowPocket(raw, width, height, lx, ly, gap)
+                || !PrintedCadenceDurations.hollowPocket(gray, width, height, lx, y, gap)
+                || !PrintedCadenceDurations.hollowPocket(raw, width, height, lx, y, gap)) return false;
+        int from = Math.round(x), to = Math.round(x + gap * .36f);
+        for (int axis = from; axis <= to; axis++)
+            if (pairedFreeBassUpstem(gray, raw, width, height, axis, y, gap)
+                    && ShadedLedgerRule.shaftBetween(gray, width, axis + Math.round(gap * .16f),
+                            ly + gap * .48f, ly + gap * 2.45f, gap, .50f)
+                    && ShadedLedgerRule.shaftBetween(raw, width, axis + Math.round(gap * .16f),
+                            ly + gap * .48f, ly + gap * 2.45f, gap, .50f))
+                return true;
+        return false;
+    }
+
+    static boolean pairedFreeBassUpstem(byte[] gray, byte[] raw, int width, int height, int x, float head, float gap) {
+        if (x < 2 * gap || x + 2 * gap >= width || head < 4 * gap || head >= height || gray == raw
+                || !sameRaster(gray, raw) || gray.length != (long) width * height) return false;
+        int a = freeBassUpstemTip(gray, width, x, head, gap);
+        int b = freeBassUpstemTip(raw, width, x, head, gap);
+        return a >= 0 && b >= 0 && Math.abs(a - b) <= gap * .22f;
+    }
+
+    private static int freeBassUpstemTip(byte[] ink, int width, int x, float head, float gap) {
+        int start = Math.round(head - 3.36f * gap), finish = Math.round(head - 2.10f * gap);
+        int flank = Math.round(gap * .32f), reach = Math.round(gap * .85f);
+        int room = Math.round(gap * .49f), tip = -1;
+        for (int row = start; row <= finish; row++) {
+            int at = row * width + x;
+            int shade = Math.min(ink[at] & 255, Math.min(ink[at - 1] & 255, ink[at + 1] & 255));
+            if (shade <= Math.min(ink[at - flank] & 255, ink[at + flank] & 255) - 23) {
+                tip = row;
+                break;
+            }
+        }
+        if (tip < 0 || !ShadedLedgerRule.shaftBetween(ink, width, x, tip, head - .62f * gap, gap, .53f))
+            return -1;
+        int narrow = 0;
+        for (int row = tip; row <= tip + room; row++) {
+            int at = row * width + x, dark = 0;
+            int reference = Math.max(ink[at - reach] & 255, ink[at + reach] & 255);
+            for (int dx = flank; dx <= reach; dx++) {
+                if ((ink[at - dx] & 255) < reference - 28) dark++;
+                if ((ink[at + dx] & 255) < reference - 28) dark++;
+            }
+            if (dark <= 1) narrow++;
+        }
+        return narrow >= (room + 1) * .78f ? tip : -1;
+    }
+
     /** Keep a stem-neutral hollow head on the downstem of its already recognized half-note partner. */
     static List<ScoreNoteEvent> restoreSharedBassHalfValue(List<ScoreNoteEvent> notes,
             List<MeasureRegion> measures, byte[] prepared, byte[] original, int width, int height) {

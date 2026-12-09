@@ -35,7 +35,8 @@ final class RestLedEighthChords {
         for (var run : runs(score, true)) {
             var bar = score.measures().get(run.rest().measureIndex());
             var rail = printed(run, score.notes(), bar, raw, gray, width, height);
-            if (rail == null) rail = shadedDyadRail(run, score.notes(), bar, raw, gray, width, height);
+            if (rail == null && !hasTerminalBeamOverread(run, score.notes()))
+                rail = shadedDyadRail(run, score.notes(), bar, raw, gray, width, height);
             if (rail == null) continue;
             var columns = run.columns().stream().map(column -> new ScoreBeamSource.Column(column.stream()
                     .map(i -> new ScoreBeamSource.Anchor(page, i)).toList())).toList();
@@ -479,26 +480,28 @@ final class RestLedEighthChords {
             float dx = a.positionInMeasure() - previous;
             if (dx < .10f || dx > .22f || b.positionInMeasure() - a.positionInMeasure() > .013f
                     || Math.abs(a.staffStep() - b.staffStep()) < 3 || Math.abs(a.staffStep() - b.staffStep()) > 7
-                    || !ordinary(a, clef, i == 0, repairOneMember)
-                    || !ordinary(b, clef, i == 0, repairOneMember)
+                    || !ordinary(a, clef, i == 0 ? .5f : 0, repairOneMember, false, i + 2 == ids.size())
+                    || !ordinary(b, clef, i == 0 ? .5f : 0, repairOneMember, false, i + 2 == ids.size())
                     || a.beamCount() != 1 && b.beamCount() != 1
                     || a.stemDirection() == 0 && b.stemDirection() == 0) return List.of();
             columns.add(ai < bi ? List.of(ai, bi) : List.of(bi, ai));
             previous = a.positionInMeasure();
         }
-        return previous < .85f || previous > .98f ? List.of() : columns;
-    }
-
-    private static boolean ordinary(ScoreNoteEvent n, int clef, boolean first, boolean repairOneMember) {
-        return ordinary(n, clef, first ? .5f : 0, repairOneMember, false);
+        return previous < .845f || previous > .98f ? List.of() : columns;
     }
 
     private static boolean ordinary(ScoreNoteEvent n, int clef, float leading, boolean repairOneMember,
             boolean incomingTieAllowed) {
+        return ordinary(n, clef, leading, repairOneMember, incomingTieAllowed, false);
+    }
+
+    private static boolean ordinary(ScoreNoteEvent n, int clef, float leading, boolean repairOneMember,
+            boolean incomingTieAllowed, boolean terminal) {
         return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.visualSize() == ScoreNoteEvent.VisualSize.FULL && n.clefBottomDiatonic() == clef
                 && (n.beamCount() == 1 || repairOneMember
-                        && (n.beamCount() == 0 && n.unbeamedDurationBeats() == 1 || n.beamCount() == 2))
+                        && (n.beamCount() == 0 && n.unbeamedDurationBeats() == 1 || n.beamCount() == 2
+                                || terminal && n.beamCount() == 3))
                 && n.augmentationDots() == 0 && n.tupletDivisor() == 1
                 && n.tupletNormalNotes() == 1 && n.stemDirection() <= 0 && !n.crossStaffBeam()
                 && (incomingTieAllowed || !n.tiedFromPrevious()) && n.boundaryTies() == 0
@@ -524,20 +527,35 @@ final class RestLedEighthChords {
         gap /= highs.length;
         if (!(gap >= 11 && gap <= 28)) return null;
         float rx = x(bar, run.rest().positionInMeasure(), width), ry = run.rest().pageY() * height;
-        if (!restInk(raw, width, height, rx, ry, gap)
-                || gray != raw && !restInk(gray, width, height, rx, ry, gap)) return null;
+        boolean terminalOverread = hasTerminalBeamOverread(run, notes);
+        if (terminalOverread && gray == raw) return null;
+        if ((!restInk(raw, width, height, rx, ry, gap)
+                || gray != raw && !restInk(gray, width, height, rx, ry, gap))
+                && (gray == raw || !shiftedRestInk(raw, gray, width, height, rx, ry, gap))) return null;
         PairedTremoloInk.Stem first = null, previous = null;
         boolean faded = false;
         for (int i = 0; i < highs.length; i++) {
             var top = stem(highs[i], bar, raw, width, height, gap);
             var lower = stem(lows[i], bar, raw, width, height, gap);
+            if (terminalOverread && i == highs.length - 1) {
+                var terminal = fadedTerminalDyad(highs[i], lows[i], bar, first, previous, top,
+                        raw, gray, width, height, gap);
+                return terminal == null ? null : new RailSpan(first, terminal, gap);
+            }
+            boolean shortLower = lower == null;
+            if (shortLower) lower = lowerHeadOnShortSharedShaft(top, highs[i], lows[i], bar, raw, width, height, gap);
             if (top == null || lower == null || Math.abs(top.x() - lower.x()) > .16f * gap
                     || Math.abs(top.endY() - lower.endY()) > .23f * gap
-                    || lower.endY() - lower.headY() < 2.2f * gap
+                    || lower.endY() - lower.headY() < (shortLower ? 1.95f : 2.2f) * gap
                     || lower.endY() - lower.headY() > 5.8f * gap) return null;
             if (gray != raw) {
                 var processed = stem(lows[i], bar, gray, width, height, gap);
-                if (!sameEnd(lower, processed, gap)) {
+                if (shortLower && processed == null)
+                    processed = lowerHeadOnShortSharedShaft(stem(highs[i], bar, gray, width, height, gap),
+                            highs[i], lows[i], bar, gray, width, height, gap);
+                if (shortLower && !sameEnd(lower, processed, gap)) return null;
+                if (!sameEnd(lower, processed, gap)
+                        && !reconnectedPreparedDyad(highs[i], lows[i], bar, gray, width, height, lower, gap)) {
                     var upper = stem(highs[i], bar, gray, width, height, gap);
                     if (faded || upper == null || Math.abs(upper.x() - top.x()) > .17f * gap
                             || upper.endY() < lower.headY() + 1.25f * gap
@@ -553,6 +571,90 @@ final class RestLedEighthChords {
             previous = lower;
         }
         return new RailSpan(first, previous, gap);
+    }
+
+    /** The source stem fixes the endpoint when whitening breaks a prepared stem scan. */
+    static boolean reconnectedPreparedDyad(ScoreNoteEvent high, ScoreNoteEvent low, MeasureRegion bar,
+            byte[] ink, int width, int height, PairedTremoloInk.Stem shaft, float gap) {
+        float highY = high.pageY() * height, lowY = low.pageY() * height;
+        float highX = x(bar, high.positionInMeasure(), width), lowX = x(bar, low.positionInMeasure(), width);
+        int axis = shaft.x();
+        return axis >= gap && axis + gap < width && highY >= gap && shaft.endY() < height
+                && Math.abs(lowX - axis - gap * .50f) <= gap * .19f
+                && FilledSparseBeamHead.completeInterior(ink, width, height, highX, highY, gap)
+                && FilledSparseBeamHead.completeInterior(ink, width, height, lowX, lowY, gap)
+                && ShadedLedgerRule.shaftBetween(ink, width, axis,
+                        highY + .52f * gap, lowY - .43f * gap, gap, .53f)
+                && ShadedLedgerRule.shaftBetween(ink, width, axis,
+                        lowY + .43f * gap, shaft.endY() - .50f * gap, gap, .53f);
+    }
+
+    private static boolean hasTerminalBeamOverread(Run run, List<ScoreNoteEvent> notes) {
+        return run.columns().get(run.columns().size() - 1).stream().anyMatch(i -> notes.get(i).beamCount() == 3);
+    }
+
+    /** A filled lower head can end too close to the common rail for an independent stem read. */
+    private static PairedTremoloInk.Stem lowerHeadOnShortSharedShaft(PairedTremoloInk.Stem top,
+            ScoreNoteEvent high, ScoreNoteEvent low, MeasureRegion bar, byte[] ink,
+            int width, int height, float gap) {
+        if (top == null || low.stemDirection() > 0) return null;
+        float highY = high.pageY() * height, lowY = low.pageY() * height;
+        float lowX = x(bar, low.positionInMeasure(), width);
+        int axis = top.x();
+        float remaining = top.endY() - lowY;
+        if (axis < gap || axis + gap >= width
+                || remaining < gap * 1.95f || remaining > gap * 2.38f
+                || Math.abs(lowX - axis - gap * .50f) > gap * .18f
+                || !FilledSparseBeamHead.completeInterior(ink, width, height, lowX, lowY, gap)
+                || !ShadedLedgerRule.shaftBetween(ink, width, axis,
+                        highY + .48f * gap, lowY - .42f * gap, gap, .51f)
+                || !ShadedLedgerRule.shaftBetween(ink, width, axis,
+                        lowY + .43f * gap, top.endY() - .34f * gap, gap, .52f)) return null;
+        return new PairedTremoloInk.Stem(axis, Math.round(lowY), top.endY());
+    }
+
+    /** Follow a pale last shaft from both its written heads to the uninterrupted single rail. */
+    private static PairedTremoloInk.Stem fadedTerminalDyad(ScoreNoteEvent high, ScoreNoteEvent low,
+            MeasureRegion bar, PairedTremoloInk.Stem first, PairedTremoloInk.Stem previous,
+            PairedTremoloInk.Stem upper, byte[] raw, byte[] gray, int width, int height, float gap) {
+        var preparedUpper = stem(high, bar, gray, width, height, gap);
+        float hx = x(bar, high.positionInMeasure(), width), hy = high.pageY() * height;
+        float lx = x(bar, low.positionInMeasure(), width), ly = low.pageY() * height;
+        if (first == null || previous == null || previous.x() <= first.x()
+                || upper == null || preparedUpper == null || Math.abs(upper.x() - preparedUpper.x()) > gap * .16f
+                || Math.min(upper.endY(), preparedUpper.endY()) < ly + gap * .30f
+                || lx < gap * 2 || lx + gap * 2 >= width || hy < gap || ly + gap * 4 >= height
+                || !FilledSparseBeamHead.completeInterior(raw, width, height, hx, hy, gap)
+                || !FilledSparseBeamHead.completeInterior(gray, width, height, hx, hy, gap)
+                || !FilledSparseBeamHead.completeInterior(raw, width, height, lx, ly, gap)
+                || !FilledSparseBeamHead.completeInterior(gray, width, height, lx, ly, gap)) return null;
+
+        float slope = (previous.endY() - first.endY()) / (float) (previous.x() - first.x());
+        float staffTop = hy + (high.staffStep() - 8) * gap * .5f;
+        int[] prior = {previous.x(), previous.endY(), 1};
+        int fromX = Math.round(lx - gap * .65f), toX = Math.round(lx - gap * .43f);
+        for (int sx = fromX; sx <= toX; sx++) {
+            if (Math.abs(sx - upper.x()) > gap * .16f
+                    || !sharedShaft(raw, gray, width, sx, hy + .50f * gap, ly - .48f * gap, gap)) continue;
+            int predicted = Math.round(previous.endY() + slope * (sx - previous.x()));
+            int tolerance = Math.round(gap * .24f);
+            for (int sy = predicted - tolerance; sy <= predicted + tolerance; sy++) {
+                if (sy - ly < gap * 2.33f || sy - ly > gap * 3.45f
+                        || !ShadedLedgerRule.shaftBetween(raw, width, sx, ly + .50f * gap, sy - .28f * gap, gap, .53f)
+                        || !ShadedLedgerRule.shaftBetween(gray, width, sx, ly + .50f * gap, sy - .28f * gap, gap, .53f))
+                    continue;
+                var terminal = new PairedTremoloInk.Stem(sx, Math.round(ly), sy);
+                var span = new RailSpan(first, terminal, gap);
+                int[] suffix = {sx, sy, 1};
+                if (singleRail(raw, width, height, previous, terminal, gap)
+                        && singleRail(gray, width, height, previous, terminal, gap)
+                        && !PrintedSingleBeamPath.secondaryHook(raw, width, height, prior, suffix, gap, staffTop)
+                        && !PrintedSingleBeamPath.secondaryHook(gray, width, height, prior, suffix, gap, staffTop)
+                        && endsHere(raw, width, height, span) && endsHere(gray, width, height, span))
+                    return terminal;
+            }
+        }
+        return null;
     }
 
     /** Close a pale dyad rail only where each pair has two physical heads on the same shaft. */
