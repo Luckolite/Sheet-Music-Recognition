@@ -16,6 +16,8 @@ final class RestLedEighthChords {
     private static final String OPPOSED_BASS = ":paired-opposed-bass";
     private static final String PREFIX = "rest-led-eighth-chords:";
     private static final List<Integer> RAIL = List.of(1, 1, 1, 1);
+    private static final String CLOSED_PREFIX = "closed-eighth-chords:";
+    private static final List<Integer> CLOSED_RAIL = List.of(1, 1, 1, 1, 1);
 
     private RestLedEighthChords() {}
 
@@ -26,6 +28,7 @@ final class RestLedEighthChords {
             int width, int height, int page) {
         if (page < 0 || gray == null || raw == null || width < 1 || height < 1
                 || gray.length != (long) width * height || raw.length != gray.length) return score;
+        score = captureClosedRails(score, gray, raw, width, height, page);
         var source = score.beamSource();
         var recovered = new HashMap<Integer, ScoreNoteEvent>();
         var rewritten = new HashMap<Integer, ScoreNoteEvent>();
@@ -70,6 +73,148 @@ final class RestLedEighthChords {
             }
         }
         return WrittenThreeBeatSpans.captureOpposedBass(edited.withNotes(notes, owners), gray, raw, width, height);
+    }
+
+    /** A rest-free opening can occupy all six positions of a single written eighth rail. */
+    private static ScorePageInterpretation captureClosedRails(ScorePageInterpretation score, byte[] gray, byte[] raw,
+            int width, int height, int page) {
+        if (gray == raw) return score;
+        var blocked = new HashSet<Integer>();
+        for (var rest : score.rests()) blocked.add(rest.measureIndex());
+        var rows = new HashMap<Integer, List<Integer>>();
+        var notes = score.notes();
+        for (int i = 0; i < notes.size(); i++) {
+            var note = notes.get(i);
+            if (note.staffIndex() == 0 && !blocked.contains(note.measureIndex()))
+                rows.computeIfAbsent(note.measureIndex(), unused -> new ArrayList<>(12)).add(i);
+        }
+        var source = score.beamSource();
+        for (var row : rows.entrySet()) {
+            int bar = row.getKey();
+            var owners = row.getValue();
+            if (owners.size() != 12 || bar < 0 || bar >= score.measures().size()
+                    || bar == 0 && score.openingPickup()) continue;
+            var region = score.measures().get(bar);
+            if (region.cadenceQuarterBeats() != 0) continue;
+            owners.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            var columns = closedColumns(notes, owners);
+            if (columns.isEmpty() || !printedClosedRail(columns, notes, region, raw, gray, width, height))
+                continue;
+            var anchors = columns.stream().map(column -> new ScoreBeamSource.Column(column.stream()
+                    .map(i -> new ScoreBeamSource.Anchor(page, i)).toList())).toList();
+            var group = new ScoreBeamSource.Group(CLOSED_PREFIX + page + ":" + columns.get(0).get(0),
+                    anchors, CLOSED_RAIL, List.of());
+            var captured = ScoreBeamSource.capture(page, notes.size(), List.of(group), List.of());
+            var supplemented = PrintedBeamSource.supplement(source, captured, page);
+            source = supplemented == source ? replaceFragments(source, captured, columns, page) : supplemented;
+        }
+        return source == score.beamSource() ? score : score.withBeamSource(source);
+    }
+
+    private static List<List<Integer>> closedColumns(List<ScoreNoteEvent> notes, List<Integer> owners) {
+        var result = new ArrayList<List<Integer>>(6);
+        int clef = notes.get(owners.get(0)).clefBottomDiatonic();
+        float previous = 0;
+        for (int i = 0; i < owners.size(); i += 2) {
+            int ai = owners.get(i), bi = owners.get(i + 1);
+            var a = notes.get(ai);
+            var b = notes.get(bi);
+            float x = a.positionInMeasure();
+            float step = x - previous;
+            int interval = Math.abs(a.staffStep() - b.staffStep());
+            if (step < (i == 0 ? .04f : .10f) || step > (i == 0 ? .20f : .24f)
+                    || b.positionInMeasure() - x > .014f || interval < 3 || interval > 7
+                    || !ordinary(a, clef, 0, false, i == 0)
+                    || !ordinary(b, clef, 0, false, i == 0)
+                    || a.stemDirection() == 0 && b.stemDirection() == 0) return List.of();
+            result.add(ai < bi ? List.of(ai, bi) : List.of(bi, ai));
+            previous = x;
+        }
+        return previous < .85f || previous > .98f ? List.of() : result;
+    }
+
+    private static boolean printedClosedRail(List<List<Integer>> columns, List<ScoreNoteEvent> notes,
+            MeasureRegion region, byte[] raw, byte[] gray, int width, int height) {
+        var highs = new ArrayList<ScoreNoteEvent>(6);
+        var lows = new ArrayList<ScoreNoteEvent>(6);
+        float gap = 0;
+        for (var column : columns) {
+            var a = notes.get(column.get(0));
+            var b = notes.get(column.get(1));
+            var top = a.staffStep() > b.staffStep() ? a : b;
+            var bottom = top == a ? b : a;
+            highs.add(top);
+            lows.add(bottom);
+            gap += dyadGap(top, bottom, height) / columns.size();
+        }
+        if (!(gap >= 11 && gap <= 28)) return false;
+        PairedTremoloInk.Stem firstRaw = null, priorRaw = null, firstGray = null, priorGray = null;
+        for (int i = 0; i < columns.size(); i++) {
+            boolean terminal = i + 1 == columns.size();
+            var inRaw = closedDyadStem(highs.get(i), lows.get(i), region, raw, width, height, gap, terminal);
+            var inGray = closedDyadStem(highs.get(i), lows.get(i), region, gray, width, height, gap, terminal);
+            if (inRaw == null || !sameEnd(inRaw, inGray, gap)) return false;
+            if (priorRaw != null && (!singleRail(raw, width, height, priorRaw, inRaw, gap)
+                    || !singleRail(gray, width, height, priorGray, inGray, gap))) return false;
+            if (firstRaw == null) {
+                firstRaw = inRaw;
+                firstGray = inGray;
+            }
+            priorRaw = inRaw;
+            priorGray = inGray;
+        }
+        return endsHere(raw, width, height, new RailSpan(firstRaw, priorRaw, gap))
+                && endsHere(gray, width, height, new RailSpan(firstGray, priorGray, gap));
+    }
+
+    static float closedRailGap(List<List<ScoreNoteEvent>> columns, int height) {
+        float total = 0;
+        for (var column : columns) total += dyadGap(column.get(0), column.get(1), height);
+        return total / columns.size();
+    }
+
+    private static float dyadGap(ScoreNoteEvent a, ScoreNoteEvent b, int height) {
+        return 2 * height * (b.pageY() - a.pageY()) / (a.staffStep() - b.staffStep());
+    }
+
+    private static PairedTremoloInk.Stem closedDyadStem(ScoreNoteEvent high, ScoreNoteEvent low,
+            MeasureRegion region, byte[] ink, int width, int height, float gap, boolean terminal) {
+        var top = stem(high, region, ink, width, height, gap);
+        var bottom = stem(low, region, ink, width, height, gap);
+        if (top == null) return null;
+        if (bottom != null) return sameEnd(top, bottom, gap) ? bottom : null;
+        if (!terminal || low.stemDirection() != 0) return null;
+        float lowX = x(region, low.positionInMeasure(), width), lowY = low.pageY() * height;
+        float remaining = top.endY() - lowY;
+        if (top.x() < gap || top.x() + gap >= width
+                || remaining < gap * 1.65f || remaining > gap * 2.35f
+                || Math.abs(lowX - top.x() - gap * .52f) > gap * .18f
+                || !FilledSparseBeamHead.completeInterior(ink, width, height, lowX, lowY, gap)
+                || !ShadedLedgerRule.shaftBetween(ink, width, top.x(),
+                        lowY + .44f * gap, top.endY() - .32f * gap, gap, .55f)) return null;
+        return top;
+    }
+
+    static List<List<ScoreNoteEvent>> closedRailColumns(ScorePageInterpretation score, ScoreBeamSource.ResolvedGroup group) {
+        var source = group.source();
+        if (!closedRail(source) || !source.bridges().equals(CLOSED_RAIL) || source.tupletMark() != null
+                || !source.hooks().isEmpty()
+                || group.columns().stream().anyMatch(c -> !c.usable() || c.owners().size() != 2)) return List.of();
+        var owners = group.columns().stream().flatMap(c -> c.owners().stream()).toList();
+        var notes = score.notes();
+        int bar = notes.get(owners.get(0)).measureIndex();
+        if (bar < 0 || bar >= score.measures().size() || owners.stream().anyMatch(i -> notes.get(i).measureIndex() != bar || notes.get(i).staffIndex() != 0)
+                || score.rests().stream().anyMatch(r -> r.measureIndex() == bar)) return List.of();
+        var sorted = new ArrayList<>(owners);
+        sorted.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+        var columns = closedColumns(notes, sorted);
+        if (!columns.equals(group.columns().stream().map(c -> c.owners().stream().sorted().toList()).toList()))
+            return List.of();
+        return columns.stream().map(c -> c.stream().map(notes::get).toList()).toList();
+    }
+
+    static boolean closedRail(ScoreBeamSource.Group group) {
+        return group.id().startsWith(CLOSED_PREFIX);
     }
 
     /** The shared shaft and the exposed lower rim can prove a half note crossed by a staff rule. */
@@ -246,7 +391,7 @@ final class RestLedEighthChords {
     }
 
     static boolean hasOpposedBassProof(ScoreBeamSource.Group group) {
-        return restLedRail(group) && group.id().endsWith(OPPOSED_BASS);
+        return (restLedRail(group) || closedRail(group)) && group.id().endsWith(OPPOSED_BASS);
     }
 
     static ScoreBeamSource.Group withOpposedBassProof(ScoreBeamSource.Group group) {
@@ -264,17 +409,23 @@ final class RestLedEighthChords {
 
     private static Map<ScoreNoteEvent, Double> onsets(ScorePageInterpretation score, boolean opposedBassOnly) {
         if (score.beamSource().groups().stream()
-                .noneMatch(g -> opposedBassOnly ? hasOpposedBassProof(g) : restLedRail(g))) return Map.of();
+                .noneMatch(g -> hasOpposedBassProof(g) || !opposedBassOnly && restLedRail(g))) return Map.of();
+        var result = new IdentityHashMap<ScoreNoteEvent, Double>();
         var printed = new HashSet<List<List<Integer>>>();
         for (var group : score.beamSource().resolve().groups()) {
+            if (closedRail(group.source()) && hasOpposedBassProof(group.source())) {
+                var columns = closedRailColumns(score, group);
+                for (int c = 0; c < columns.size(); c++)
+                    for (var note : columns.get(c)) result.put(note, c * .5);
+                continue;
+            }
             if ((opposedBassOnly ? !hasOpposedBassProof(group.source()) : !restLedRail(group.source()))
                     || !group.source().bridges().equals(RAIL)
                     || group.source().tupletMark() != null || !group.source().hooks().isEmpty()
                     || group.columns().stream().anyMatch(c -> !c.usable() || c.owners().size() != 2)) continue;
             printed.add(group.columns().stream().map(c -> c.owners().stream().sorted().toList()).toList());
         }
-        if (printed.isEmpty()) return Map.of();
-        var result = new IdentityHashMap<ScoreNoteEvent, Double>();
+        if (printed.isEmpty()) return result;
         for (var run : runs(score, false)) if (printed.contains(run.columns())) {
             for (int c = 0; c < run.columns().size(); c++) {
                 for (int i : run.columns().get(c)) result.put(score.notes().get(i), (c + 1) * .5);
@@ -339,14 +490,20 @@ final class RestLedEighthChords {
     }
 
     private static boolean ordinary(ScoreNoteEvent n, int clef, boolean first, boolean repairOneMember) {
+        return ordinary(n, clef, first ? .5f : 0, repairOneMember, false);
+    }
+
+    private static boolean ordinary(ScoreNoteEvent n, int clef, float leading, boolean repairOneMember,
+            boolean incomingTieAllowed) {
         return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
                 && n.visualSize() == ScoreNoteEvent.VisualSize.FULL && n.clefBottomDiatonic() == clef
                 && (n.beamCount() == 1 || repairOneMember
                         && (n.beamCount() == 0 && n.unbeamedDurationBeats() == 1 || n.beamCount() == 2))
                 && n.augmentationDots() == 0 && n.tupletDivisor() == 1
                 && n.tupletNormalNotes() == 1 && n.stemDirection() <= 0 && !n.crossStaffBeam()
-                && !n.tiedFromPrevious() && n.boundaryTies() == 0 && n.followingRestBeats() == 0
-                && n.leadingRestBeats() == (first ? .5 : 0) && (n.articulations() & NoteOrnament.GRACE) == 0
+                && (incomingTieAllowed || !n.tiedFromPrevious()) && n.boundaryTies() == 0
+                && n.followingRestBeats() == 0 && n.leadingRestBeats() == leading
+                && (n.articulations() & NoteOrnament.GRACE) == 0
                 && NoteOrnament.tremoloBeams(n.articulations()) == 0;
     }
 

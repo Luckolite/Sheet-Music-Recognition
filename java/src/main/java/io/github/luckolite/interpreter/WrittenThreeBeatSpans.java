@@ -35,6 +35,8 @@ final class WrittenThreeBeatSpans {
             if (spans[bar] == 4) recovered.set(bar);
         for (int bar : crossedOctaveTripletClocks(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
+        for (int bar : closedEighthBassCadences(score).keySet())
+            if (spans[bar] == 4) recovered.set(bar);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
             spans[bar] = 3;
@@ -499,7 +501,53 @@ final class WrittenThreeBeatSpans {
                 onsets.put(closing, 2.0);
             }
         }
+        for (var entry : closedEighthBassCadences(score).entrySet()) {
+            var cadence = entry.getValue();
+            var bass = lane(score.notes().stream().filter(n -> n.measureIndex() == entry.getKey()).toList(), 1);
+            onsets.put(bass.get(0), 0.0);
+            onsets.put(bass.get(1), 0.0);
+            onsets.put(cadence.quarter(), 1.0);
+            onsets.put(cadence.upperHalf(), 1.0);
+            onsets.put(cadence.lowerHalf(), 1.0);
+            onsets.put(cadence.closing(), 2.0);
+        }
         return onsets;
+    }
+
+    private static java.util.Map<Integer, OpposedBassCadence> closedEighthBassCadences(ScorePageInterpretation score) {
+        var groups = score.beamSource();
+        if (groups.groups().stream().noneMatch(g -> RestLedEighthChords.closedRail(g)
+                && RestLedEighthChords.hasOpposedBassProof(g))) return java.util.Map.of();
+        var result = new java.util.HashMap<Integer, OpposedBassCadence>();
+        for (var group : groups.resolve().groups()) {
+            if (!RestLedEighthChords.hasOpposedBassProof(group.source())) continue;
+            var columns = RestLedEighthChords.closedRailColumns(score, group);
+            if (columns.isEmpty()) continue;
+            int bar = columns.get(0).get(0).measureIndex();
+            var cadence = closedEighthBassCadence(score.notes().stream()
+                    .filter(n -> n.measureIndex() == bar).toList(), columns);
+            if (cadence != null) result.put(bar, cadence);
+        }
+        return result;
+    }
+
+    private static OpposedBassCadence closedEighthBassCadence(List<ScoreNoteEvent> row,
+            List<List<ScoreNoteEvent>> columns) {
+        var bass = lane(row, 1);
+        if (bass.size() != 6 || row.size() != 18) return null;
+        var first = bass.get(0);
+        var octave = bass.get(1);
+        float opening = columns.get(0).get(0).positionInMeasure();
+        if (literal(first) != 1 || literal(octave) != 1
+                || Math.abs(first.staffStep() - octave.staffStep()) != 7
+                || Math.abs(first.positionInMeasure() - opening) > CHORD
+                || Math.abs(first.positionInMeasure() - octave.positionInMeasure()) > CHORD) return null;
+        var cadence = opposedBassCadence(bass, columns, 4, .026f);
+        if (cadence == null) return null;
+        float beat = columns.get(2).get(0).positionInMeasure();
+        return Math.abs(cadence.quarter().positionInMeasure() - beat) <= .09f
+                && Math.abs(cadence.upperHalf().positionInMeasure() - beat) <= .045f
+                && Math.abs(cadence.lowerHalf().positionInMeasure() - beat) <= .045f ? cadence : null;
     }
 
     private static RestLedEighthRun restLedEighthRun(List<ScoreNoteEvent> row, List<ScoreRestEvent> rests,
@@ -525,7 +573,7 @@ final class WrittenThreeBeatSpans {
             columns.add(List.of(first, second));
             previous = x;
         }
-        var opposed = upper.stream().allMatch(printedUpper::containsKey) ? opposedBassCadence(bass, columns) : null;
+        var opposed = upper.stream().allMatch(printedUpper::containsKey) ? opposedBassCadence(bass, columns, 3, CHORD) : null;
         if (previous < (opposed == null ? .86f : .85f)) return null;
 
         var opening = bass.get(0);
@@ -547,7 +595,7 @@ final class WrittenThreeBeatSpans {
     }
 
     private static OpposedBassCadence opposedBassCadence(List<ScoreNoteEvent> bass,
-            List<List<ScoreNoteEvent>> upper) {
+            List<List<ScoreNoteEvent>> upper, int closingColumn, float halfAlignment) {
         if (bass.size() != 6) return null;
         var first = bass.get(2);
         var second = bass.get(3);
@@ -562,14 +610,14 @@ final class WrittenThreeBeatSpans {
         if (literal(quarter) != 1 || literal(upperHalf) != 2 || literal(lowerHalf) != 2 || literal(closing) != 1
                 || quarter.stemDirection() != 1 || lowerHalf.stemDirection() != -1 || closing.stemDirection() < 0
                 || quarter.staffStep() != upperHalf.staffStep() || upperHalf.staffStep() - lowerHalf.staffStep() != 2
-                || Math.abs(closing.positionInMeasure() - upper.get(3).get(0).positionInMeasure()) > CHORD)
+                || Math.abs(closing.positionInMeasure() - upper.get(closingColumn).get(0).positionInMeasure()) > CHORD)
             return null;
         if (coincident) {
             if (upperHalf.stemDirection() != -1 || lowerHalf.positionInMeasure() - upperHalf.positionInMeasure() > .05f)
                 return null;
         } else if (upperHalf.stemDirection() > 0
                 || Math.min(lowerHalf.positionInMeasure(), upperHalf.positionInMeasure()) - quarter.positionInMeasure() < .025f
-                || Math.abs(upperHalf.positionInMeasure() - lowerHalf.positionInMeasure()) > CHORD) return null;
+                || Math.abs(upperHalf.positionInMeasure() - lowerHalf.positionInMeasure()) > halfAlignment) return null;
         return new OpposedBassCadence(quarter, upperHalf, lowerHalf, closing, coincident);
     }
 
@@ -634,28 +682,39 @@ final class WrittenThreeBeatSpans {
     static ScorePageInterpretation captureOpposedBass(ScorePageInterpretation score, byte[] gray, byte[] raw,
             int width, int height) {
         if (gray == raw) return score;
-        var upper = RestLedEighthChords.onsets(score);
-        if (upper.isEmpty()) return score;
-        var bars = score.measures();
         var beams = score.beamSource();
+        var upper = RestLedEighthChords.onsets(score);
+        if (upper.isEmpty() && beams.groups().stream().noneMatch(RestLedEighthChords::closedRail)) return score;
+        var bars = score.measures();
         var proved = new java.util.HashSet<String>();
         for (var group : beams.resolve().groups()) {
             var edge = group.source();
-            if (!RestLedEighthChords.restLedRail(edge) || RestLedEighthChords.hasOpposedBassProof(edge)
-                    || !group.columns().get(0).usable()) continue;
+            boolean closed = RestLedEighthChords.closedRail(edge);
+            if ((!closed && !RestLedEighthChords.restLedRail(edge)) || RestLedEighthChords.hasOpposedBassProof(edge)
+                    || !group.columns().get(0).usable() || closed && !score.meterChanges().isEmpty()) continue;
             int bar = score.notes().get(group.columns().get(0).owners().get(0)).measureIndex();
             if (bar < 1 || bar >= bars.size() || !sameRow(bars.get(bar - 1), bars.get(bar))) continue;
             var region = bars.get(bar);
             int end = bar + 1;
             if (end < bars.size() && sameRow(region, bars.get(end))) end++;
-            var run = restLedEighthRun(score.notes().stream().filter(n -> n.measureIndex() == bar).toList(),
-                    score.rests().stream().filter(rest -> rest.measureIndex() == bar).toList(), upper);
+            var row = score.notes().stream().filter(n -> n.measureIndex() == bar).toList();
+            OpposedBassCadence cadence;
             float gap = (region.bottom() - region.top()) * height / 18f;
-            if (run == null || run.opposed() == null || gap < 11 || gap > 27 || region.cadenceQuarterBeats() != 0
+            if (closed) {
+                var columns = RestLedEighthChords.closedRailColumns(score, group);
+                if (columns.isEmpty()) continue;
+                cadence = closedEighthBassCadence(row, columns);
+                gap = RestLedEighthChords.closedRailGap(columns, height);
+            } else {
+                var run = restLedEighthRun(row,
+                        score.rests().stream().filter(rest -> rest.measureIndex() == bar).toList(), upper);
+                cadence = run == null ? null : run.opposed();
+            }
+            if (cadence == null || gap < 11 || gap > 27 || region.cadenceQuarterBeats() != 0
                     || !literalBoundary(bars, bar - 1, end, gray, raw, width, height)
                     || !literalBoundary(bars, bar, end, gray, raw, width, height)
-                    || !provesOpposedBassCadence(run.opposed(), region, gray, width, height, gap)
-                    || !provesOpposedBassCadence(run.opposed(), region, raw, width, height, gap)) continue;
+                    || !provesOpposedBassCadence(cadence, region, gray, width, height, gap)
+                    || !provesOpposedBassCadence(cadence, region, raw, width, height, gap)) continue;
             proved.add(edge.id());
         }
         if (proved.isEmpty()) return score;
