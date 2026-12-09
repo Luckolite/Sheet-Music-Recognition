@@ -11,6 +11,8 @@ import java.util.List;
 /** Local playback spans proved by complete written lanes, without a printed meter decision. */
 final class WrittenThreeBeatSpans {
     private static final float CHORD = .02f;
+    private static final String FLAGGED_BASS_PREFIX = "flagged-bass-octave-rail:";
+    private static final List<Integer> FLAGGED_BASS_RAIL = List.of(1, 1, 1, 1, 1);
     private static final String HELD_BASS_SUFFIX = ":paired-held-bass";
 
     private WrittenThreeBeatSpans() {}
@@ -25,8 +27,17 @@ final class WrittenThreeBeatSpans {
         for (var relay : eighthRelays(score).entrySet()) {
             int bar = relay.getKey();
             if (spans[bar] != 4) continue;
-            var region = score.measures().get(bar);
-            if (provesEighthRelay(relay.getValue(), region, gray, width, height)
+            var regions = score.measures();
+            var region = regions.get(bar);
+            var columns = relay.getValue();
+            if (columns.get(0).get(0).staffIndex() == 1) {
+                int end = bar + 1;
+                if (end < regions.size() && sameRow(region, regions.get(end))) end++;
+                if (gray == source || !sameRow(regions.get(bar - 1), region)
+                        || !literalBoundary(regions, bar - 1, end, gray, source, width, height)
+                        || !literalBoundary(regions, bar, end, gray, source, width, height)) continue;
+            }
+            if (provesEighthRelay(columns, region, gray, width, height)
                     && (source == gray || provesEighthRelay(relay.getValue(), region, source, width, height)))
                 recovered.set(bar);
         }
@@ -39,6 +50,8 @@ final class WrittenThreeBeatSpans {
         for (int bar : closedEighthBassCadences(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
         for (int bar : provedHeldChords(score).keySet())
+            if (spans[bar] == 4) recovered.set(bar);
+        for (int bar : provedFlaggedBassOctaves(score).keySet())
             if (spans[bar] == 4) recovered.set(bar);
         applyTerminalDottedHalf(score, gray, source, width, height, spans);
         for (int bar = recovered.nextSetBit(0); bar >= 0; bar = recovered.nextSetBit(bar + 1))
@@ -321,20 +334,36 @@ final class WrittenThreeBeatSpans {
             if (bar <= 0 || bar >= score.measures().size() || score.measures().get(bar).cadenceQuarterBeats() != 0
                     || row.size() < 11 || row.size() > 12) continue;
             var silent = rests.get(bar);
-            if (silent.size() != 2 || silent.stream().anyMatch(r -> r.kind() != ScoreRestEvent.Kind.LITERAL
-                    || r.staffCount() != 2 || r.staffIndex() != 1 || r.durationBeats() != 1)) continue;
+            if (silent.stream().anyMatch(r -> r.kind() != ScoreRestEvent.Kind.LITERAL || r.staffCount() != 2))
+                continue;
+            boolean openingBass = silent.size() == 3 && row.size() == 12 && score.meterChanges().isEmpty();
+            if (!openingBass && (silent.size() != 2
+                    || silent.stream().anyMatch(r -> r.staffIndex() != 1 || r.durationBeats() != 1))) continue;
             row.sort(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure));
-            var columns = eighthRelayColumns(row);
+            var columns = eighthRelayColumns(row, openingBass);
             if (columns == null) continue;
             silent.sort(Comparator.comparingDouble(ScoreRestEvent::positionInMeasure));
-            if (Math.abs(silent.get(0).positionInMeasure() - columns.get(0).get(0).positionInMeasure()) <= .055f
-                    && Math.abs(silent.get(1).positionInMeasure() - columns.get(4).get(0).positionInMeasure()) <= .055f)
+            if (openingBass ? openingBassRelayRests(silent, columns)
+                    : restAtRelayColumn(silent.get(0), columns.get(0), 1, 1)
+                        && restAtRelayColumn(silent.get(1), columns.get(4), 1, 1))
                 result.put(bar, columns);
         }
         return result;
     }
 
-    private static List<List<ScoreNoteEvent>> eighthRelayColumns(List<ScoreNoteEvent> row) {
+    private static boolean openingBassRelayRests(List<ScoreRestEvent> rests, List<List<ScoreNoteEvent>> columns) {
+        return restAtRelayColumn(rests.get(0), columns.get(0), 0, .5f)
+                && restAtRelayColumn(rests.get(1), columns.get(1), 1, .5f)
+                && restAtRelayColumn(rests.get(2), columns.get(2), 1, 1);
+    }
+
+    private static boolean restAtRelayColumn(ScoreRestEvent rest, List<ScoreNoteEvent> column,
+            int staff, float value) {
+        return rest.staffIndex() == staff && rest.durationBeats() == value
+                && Math.abs(rest.positionInMeasure() - column.get(0).positionInMeasure()) <= .055f;
+    }
+
+    private static List<List<ScoreNoteEvent>> eighthRelayColumns(List<ScoreNoteEvent> row, boolean openingBass) {
         var columns = new ArrayList<List<ScoreNoteEvent>>(6);
         for (var note : row) {
             if (note.staffCount() != 2 || note.kind() != ScoreNoteEvent.Kind.PITCHED
@@ -351,13 +380,21 @@ final class WrittenThreeBeatSpans {
         }
         if (columns.size() != 6 || columns.get(0).get(0).positionInMeasure() > .24f
                 || columns.get(5).get(0).positionInMeasure() < .82f) return null;
+        if (openingBass && (columns.get(0).size() != 2
+                || Math.abs(columns.get(0).get(0).staffStep() - columns.get(0).get(1).staffStep()) != 7
+                || columns.get(0).get(0).clefBottomDiatonic() == columns.get(1).get(0).clefBottomDiatonic()))
+            return null;
         double previous = 0;
         for (int i = 0; i < columns.size(); i++) {
             var column = columns.get(i);
-            int staff = i / 2 == 1 ? 1 : 0;
+            int staff = openingBass ? (i == 0 || i >= 4 ? 1 : 0) : (i / 2 == 1 ? 1 : 0);
             double x = column.get(0).positionInMeasure(), step = x - previous;
-            float leading = i == 2 ? 1 : 0, following = i == 3 ? 1 : 0;
+            float leading = openingBass ? (i == 1 ? .5f : 0) : (i == 2 ? 1 : 0);
+            float following = openingBass ? (i == 0 ? 1.5f : 0) : (i == 3 ? 1 : 0);
+            int clef = columns.get(i == 0 ? 0 : 1).get(0).clefBottomDiatonic();
             if ((i == 0 ? column.size() > 2 : column.size() != 2)
+                    || openingBass && column.stream().anyMatch(n -> n.clefBottomDiatonic() != clef
+                            || n.beamCount() != 1 || n.stemDirection() < 0)
                     || (i > 0 && (step < .085 || step > .28))
                     || column.stream().anyMatch(n -> n.staffIndex() != staff
                             || n.leadingRestBeats() != leading || n.followingRestBeats() != following)
@@ -371,7 +408,8 @@ final class WrittenThreeBeatSpans {
             byte[] ink, int width, int height) {
         float gap = (region.bottom() - region.top()) * height / 18f;
         if (gap < 11 || gap > 27) return false;
-        for (int i = 0; i < columns.size(); i += 2)
+        int[] bridges = columns.get(0).get(0).staffIndex() == 1 ? new int[] {1, 2, 4} : new int[] {0, 2, 4};
+        for (int i : bridges)
             if (!singleDyadRail(columns.get(i), columns.get(i + 1), region, ink, width, height, gap)) return false;
         return true;
     }
@@ -503,6 +541,12 @@ final class WrittenThreeBeatSpans {
                 onsets.put(unison, 1.0);
                 onsets.put(closing, 2.0);
             }
+        }
+        for (var cadence : provedFlaggedBassOctaves(score).values()) {
+            for (int column = 0; column < cadence.upper().size(); column++)
+                for (int owner : cadence.upper().get(column)) onsets.put(score.notes().get(owner), column * .5);
+            for (int i = 0; i < cadence.bass().size(); i++)
+                onsets.put(score.notes().get(cadence.bass().get(i)), i < 3 ? 0.0 : 2.0);
         }
         for (var chord : provedHeldChords(score).values()) {
             for (var note : chord.opening()) onsets.put(note, 0.0);
@@ -683,6 +727,198 @@ final class WrittenThreeBeatSpans {
                 return false;
         }
         return true;
+    }
+
+    private record FlaggedBassOctave(List<List<Integer>> upper, List<Integer> bass,
+            ScoreRestEvent eighth, ScoreRestEvent quarter) {}
+
+    /** A beamed treble lane can close with an independently flagged bass chord and two literal rests. */
+    static ScorePageInterpretation captureFlaggedBassOctaves(ScorePageInterpretation score,
+            byte[] gray, byte[] raw, int width, int height, int page) {
+        if (gray == raw || !score.meterChanges().isEmpty()) return score;
+        var beams = score.beamSource();
+        var notes = score.notes();
+        var measures = score.measures();
+        for (var entry : flaggedBassOctaves(score).entrySet()) {
+            int bar = entry.getKey();
+            if (bar == 0 || !sameRow(measures.get(bar - 1), measures.get(bar))) continue;
+            int end = bar + 1;
+            if (end < measures.size() && sameRow(measures.get(bar), measures.get(end))) end++;
+            var cadence = entry.getValue();
+            if (!literalBoundary(measures, bar - 1, end, gray, raw, width, height)
+                    || !literalBoundary(measures, bar, end, gray, raw, width, height)
+                    || !provesFlaggedBassOctave(cadence, notes, measures.get(bar), gray, raw, width, height))
+                continue;
+            var columns = cadence.upper().stream().map(c -> new ScoreBeamSource.Column(c.stream()
+                    .map(i -> new ScoreBeamSource.Anchor(page, i)).toList())).toList();
+            var group = new ScoreBeamSource.Group(FLAGGED_BASS_PREFIX + page + ":" + cadence.upper().get(0).get(0),
+                    columns, FLAGGED_BASS_RAIL, List.of());
+            var capture = ScoreBeamSource.capture(page, notes.size(), List.of(group), List.of());
+            var direct = PrintedBeamSource.supplement(beams, capture, page);
+            beams = direct == beams ? RestLedEighthChords.replaceFragments(beams, capture, cadence.upper(), page) : direct;
+        }
+        return beams == score.beamSource() ? score : score.withBeamSource(beams);
+    }
+
+    private static java.util.Map<Integer, FlaggedBassOctave> flaggedBassOctaves(ScorePageInterpretation score) {
+        var rests = new java.util.HashMap<Integer, List<ScoreRestEvent>>();
+        for (var rest : score.rests())
+            rests.computeIfAbsent(rest.measureIndex(), unused -> new ArrayList<>(2)).add(rest);
+        var result = new java.util.HashMap<Integer, FlaggedBassOctave>();
+        for (var entry : rests.entrySet()) {
+            var row = entry.getValue();
+            int bar = entry.getKey();
+            if (bar < 0 || bar >= score.measures().size() || row.size() != 2
+                    || score.measures().get(bar).cadenceQuarterBeats() != 0
+                    || row.stream().anyMatch(r -> r.kind() != ScoreRestEvent.Kind.LITERAL
+                            || r.staffIndex() != 1 || r.staffCount() != 2)) continue;
+            row.sort(Comparator.comparingDouble(ScoreRestEvent::positionInMeasure));
+            if (row.get(0).durationBeats() != .5 || row.get(1).durationBeats() != 1) continue;
+            var upper = new ArrayList<Integer>(12);
+            var bass = new ArrayList<Integer>(5);
+            var notes = score.notes();
+            for (int i = 0; i < notes.size(); i++) {
+                var n = notes.get(i);
+                if (n.measureIndex() != bar) continue;
+                if (n.staffIndex() == 0) upper.add(i);
+                else if (n.staffIndex() == 1) bass.add(i);
+            }
+            if (upper.size() != 12 || bass.size() != 5) continue;
+            upper.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            bass.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+            var columns = upwardEighthColumns(notes, upper);
+            if (columns.isEmpty()) continue;
+            if (Math.abs(notes.get(upper.get(2)).positionInMeasure() - row.get(0).positionInMeasure()) > CHORD
+                    || Math.abs(notes.get(upper.get(4)).positionInMeasure() - row.get(1).positionInMeasure()) > CHORD
+                    || !alternatingBassOctave(notes, bass, notes.get(upper.get(0)).positionInMeasure(),
+                            notes.get(upper.get(8)).positionInMeasure())) continue;
+            result.put(bar, new FlaggedBassOctave(columns, bass, row.get(0), row.get(1)));
+        }
+        return result;
+    }
+
+    private static List<List<Integer>> upwardEighthColumns(List<ScoreNoteEvent> notes, List<Integer> upper) {
+        float previous = 0;
+        var columns = new ArrayList<List<Integer>>(6);
+        for (int i = 0; i < upper.size(); i += 2) {
+            int ai = upper.get(i), bi = upper.get(i + 1);
+            var a = notes.get(ai);
+            var b = notes.get(bi);
+            float x = a.positionInMeasure();
+            int interval = Math.abs(a.staffStep() - b.staffStep());
+            if (x - previous < (i == 0 ? .04f : .09f) || x - previous > (i == 0 ? .21f : .24f)
+                    || b.positionInMeasure() - x > .02f || interval < 3 || interval > 7
+                    || a.stemDirection() < 0 || b.stemDirection() < 0
+                    || a.stemDirection() == 0 && b.stemDirection() == 0
+                    || !flaggedOctaveEighth(a) || !flaggedOctaveEighth(b) || a.tiedFromPrevious() || b.tiedFromPrevious()
+                    || a.followingRestBeats() != 0 || b.followingRestBeats() != 0) return List.of();
+            columns.add(ai < bi ? List.of(ai, bi) : List.of(bi, ai));
+            previous = x;
+        }
+        return previous >= .86f && previous <= .98f ? columns : List.of();
+    }
+
+    private static boolean flaggedOctaveEighth(ScoreNoteEvent n) {
+        return n.staffCount() == 2 && n.kind() == ScoreNoteEvent.Kind.PITCHED
+                && n.visualSize() == ScoreNoteEvent.VisualSize.FULL && n.beamCount() == 1
+                && n.unbeamedDurationBeats() == 0 && n.augmentationDots() == 0 && !n.crossStaffBeam()
+                && n.tupletDivisor() == 1 && n.tupletNormalNotes() == 1 && n.leadingRestBeats() == 0
+                && n.boundaryTies() == 0 && !ScoreNoteTiming.grace(n)
+                && NoteOrnament.tremoloBeams(n.articulations()) == 0;
+    }
+
+    private static boolean alternatingBassOctave(List<ScoreNoteEvent> notes, List<Integer> bass,
+            float opening, float closing) {
+        for (int i = 0; i < 3; i++) {
+            var n = notes.get(bass.get(i));
+            if (!flaggedOctaveEighth(n) || n.stemDirection() != -1 || !n.tiedFromPrevious()
+                    || Math.abs(n.positionInMeasure() - opening) > CHORD) return false;
+        }
+        var a = notes.get(bass.get(3));
+        var b = notes.get(bass.get(4));
+        return literal(a) == 1 && literal(b) == 1 && a.staffCount() == 2 && b.staffCount() == 2
+                && a.stemDirection() == 1 && b.stemDirection() == 1
+                && Math.abs(a.staffStep() - b.staffStep()) == 7
+                && Math.abs(a.positionInMeasure() - closing) <= CHORD
+                && Math.abs(b.positionInMeasure() - a.positionInMeasure()) <= CHORD;
+    }
+
+    private static boolean provesFlaggedBassOctave(FlaggedBassOctave cadence, List<ScoreNoteEvent> notes,
+            MeasureRegion region, byte[] gray, byte[] raw, int width, int height) {
+        var columns = cadence.upper().stream().map(c -> c.stream().map(notes::get).toList()).toList();
+        float gap = RestLedEighthChords.closedRailGap(columns, height);
+        if (!(gap >= 11 && gap <= 27)) return false;
+        var opening = cadence.bass().subList(0, 3).stream().map(notes::get)
+                .sorted(Comparator.comparingInt(ScoreNoteEvent::staffStep)).toList();
+        var low = opening.get(0);
+        var middle = opening.get(1);
+        var upper = opening.get(2);
+        if (!OmrScoreInterpreter.openingBassFlagAt(gray, raw, width, height, bassX(middle, region, width),
+                low.pageY() * height, middle.pageY() * height, upper.pageY() * height, gap)) return false;
+        float eighthX = (region.left() + (region.right() - region.left()) * cadence.eighth().positionInMeasure()) * width;
+        if (!RestLedEighthChords.shiftedRestInk(raw, gray, width, height,
+                eighthX, cadence.eighth().pageY() * height, gap)) return false;
+        var closing = cadence.bass().subList(3, 5).stream().map(notes::get).toList();
+        float x = (region.left() + (region.right() - region.left()) * cadence.quarter().positionInMeasure()) * width;
+        float bottom = closing.get(0).pageY() * height + closing.get(0).staffStep() * gap * .5f;
+        if (!pairedQuarterRest(gray, raw, width, height, x, bottom, cadence.quarter(), gap)) return false;
+        for (var ink : new byte[][] {gray, raw}) {
+            if (!PrintedCadenceDurations.quarterShaft(ink, width, height,
+                    region.left() * width, (region.right() - region.left()) * width, gap, 1, closing)) return false;
+            for (int i = 1; i < columns.size(); i++)
+                if (!singleDyadRail(columns.get(i - 1), columns.get(i), region, ink, width, height, gap))
+                    return false;
+        }
+        return true;
+    }
+
+    private static boolean pairedQuarterRest(byte[] gray, byte[] raw, int width, int height,
+            float x, float bottom, ScoreRestEvent rest, float gap) {
+        var rules = PrintedDirectionStaff.printedRules(gray, width, height, x, bottom, gap);
+        if (rules == null || !PrintedQuarterRestBoundary.owns(gray, width, height, x,
+                rules[0] - 4 * rules[1], rules[0], rules[1])) return false;
+        int left = Math.round(x - .58f * gap), right = Math.round(x + .58f * gap);
+        float first = (rest.pageY() - rest.pageHeight() * .5f) * height;
+        float length = rest.pageHeight() * height;
+        if (left < 0 || right >= width || first < 0 || first + length >= height) return false;
+        for (int band = 0; band < 3; band++) {
+            int seen = 0, matched = 0;
+            for (int y = Math.round(first + band * length / 3);
+                    y < Math.round(first + (band + 1) * length / 3); y++) {
+                int rule = Math.round((rules[0] - y) / rules[1]);
+                if (rule >= 0 && rule <= 4 && Math.abs(y - (rules[0] - rule * rules[1])) <= rules[1] * .13f)
+                    continue;
+                seen++;
+                for (int col = left; col <= right; col++) {
+                    int at = y * width + col;
+                    if ((raw[at] & 255) >= 177 || (gray[at] & 255) >= 177) continue;
+                    matched++;
+                    break;
+                }
+            }
+            if (seen < 4 || matched < seen * .65f) return false;
+        }
+        return true;
+    }
+
+    private static java.util.Map<Integer, FlaggedBassOctave> provedFlaggedBassOctaves(ScorePageInterpretation score) {
+        var source = score.beamSource();
+        if (source.groups().stream().noneMatch(g -> g.id().startsWith(FLAGGED_BASS_PREFIX)))
+            return java.util.Map.of();
+        var candidates = flaggedBassOctaves(score);
+        var result = new java.util.HashMap<Integer, FlaggedBassOctave>();
+        for (var group : source.resolve().groups()) {
+            var g = group.source();
+            if (!g.id().startsWith(FLAGGED_BASS_PREFIX) || !g.bridges().equals(FLAGGED_BASS_RAIL)
+                    || g.tupletMark() != null || !g.hooks().isEmpty()
+                    || group.columns().stream().anyMatch(c -> !c.usable() || c.owners().size() != 2)) continue;
+            int first = group.columns().get(0).owners().get(0);
+            int bar = score.notes().get(first).measureIndex();
+            var cadence = candidates.get(bar);
+            if (cadence != null && cadence.upper().equals(group.columns().stream()
+                    .map(column -> column.owners().stream().sorted().toList()).toList())) result.put(bar, cadence);
+        }
+        return result;
     }
 
     private record HeldBassChord(List<ScoreNoteEvent> opening, List<ScoreNoteEvent> halves) {}

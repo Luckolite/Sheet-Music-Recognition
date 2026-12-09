@@ -6840,7 +6840,7 @@
         "scope": "Identical normalized production deltas repair historical piano staff ownership, printed heads and beams, and proven written voice clocks. Both platforms share the checked recognition guards."
       },
       "historical_piano_normal_full_page_review": {
-        "app_commit": "5b03c679100866ea6edf7ef011c8c3becb95ea43",
+        "app_commit": "8b9c3a4e0b10e92678326dfa4f64488553ab8983",
         "scope": "Paired full-page historical piano repairs and control cases. Production changes share the same optical and notation proof, with existing source-specific accidental ownership adapters where applicable."
       }
     },
@@ -14909,12 +14909,12 @@
     "WrittenThreeBeatSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenThreeBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenThreeBeatSpans.java",
-      "source_sha256": "33b74a621488011203698f899bcfc2a8f1e1c18ba4891f3a2b1c54b5a8c15bf8",
-      "source_normalized_sha256": "e84335c91fb55e9f357af1272e99af3fc57956b485597ede6d997256dfdc8b73",
-      "standalone_sha256": "0dec1163e2b80f146b7cbd4e7918baec463b974a9c3e5b990d27cf06ef2213fb",
-      "standalone_normalized_sha256": "fb5675b5dfdfedfa1109515c509b85402d4d5f3e2e5d38a5b9716097afca7ddb",
+      "source_sha256": "6d93a3607c5077ced0f8b1717cfef90143febfe516e833bcb66c9fdd7728a554",
+      "source_normalized_sha256": "2dd3e51b589b28e17e7d9b0538751f2945bfe101673981b8ef5ab6cfa237372d",
+      "standalone_sha256": "21a97bceda5cb7815cbf44ddb060b13dabb59339ba57f3d8641c14e02d219722",
+      "standalone_normalized_sha256": "a2765eb99eeae4d4e8ab10cbe79d97fcff6422c082e1639eedc037b76254cc11",
       "reviewed_source_state": "committed-app-source",
-      "reviewed_app_commit": "5b03c679100866ea6edf7ef011c8c3becb95ea43",
+      "reviewed_app_commit": "8b9c3a4e0b10e92678326dfa4f64488553ab8983",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Two physical staves and closed printed rhythms prove three-quarter bar spans.",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
@@ -14933,7 +14933,7 @@
         "scope": "Identical normalized production deltas repair historical piano staff ownership, printed heads and beams, and proven written voice clocks. Both platforms share the checked recognition guards."
       },
       "historical_piano_normal_full_page_review": {
-        "app_commit": "5b03c679100866ea6edf7ef011c8c3becb95ea43",
+        "app_commit": "8b9c3a4e0b10e92678326dfa4f64488553ab8983",
         "scope": "Paired full-page historical piano repairs and control cases. Production changes share the same optical and notation proof, with existing source-specific accidental ownership adapters where applicable."
       }
     },
@@ -17677,14 +17677,14 @@
     },
     "RestLedEighthChords.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestLedEighthChords.java",
-      "source_sha256": "254c23c8e2498eb6c82888cf77bba4e656678a812bb0fd308852b8a79045d1ce",
-      "source_normalized_sha256": "63b5305f39ce36bb2c0e96d5a87ff77e5f6912aa35b3b857cbdab28b4fa76996",
+      "source_sha256": "2396f2d76e54cf6c7bb29c05eff0e8612d86eda0b7425c6e1e24541ac6e79794",
+      "source_normalized_sha256": "d6e85e517c02d7c5b2231ed69156328246d0ec4479fac0cb469c2a069285fae7",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestLedEighthChords.java",
-      "standalone_sha256": "93eaf4a67679860835c8c834ebc16a3af231a54a86e12956fae646422f44751c",
-      "reviewed_app_commit": "5b03c679100866ea6edf7ef011c8c3becb95ea43",
+      "standalone_sha256": "775cc3db04160dff66475e7c006cafe608214c009c99b3794d964d75cc9221ce",
+      "reviewed_app_commit": "8b9c3a4e0b10e92678326dfa4f64488553ab8983",
       "license": "Apache-2.0",
       "review_note": "Package-normalized source with paired focused recognition checks.",
-      "standalone_normalized_sha256": "6a1c356c44cf0fd85b4b8387dbcc6033c5b06b5ba1e615b38816493de48142d8",
+      "standalone_normalized_sha256": "34a6cc5d4531fc275eaef901829b0d389c397583ca16cbf4c36833bc2899c2d9",
       "reviewed_source_state": "Committed.",
       "historical_piano_grace_rest_bass_review": "Exact shared Java body. An independently checked open lower rim and shaft restore the missing bass half.",
       "historical_piano_full_and_cropped_voice_review": {
@@ -17692,7 +17692,7 @@
         "scope": "Identical normalized production deltas repair historical piano staff ownership, printed heads and beams, and proven written voice clocks. Both platforms share the checked recognition guards."
       },
       "historical_piano_normal_full_page_review": {
-        "app_commit": "5b03c679100866ea6edf7ef011c8c3becb95ea43",
+        "app_commit": "8b9c3a4e0b10e92678326dfa4f64488553ab8983",
         "scope": "Paired full-page historical piano repairs and control cases. Production changes share the same optical and notation proof, with existing source-specific accidental ownership adapters where applicable."
       }
     },

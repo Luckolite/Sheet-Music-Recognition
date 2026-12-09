@@ -29,6 +29,7 @@ final class RestLedEighthChords {
         if (page < 0 || gray == null || raw == null || width < 1 || height < 1
                 || gray.length != (long) width * height || raw.length != gray.length) return score;
         score = captureClosedRails(score, gray, raw, width, height, page);
+        score = WrittenThreeBeatSpans.captureFlaggedBassOctaves(score, gray, raw, width, height, page);
         var source = score.beamSource();
         var recovered = new HashMap<Integer, ScoreNoteEvent>();
         var rewritten = new HashMap<Integer, ScoreNoteEvent>();
@@ -323,7 +324,7 @@ final class RestLedEighthChords {
     }
 
     /** Replace only ordinary, shorter pieces entirely contained in this newly proved rail. */
-    private static ScoreBeamSource replaceFragments(ScoreBeamSource existing, ScoreBeamSource recovered,
+    static ScoreBeamSource replaceFragments(ScoreBeamSource existing, ScoreBeamSource recovered,
             List<List<Integer>> columns, int page) {
         var ownerColumns = new HashMap<Integer, Integer>();
         for (int i = 0; i < columns.size(); i++) {
@@ -727,7 +728,7 @@ final class RestLedEighthChords {
         return false;
     }
 
-    private static boolean shiftedRestInk(byte[] raw, byte[] gray, int width, int height, float x, float y, float gap) {
+    static boolean shiftedRestInk(byte[] raw, byte[] gray, int width, int height, float x, float y, float gap) {
         int horizontal = Math.round(.12f * gap), vertical = Math.round(.20f * gap);
         for (int dy = -vertical; dy <= vertical; dy++)
             for (int dx = -horizontal; dx <= horizontal; dx++)
