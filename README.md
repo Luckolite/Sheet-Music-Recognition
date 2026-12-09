@@ -65,17 +65,18 @@ Processing runs locally. Run `score-reader --help` for all options.
 
 ## Benchmarks
 
-December 6, 2026. **30/30 MusicXML exports** on Windows CPU.
+December 8, 2026. **30/30 MusicXML exports** on Windows CPU. Durations are wall-clock medians per page.
 
 | Suite | Pages | Exact-note F1 | Recognition | Through export |
 | --- | ---: | ---: | ---: | ---: |
-| [Historical piano, all full pages](benchmarks/corpus/BASELINE.md#latest-regression-results) | 12 | 62% | 3m 14s | 3m 16s |
-| [Historical piano, dense](benchmarks/corpus/BASELINE.md#latest-regression-results) | 4 | 68% | 3m 37s | 3m 37s |
-| [Flat phone photos](benchmarks/corpus/BASELINE.md#latest-regression-results) | 6 | 97% | 3m 2s | 3m 3s |
-| [Challenging phone photos](benchmarks/corpus/BASELINE.md#latest-regression-results) | 6 | 99% | 2m 39s | 2m 40s |
-| [Tilted photos (subset)](benchmarks/corpus/BASELINE.md#latest-regression-results) | 2 | 100% | 2m 32s | 2m 33s |
-| [Original multi-system piano](benchmarks/complex/README.md) | 2 | 100% | 1m 5s | 1m 5s |
-| [Four-page smoke fixture](benchmarks/heldout/README.md) | 4 | 100% | 12s | 13s |
+| All measured pages | 30 | 79% | 2m 3s | 2m 3s |
+| [Historical piano, all full pages](benchmarks/corpus/BASELINE.md#latest-regression-results) | 12 | 69% | 2m 13s | 2m 13s |
+| [Historical piano, dense](benchmarks/corpus/BASELINE.md#latest-regression-results) | 4 | 72% | 2m 23s | 2m 23s |
+| [Flat phone photos](benchmarks/corpus/BASELINE.md#latest-regression-results) | 6 | 97% | 2m 23s | 2m 23s |
+| [Challenging phone photos](benchmarks/corpus/BASELINE.md#latest-regression-results) | 6 | 99% | 1m 55s | 1m 55s |
+| [Tilted photos (subset)](benchmarks/corpus/BASELINE.md#latest-regression-results) | 2 | 100% | 1m 47s | 1m 47s |
+| [Original multi-system piano](benchmarks/complex/README.md) | 2 | 100% | 50s | 50s |
+| [Four-page smoke fixture](benchmarks/heldout/README.md) | 4 | 100% | 7s | 7s |
 
 The [full benchmark report](benchmarks/corpus/BASELINE.md) includes scores and timings for each measured page, note counts, the pinned runtime, and reproduction instructions.
 

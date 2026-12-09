@@ -7,16 +7,16 @@ faint ledger lines, and two-staff piano chords.
 
 ## Latest verified results
 
-December 6, 2026, standalone source `c382daa1f14b0f144d9d670b834fcea0a4eedac0`. **4/4 exports, 49/49 exact notes.**
+December 8, 2026, standalone source `ec48150d670ac6bf39b43b8edd41b42bfddd3e82`. **4/4 exports, 49/49 exact notes.**
 
 | Page | Coverage | Reference | Predicted | Exact | Missed | Extra | Exact F1 | Pitch F1 | Rhythm F1 | Recognition | Through export |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Accidentals on a tilted page | Angled staff and accidentals | 10 | 10 | 10 | 0 | 0 | 100% | 100% | 100% | 11s | 12s |
-| Clean melody with mixed rhythms | Single line with mixed rhythms | 11 | 11 | 11 | 0 | 0 | 100% | 100% | 100% | 9s | 9s |
-| Faint ledger lines | Weak ledger-line ink | 10 | 10 | 10 | 0 | 0 | 100% | 100% | 100% | 13s | 13s |
-| Two-staff piano chords | Two staves and chords | 18 | 18 | 18 | 0 | 0 | 100% | 100% | 100% | 24s | 24s |
+| Accidentals on a tilted page | Angled staff and accidentals | 10 | 10 | 10 | 0 | 0 | 100% | 100% | 100% | 7s | 7s |
+| Clean melody with mixed rhythms | Single line with mixed rhythms | 11 | 11 | 11 | 0 | 0 | 100% | 100% | 100% | 6s | 6s |
+| Faint ledger lines | Weak ledger-line ink | 10 | 10 | 10 | 0 | 0 | 100% | 100% | 100% | 6s | 6s |
+| Two-staff piano chords | Two staves and chords | 18 | 18 | 18 | 0 | 0 | 100% | 100% | 100% | 13s | 13s |
 
-Suite exact-note F1 was 100%, pitch F1 was 100%, and rhythm F1 was 100%. Median recognition took 12s and median through-export took 13s. The [run report](../corpus/BASELINE.md#timing-and-runtime) gives the timing method and exact runtime.
+Suite exact-note F1 was 100%, pitch F1 was 100%, and rhythm F1 was 100%. Median recognition took 7s and median through-export took 7s. The [run report](../corpus/BASELINE.md#timing-and-runtime) gives the timing method and exact runtime.
 
 An exact match has the right pitch, start time, and duration in the same part,
 staff, and measure. A note read at the wrong pitch can count as both one

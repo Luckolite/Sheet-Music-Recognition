@@ -8,14 +8,14 @@ sounding at the same time.
 
 ## Latest verified results
 
-December 6, 2026, standalone source `c382daa1f14b0f144d9d670b834fcea0a4eedac0`. **2/2 exports, 355/355 exact notes.**
+December 8, 2026, standalone source `ec48150d670ac6bf39b43b8edd41b42bfddd3e82`. **2/2 exports, 355/355 exact notes.**
 
 | Page | Coverage | Reference | Predicted | Exact | Missed | Extra | Exact F1 | Pitch F1 | Rhythm F1 | Recognition | Through export |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Grand-staff chord study | Stacked chords, accidentals, ledger lines | 200 | 200 | 200 | 0 | 0 | 100% | 100% | 100% | 1m 3s | 1m 3s |
-| Three-voice counterpoint | Two upper voices and moving bass | 155 | 155 | 155 | 0 | 0 | 100% | 100% | 100% | 1m 7s | 1m 8s |
+| Grand-staff chord study | Stacked chords, accidentals, ledger lines | 200 | 200 | 200 | 0 | 0 | 100% | 100% | 100% | 52s | 52s |
+| Three-voice counterpoint | Two upper voices and moving bass | 155 | 155 | 155 | 0 | 0 | 100% | 100% | 100% | 48s | 48s |
 
-Suite exact-note F1 was 100%, pitch F1 was 100%, and rhythm F1 was 100%. Median recognition took 1m 5s and median through-export took 1m 5s. The [run report](../corpus/BASELINE.md#timing-and-runtime) gives the timing method and exact runtime.
+Suite exact-note F1 was 100%, pitch F1 was 100%, and rhythm F1 was 100%. Median recognition took 50s and median through-export took 50s. The [run report](../corpus/BASELINE.md#timing-and-runtime) gives the timing method and exact runtime.
 
 ## Reproduce
 
