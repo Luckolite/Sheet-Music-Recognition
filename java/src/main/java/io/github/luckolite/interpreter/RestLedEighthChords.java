@@ -26,6 +26,8 @@ final class RestLedEighthChords {
         if (page < 0 || gray == null || raw == null || width < 1 || height < 1
                 || gray.length != (long) width * height || raw.length != gray.length) return score;
         var source = score.beamSource();
+        var recovered = new HashMap<Integer, ScoreNoteEvent>();
+        var rewritten = new HashMap<Integer, ScoreNoteEvent>();
         for (var run : runs(score)) {
             var bar = score.measures().get(run.rest().measureIndex());
             var rail = printed(run, score.notes(), bar, raw, gray, width, height);
@@ -40,9 +42,128 @@ final class RestLedEighthChords {
                     && (gray == raw || endsHere(gray, width, height, rail))) {
                 supplemented = replaceFragments(source, captured, run.columns(), page);
             }
+            if (gray != raw && supplemented.groups().stream().anyMatch(g -> g.id().equals(group.id())))
+                recoverOpenBassHalf(score, bar, run, rail, gray, raw, width, height, recovered, rewritten);
             source = supplemented;
         }
-        return source == score.beamSource() ? score : score.withBeamSource(source);
+        var edited = source == score.beamSource() ? score : score.withBeamSource(source);
+        if (recovered.isEmpty()) return edited;
+        var notes = new ArrayList<ScoreNoteEvent>();
+        var owners = new ArrayList<Integer>();
+        for (int i = 0; i < score.notes().size(); i++) {
+            notes.add(rewritten.getOrDefault(i, score.notes().get(i)));
+            owners.add(i);
+            var restored = recovered.get(i);
+            if (restored != null) {
+                notes.add(restored);
+                owners.add(-1);
+            }
+        }
+        return edited.withNotes(notes, owners);
+    }
+
+    /** The shared shaft and the exposed lower rim can prove a half note crossed by a staff rule. */
+    private static void recoverOpenBassHalf(ScorePageInterpretation score, MeasureRegion region, Run run,
+            RailSpan rail, byte[] gray, byte[] raw, int width, int height,
+            Map<Integer, ScoreNoteEvent> recovered, Map<Integer, ScoreNoteEvent> rewritten) {
+        var notes = score.notes();
+        int measure = run.rest().measureIndex();
+        var bass = new ArrayList<Integer>(6);
+        for (int i = 0; i < notes.size(); i++) {
+            var n = notes.get(i);
+            if (n.measureIndex() == measure && n.staffIndex() == 1 && n.staffCount() == 2) bass.add(i);
+        }
+        if (bass.size() != 5) return;
+        bass.sort(Comparator.comparingDouble(i -> notes.get(i).positionInMeasure()));
+        var first = notes.get(bass.get(0));
+        var octave = notes.get(bass.get(1));
+        var moving = notes.get(bass.get(2));
+        int index = bass.get(3);
+        var anchor = notes.get(index);
+        var closing = notes.get(bass.get(4));
+        if (first.unbeamedDurationBeats() != 1 || octave.unbeamedDurationBeats() != 1
+                || Math.abs(first.staffStep() - octave.staffStep()) != 7
+                || Math.abs(first.positionInMeasure() - octave.positionInMeasure()) > .014f
+                || moving.stemDirection() != 1 || closing.stemDirection() != 1
+                || anchor.stemDirection() > 0 || anchor.beamCount() != 0 || anchor.unbeamedDurationBeats() != 2
+                || moving.staffStep() != anchor.staffStep() || anchor.augmentationDots() != 0
+                || closing.beamCount() != 0 || closing.unbeamedDurationBeats() != 1
+                || anchor.kind() != ScoreNoteEvent.Kind.PITCHED
+                || anchor.visualSize() != ScoreNoteEvent.VisualSize.FULL) return;
+        float gap = rail.gap(), cy = anchor.pageY() * height;
+        int x = Math.round(x(region, anchor.positionInMeasure(), width));
+        float offset = x - x(region, moving.positionInMeasure(), width);
+        float upperAttack = notes.get(run.columns().get(1).get(0)).positionInMeasure();
+        float closingAttack = notes.get(run.columns().get(3).get(0)).positionInMeasure();
+        if (offset < gap * .8f || offset > gap * 1.55f
+                || Math.abs(anchor.positionInMeasure() - upperAttack) > .035f
+                || Math.abs(closing.positionInMeasure() - closingAttack) > .025f
+                || !PrintedCadenceDurations.hollowPocket(gray, width, height, x, cy, gap)
+                || !PrintedCadenceDurations.hollowPocket(raw, width, height, x, cy, gap)) return;
+        var stem = PairedTremoloInk.stem(raw, width, height, x(region, moving.positionInMeasure(), width),
+                moving.pageY() * height, gap * .9f, 1, 183);
+        var preparedStem = PairedTremoloInk.stem(gray, width, height, x(region, moving.positionInMeasure(), width),
+                moving.pageY() * height, gap * .9f, 1, 183);
+        if (!bareQuarterTip(raw, width, height, stem, gap) || !bareQuarterTip(gray, width, height, preparedStem, gap)
+                || Math.abs(stem.x() - preparedStem.x()) > gap * .10f
+                || Math.abs(stem.endY() - preparedStem.endY()) > gap * .24f) return;
+        int from = Math.round(cy + gap * 1.05f), to = Math.round(cy + gap * 1.24f);
+        for (int line = from; line <= to; line++) {
+            if (!openBassHalfRim(gray, width, height, x, line, gap)
+                    || !openBassHalfRim(raw, width, height, x, line, gap)) continue;
+            rewritten.put(bass.get(2), moving.withBeamAndStem(0, 1, 1));
+            rewritten.put(index, anchor.withStemDirection(-1));
+            recovered.put(index, new ScoreNoteEvent(measure, anchor.positionInMeasure(), anchor.staffStep() - 2,
+                    1, 2, line / (float) height, false, 0, 0, ScoreNoteEvent.ACCIDENTAL_FROM_KEY,
+                    2, 1, 0, 0, anchor.clefBottomDiatonic(), false, 0, false, 0, 0, 1, -1));
+            return;
+        }
+    }
+
+    private static boolean bareQuarterTip(byte[] gray, int w, int h, PairedTremoloInk.Stem stem, float gap) {
+        if (stem == null || stem.headY() - stem.endY() < gap * 2.1f || stem.headY() - stem.endY() > gap * 3.1f) return false;
+        int near = Math.round(gap * .22f), far = Math.round(gap * .58f);
+        int top = stem.endY() - Math.round(gap * .1f), bottom = stem.endY() + Math.round(gap * .64f);
+        int x = stem.x();
+        if (x - far < 0 || x + far >= w || top < 0 || bottom >= h) return false;
+        for (int y = top; y <= bottom; y++) {
+            for (int dx = near; dx <= far; dx++) {
+                if ((gray[y * w + x + dx] & 255) < 181 || (gray[y * w + x - dx] & 255) < 181)
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    static boolean openBassHalfRim(byte[] gray, int w, int h, int x, int line, float gap) {
+        int from = x - Math.round(gap * .32f), to = x + Math.round(gap * .53f);
+        int first = line + Math.round(gap * .10f), last = line + Math.round(gap * .53f);
+        int leftShaft = x - Math.round(gap * .63f);
+        int shaftStart = line + Math.round(gap * .16f), shaftEnd = line + Math.round(gap * 3.05f);
+        if (leftShaft < 1 || from < 0 || to >= w || first < 0 || shaftEnd >= h) return false;
+        int minRim = Math.round(gap * .16f), maxRim = Math.round(gap * .53f);
+        int firstEdge = -1, previous = -1;
+        for (int y = first; y <= last; y++) {
+            int left = -1, right = -1, count = 0;
+            for (int at = from; at <= to; at++) {
+                if ((gray[y * w + at] & 255) >= 142) continue;
+                if (left < 0) left = at;
+                count++;
+                right = at;
+            }
+            if (count < minRim || count > maxRim || right - left + 1 != count
+                    || previous >= 0 && right - previous > Math.round(gap * .05f)) return false;
+            if (firstEdge < 0) firstEdge = right;
+            previous = right;
+        }
+        if (firstEdge - previous < gap * .26f || firstEdge - previous > gap * .55f) return false;
+        for (int shaft = leftShaft; shaft <= leftShaft + 1; shaft++) {
+            int dark = 0;
+            for (int y = shaftStart; y < shaftEnd; y++)
+                if ((gray[y * w + shaft] & 255) < 181) dark++;
+            if (dark < (shaftEnd - shaftStart) * .90f) return false;
+        }
+        return true;
     }
 
     /** Replace only ordinary, shorter pieces entirely contained in this newly proved rail. */

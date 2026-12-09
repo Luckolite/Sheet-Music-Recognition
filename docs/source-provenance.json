@@ -3786,10 +3786,13 @@
     },
     "DoubleSharpGlyph.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DoubleSharpGlyph.java",
-      "source_sha256": "88e5199f2b2766ed5f190a1ec2144648852ac9416366009b54c0da070b6fea5d",
-      "reviewed_app_commit": "edebae3824b8df22a455eabcdaf471192b404d29",
-      "source_normalized_sha256": "88e5199f2b2766ed5f190a1ec2144648852ac9416366009b54c0da070b6fea5d",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DoubleSharpGlyph.java"
+      "source_sha256": "381338f941043d18c593d85890b3e40a37517677527928e5beeb8a392cc56606",
+      "reviewed_app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
+      "source_normalized_sha256": "381338f941043d18c593d85890b3e40a37517677527928e5beeb8a392cc56606",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DoubleSharpGlyph.java",
+      "standalone_sha256": "df9454dc9f752fbbc06f6ed65ba1a9a0127f3e021580bd6e6989ffbdf58007e8",
+      "standalone_normalized_sha256": "df9454dc9f752fbbc06f6ed65ba1a9a0127f3e021580bd6e6989ffbdf58007e8",
+      "historical_piano_grace_rest_bass_review": "Complete code tokens match after package normalization, ignoring whitespace and comments. The joined double-sharp crop is identical."
     },
     "DownFlagBranchOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DownFlagBranchOwnership.java",
@@ -6811,6 +6814,10 @@
       "historical_piano_key_and_accidental_review": {
         "app_commit": "1de8da39e6224fe99ee7642a505b3ce5894d8690",
         "scope": "Equivalent proofs recover printed opening key rows, natural signs crossed by thin staff rules, and split flat bowls. The app routes component lists and standalone uses its existing natural maps. Historical differences remain tracked."
+      },
+      "historical_piano_grace_rest_bass_review": {
+        "app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
+        "scope": "The reduced grace ledger proof is the same in both ports. Joined cross ownership uses the same physical crop and head exclusivity with existing platform accidental adapters."
       }
     },
     "OnnxOcrInference.java": {
@@ -14805,15 +14812,16 @@
     "CenteredWholeMeasureRest.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CenteredWholeMeasureRest.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CenteredWholeMeasureRest.java",
-      "source_sha256": "2af47b8dc68a8ef59703d0d9d8c947bfd7227af55338f097998ceccc5161feed",
-      "source_normalized_sha256": "2af47b8dc68a8ef59703d0d9d8c947bfd7227af55338f097998ceccc5161feed",
-      "standalone_sha256": "6a19c15211948920bf62f16cc9c63b499a89b1c0099a8720fbe52aa369d4e741",
-      "standalone_normalized_sha256": "4f7c174b2b8a00db1d6b0868a6cd5593b1e7ded25be491dcaefe5d7468e53057",
+      "source_sha256": "398e572914febb5b18f27a2f486d940341cea888b35bd69f5225bff286401019",
+      "source_normalized_sha256": "398e572914febb5b18f27a2f486d940341cea888b35bd69f5225bff286401019",
+      "standalone_sha256": "276eb610a5f4fde7c518dc919a7c973e66fba5a6c2958127f3f6f0adb188756f",
+      "standalone_normalized_sha256": "276eb610a5f4fde7c518dc919a7c973e66fba5a6c2958127f3f6f0adb188756f",
       "reviewed_source_state": "committed-app-source",
-      "reviewed_app_commit": "b1058c2aeee0ac4859b603c5e10f29bab979bb4c",
+      "reviewed_app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Both rails and a centered hanging whole-rest glyph prove a single written bar.",
-      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization."
+      "parallel_interpreter_review": "Reconciled against Music Sheets 1.19.1: Android/worker and standalone source match after namespace normalization.",
+      "historical_piano_grace_rest_bass_review": "Exact shared Java body. Paired plate and staff evidence admit the silent upper lane and promote the matching literal rest."
     },
     "CompactTrebleClef.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/CompactTrebleClef.java",
@@ -14845,12 +14853,12 @@
     "WrittenThreeBeatSpans.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/WrittenThreeBeatSpans.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/WrittenThreeBeatSpans.java",
-      "source_sha256": "a59dfe420c79cf4b3c849be3117b1aeb3514877b7417208728e12e3f1549a5e3",
-      "source_normalized_sha256": "a59dfe420c79cf4b3c849be3117b1aeb3514877b7417208728e12e3f1549a5e3",
-      "standalone_sha256": "2e628d30c144d5eaecfc9c5bee60a240190111577405b35545752b76f81f99f3",
-      "standalone_normalized_sha256": "2e628d30c144d5eaecfc9c5bee60a240190111577405b35545752b76f81f99f3",
+      "source_sha256": "2c1da9fe5ed9c1e8c02204ebf9b2993cd9ae4a32965f2925bad30c5dd785292f",
+      "source_normalized_sha256": "2c1da9fe5ed9c1e8c02204ebf9b2993cd9ae4a32965f2925bad30c5dd785292f",
+      "standalone_sha256": "a74e358a93dba188480d19247b7eba47c20ae39a488f45c408d6826fa2b56d3d",
+      "standalone_normalized_sha256": "a74e358a93dba188480d19247b7eba47c20ae39a488f45c408d6826fa2b56d3d",
       "reviewed_source_state": "committed-app-source",
-      "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
+      "reviewed_app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
       "license": "Apache-2.0",
       "benchmark_review_note": "Equivalent after package declaration. Two physical staves and closed printed rhythms prove three-quarter bar spans.",
       "review_note": "Package-normalized equality on the reviewed clock, hollow-head and camera geometry changes.",
@@ -14858,7 +14866,8 @@
       "historical_piano_review": "Matched the exact sources after newline and Java namespace normalization, with original synthetic controls and retained private evidence.",
       "historical_piano_cross_staff_review": "Exact Java source after namespace and newline normalization. The three-beat cross-staff closure uses the same source-beam groups and paired adjacent-bar proof.",
       "historical_piano_rest_closed_triplet_review": "Exact Java body after namespace and newline normalization. Source beam groups and the separately printed bass rest establish the same three-beat closure.",
-      "historical_piano_meter_and_beam_review": "Recognizes the same mirrored upper stem orientations and bass-rest closure."
+      "historical_piano_meter_and_beam_review": "Recognizes the same mirrored upper stem orientations and bass-rest closure.",
+      "historical_piano_grace_rest_bass_review": "Exact shared Java body. The retained upper rail, opposed bass half chord, and separate quarter yield the same 3-beat clocks."
     },
     "PickupExpressionClockTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/PickupExpressionClockTest.java",
@@ -17592,27 +17601,29 @@
     },
     "RestLedEighthChords.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/RestLedEighthChords.java",
-      "source_sha256": "31c4246bde6dbdc2cad42d125092251d046e359261c4fe8608f73c3279fb545a",
-      "source_normalized_sha256": "31c4246bde6dbdc2cad42d125092251d046e359261c4fe8608f73c3279fb545a",
+      "source_sha256": "c112c6a1746048022a0515f1aa58971ec650db7c71fe048e1e8bb29c33971b6d",
+      "source_normalized_sha256": "c112c6a1746048022a0515f1aa58971ec650db7c71fe048e1e8bb29c33971b6d",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/RestLedEighthChords.java",
-      "standalone_sha256": "4935fdb4a756de10472e70443762d652f7420cbbb0c8d36f7122ccf345e36e11",
-      "reviewed_app_commit": "2e052d3ff5fcd07f84f560170bce9d3948542c35",
+      "standalone_sha256": "5b887505146978b90fa507ef1572dff3088ef8b77f1d03a1fcfdb2942f499515",
+      "reviewed_app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
       "license": "Apache-2.0",
       "review_note": "Package-normalized source with paired focused recognition checks.",
-      "standalone_normalized_sha256": "4935fdb4a756de10472e70443762d652f7420cbbb0c8d36f7122ccf345e36e11",
-      "reviewed_source_state": "Committed."
+      "standalone_normalized_sha256": "5b887505146978b90fa507ef1572dff3088ef8b77f1d03a1fcfdb2942f499515",
+      "reviewed_source_state": "Committed.",
+      "historical_piano_grace_rest_bass_review": "Exact shared Java body. An independently checked open lower rim and shaft restore the missing bass half."
     },
     "RestLedEighthChordsTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/RestLedEighthChordsTest.java",
-      "source_sha256": "879a09c7a3d43145b7e61ab70c8e3744c106beb7b81381fa9e7719326d713c8b",
-      "source_normalized_sha256": "879a09c7a3d43145b7e61ab70c8e3744c106beb7b81381fa9e7719326d713c8b",
+      "source_sha256": "ca7116f260f348b2a8b3f191d6b4a9d0c42f2d8e709232c7e2f357647c37c7d4",
+      "source_normalized_sha256": "ca7116f260f348b2a8b3f191d6b4a9d0c42f2d8e709232c7e2f357647c37c7d4",
       "standalone_path": "java/src/test/java/io/github/luckolite/interpreter/RestLedEighthChordsTest.java",
-      "standalone_sha256": "876f8654ba6a1c5e443b9882be9dcbeaa0072377a1bbeccc2deb51b437f6d375",
-      "reviewed_app_commit": "2e052d3ff5fcd07f84f560170bce9d3948542c35",
+      "standalone_sha256": "e80f574002e55454c7ba3a46f4dc1765a5a123a8b56cccb0d4e267793dc6ea65",
+      "reviewed_app_commit": "e4bf3b6203f4609c40c81c42114c8000fc349b56",
       "license": "Apache-2.0",
       "review_note": "Package-normalized source with paired focused recognition checks.",
-      "standalone_normalized_sha256": "876f8654ba6a1c5e443b9882be9dcbeaa0072377a1bbeccc2deb51b437f6d375",
-      "reviewed_source_state": "Committed."
+      "standalone_normalized_sha256": "e80f574002e55454c7ba3a46f4dc1765a5a123a8b56cccb0d4e267793dc6ea65",
+      "reviewed_source_state": "Committed.",
+      "historical_piano_grace_rest_bass_review": "Exact generated regression. Covers open-rim and downshaft vetoes in addition to shared rail ownership."
     },
     "LeadingGraceRests.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/LeadingGraceRests.java",

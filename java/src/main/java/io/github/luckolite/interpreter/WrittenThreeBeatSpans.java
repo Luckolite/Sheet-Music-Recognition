@@ -390,6 +390,13 @@ final class WrittenThreeBeatSpans {
             onsets.put(restLed.secondHalf(), 1.0);
             var bass = lane(row.getValue(), 1);
             if (bass.size() != 6) continue;
+            if (hasDisplacedBassQuarter(bass, restLed.columns())) {
+                onsets.put(bass.get(0), 0.0);
+                onsets.put(bass.get(1), 0.0);
+                onsets.put(bass.get(2), 1.0);
+                onsets.put(bass.get(5), 2.0);
+                continue;
+            }
             var unison = bass.get(4);
             var closing = bass.get(5);
             float closingUpper = restLed.columns().get(3).get(0).positionInMeasure();
@@ -435,8 +442,9 @@ final class WrittenThreeBeatSpans {
                 || Math.abs(opening.staffStep() - octave.staffStep()) != 7
                 || Math.abs(opening.positionInMeasure() - rest.positionInMeasure()) > .055f
                 || octave.positionInMeasure() - opening.positionInMeasure() > CHORD) return null;
-        var firstHalf = bass.get(2);
-        var secondHalf = bass.get(3);
+        int firstSustain = hasDisplacedBassQuarter(bass, columns) ? 3 : 2;
+        var firstHalf = bass.get(firstSustain);
+        var secondHalf = bass.get(firstSustain + 1);
         float secondAttack = upper.get(2).positionInMeasure();
         if (literal(firstHalf) != 2 || literal(secondHalf) != 2
                 || firstHalf.positionInMeasure() < secondAttack - .075f
@@ -446,17 +454,47 @@ final class WrittenThreeBeatSpans {
         return new RestLedEighthRun(columns, firstHalf, secondHalf);
     }
 
+    /** The onset of a separate quarter precedes the displaced written half-chord heads on the page. */
+    private static boolean hasDisplacedBassQuarter(List<ScoreNoteEvent> bass, List<List<ScoreNoteEvent>> upper) {
+        if (bass.size() != 6) return false;
+        var moving = bass.get(2);
+        var firstHalf = bass.get(3);
+        var secondHalf = bass.get(4);
+        var close = bass.get(5);
+        if (literal(moving) != 1 || moving.stemDirection() != 1 || literal(close) != 1 || close.stemDirection() != 1
+                || firstHalf.stemDirection() != -1 || secondHalf.stemDirection() != -1
+                || literal(firstHalf) != 2 || literal(secondHalf) != 2
+                || Math.abs(firstHalf.positionInMeasure() - secondHalf.positionInMeasure()) > CHORD
+                || moving.staffStep() != Math.max(firstHalf.staffStep(), secondHalf.staffStep())
+                || Math.abs(firstHalf.staffStep() - secondHalf.staffStep()) != 2
+                || Math.abs(close.positionInMeasure() - upper.get(3).get(0).positionInMeasure()) > CHORD) return false;
+        return true;
+    }
+
     /** An opening eighth rest and a single run can close the upper lane above a quarter and a half. */
     private static boolean provesRestLedEighthRun(List<ScoreNoteEvent> row, MeasureRegion region,
-            List<ScoreRestEvent> rests, byte[] gray, byte[] source, int width, int height) {
+            List<ScoreRestEvent> rests, ScorePageInterpretation score, byte[] gray, byte[] source, int width, int height) {
         var run = restLedEighthRun(row, rests);
         if (run == null || region.cadenceQuarterBeats() != 0) return false;
         var firstHalf = run.firstHalf();
         var secondHalf = run.secondHalf();
         var columns = run.columns();
         float gap = (region.bottom() - region.top()) * height / 18f;
-        if (gap < 11 || gap > 27
-                || !pairedBassHollow(firstHalf, region, gray, width, height, gap)
+        if (gap < 11 || gap > 27) return false;
+        if (hasDisplacedBassQuarter(lane(row, 1), columns)) {
+            var upperHalf = firstHalf.staffStep() > secondHalf.staffStep() ? firstHalf : secondHalf;
+            var lowerHalf = upperHalf == firstHalf ? secondHalf : firstHalf;
+            float halfX = (region.left() + (region.right() - region.left()) * lowerHalf.positionInMeasure()) * width;
+            if (!pairedBassHollow(upperHalf, region, gray, width, height, gap)
+                    || !pairedBassHollow(upperHalf, region, source, width, height, gap)
+                    || !RestLedEighthChords.openBassHalfRim(gray, width, height, Math.round(halfX),
+                            Math.round(lowerHalf.pageY() * height), gap)
+                    || !RestLedEighthChords.openBassHalfRim(source, width, height, Math.round(halfX),
+                            Math.round(lowerHalf.pageY() * height), gap))
+                return false;
+            var printedOnsets = RestLedEighthChords.onsets(score);
+            return columns.stream().flatMap(List::stream).allMatch(printedOnsets::containsKey);
+        } else if (!pairedBassHollow(firstHalf, region, gray, width, height, gap)
                 || !pairedBassHollow(firstHalf, region, source, width, height, gap)
                 || !pairedBassHollow(secondHalf, region, source, width, height, gap)) return false;
         for (int i = 1; i < columns.size(); i++) {
@@ -518,7 +556,7 @@ final class WrittenThreeBeatSpans {
                     if (spans[bar] != 4 || !rests[bar][0] || rests[bar][1] || recovered.get(bar)) continue;
                     int index = bar;
                     var literalRests = score.rests().stream().filter(r -> r.measureIndex() == index).toList();
-                    if (provesRestLedEighthRun(bars.get(bar), regions.get(bar), literalRests, gray, source, width, height)
+                    if (provesRestLedEighthRun(bars.get(bar), regions.get(bar), literalRests, score, gray, source, width, height)
                             && literalBoundary(regions, bar - 1, end, gray, source, width, height)
                             && literalBoundary(regions, bar, end, gray, source, width, height)) recovered.set(bar);
                 }

@@ -3,7 +3,9 @@
 package io.github.luckolite.interpreter;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -13,6 +15,25 @@ import org.junit.Test;
 public final class RestLedEighthChordsTest {
     private static final int W = 430, H = 340, LEFT = 28, RIGHT = 382;
     private static final int[] XS = {131, 190, 247, 303, 356};
+
+    @Test
+    public void shortOpenHalfRimRequiresItsOwnDownshaft() {
+        byte[] ink = new byte[W * H];
+        Arrays.fill(ink, (byte) 255);
+        int x = 200, line = 210;
+        for (int y = 2; y <= 10; y++) {
+            int right = x + 7 - (y - 2);
+            box(ink, right - 4, line + y, right, line + y, 0);
+        }
+        box(ink, x - 12, line + 3, x - 11, line + 57, 0);
+        assertTrue(RestLedEighthChords.openBassHalfRim(ink, W, H, x, line, 19));
+        var noRim = ink.clone();
+        box(noRim, x - 7, line + 6, x + 9, line + 10, 255);
+        assertFalse(RestLedEighthChords.openBassHalfRim(noRim, W, H, x, line, 19));
+        var noShaft = ink.clone();
+        box(noShaft, x - 13, line + 23, x - 10, line + 42, 255);
+        assertFalse(RestLedEighthChords.openBassHalfRim(noShaft, W, H, x, line, 19));
+    }
 
     @Test
     public void literalRestAndSingleRailAnchorFiveChordsAndPreserveBass() {

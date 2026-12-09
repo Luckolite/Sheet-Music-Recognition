@@ -80,6 +80,35 @@ public final class CenteredWholeMeasureRestTest {
         assertEquals(List.of(quarter), reconcileGrand(List.of(ALIAS), List.of(quarter), printed, printed).rests());
     }
 
+    @Test public void readsSilentTrebleAndPromotesAnExistingLiteralPlate() {
+        byte[] printed = raster(true, true);
+        var notes = List.of(LOWER);
+        var existing = new ScoreRestEvent(0, .5f, (TOP + GAP + 4f) / HEIGHT, 9f / HEIGHT, 0, 2, 4);
+        for (var rests : List.of(List.<ScoreRestEvent>of(), List.of(existing))) {
+            var result = reconcileGrand(notes, rests, printed.clone(), printed);
+            assertEquals(notes, result.notes());
+            assertEquals(1, result.rests().size());
+            var full = result.rests().get(0);
+            assertTrue(full.isFullMeasure());
+            assertEquals(0, full.staffIndex());
+            assertEquals(2.0, full.resolvedDurationBeats(2), 0);
+        }
+    }
+
+    @Test public void silentTrebleStillRequiresBothPlatesAndNoSameStaffMusic() {
+        byte[] printed = raster(true, true);
+        byte[] erased = raster(false, true);
+        var notes = List.of(LOWER);
+        assertTrue(reconcileGrand(notes, List.of(), printed, erased).rests().isEmpty());
+        assertTrue(reconcileGrand(notes, List.of(), erased, printed).rests().isEmpty());
+        assertTrue(reconcileGrand(notes, List.of(), raster(true, false), printed).rests().isEmpty());
+        var treble = new ScoreNoteEvent(0, .28f, 6, 0, 2, TOP / (float) HEIGHT,
+                false, 0, 0).withStemDirection(-1);
+        assertTrue(reconcileGrand(List.of(treble, LOWER), List.of(), printed, printed).rests().isEmpty());
+        var elsewhere = new ScoreRestEvent(0, .25f, .27f, .01f, 0, 2, 4);
+        assertEquals(List.of(elsewhere), reconcileGrand(notes, List.of(elsewhere), printed, printed).rests());
+    }
+
     @Test public void provesNarrowWholeMeasureRestOnShadowedPaper() {
         var score = narrowScore();
         var result = recoverNarrow(score, narrowBar(255, true, true, true, false),

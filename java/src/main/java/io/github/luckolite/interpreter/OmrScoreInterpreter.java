@@ -3331,11 +3331,12 @@ final class OmrScoreInterpreter {
                                 original, head, writtenChoice.glyphAlternatives(),
                                 writtenChoice.headAlternatives(), false);
                 }
-                if (staff.count == 1 && beamCount == 2 && step >= 13
+                boolean joinedLedgerCross = staff.count == 2 && staff.index == 0 && step == -2;
+                if (beamCount == 2 && (staff.count == 1 && step >= 13 || joinedLedgerCross)
                         && (writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_FROM_KEY
                                 || writtenChoice.accidental() == ScoreNoteEvent.ACCIDENTAL_SHARP)) {
                     var cross = isolatedWrittenDoubleSharp(labels, gray, annotationGray, width, height,
-                            localAccidentals, head, heads, accidentalGap);
+                            localAccidentals, head, heads, accidentalGap, joinedLedgerCross);
                     if (cross != null) {
                         staffBoundCrosses.add(new AccidentalCandidate(cross, OmrMeasurePostProcessor.SYMBOL));
                         writtenChoice = new WrittenAccidentalChoice(
@@ -5065,6 +5066,7 @@ final class OmrScoreInterpreter {
         markClosedGraceTriples(labels, gray, annotationGray, width, height, joined, withRests);
         markIsolatedDownstemGraces(gray, annotationGray, width, height, joined, withRests);
         retainPrintedGraceSlashes(gray, annotationGray, width, height, joined, withRests);
+        retainCompactGraceLedgerPitches(gray, annotationGray, width, height, staffs, joined, withRests);
         retainPrintedGraceWrittenTypes(gray, annotationGray, width, height, joined, withRests);
         List<CrossStaffBeamDetector.Head> beamHeads = new ArrayList<>();
         var locallyBeamed = new java.util.BitSet(joined.size());
@@ -32025,6 +32027,73 @@ final class OmrScoreInterpreter {
         }
     }
 
+    /** A compact grace can sit on a shortened first ledger even when staff phase rounds to the space above it. */
+    private static void retainCompactGraceLedgerPitches(
+            byte[] gray, byte[] raw, int width, int height, List<Staff> staffs,
+            List<DetectedNote> notes, List<ScoreNoteEvent> events) {
+        if (!sameRaster(gray, raw) || gray == raw) return;
+        for (int i = 0; i < notes.size(); i++) {
+            var event = events.get(i);
+            if (event.kind() != ScoreNoteEvent.Kind.PITCHED || event.staffStep() != 11
+                    || event.writtenAccidental() != ScoreNoteEvent.ACCIDENTAL_FROM_KEY
+                    || (event.articulations() & NoteOrnament.GRACE) == 0) continue;
+            var note = notes.get(i);
+            if (!smallGraceHead(note)) continue;
+            var head = note.head;
+            var staff = nearestHeadStaff(staffs, head.centerY);
+            if (staff == null || staff.index != event.staffIndex() || staff.count != event.staffCount()) continue;
+            float gap = note.staffGap;
+            if (pairedCompactGraceLedger(gray, raw, width, height, head, staff.pitchBottom, gap))
+                events.set(i, event.withStaffStep(10));
+        }
+    }
+
+    private static boolean pairedCompactGraceLedger(
+            byte[] gray, byte[] raw, int width, int height, Component head, float bottom, float gap) {
+        float lift = (bottom - head.centerY) / gap - 4;
+        if (gap < 10 || lift < 1.12f || lift > 1.54f) return false;
+        int preparedRow = compactGraceLedgerRow(gray, width, height, head, gap);
+        int sourceRow = compactGraceLedgerRow(raw, width, height, head, gap);
+        if (preparedRow < 0 || sourceRow < 0 || Math.abs(preparedRow - sourceRow) > gap * .12f) return false;
+        return compactGraceFirstLedger(gray, width, height, head, bottom, gap, preparedRow)
+                && compactGraceFirstLedger(raw, width, height, head, bottom, gap, sourceRow);
+    }
+
+    private static boolean compactGraceFirstLedger(
+            byte[] ink, int width, int height, Component head, float bottom, float gap, int ledger) {
+        float[] rules = PrintedDirectionStaff.printedRules(ink, width, height, head.centerX, bottom, gap);
+        if (rules == null) return false;
+        float distance = (rules[0] - ledger) / rules[1] - 4;
+        return distance >= .87f && distance <= 1.42f;
+    }
+
+    private static int compactGraceLedgerRow(byte[] ink, int width, int height, Component head, float gap) {
+        int middle = Math.round(head.centerY), outer = Math.max(2, Math.round(gap * .24f));
+        int wing = Math.max(3, Math.round(gap * .22f)), radius = Math.max(1, Math.round(gap * .16f));
+        int left = head.minX - wing, right = head.maxX + wing;
+        if (left < 0 || right >= width || middle - radius - outer < 0 || middle + radius + outer >= height)
+            return -1;
+        int bestRow = -1, bestContrast = 0;
+        for (int y = middle - radius; y <= middle + radius; y++) {
+            int contrast = 0, row = y * width;
+            for (int x = left; x <= right; x++) {
+                int tone = ink[row + x] & 255;
+                int verticalContrast = Math.min(ink[row + x - outer * width] & 255,
+                        ink[row + x + outer * width] & 255) - tone;
+                if (tone > 170 || (x < head.minX || x > head.maxX) && verticalContrast < 24) {
+                    contrast = -1;
+                    break;
+                }
+                if (x < head.minX || x > head.maxX) contrast += verticalContrast;
+            }
+            if (contrast > bestContrast) {
+                bestRow = y;
+                bestContrast = contrast;
+            }
+        }
+        return bestRow;
+    }
+
     private static void retainPrintedGraceSlashes(byte[] gray, byte[] raw, int width, int height,
             List<DetectedNote> notes, List<ScoreNoteEvent> events) {
         if (raw == null || raw == gray) return;
@@ -37140,13 +37209,14 @@ final class OmrScoreInterpreter {
     /** A cross adjoining a short ledger can otherwise leave a sharp or carry proposal. */
     private static Component isolatedWrittenDoubleSharp(
             byte[] labels, byte[] gray, byte[] source, int width, int height,
-            List<AccidentalCandidate> candidates, Component head, List<Component> heads, float gap) {
+            List<AccidentalCandidate> candidates, Component head, List<Component> heads, float gap,
+            boolean joinedLedger) {
         if (gray == null || source == null) return null;
         Component result = null;
         for (var seed : candidates) {
             var cross = seed.component;
             float distance = head.minX - cross.maxX;
-            if (seed.label != OmrMeasurePostProcessor.SYMBOL
+            if (seed.label != OmrMeasurePostProcessor.SYMBOL && !(joinedLedger && seed.label == 0)
                     || distance < -.15f * gap || distance > gap * 1.1f
                     || Math.abs(head.centerY - cross.centerY) > gap * .45f
                     || cross.maxX - cross.minX + 1 > gap * 1.6f

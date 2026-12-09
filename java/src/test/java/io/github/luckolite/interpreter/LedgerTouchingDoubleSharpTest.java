@@ -31,6 +31,36 @@ public class LedgerTouchingDoubleSharpTest extends TouchingChordAccidentalTest {
     }
 
     @Test
+    public void pairedCoreCanReclaimAJoinedLedgerMask() throws Exception {
+        drawing(false);
+        byte[] source = gray.clone();
+        assertNotNull(recoverJoinedLedger(source));
+        // Erase the upper-left arm from the source without changing the prepared input.
+        for (int y = 125; y <= 133; y++)
+            java.util.Arrays.fill(source, y * W + 200, y * W + 213, (byte) 255);
+        assertNull(recoverJoinedLedger(source));
+    }
+
+    private Object recoverJoinedLedger(byte[] source) throws Exception {
+        String owner = OmrScoreInterpreter.class.getName();
+        var component = Class.forName(owner + "$Component");
+        var seedType = Class.forName(owner + "$AccidentalCandidate");
+        var body = component.getDeclaredConstructors()[0];
+        body.setAccessible(true);
+        var candidate = seedType.getDeclaredConstructors()[0];
+        candidate.setAccessible(true);
+        var head = body.newInstance(230, 230, 244, 132, 140, 237f, 136f);
+        var cross = body.newInstance(220, 204, 228, 127, 145, 216f, 136f);
+        var seed = candidate.newInstance(cross, (byte) 0);
+        var shape = OmrScoreInterpreter.class.getDeclaredMethod("isolatedWrittenDoubleSharp",
+                byte[].class, byte[].class, byte[].class, int.class, int.class,
+                java.util.List.class, component, java.util.List.class, float.class, boolean.class);
+        shape.setAccessible(true);
+        return shape.invoke(null, labels, gray, source, W, H,
+                java.util.List.of(seed), head, java.util.List.of(head), (float) G, true);
+    }
+
+    @Test
     public void ledgerRecoveryPreservesSourceArrays() {
         drawing(false);
         var l = labels.clone();

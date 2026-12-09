@@ -39,44 +39,56 @@ final class CenteredWholeMeasureRest {
         }
         var currentNotes = retained == null ? notes : List.copyOf(retained);
         var currentRests = restored == null ? rests : List.copyOf(restored);
+        currentRests = recoverGrandStaffSilence(currentNotes, currentRests, measures, staffs,
+                gray, source, width, height, 1);
         return new OwnedSilence(currentNotes, recoverGrandStaffSilence(currentNotes, currentRests,
-                measures, staffs, gray, source, width, height));
+                measures, staffs, gray, source, width, height, 0));
     }
 
-    /** A plate in an empty lower lane can silence that lane while the upper staff plays. */
+    /** A centered plate can silence either staff while the other staff plays. */
     private static List<ScoreRestEvent> recoverGrandStaffSilence(List<ScoreNoteEvent> notes,
             List<ScoreRestEvent> rests, List<MeasureRegion> measures, List<PlayingTechniqueDetector.Staff> staffs,
-            byte[] gray, byte[] source, int width, int height) {
-        if (staffs.stream().noneMatch(staff -> staff.count() == 2 && staff.index() == 1)) return rests;
-        var upper = new BitSet();
+            byte[] gray, byte[] source, int width, int height, int silent) {
+        if (staffs.stream().noneMatch(staff -> staff.count() == 2 && staff.index() == silent)) return rests;
+        var playing = new BitSet();
         var occupied = new BitSet();
+        var literal = new java.util.HashMap<Integer, Integer>();
         for (var note : notes) {
             if (note.staffCount() != 2 || note.measureIndex() < 0) continue;
-            if (note.staffIndex() == 0 && note.kind() == ScoreNoteEvent.Kind.PITCHED) upper.set(note.measureIndex());
-            if (note.staffIndex() == 1) occupied.set(note.measureIndex());
+            if (note.staffIndex() == 1 - silent && note.kind() == ScoreNoteEvent.Kind.PITCHED)
+                playing.set(note.measureIndex());
+            if (note.staffIndex() == silent) occupied.set(note.measureIndex());
         }
-        for (var rest : rests)
-            if (rest.staffCount() == 2 && rest.staffIndex() == 1 && rest.measureIndex() >= 0)
-                occupied.set(rest.measureIndex());
-        upper.andNot(occupied);
+        for (int i = 0; i < rests.size(); i++) {
+            var rest = rests.get(i);
+            int bar = rest.measureIndex();
+            if (rest.staffCount() != 2 || rest.staffIndex() != silent || bar < 0) continue;
+            if (silent != 0 || rest.kind() != ScoreRestEvent.Kind.LITERAL || rest.durationBeats() != 4
+                    || literal.putIfAbsent(bar, i) != null) occupied.set(bar);
+        }
+        playing.andNot(occupied);
 
         ArrayList<ScoreRestEvent> recovered = null;
-        for (int i = upper.nextSetBit(0); i >= 0 && i < measures.size(); i = upper.nextSetBit(i + 1)) {
+        for (int i = playing.nextSetBit(0); i >= 0 && i < measures.size(); i = playing.nextSetBit(i + 1)) {
             var measure = measures.get(i);
             float left = measure.left() * width, right = measure.right() * width;
             if (measure.cadenceQuarterBeats() != 0) continue;
             Plate owner = null;
             for (var staff : staffs) {
                 float gap = staff.gap();
-                if (staff.count() != 2 || staff.index() != 1 || gap < 9 || gap > 26
+                if (staff.count() != 2 || staff.index() != silent || gap < 9 || gap > 26
                         || right - left < 7 * gap || staff.top() < measure.top() * height
                         || staff.bottom() > measure.bottom() * height) continue;
-                var plate = staffPlate(source, width, height, left, right, staff.bottom(), gap);
-                if (plate == null || !hasClosingRule(source, width, height, right, plate)) continue;
-                var prepared = gray == source ? plate : staffPlate(gray, width, height, left, right, staff.bottom(), gap);
-                if (prepared == null || Math.abs(plate.x() - prepared.x()) > .26f * gap
-                        || Math.abs(plate.y() - prepared.y()) > .25f * gap
-                        || !hasClosingRule(gray, width, height, right, prepared)) continue;
+                var plate = pairedStaffPlate(gray, source, width, height, left, right, staff.bottom(), gap);
+                if (plate == null && silent == 0) {
+                    // The page-wide frame can sit half a gap away from the left edge of a sloped system.
+                    plate = pairedStaffPlate(gray, source, width, height, left, right,
+                            staff.bottom() - gap * .45f, gap);
+                    if (plate == null)
+                        plate = pairedStaffPlate(gray, source, width, height, left, right,
+                                staff.bottom() + gap * .45f, gap);
+                }
+                if (plate == null) continue;
                 if (owner != null) {
                     owner = null;
                     break;
@@ -84,11 +96,37 @@ final class CenteredWholeMeasureRest {
                 owner = plate;
             }
             if (owner == null) continue;
+            var existing = literal.get(i);
+            if (existing != null) {
+                var rest = rests.get(existing);
+                float x = left + rest.positionInMeasure() * (right - left);
+                if (Math.abs(x - owner.x()) > owner.staffGap() * .38f
+                        || Math.abs(rest.pageY() * height - owner.y()) > owner.staffGap() * .35f)
+                    continue;
+            }
             if (recovered == null) recovered = new ArrayList<>(rests);
-            recovered.add(ScoreRestEvent.fullMeasure(i, (owner.x() - left) / (right - left),
-                    owner.y() / height, owner.height() / height, 1, 2));
+            if (existing == null) {
+                recovered.add(ScoreRestEvent.fullMeasure(i, (owner.x() - left) / (right - left),
+                        owner.y() / height, owner.height() / height, silent, 2));
+            } else {
+                var rest = rests.get(existing);
+                recovered.set(existing, ScoreRestEvent.fullMeasure(i, rest.positionInMeasure(),
+                        rest.pageY(), rest.pageHeight(), silent, 2));
+            }
         }
         return recovered == null ? rests : List.copyOf(recovered);
+    }
+
+    private static Plate pairedStaffPlate(byte[] gray, byte[] source, int width, int height,
+            float left, float right, float hint, float gap) {
+        var plate = staffPlate(source, width, height, left, right, hint, gap);
+        if (plate == null || !hasClosingRule(source, width, height, right, plate)) return null;
+        if (gray == source) return plate;
+        var prepared = staffPlate(gray, width, height, left, right, hint, gap);
+        if (prepared == null || Math.abs(plate.x() - prepared.x()) > .26f * gap
+                || Math.abs(plate.y() - prepared.y()) > .25f * gap
+                || !hasClosingRule(gray, width, height, right, prepared)) return null;
+        return plate;
     }
 
     private static ScoreRestEvent pitchAlias(ScoreNoteEvent note, List<ScoreNoteEvent> notes,
