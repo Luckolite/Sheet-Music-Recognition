@@ -9565,14 +9565,16 @@
     },
     "ScoreAnchor.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreAnchor.java",
-      "source_sha256": "913475036584dfc07989723631f9c9bedc24865ba335eb829ca399ea8c57cffc",
+      "source_sha256": "201ecd019b846dd90ee104be9a54f17f3882ef626ead12dc80de7127fb1af768",
       "reviewed_app_commit": "bcc029d88d122ff3e4e0c33c83442e0c015cf30a",
-      "source_normalized_sha256": "855d69bb2cab2f3189036607a209b9c5fac6717bbbe6d12e5252efefd7bea0b0",
+      "source_normalized_sha256": "201ecd019b846dd90ee104be9a54f17f3882ef626ead12dc80de7127fb1af768",
       "reviewed_source_state": "Reviewed recognition13 scoped working-tree delta; app commit records preserved base, not the uncommitted delta.",
       "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreAnchor.java",
       "license": "Apache-2.0",
-      "standalone_sha256": "f064744902494d55e2d0a1efba0ed85c57f886712810931f57c5190e2e4575f9"
+      "standalone_sha256": "a59f3e81b4d995036f91af60ec8a853dc6e3e5c16ad9484acde9107260cb85d4",
+      "shared_attack_clock_app_commit": "3c2cf4b6b63e413dcfd855972e3b05a6c44c47e2",
+      "shared_attack_clock_review_note": "Shares the final-attack clock check after instrument-specific ownership has been verified."
     },
     "ScoreArpeggioDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreArpeggioDetector.java",
@@ -9991,12 +9993,14 @@
     },
     "ScoreFallOffNotation.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreFallOffNotation.java",
-      "source_sha256": "5935e95d74f19815fd31493c0e54964456dc6fac69e11ff2f0e5f2a30a0b73c7",
-      "source_normalized_sha256": "90d42da1985ab1e63a074f7f86fbab15710328cce9f6ebca8251d8cb75682e64",
+      "source_sha256": "a2cb7a4f8bb7d55c9ae6d8a5ffe773e8976bc5587fa9ce009ea25e06eaaf4a03",
+      "source_normalized_sha256": "a2cb7a4f8bb7d55c9ae6d8a5ffe773e8976bc5587fa9ce009ea25e06eaaf4a03",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreFallOffNotation.java",
-      "standalone_sha256": "872b365ee5ee897977188841f7140e638a20b2d746fa05389fa23e869c7b82a7",
+      "standalone_sha256": "777f16301b77f2091ab44ddd5a63efd9584371bd7f1cd4e2407257dcbc2a0e38",
       "license": "Apache-2.0",
-      "review_note": "Shared source130 helper with namespace-only executable token adaptation, explicit native decoder selection and source-free original regressions. No model, private score, device, signing or app-history data."
+      "review_note": "Shared source130 helper with namespace-only executable token adaptation, explicit native decoder selection and source-free original regressions. No model, private score, device, signing or app-history data.",
+      "shared_attack_clock_app_commit": "3c2cf4b6b63e413dcfd855972e3b05a6c44c47e2",
+      "shared_attack_clock_review_note": "Shares the final-attack clock check after instrument-specific ownership has been verified."
     },
     "ScoreFermataDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreFermataDetector.java",

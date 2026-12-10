@@ -119,18 +119,7 @@ public final class ScoreNaturalHarmonicNotation {
         int measure = note.measureIndex();
         if (measure < 0
                 || measure + 1 >= measureStarts.length
-                || measure != targetMeasure(mark.targetEventId().orElse(null)).orElse(-1)
-                || measureStarts[measure] >= measureStarts[measure + 1]
-                || finalAttackTick < measureStarts[measure]
-                || finalAttackTick >= measureStarts[measure + 1]) return Optional.empty();
-        double beat = (finalAttackTick - measureStarts[measure]) / (double) divisions;
-        var finalAnchor = new ScoreAnchor(measure, beat);
-        if (mark.scope() == ScoreExpressiveEvent.Scope.NOTE) {
-            var supplied = mark.start().orElseThrow();
-            if (supplied.measureIndex() != measure
-                    || measureStarts[measure] + Math.round(supplied.quarterBeatOffset() * divisions)
-                            != finalAttackTick) return Optional.empty();
-        }
-        return Optional.of(finalAnchor);
+                || measure != targetMeasure(mark.targetEventId().orElse(null)).orElse(-1)) return Optional.empty();
+        return ScoreAnchor.resolveFinalAttack(mark, measure, finalAttackTick, measureStarts, divisions);
     }
 }

@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import java.util.Optional;
+
 /** A musical quarter-beat offset, never an engraving fraction. */
 public record ScoreAnchor(int measureIndex, double quarterBeatOffset)
         implements Comparable<ScoreAnchor> {
@@ -40,6 +42,24 @@ public record ScoreAnchor(int measureIndex, double quarterBeatOffset)
         if (quarterBeatOffset > length)
             throw new IllegalArgumentException("Anchor beyond bar duration");
         return quarterBeatOffset == length ? new ScoreAnchor(measureIndex + 1, 0) : this;
+    }
+
+    /** Resolves an already verified note owner's attack on the final score clock. */
+    static Optional<ScoreAnchor> resolveFinalAttack(
+            ScoreExpressiveEvent mark, int measure, long finalAttackTick, long[] measureStarts,
+            int divisions) {
+        if (measureStarts[measure] >= measureStarts[measure + 1]
+                || finalAttackTick < measureStarts[measure]
+                || finalAttackTick >= measureStarts[measure + 1]) return Optional.empty();
+        double beat = (finalAttackTick - measureStarts[measure]) / (double) divisions;
+        var finalAnchor = new ScoreAnchor(measure, beat);
+        if (mark.scope() == ScoreExpressiveEvent.Scope.NOTE) {
+            var supplied = mark.start().orElseThrow();
+            if (supplied.measureIndex() != measure
+                    || measureStarts[measure] + Math.round(supplied.quarterBeatOffset() * divisions)
+                            != finalAttackTick) return Optional.empty();
+        }
+        return Optional.of(finalAnchor);
     }
 
     public double absoluteBeat(ScoreMeterMap meter) {
