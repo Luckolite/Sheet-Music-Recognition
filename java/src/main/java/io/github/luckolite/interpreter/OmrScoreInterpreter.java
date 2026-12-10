@@ -63045,25 +63045,6 @@ final class OmrScoreInterpreter {
         return count;
     }
 
-    private static int containingMeasure(
-            List<MeasureRegion> measures, float x, float y, float verticalTolerance) {
-        int result = -1;
-        float smallest = Float.MAX_VALUE;
-        for (int index = 0; index < measures.size(); index++) {
-            MeasureRegion measure = measures.get(index);
-            if (x < measure.left() - .004f
-                    || x > measure.right() + .004f
-                    || y < measure.top() - verticalTolerance
-                    || y > measure.bottom() + verticalTolerance) continue;
-            float area = (measure.right() - measure.left()) * (measure.bottom() - measure.top());
-            if (area < smallest) {
-                smallest = area;
-                result = index;
-            }
-        }
-        return result;
-    }
-
     /**
      * Keeps a ledger-line note with the measure row that owns its staff. A high violin head can sit
      * outside the measure rectangle and inside the preceding row's padded rectangle; choosing by
