@@ -51558,7 +51558,7 @@ final class OmrScoreInterpreter {
             byte[] labels, byte[] gray, int width, int height, int[] first, int[] second, float gap) {
         if (Math.abs(first[0] - second[0]) < gap * 1.45f
                 || !RawBeamShapeEvidence.fullSingleBeamSymbolBand(labels, gray, width, height, first, second, gap)
-                || !(completeSlopedBeam(gray, width, height, first, second, gap)
+                || !(RawBeamShapeEvidence.completeSlopedBeam(gray, width, height, first, second, gap)
                         || StemOwnedBeamTip.wideSingleBeam(
                                 gray, width, height, first, second, first[0], first[1], 1, 1, 1, gap)))
             return false;
@@ -51733,28 +51733,6 @@ final class OmrScoreInterpreter {
             }
         }
         return best >= gap * 2.3f ? result : null;
-    }
-
-    private static boolean completeSlopedBeam(
-            byte[] gray, int width, int height, int[] own, int[] other, float gap) {
-        int[] left = own[0] < other[0] ? own : other;
-        int[] right = left == own ? other : own;
-        if (left[0] == right[0]) return false;
-        float slope = (right[1] - left[1]) / (float) (right[0] - left[0]);
-        if (Math.abs(slope) < .16f || Math.abs(slope) > .45f) return false;
-        int inside = Math.round(gap * .25f);
-        int core = Math.max(2, Math.round(gap * .18f));
-        boolean complete = true;
-        for (int x = left[0]; x <= right[0] && complete; x++) {
-            int y = Math.round(left[1] + slope * (x - left[0])) - own[2] * inside;
-            if (y - core < 0 || y + core >= height) {
-                complete = false;
-                break;
-            }
-            for (int dy = -core; dy <= core; dy++)
-                if ((gray[(y + dy) * width + x] & 255) >= 165) complete = false;
-        }
-        return complete;
     }
 
     private static boolean filledBeamEndpointCore(

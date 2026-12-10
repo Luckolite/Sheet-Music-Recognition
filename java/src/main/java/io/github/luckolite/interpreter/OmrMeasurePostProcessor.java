@@ -4172,7 +4172,7 @@ final class OmrMeasurePostProcessor {
                     continue;
                 if (upper >= 0 && center - upper >= gap && center - upper <= gap * 2.7f
                         && openingChordShaft(labels, gray, width, x, edge, upper, center, gap)) {
-                    return firstHeaderHead(labels, width, height, x - Math.round(gap * .8f),
+                    return MeasureHeaderEvidence.firstHeaderHead(labels, width, height, x - Math.round(gap * .8f),
                             x, upper - Math.round(gap * .6f), center + Math.round(gap * .6f), gap);
                 }
                 upper = center;
@@ -4217,7 +4217,7 @@ final class OmrMeasurePostProcessor {
         int minX = edge - Math.round(gap * 5.5f), maxX = edge - Math.round(gap * 2.55f);
         int top = Math.round(middle[0] - gap * 4.7f), bottom = Math.round(middle[0] - gap * .4f);
         if (top < gap || bottom + gap * 2 >= height) return -1;
-        int first = firstHeaderHead(labels, width, height, minX, maxX, top, bottom, gap);
+        int first = MeasureHeaderEvidence.firstHeaderHead(labels, width, height, minX, maxX, top, bottom, gap);
         if (first < 0 || nextHead - first < gap * 4 || nextHead - first > gap * 6.2f) return -1;
         var a = slopingOpeningBeamHead(labels, gray, width, height, first, middle, staff.slope, edge);
         var b = slopingOpeningBeamHead(labels, gray, width, height, nextHead, middle, staff.slope, edge);
@@ -4313,7 +4313,7 @@ final class OmrMeasurePostProcessor {
                 float step = (phase[0] - center) * 2 / gap;
                 if (size < gap * .54f || size > gap * 1.25f || Math.abs(step - 13) > .28f
                         || !openingLedgerBeam(labels, gray, width, height, x, center, nextHead, phase)) continue;
-                int left = firstHeaderHead(labels, width, height, x - Math.round(gap * .85f), x,
+                int left = MeasureHeaderEvidence.firstHeaderHead(labels, width, height, x - Math.round(gap * .85f), x,
                         center - Math.round(gap * .7f), center + Math.round(gap * .7f), gap);
                 if (left >= 0) return left;
             }
@@ -4396,49 +4396,6 @@ final class OmrMeasurePostProcessor {
             if (supported >= span * .74f && semantic >= span * .72f) return true;
         }
         return false;
-    }
-
-    private static int firstHeaderHead(
-            byte[] labels,
-            int width,
-            int height,
-            int left,
-            int right,
-            int top,
-            int bottom,
-            float gap) {
-        for (int x = Math.max(0, left); x <= Math.min(width - 1, right); x++) {
-            int pixels = 0;
-            for (int y = Math.max(0, top); y <= Math.min(height - 1, bottom); y++)
-                if (labels[y * width + x] == NOTEHEAD) pixels++;
-            if (pixels >= Math.max(2, Math.round(gap * .20f))
-                    && countLabel(
-                                    labels,
-                                    width,
-                                    height,
-                                    NOTEHEAD,
-                                    x,
-                                    Math.round(x + gap * 1.4f),
-                                    top,
-                                    bottom)
-                            >= Math.max(5, Math.round(gap * gap * .16f))) {
-                // The bottom curl of a treble clef can be labelled as a head.
-                // A tall clef body at the same x keeps it inside the header.
-                int first = -1, last = -1, clefPixels = 0;
-                for (int y = Math.max(0, top); y <= Math.min(height - 1, bottom); y++)
-                    for (int xx = Math.max(0, Math.round(x - gap * .7f));
-                            xx <= Math.min(width - 1, Math.round(x + gap * 1.7f));
-                            xx++)
-                        if (labels[y * width + xx] == CLEF_OR_KEY) {
-                            if (first < 0) first = y;
-                            last = y;
-                            clefPixels++;
-                        }
-                if (last - first > gap * 4f && clefPixels > gap * gap * 1.6f) continue;
-                return x;
-            }
-        }
-        return -1;
     }
 
     private record StaffRun(
