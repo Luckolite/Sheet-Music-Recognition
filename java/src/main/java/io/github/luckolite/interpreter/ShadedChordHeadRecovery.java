@@ -182,8 +182,8 @@ final class ShadedChordHeadRecovery {
                 int fill = fills[area / 2];
                 if (paperTone - fill < 50 || minimum == 130 && fill > 170) continue;
             }
-            int down = stem(labels, gray, width, height, left - 3, lower - first, gap, 1);
-            int up = stem(labels, gray, width, height, right + 3, upper + first, gap, -1);
+            int down = ShadedNoteheadRecovery.findStemColumn(labels, gray, width, height, left - 3, lower - first, gap, 1);
+            int up = ShadedNoteheadRecovery.findStemColumn(labels, gray, width, height, right + 3, upper + first, gap, -1);
             if (down < 0 && up < 0) continue;
             int l = Math.max(0, down < 0 ? left - 3 : Math.min(left - 3, down)),
                     r = Math.min(width - 1, up < 0 ? right + 3 : Math.max(right + 3, up));
@@ -347,28 +347,5 @@ final class ShadedChordHeadRecovery {
             if (Math.abs(centers[0] - centers[1]) > gap * .2f) return false;
         }
         return true;
-    }
-
-    private static int stem(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            int edge,
-            float cy,
-            float gap,
-            int direction) {
-        for (int x = Math.max(0, edge - 3); x <= Math.min(width - 1, edge + 3); x++) {
-            int ink = 0, semantic = 0, total = 0;
-            for (int d = Math.round(gap * .75f); d <= gap * 2.3f; d++) {
-                int y = Math.round(cy) + direction * d;
-                if (y < 0 || y >= height) return -1;
-                total++;
-                if ((gray[y * width + x] & 255) < 160) ink++;
-                if (labels[y * width + x] == OmrMeasurePostProcessor.STEM_OR_REST) semantic++;
-            }
-            if (total > 0 && ink >= total * .85f && semantic >= total * .5f) return x;
-        }
-        return -1;
     }
 }

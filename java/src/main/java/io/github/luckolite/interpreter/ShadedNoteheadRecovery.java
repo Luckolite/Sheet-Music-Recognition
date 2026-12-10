@@ -165,8 +165,8 @@ final class ShadedNoteheadRecovery {
             } else if (background < 205
                     || background - fill < (background < 220 ? 50 : 30))
                 continue;
-            int down = stem(labels, gray, width, height, left - 3, cy, gap, 1);
-            int up = stem(labels, gray, width, height, right + 3, cy, gap, -1);
+            int down = findStemColumn(labels, gray, width, height, left - 3, cy, gap, 1);
+            int up = findStemColumn(labels, gray, width, height, right + 3, cy, gap, -1);
             if (down < 0 && up < 0) continue;
             int headLeft = Math.max(0, down < 0 ? left - 3 : Math.min(left - 3, down));
             int headRight = Math.min(width - 1, up < 0 ? right + 3 : Math.max(right + 3, up));
@@ -182,7 +182,7 @@ final class ShadedNoteheadRecovery {
         return result;
     }
 
-    private static int stem(
+    static int findStemColumn(
             byte[] labels,
             byte[] gray,
             int width,

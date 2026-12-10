@@ -1631,17 +1631,6 @@ final class OmrMeasurePostProcessor {
     }
 
     /** Follow at least four printed rules, bridging short ink interruptions. */
-    private static int continuousPrintedRight(int[] columns, int right, float gap) {
-        int last = right, missing = 0;
-        for (int x = right + 1; x < columns.length; x++) {
-            if (columns[x] >= 4) {
-                last = x;
-                missing = 0;
-            } else if (++missing > Math.max(2, Math.round(gap))) break;
-        }
-        return last;
-    }
-
     private static List<Integer> findBoundaries(
             byte[] labels,
             byte[] gray,
@@ -4059,21 +4048,6 @@ final class OmrMeasurePostProcessor {
                 if (labels[pixel] == NOTEHEAD && (gray[pixel] & 255) < 230) return false;
             }
         return true;
-    }
-
-    private static int rightmostLabel(
-            byte[] labels,
-            int width,
-            int height,
-            byte wanted,
-            int left,
-            int right,
-            int top,
-            int bottom) {
-        for (int x = Math.min(width - 1, right); x >= Math.max(0, left); x--)
-            for (int y = Math.max(0, top); y <= Math.min(height - 1, bottom); y++)
-                if (labels[y * width + x] == wanted) return x;
-        return -1;
     }
 
     private static boolean continuousStaffExtension(int[] columns, int left, int right) {

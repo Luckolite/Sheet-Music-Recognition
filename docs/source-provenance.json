@@ -10936,10 +10936,14 @@
     },
     "ShadedChordHeadRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedChordHeadRecovery.java",
-      "source_sha256": "05f8246c910660292da6179cedce5835205610b3c271b42999edda2ae66005e7",
+      "source_sha256": "34c752bef7cc23e04ffe982c04bbf2d33b21e04aa2dc51763347fc986e80e28b",
       "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "05f8246c910660292da6179cedce5835205610b3c271b42999edda2ae66005e7",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedChordHeadRecovery.java"
+      "source_normalized_sha256": "34c752bef7cc23e04ffe982c04bbf2d33b21e04aa2dc51763347fc986e80e28b",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedChordHeadRecovery.java",
+      "shared_shaded_stem_app_commit": "e1366fe1eb39b159a8d8e84fa818d3eddb4a8813",
+      "shared_shaded_stem_standalone_base_sha256": "b009b8bdb81f118cd07e6de20e025bf1aa9a08de391c80664931379818294816",
+      "shared_shaded_stem_standalone_source_sha256": "a062e3ac8b07ec14cae68fe30a4a22275337e5517624a9ab1ba7f2ecfac97c05",
+      "shared_shaded_stem_review_note": "Both recoveries use the same bounded stem scan. Standalone and app keep their existing outer glyph evidence."
     },
     "ShadedCompactTieRidge.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedCompactTieRidge.java",
@@ -11032,10 +11036,14 @@
     },
     "ShadedNoteheadRecovery.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedNoteheadRecovery.java",
-      "source_sha256": "7832bba22212314be22a81120a63b5c5a160919f39822e60ddb59ef5256e7075",
+      "source_sha256": "fc15e67de6cf6f63a3f1f100f6b738cd7a6eaf36e4ba6eddad4f9ba287e61c20",
       "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
-      "source_normalized_sha256": "7832bba22212314be22a81120a63b5c5a160919f39822e60ddb59ef5256e7075",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedNoteheadRecovery.java"
+      "source_normalized_sha256": "fc15e67de6cf6f63a3f1f100f6b738cd7a6eaf36e4ba6eddad4f9ba287e61c20",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedNoteheadRecovery.java",
+      "shared_shaded_stem_app_commit": "e1366fe1eb39b159a8d8e84fa818d3eddb4a8813",
+      "shared_shaded_stem_standalone_base_sha256": "b5576d321d8db6d6dc02b33f681190941812e4a608e623e6751f61669aede85b",
+      "shared_shaded_stem_standalone_source_sha256": "9d53d099088379881b289311d3ab940eac8a411a722c7903fe655d5be35aa59d",
+      "shared_shaded_stem_review_note": "Both recoveries use the same bounded stem scan. Standalone and app keep their existing outer glyph evidence."
     },
     "ShadedStemBlankCap.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedStemBlankCap.java",
