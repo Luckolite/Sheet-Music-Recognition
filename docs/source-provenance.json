@@ -2085,12 +2085,14 @@
     },
     "HarmonicBeamBarline.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/HarmonicBeamBarline.java",
-      "source_sha256": "c727bdeddc9751244e1c1e6b087884ab67b04e1a0c76200ccf9b52acc3ed35af",
-      "source_normalized_sha256": "c727bdeddc9751244e1c1e6b087884ab67b04e1a0c76200ccf9b52acc3ed35af",
+      "source_sha256": "71479fad1e51000c28183d4b12039bd9089fe1bce7bfe8ee28c86059beba4944",
+      "source_normalized_sha256": "71479fad1e51000c28183d4b12039bd9089fe1bce7bfe8ee28c86059beba4944",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/HarmonicBeamBarline.java",
       "reviewed_app_commit": "b5a36a0b991852ec95766881ca7da04b64af0ac2",
       "license": "Apache-2.0",
-      "review_note": "Shared original barline geometry. The standalone harmonic implementation retains its separate tail-placement adapter."
+      "review_note": "Shared original barline geometry. The standalone harmonic implementation retains its separate tail-placement adapter.",
+      "adjacent_pair_join_app_commit": "1e981518a3ccd10abd3d098dc3f4ca6f80baa641",
+      "adjacent_pair_join_review_note": "Identical adjacent rejoin method in both builds. Standalone-specific harmonic tail placement is unchanged."
     },
     "TremoloSectionSweepTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/TremoloSectionSweepTest.java",
@@ -5557,13 +5559,15 @@
     },
     "MeasureRegion.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/MeasureRegion.java",
-      "source_sha256": "6e27276563927f573fc1b14f2d006e47681292a1229f4b6bbfd706208c001eb3",
-      "source_normalized_sha256": "6e27276563927f573fc1b14f2d006e47681292a1229f4b6bbfd706208c001eb3",
+      "source_sha256": "5fb8cd79cec7170958d089358d5e372617537a3dadd5f70c89071dad2586eb97",
+      "source_normalized_sha256": "5fb8cd79cec7170958d089358d5e372617537a3dadd5f70c89071dad2586eb97",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/MeasureRegion.java",
-      "standalone_sha256": "78677098b28223d4777ec2caa61b2ca91dda1c31e61bdb57454d275537a6db13",
-      "standalone_normalized_sha256": "78677098b28223d4777ec2caa61b2ca91dda1c31e61bdb57454d275537a6db13",
+      "standalone_sha256": "bb955307f589a4467ccd97c7cb7e2c2b94cc4b1c258ead09855397bd6c91a78a",
+      "standalone_normalized_sha256": "bb955307f589a4467ccd97c7cb7e2c2b94cc4b1c258ead09855397bd6c91a78a",
       "reviewed_app_commit": "2aec089b",
-      "current_source_review": "Retained printed cadence capacity and boundary timing use the same fields and limits. Standalone retains its indexed meter lookup."
+      "current_source_review": "Retained printed cadence capacity and boundary timing use the same fields and limits. Standalone retains its indexed meter lookup.",
+      "adjacent_pair_join_app_commit": "1e981518a3ccd10abd3d098dc3f4ca6f80baa641",
+      "adjacent_pair_join_review_note": "Identical adjacent rejoin method in both builds. Standalone-specific harmonic tail placement is unchanged."
     },
     "MergedPartialBeamMaskTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/MergedPartialBeamMaskTest.java",

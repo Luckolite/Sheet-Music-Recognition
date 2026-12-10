@@ -17,23 +17,8 @@ final class BeamedFlatBarline {
                 || height < 1
                 || gray.length != (long) width * height
                 || labels.length != gray.length) return measures;
-        List<MeasureRegion> result = null;
-        for (int i = 0; i < measures.size(); i++) {
-            var left = measures.get(i);
-            if (i + 1 < measures.size()
-                    && joined(labels, gray, width, height, left, measures.get(i + 1))) {
-                var right = measures.get(i + 1);
-                if (result == null) result = new ArrayList<>(measures.subList(0, i));
-                result.add(
-                        new MeasureRegion(
-                                left.left(),
-                                right.right(),
-                                Math.min(left.top(), right.top()),
-                                Math.max(left.bottom(), right.bottom())));
-                i++;
-            } else if (result != null) result.add(left);
-        }
-        return result == null ? measures : List.copyOf(result);
+        return MeasureRegion.joinAdjacentPairs(measures,
+                (left, right) -> joined(labels, gray, width, height, left, right));
     }
 
     /**

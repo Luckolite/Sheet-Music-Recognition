@@ -25,27 +25,9 @@ final class HarmonicBeamBarline {
                 || gray.length != (long) width * height
                 || labels.length != gray.length
                 || raw.length != gray.length) return measures;
-        List<MeasureRegion> joined = null;
-        for (int i = 0; i < measures.size(); i++) {
-            var first = measures.get(i);
-            if (i + 1 < measures.size()) {
-                var next = measures.get(i + 1);
-                if (ownedShaft(labels, gray, width, height, first, next)
-                        && (gray == raw || ownedShaft(labels, raw, width, height, first, next))) {
-                    if (joined == null) joined = new ArrayList<>(measures.subList(0, i));
-                    joined.add(
-                            new MeasureRegion(
-                                    first.left(),
-                                    next.right(),
-                                    Math.min(first.top(), next.top()),
-                                    Math.max(first.bottom(), next.bottom())));
-                    i++;
-                    continue;
-                }
-            }
-            if (joined != null) joined.add(first);
-        }
-        return joined == null ? measures : List.copyOf(joined);
+        return MeasureRegion.joinAdjacentPairs(measures,
+                (left, right) -> ownedShaft(labels, gray, width, height, left, right)
+                        && (gray == raw || ownedShaft(labels, raw, width, height, left, right)));
     }
 
     private static boolean ownedShaft(
