@@ -782,7 +782,7 @@ final class EighthTripletsBeforeSixteenths {
                 if (note.staffStep() <= 8) return false;
                 if (note.augmentationDots() == 1) {
                     if (i == owners.size() - 1) return false;
-                    stable = WrappedEighthTriplets.withoutDots(note);
+                    stable = note.withoutAugmentationDots();
                 }
             }
             if (!ordinary(stable, !sixteenths && i % 7 == 0 ? 1 : 2, clef)) return false;

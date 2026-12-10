@@ -57,7 +57,7 @@ final class PrintedStaccatoSlurs {
                     score, notes, bar, row, region, gray, original, width, height, estimate)) {
                 if (edited == null) edited = new ArrayList<>(notes);
                 int alias = row.get(1).owner(), owner = row.get(2).owner();
-                edited.set(alias, WrappedEighthTriplets.withoutDots(notes.get(alias)));
+                edited.set(alias, notes.get(alias).withoutAugmentationDots());
                 var following = notes.get(owner);
                 edited.set(owner, following.withArticulations(
                         following.articulations() | NoteArticulation.STACCATO));
@@ -69,7 +69,7 @@ final class PrintedStaccatoSlurs {
                 var last = notes.get(b.owner());
                 if (first.augmentationDots() != 1 || last.augmentationDots() != 0
                         || (last.articulations() & NoteArticulation.STACCATO) == 0
-                        || !plainSixteenth(WrappedEighthTriplets.withoutDots(first))
+                        || !plainSixteenth(first.withoutAugmentationDots())
                         || !plainSixteenth(last)
                         || first.visualSize() != ScoreNoteEvent.VisualSize.FULL
                         || last.visualSize() != ScoreNoteEvent.VisualSize.FULL
@@ -94,7 +94,7 @@ final class PrintedStaccatoSlurs {
                 }
                 if (start == null || end == null) continue;
                 if (edited == null) edited = new ArrayList<>(notes);
-                edited.set(a.owner(), WrappedEighthTriplets.withoutDots(first)
+                edited.set(a.owner(), first.withoutAugmentationDots()
                         .withArticulations(first.articulations() | NoteArticulation.STACCATO));
                 origins.set(a.owner(), Optional.of(start));
                 origins.set(b.owner(), Optional.of(end));
@@ -137,8 +137,8 @@ final class PrintedStaccatoSlurs {
                 }
                 if (start != null && stop != null) {
                     if (edited == null) edited = new ArrayList<>(notes);
-                    edited.set(low, WrappedEighthTriplets.withoutDots(notes.get(low)));
-                    edited.set(high, WrappedEighthTriplets.withoutDots(notes.get(high)));
+                    edited.set(low, notes.get(low).withoutAugmentationDots());
+                    edited.set(high, notes.get(high).withoutAugmentationDots());
                     origins.set(low, Optional.of(start));
                     origins.set(end, Optional.of(stop));
                     var bow = below.bow();

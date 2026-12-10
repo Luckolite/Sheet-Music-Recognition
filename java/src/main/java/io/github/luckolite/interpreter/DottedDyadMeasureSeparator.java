@@ -278,7 +278,7 @@ final class DottedDyadMeasureSeparator {
         var origins = new ArrayList<Integer>(notes.size());
         for (int i = 0; i < notes.size(); i++) {
             var n = notes.get(i);
-            revised.add(corrections.contains(n) ? withThirdBeam(n) : n);
+            revised.add(corrections.contains(n) ? n.withBeamCount(3) : n);
             origins.add(i);
         }
         return sourced.withNotes(revised, origins);
@@ -290,36 +290,6 @@ final class DottedDyadMeasureSeparator {
                 .filter(DottedDyadMeasureSeparator::rhythmicHead)
                 .sorted(Comparator.comparingDouble(ScoreNoteEvent::positionInMeasure))
                 .toList();
-    }
-
-    private static ScoreNoteEvent withThirdBeam(ScoreNoteEvent n) {
-        return new ScoreNoteEvent(
-                n.measureIndex(),
-                n.positionInMeasure(),
-                n.staffStep(),
-                n.staffIndex(),
-                n.staffCount(),
-                n.pageY(),
-                n.tiedFromPrevious(),
-                n.augmentationDots(),
-                3,
-                n.writtenAccidental(),
-                n.unbeamedDurationBeats(),
-                n.tupletDivisor(),
-                n.followingRestBeats(),
-                n.articulations(),
-                n.clefBottomDiatonic(),
-                n.crossStaffBeam(),
-                n.leadingRestBeats(),
-                n.compactOpening(),
-                n.octaveShift(),
-                n.boundaryTies(),
-                n.tupletNormalNotes(),
-                n.stemDirection(),
-                n.kind(),
-                n.visualSize(),
-                n.harmonicSemitones(),
-                n.openStringTouch());
     }
 
     private record PrintedHead(ScoreNoteEvent note, float x, float y) {}

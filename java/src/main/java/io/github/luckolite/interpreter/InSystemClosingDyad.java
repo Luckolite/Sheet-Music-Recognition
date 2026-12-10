@@ -124,8 +124,8 @@ final class InSystemClosingDyad {
         for (int i = 1; i < 8; i += 2) {
             var pair = pairs.get(i);
             if (pair.first.note.beamCount() == 3) continue;
-            edits.put(pair.first.index, tertiary(pair.first.note));
-            edits.put(pair.second.index, tertiary(pair.second.note));
+            edits.put(pair.first.index, pair.first.note.withBeamCount(3));
+            edits.put(pair.second.index, pair.second.note.withBeamCount(3));
         }
     }
 
@@ -252,15 +252,6 @@ final class InSystemClosingDyad {
                     && OwnedTertiaryBeamlets.doubleRails(gray, w, h, a, b, slope, gap, false)) return true;
         }
         return false;
-    }
-
-    private static ScoreNoteEvent tertiary(ScoreNoteEvent n) {
-        return new ScoreNoteEvent(n.measureIndex(), n.positionInMeasure(), n.staffStep(), n.staffIndex(),
-                n.staffCount(), n.pageY(), n.tiedFromPrevious(), n.augmentationDots(), 3, n.writtenAccidental(),
-                n.unbeamedDurationBeats(), n.tupletDivisor(), n.followingRestBeats(), n.articulations(),
-                n.clefBottomDiatonic(), n.crossStaffBeam(), n.leadingRestBeats(), n.compactOpening(),
-                n.octaveShift(), n.boundaryTies(), n.tupletNormalNotes(), n.stemDirection(), n.kind(),
-                n.visualSize(), n.harmonicSemitones(), n.openStringTouch());
     }
     private static List<Axis> axes(
             byte[] gray, int w, int h, Column c, float gap, PrintedBeamShafts.Budget budget) {

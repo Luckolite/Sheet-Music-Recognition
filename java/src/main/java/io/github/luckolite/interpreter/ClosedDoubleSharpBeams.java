@@ -58,7 +58,7 @@ final class ClosedDoubleSharpBeams {
                     }
                     if (cross.borrowedDot()) {
                         var prior = row.get(cross.slot() - 1);
-                        edited.set(prior.owner(), ClosedMonophonicSixteenths.withoutAugmentationDot(prior.note()));
+                        edited.set(prior.owner(), prior.note().withoutAugmentationDots());
                     }
                     if (cross.borrowedTriplet()) for (int j = cross.slot(); j < cross.slot() + 3; j++) {
                         var member = row.get(j);
@@ -70,7 +70,7 @@ final class ClosedDoubleSharpBeams {
 
                 var prior=row.get(10);
                 var last=row.get(11);
-                edited.set(prior.owner(),ClosedMonophonicSixteenths.withoutAugmentationDot(prior.note()));
+                edited.set(prior.owner(),prior.note().withoutAugmentationDots());
                 var corrected=withExplicitCross(last.note());
                 edited.set(last.owner(),corrected);
                 proved.add(corrected);

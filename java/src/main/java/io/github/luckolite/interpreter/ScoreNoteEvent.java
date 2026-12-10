@@ -391,6 +391,14 @@ public record ScoreNoteEvent(
                 0);
     }
 
+    ScoreNoteEvent withBeamCount(int beams) {
+        return withBeamAndStem(beams, stemDirection);
+    }
+
+    ScoreNoteEvent withoutAugmentationDots() {
+        return withBeamDotsAndStem(beamCount, 0, stemDirection);
+    }
+
     ScoreNoteEvent withBeamAndStem(int beams, int direction) {
         return withBeamAndStem(beams, direction, unbeamedDurationBeats);
     }

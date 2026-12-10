@@ -161,6 +161,8 @@ public class ScoreNoteEventKindTest {
         assertCopy(source, source.withStaffStep(source.staffStep() + 1), Map.of("staffStep", source.staffStep() + 1));
         assertCopy(source, source.withBeamAndStem(3, -1), Map.of("beamCount", 3, "stemDirection", -1));
         assertCrossedBassCopy(source);
+        assertCopy(source, source.withBeamCount(3), Map.of("beamCount", 3));
+        assertCopy(source, source.withoutAugmentationDots(), Map.of("augmentationDots", 0));
         assertCrossedUpperCopy(source.withCrossStaffBeam());
         assertRhythmCopies(source);
         var touch = new ScoreNoteEvent.OpenStringTouch(4, .5f, 0);
@@ -182,6 +184,8 @@ public class ScoreNoteEventKindTest {
                         "withPositionInMeasure",
                         "withStaffStep",
                         "withBeamAndStem",
+                        "withBeamCount",
+                        "withoutAugmentationDots",
                         "withBeamDotsAndStem",
                         "withCrossedBassDyad",
                         "withCrossedBassQuarter",

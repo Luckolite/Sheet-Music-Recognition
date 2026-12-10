@@ -109,7 +109,7 @@ final class ClosedSixteenthDyads {
                     for (var owner : owners) {
                         var note = result.get(owner.owner());
                         if (note.beamCount() != 2) note = asSharedBeam(note, 2);
-                        if (note.augmentationDots() != 0) note = withoutDot(note);
+                        if (note.augmentationDots() != 0) note = note.withoutAugmentationDots();
                         if (note.tupletDivisor() != 1) note = note.withTupletRatio(1, 1);
                         result.set(owner.owner(), note);
                     }
@@ -318,7 +318,7 @@ final class ClosedSixteenthDyads {
             if (compact || wide) {
                 for (var head:bars.get(m)) {
                     var note=head.note.withTupletRatio(1,1);
-                    result.set(head.owner,note.augmentationDots()==0 ? note : withoutDot(note));
+                    result.set(head.owner,note.augmentationDots()==0 ? note : note.withoutAugmentationDots());
                 }
                 if (!closes(bars.get(m),result)) {
                     for (var head:bars.get(m)) result.set(head.owner,head.note);
@@ -331,8 +331,8 @@ final class ClosedSixteenthDyads {
             var pair=prove(ink,regions.get(m),bars.get(m));
             if (pair == null) pair = terminalOctaveHookDot(ink, regions.get(m), bars.get(m));
             if (pair==null) continue;
-            result.set(pair.top.owner,withoutDot(pair.top.note));
-            result.set(pair.bottom.owner,withoutDot(pair.bottom.note));
+            result.set(pair.top.owner,pair.top.note.withoutAugmentationDots());
+            result.set(pair.bottom.owner,pair.bottom.note.withoutAugmentationDots());
             if (!closes(bars.get(m),result)) {
                 result.set(pair.top.owner,pair.top.note);
                 result.set(pair.bottom.owner,pair.bottom.note);
@@ -359,8 +359,8 @@ final class ClosedSixteenthDyads {
             var pair = a.y < b.y ? new Dyad(a, b) : new Dyad(b, a);
             int dots = i == 20 ? 1 : 0;
             if (a.note.augmentationDots() != dots || b.note.augmentationDots() != dots
-                    || (i >= 16 && (!ordinaryDoubleRail(dots == 0 ? a.note : withoutDot(a.note), clef, -1, false)
-                            || !ordinaryDoubleRail(dots == 0 ? b.note : withoutDot(b.note), clef, -1, false)))
+                    || (i >= 16 && (!ordinaryDoubleRail(dots == 0 ? a.note : a.note.withoutAugmentationDots(), clef, -1, false)
+                            || !ordinaryDoubleRail(dots == 0 ? b.note : b.note.withoutAugmentationDots(), clef, -1, false)))
                     || b.x - a.x > .22f * gap || pair.top.note.staffStep() - pair.bottom.note.staffStep() != 2
                     || Math.abs(pair.bottom.y - pair.top.y - gap) > .28f * gap) return false;
             pairs.add(pair);
@@ -379,8 +379,8 @@ final class ClosedSixteenthDyads {
                     || !closingFlatRails(plane, pairs.subList(8, 12), gap)
                     || !staggeredClosingFlats(plane, ending, gap)) return false;
         }
-        result.set(before.top.owner, withoutDot(before.top.note));
-        result.set(before.bottom.owner, withoutDot(before.bottom.note));
+        result.set(before.top.owner, before.top.note.withoutAugmentationDots());
+        result.set(before.bottom.owner, before.bottom.note.withoutAugmentationDots());
         if (closes(heads, result, 3f)) return true;
         result.set(before.top.owner, before.top.note);
         result.set(before.bottom.owner, before.bottom.note);
@@ -440,8 +440,8 @@ final class ClosedSixteenthDyads {
                     || dots == 1 && (opening ? column != 0 : column % 4 != 3 || column == 15)
                     || b.x - a.x > (opening ? .20f : .18f) * gap
                     || Math.abs(pair.bottom.y - pair.top.y - 3.5f * gap) > .35f * gap
-                    || !ordinaryDoubleRail(dots == 0 ? a.note : withoutDot(a.note), clef, -1, false)
-                    || !ordinaryDoubleRail(dots == 0 ? b.note : withoutDot(b.note), clef, -1, false))
+                    || !ordinaryDoubleRail(dots == 0 ? a.note : a.note.withoutAugmentationDots(), clef, -1, false)
+                    || !ordinaryDoubleRail(dots == 0 ? b.note : b.note.withoutAugmentationDots(), clef, -1, false))
                 return false;
             if (column > 0) {
                 float advance = pair.bottom.x - pairs.get(column - 1).bottom.x;
@@ -459,8 +459,8 @@ final class ClosedSixteenthDyads {
             if (hasSeparateAugmentation(plane, dotted, next, gap, false)
                     || !closedOctaveQuartetRails(plane, pairs, gap)) return false;
         }
-        result.set(dotted.top.owner, withoutDot(dotted.top.note));
-        result.set(dotted.bottom.owner, withoutDot(dotted.bottom.note));
+        result.set(dotted.top.owner, dotted.top.note.withoutAugmentationDots());
+        result.set(dotted.bottom.owner, dotted.bottom.note.withoutAugmentationDots());
         if (closes(heads, result)) return true;
         result.set(dotted.top.owner, dotted.top.note);
         result.set(dotted.bottom.owner, dotted.bottom.note);
@@ -527,8 +527,8 @@ final class ClosedSixteenthDyads {
                     || !printedFourRailGroups(plane, regions, measure, chords, columns, List.of(),
                             gap, rows, -1, false, true)) return false;
         }
-        result.set(before.top.owner, withoutDot(before.top.note));
-        result.set(before.bottom.owner, withoutDot(before.bottom.note));
+        result.set(before.top.owner, before.top.note.withoutAugmentationDots());
+        result.set(before.bottom.owner, before.bottom.note.withoutAugmentationDots());
         if (!closes(heads, result, 3)) {
             result.set(before.top.owner, before.top.note);
             result.set(before.bottom.owner, before.bottom.note);
@@ -672,8 +672,8 @@ final class ClosedSixteenthDyads {
                 || !doubleSharpOwnsOctaveDot(ink, before.bottom, next.bottom, gap)
                 || !doubleSharpOwnsOctaveDot(original, before.top, next.top, gap)
                 || !doubleSharpOwnsOctaveDot(original, before.bottom, next.bottom, gap)) return false;
-        result.set(before.top.owner, withoutDot(before.top.note));
-        result.set(before.bottom.owner, withoutDot(before.bottom.note));
+        result.set(before.top.owner, before.top.note.withoutAugmentationDots());
+        result.set(before.bottom.owner, before.bottom.note.withoutAugmentationDots());
         if (closes(heads, result, beats)) return true;
         result.set(before.top.owner, before.top.note);
         result.set(before.bottom.owner, before.bottom.note);
@@ -1538,8 +1538,8 @@ final class ClosedSixteenthDyads {
             int dots = up.augmentationDots();
             if (interval != 5 || dyad.bottom().y() - dyad.top().y() < gap * 2.20f
                     || !sameShaftDyadGeometry(a, b, gap) || dots != down.augmentationDots()
-                    || dots > 1 || !ordinaryDoubleRail(dots == 0 ? up : withoutDot(up), ScoreNoteEvent.CLEF_TREBLE, -1, false)
-                    || !ordinaryDoubleRail(dots == 0 ? down : withoutDot(down), ScoreNoteEvent.CLEF_TREBLE, -1, false))
+                    || dots > 1 || !ordinaryDoubleRail(dots == 0 ? up : up.withoutAugmentationDots(), ScoreNoteEvent.CLEF_TREBLE, -1, false)
+                    || !ordinaryDoubleRail(dots == 0 ? down : down.withoutAugmentationDots(), ScoreNoteEvent.CLEF_TREBLE, -1, false))
                 return false;
             if (dots == 1) dotted = i / 2;
             row.add(dyad);
@@ -1551,8 +1551,8 @@ final class ClosedSixteenthDyads {
             if (!ownsLedgerTail(plane, alias, next, gap) || !closedLedgerQuartets(plane, bar, row, dotted, gap))
                 return false;
         }
-        result.set(alias.top().owner(), withoutDot(alias.top().note()));
-        result.set(alias.bottom().owner(), withoutDot(alias.bottom().note()));
+        result.set(alias.top().owner(), alias.top().note().withoutAugmentationDots());
+        result.set(alias.bottom().owner(), alias.bottom().note().withoutAugmentationDots());
         if (closes(heads, result, 3f)) return true;
         result.set(alias.top().owner(), alias.top().note());
         result.set(alias.bottom().owner(), alias.bottom().note());
@@ -5063,7 +5063,7 @@ final class ClosedSixteenthDyads {
         var corrected = new ArrayList<ScoreNoteEvent>();
         for (var column : columns)
             for (var head : column)
-                corrected.add(head.note.augmentationDots() == 0 ? head.note : withoutDot(head.note));
+                corrected.add(head.note.augmentationDots() == 0 ? head.note : head.note.withoutAugmentationDots());
         int owner = 0;
         for (int i = 0; i < columns.size(); i++) {
             for (var ignored : columns.get(i)) {
@@ -5072,7 +5072,7 @@ final class ClosedSixteenthDyads {
                     return;
             }
         }
-        for (var note : List.of(axes.get(6), axes.get(10))) result.set(note.owner, withoutDot(note.note));
+        for (var note : List.of(axes.get(6), axes.get(10))) result.set(note.owner, note.note.withoutAugmentationDots());
     }
 
     private static boolean harmonicRailsAndStaccatos(
@@ -5173,8 +5173,8 @@ final class ClosedSixteenthDyads {
         }
         for (int i : dotted) {
             var before = pairs.get(i);
-            result.set(before.top.owner, withoutDot(before.top.note));
-            result.set(before.bottom.owner, withoutDot(before.bottom.note));
+            result.set(before.top.owner, before.top.note.withoutAugmentationDots());
+            result.set(before.bottom.owner, before.bottom.note.withoutAugmentationDots());
         }
         for (var head : staccatos) {
             var note = result.get(head.owner);
@@ -5355,7 +5355,7 @@ final class ClosedSixteenthDyads {
         }
         for (var h : heads) {
             var note = h.note;
-            if (note.augmentationDots() != 0) note = withoutDot(note);
+            if (note.augmentationDots() != 0) note = note.withoutAugmentationDots();
             if (note.beamCount() == 1) note = asSharedBeam(note, 2).withStemDirection(note.stemDirection());
             result.set(h.owner, note);
         }
@@ -5541,8 +5541,8 @@ final class ClosedSixteenthDyads {
         if (!printedOpeningOctaveQuartet(ink, bar, bars.get(index - 1), pairs, gap)
                 || !printedOpeningOctaveQuartet(original, bar, bars.get(index - 1), pairs, gap))
             return false;
-        result.set(first.top.owner, withoutDot(first.top.note));
-        result.set(first.bottom.owner, withoutDot(first.bottom.note));
+        result.set(first.top.owner, first.top.note.withoutAugmentationDots());
+        result.set(first.bottom.owner, first.bottom.note.withoutAugmentationDots());
         if (closes(heads, result)) return true;
         result.set(first.top.owner, first.top.note);
         result.set(first.bottom.owner, first.bottom.note);
@@ -5967,7 +5967,7 @@ final class ClosedSixteenthDyads {
         var revised = new ArrayList<ScoreNoteEvent>(26);
         for (int i = 0; i < heads.size(); i++) {
             var note = heads.get(i).note;
-            revised.add(i / 2 == 11 ? withoutDot(note) : note);
+            revised.add(i / 2 == 11 ? note.withoutAugmentationDots() : note);
         }
         for (int i = 0; i < revised.size(); i++) {
             var placement = ScoreNoteTiming.writtenPlacement(revised.get(i), revised, 4f).orElse(null);
@@ -6183,7 +6183,7 @@ final class ClosedSixteenthDyads {
             if(edits==null) edits=new ArrayList<>(notes);
             for(var pair:pairs) for(var owner:List.of(pair.top,pair.bottom)) {
                 var note=owner.note;
-                edits.set(owner.owner,note.augmentationDots()==0?note.withTupletRatio(1,1):withoutDot(note));
+                edits.set(owner.owner,note.augmentationDots()==0?note.withTupletRatio(1,1):note.withoutAugmentationDots());
             }
             var marked=lower.note.withWrittenAccidental(ScoreNoteEvent.ACCIDENTAL_DOUBLE_SHARP);
             edits.set(lower.owner,marked);
@@ -6200,7 +6200,7 @@ final class ClosedSixteenthDyads {
 
     private static boolean dottedQuartetNote(ScoreNoteEvent n,int clef,int direction,int slot) {
         if(slot<3) return ordinaryDoubleRail(n,clef,direction,true);
-        return n.augmentationDots()==1 && ordinaryDoubleRail(withoutDot(n),clef,direction,false);
+        return n.augmentationDots()==1 && ordinaryDoubleRail(n.withoutAugmentationDots(),clef,direction,false);
     }
 
     private static boolean borrowedQuartetDot(Ink ink,Dyad dotted,Dyad next,
@@ -6767,14 +6767,5 @@ final class ClosedSixteenthDyads {
             result=c;
         }
         return result;
-    }
-
-    private static ScoreNoteEvent withoutDot(ScoreNoteEvent n) {
-        return new ScoreNoteEvent(n.measureIndex(),n.positionInMeasure(),n.staffStep(),n.staffIndex(),
-                n.staffCount(),n.pageY(),n.tiedFromPrevious(),0,n.beamCount(),n.writtenAccidental(),
-                n.unbeamedDurationBeats(),n.tupletDivisor(),n.followingRestBeats(),n.articulations(),
-                n.clefBottomDiatonic(),n.crossStaffBeam(),n.leadingRestBeats(),n.compactOpening(),
-                n.octaveShift(),n.boundaryTies(),n.tupletNormalNotes(),n.stemDirection(),n.kind(),
-                n.visualSize(),n.harmonicSemitones(),n.openStringTouch());
     }
 }

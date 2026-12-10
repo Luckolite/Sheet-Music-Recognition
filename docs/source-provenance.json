@@ -1960,8 +1960,8 @@
     "ClosedMonophonicSixteenths.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedMonophonicSixteenths.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClosedMonophonicSixteenths.java",
-      "source_sha256": "cf67dafc31367e10ba6fb22c3196546e14ead3bfc6d28b2808d55a01c2ed7ced",
-      "source_normalized_sha256": "cf67dafc31367e10ba6fb22c3196546e14ead3bfc6d28b2808d55a01c2ed7ced",
+      "source_sha256": "368c66a83cce030d7d6c84002f93c108f8e3f7f4021029a93b9baaf4c9cba618",
+      "source_normalized_sha256": "368c66a83cce030d7d6c84002f93c108f8e3f7f4021029a93b9baaf4c9cba618",
       "standalone_normalized_sha256": "9c9bde5fac84dc83b36fa5ffd22f56f158bd98867809b6f055c0cb815fb3de17",
       "license": "Apache-2.0",
       "reviewed_app_commit": "acff70a2040e1cf9fc62027a417b176ea2b2af27",
@@ -2000,7 +2000,11 @@
         "standalone_sha256": "3ad59e7337bd968c2d82e04792d9c3c4f94b4846bae1e4fc9a90ea83bc92aa85"
       },
       "reviewed_source_state": "committed-app-source",
-      "parallel_interpreter_review": "Package visibility for the existing Android beam-head predicate used by the shared owner."
+      "parallel_interpreter_review": "Package visibility for the existing Android beam-head predicate used by the shared owner.",
+      "note_copy_standalone_base_sha256": "d232f97d8abe8f73d7cce7a5f5748dd25e674f33c11b4956e11f6682ec43b3d8",
+      "note_copy_standalone_source_sha256": "8447951ccf108cc5cbf322189bca104bb60046d184372802a6288ebb5c12515f",
+      "note_copy_app_commit": "3bd00ccae3a45f5fb003531c8ef1f9f984017cf7",
+      "note_copy_review_note": "Both callers now use the same single-field augmentation-dot copy on ScoreNoteEvent. Their existing recognition gates are unchanged."
     },
     "ClosedOctaveRailRun.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedOctaveRailRun.java",

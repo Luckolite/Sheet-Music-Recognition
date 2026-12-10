@@ -42,7 +42,7 @@ final class OpeningPortatoSixteenths {
             beams = repaired;
             if (edited == null) edited = new ArrayList<>(original);
             int borrowed = owners.get(0);
-            edited.set(borrowed, ClosedMonophonicSixteenths.withoutAugmentationDot(original.get(borrowed)));
+            edited.set(borrowed, original.get(borrowed).withoutAugmentationDots());
             changed.add(borrowed);
             for (int owner : owners) {
                 if (original.get(owner).stemDirection() == 0) {

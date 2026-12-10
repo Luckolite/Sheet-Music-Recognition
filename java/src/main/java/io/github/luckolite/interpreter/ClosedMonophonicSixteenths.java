@@ -454,12 +454,12 @@ final class ClosedMonophonicSixteenths {
                         && provesOpeningStaccatoQuartets(raw, width, height, bars.get(i),
                                 bars.get(i+1), music)) {
                     if (repaired == null) repaired = new ArrayList<>(notes);
-                    repaired.set(row.get(0), withoutAugmentationDot(music.get(0)));
+                    repaired.set(row.get(0), music.get(0).withoutAugmentationDots());
                 } else if (openingPairedStaccatos(music)
                         && provesOpeningStaccatoQuartets(gray, width, height, bars.get(i), bars.get(i+1), music, true)
                         && provesOpeningStaccatoQuartets(raw, width, height, bars.get(i), bars.get(i+1), music, true)) {
                     if (repaired == null) repaired = new ArrayList<>(notes);
-                    repaired.set(row.get(2), withoutAugmentationDot(music.get(2)));
+                    repaired.set(row.get(2), music.get(2).withoutAugmentationDots());
                     repaired.set(row.get(4), withSecondaryRail(music.get(4)));
                 }
                 continue;
@@ -486,7 +486,7 @@ final class ClosedMonophonicSixteenths {
                 int borrowed = FingeringOneAugmentation.borrowedDot(gray, raw, width, height, bars.get(i), music);
                 if (borrowed >= 0) {
                     if (repaired == null) repaired = new ArrayList<>(notes);
-                    repaired.set(row.get(borrowed), withoutAugmentationDot(music.get(borrowed)));
+                    repaired.set(row.get(borrowed), music.get(borrowed).withoutAugmentationDots());
                 }
                 continue;
             }
@@ -522,7 +522,7 @@ final class ClosedMonophonicSixteenths {
             if (fingers) {
                 for (int k : ratios) repaired.set(row.get(k), music.get(k).withTupletRatio(1,1));
             } else {
-                repaired.set(row.get(slot), withoutAugmentationDot(music.get(slot)));
+                repaired.set(row.get(slot), music.get(slot).withoutAugmentationDots());
             }
         }
         if (repaired == null) return score;
@@ -1107,15 +1107,6 @@ final class ClosedMonophonicSixteenths {
             if (column<0 || Math.abs(column-edge)>.27f*gap) return null;
         }
         return staff;
-    }
-
-    static ScoreNoteEvent withoutAugmentationDot(ScoreNoteEvent n) {
-        return new ScoreNoteEvent(n.measureIndex(),n.positionInMeasure(),n.staffStep(),n.staffIndex(),
-                n.staffCount(),n.pageY(),n.tiedFromPrevious(),0,n.beamCount(),n.writtenAccidental(),
-                n.unbeamedDurationBeats(),n.tupletDivisor(),n.followingRestBeats(),n.articulations(),
-                n.clefBottomDiatonic(),n.crossStaffBeam(),n.leadingRestBeats(),n.compactOpening(),
-                n.octaveShift(),n.boundaryTies(),n.tupletNormalNotes(),n.stemDirection(),n.kind(),
-                n.visualSize(),n.harmonicSemitones(),n.openStringTouch());
     }
 
     private static boolean closedThreeGroups(

@@ -57,7 +57,7 @@ final class ClosedMixedBeamClock {
                 beams = changed;
                 if (repaired == null) repaired = new ArrayList<>(notes);
                 if (closingDot) {
-                    repaired.set(owners.get(15), ClosedMonophonicSixteenths.withoutAugmentationDot(row.get(15)));
+                    repaired.set(owners.get(15), row.get(15).withoutAugmentationDots());
                 } else {
                     for (int j = 9; j <= 11; j++)
                         repaired.set(owners.get(j), row.get(j).withTupletRatio(1, 1));
@@ -77,7 +77,7 @@ final class ClosedMixedBeamClock {
             if (scalar) {
                 for (int j = 9; j <= 10; j++) {
                     var n = row.get(j);
-                    repaired.set(owners.get(j), ClosedMonophonicSixteenths.withoutAugmentationDot(n)
+                    repaired.set(owners.get(j), n.withoutAugmentationDots()
                             .withArticulations(n.articulations() | NoteArticulation.STACCATO));
                 }
                 for (int j = 11; j < 14; j++)

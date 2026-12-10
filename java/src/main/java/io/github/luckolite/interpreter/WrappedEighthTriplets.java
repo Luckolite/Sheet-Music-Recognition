@@ -600,7 +600,7 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
             if (slot < 3) {
                 if (note.stemDirection() != 0 || note.beamCount() != 2 || note.augmentationDots() > 1)
                     return null;
-                repaired.set(owner, withoutDots(ClosingTripletRhythm.singleBeam(note).withStemDirection(1)));
+                repaired.set(owner, ClosingTripletRhythm.singleBeam(note).withStemDirection(1).withoutAugmentationDots());
             } else if (note.beamCount() != 1 || note.augmentationDots() != 0) return null;
         }
         return tracedOpeningProof(gray, raw, labels, width, height, bars, meter, repaired, ordered,
@@ -880,7 +880,7 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
             int dotOwner=dotted.get(0), dotSlot=owners.indexOf(dotOwner);
             if (dotSlot+1==owners.size()) continue;
             var restated = new ArrayList<>(notes);
-            restated.set(dotOwner, ClosedMonophonicSixteenths.withoutAugmentationDot(notes.get(dotOwner)));
+            restated.set(dotOwner, notes.get(dotOwner).withoutAugmentationDots());
             var numbered = dotSlot == 1 && active.measureIndex() == bar
                     ? numberedStaccatoOpening(score, gray, raw, labels, width, height, words,
                             bar, active, restated, owners)
@@ -927,7 +927,7 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
         if (notes.get(owners.get(0)).stemDirection() != 1 || mid.stemDirection() != 1
                 || notes.get(owners.get(2)).stemDirection() != 1) return null;
         var restored = new ArrayList<>(notes);
-        var corrected = numbered ? withoutDots(mid).withArticulations(mid.articulations() | NoteArticulation.STACCATO)
+        var corrected = numbered ? mid.withoutAugmentationDots().withArticulations(mid.articulations() | NoteArticulation.STACCATO)
                 : ClosingTripletRhythm.singleBeam(mid);
         restored.set(owners.get(1), corrected);
         var editedScore = score.withNotes(restored,
@@ -1557,7 +1557,7 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
                             || !headConnectedLedger(original, width, height, x, y, originalDot, gap))
                         return null;
                 }
-                note = withoutDots(note);
+                note = note.withoutAugmentationDots();
             }
             normalized.set(owner, note);
         }
@@ -2402,7 +2402,7 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
                     || !ownsFlatWithoutDot(raw, labels, width, height, x, y, before,
                             original.get(order.get(ordinal - 1)).pageY() * height, after, gap)) continue;
             var restored = new ArrayList<>(edited);
-            restored.set(marked, withoutDots(note));
+            restored.set(marked, note.withoutAugmentationDots());
             var normal = singleRailGroups(gray, width, height, bar, restored, order, true, true, labels);
             var source = singleRailGroups(raw, width, height, bar, restored, order, true, true, labels);
             if (normal == null || source == null
@@ -2538,7 +2538,7 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
                     || WrappedTripletDotInk.uniqueCore(original, width, height, x, y, nextX, gap) != null)
                 return null;
             if (cleaned == notes) cleaned = new ArrayList<>(notes);
-            cleaned.set(owner, withoutDots(note));
+            cleaned.set(owner, note.withoutAugmentationDots());
         }
         var normalized = singleRailGroups(
                 gray, width, height, bar, cleaned, owners, true, false, null, true, labels);
@@ -2609,8 +2609,8 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
             return notes;
         if (!ownedOpeningNumeral(original, labels, width, height, b, by, gap)) return notes;
         var edited = new ArrayList<>(notes);
-        edited.set(order.get(0), withoutDots(first));
-        edited.set(order.get(1), withoutDots(middle));
+        edited.set(order.get(0), first.withoutAugmentationDots());
+        edited.set(order.get(1), middle.withoutAugmentationDots());
         return edited;
     }
 
@@ -2639,15 +2639,6 @@ final class WrappedEighthTriplets extends WrappedTripletRailInk {
                     pixels, width, glyph.left, glyph.top, glyph.right, glyph.bottom, gap)) numberCount++;
         }
         return numberCount == 1;
-    }
-
-    static ScoreNoteEvent withoutDots(ScoreNoteEvent n) {
-        return new ScoreNoteEvent(n.measureIndex(), n.positionInMeasure(), n.staffStep(),
-                n.staffIndex(), n.staffCount(), n.pageY(), n.tiedFromPrevious(), 0, n.beamCount(),
-                n.writtenAccidental(), n.unbeamedDurationBeats(), n.tupletDivisor(), n.followingRestBeats(),
-                n.articulations(), n.clefBottomDiatonic(), n.crossStaffBeam(), n.leadingRestBeats(),
-                n.compactOpening(), n.octaveShift(), n.boundaryTies(), n.tupletNormalNotes(),
-                n.stemDirection(), n.kind(), n.visualSize(), n.harmonicSemitones(), n.openStringTouch());
     }
 
     /** Recognize six singly beamed triplets when a staff rule resembles the second rail. */
