@@ -213,4 +213,42 @@ final class StaffEndpointInk {
             if (Math.abs(boundaries.get(i) - edge) <= 2) return true;
         return false;
     }
+
+    static float[] localRules(
+            byte[] gray, int width, int height, float x, float floor, float gap, int threshold) {
+        int center = Math.round(x);
+        int halfWidth = Math.round(gap * 2.7f);
+        int flank = Math.round(gap * .27f);
+        int range = Math.round(gap * .32f);
+        int left = Math.max(0, center - halfWidth);
+        int right = Math.min(width - 1, center + halfWidth);
+        int[] rows = new int[5];
+        for (int level = 0; level < 5; level++) {
+            int expected = Math.round(floor - level * gap);
+            int best = 0;
+            for (int y = Math.max(0, expected - range); y <= Math.min(height - 1, expected + range); y++) {
+                int hits = 0;
+                int row = y * width;
+                int above = y - flank, below = y + flank;
+                boolean hasAbove = above >= 0 && above < height;
+                boolean hasBelow = below >= 0 && below < height;
+                int aboveRow = above * width, belowRow = below * width;
+                for (int column = left; column <= right; column++) {
+                    if ((gray[row + column] & 255) < threshold
+                            && (!hasAbove || (gray[aboveRow + column] & 255) >= threshold)
+                            && (!hasBelow || (gray[belowRow + column] & 255) >= threshold)) hits++;
+                }
+                if (hits > best) {
+                    best = hits;
+                    rows[level] = y;
+                }
+            }
+            if (best < halfWidth * .53f) return null;
+            if (level > 0 && Math.abs(rows[level - 1] - rows[level] - gap) > gap * .3f) return null;
+        }
+        float measuredGap = (rows[0] - rows[4]) / 4f;
+        if (measuredGap < gap * .85f || measuredGap > gap * 1.15f) return null;
+        return new float[]{rows[0], measuredGap};
+    }
+
 }

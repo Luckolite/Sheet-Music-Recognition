@@ -5118,25 +5118,9 @@ final class ClosedDottedSixteenths {
         return localRules(new Ink(ink, width, height), x, floor, gap);
     }
 
-    private static float[] localRules(Ink ink,float x,float floor,float gap) {
-        int center=Math.round(x), measure=Math.round(gap*2.7f);
-        int flank=Math.round(gap*.27f), range=Math.round(gap*.32f);
-        int[] rows=new int[5];
-        for (int level=0;level<5;level++) {
-            int expected=Math.round(floor-level*gap);
-            int best=0;
-            for(int y=expected-range;y<=expected+range;y++) {
-                int hit=0;
-                for (int px=center-measure;px<=center+measure;px++)
-                    if (ink.dark(px,y) && !ink.dark(px,y-flank) && !ink.dark(px,y+flank)) hit++;
-                if (hit>best) {best=hit; rows[level]=y;}
-            }
-            if (best<measure*.53f) return null;
-            if (level>0 && Math.abs(rows[level-1]-rows[level]-gap)>gap*.3f) return null;
-        }
-        float exactGap=(rows[0]-rows[4])/4f;
-        if(exactGap<gap*.85f || exactGap>gap*1.15f) return null;
-        return new float[]{rows[0],exactGap};
+    private static float[] localRules(Ink ink, float x, float floor, float gap) {
+        return StaffEndpointInk.localRules(
+                ink.pixels, ink.w, ink.h, x, floor, gap, 130);
     }
 
     private static boolean barline(Ink p,float x,float[] r) {

@@ -15856,10 +15856,12 @@
       "reviewed_app_commit": "676b79bb44c8520370ae8f55b9d9ceee0d3ecaf8",
       "reviewed_source_state": "committed-app-source",
       "parallel_interpreter_review": "Shared finite distant stem evidence in existing staff endpoint ink.",
-      "source_sha256": "e57704bc12477f83b4875d98ca81c27962eff8500eb15ab2e0f0891645fda2af",
-      "source_normalized_sha256": "e57704bc12477f83b4875d98ca81c27962eff8500eb15ab2e0f0891645fda2af",
-      "standalone_sha256": "fd0605e4e079b5f8fc238c5a9f61de43a14967ca8c3d53cc87f0e95bd609e58c",
-      "standalone_normalized_sha256": "fd0605e4e079b5f8fc238c5a9f61de43a14967ca8c3d53cc87f0e95bd609e58c"
+      "source_sha256": "3e0861bb6bf3e151622b7cb877f3ae5a238042772c3f8635bfe2f61525102c8f",
+      "source_normalized_sha256": "3e0861bb6bf3e151622b7cb877f3ae5a238042772c3f8635bfe2f61525102c8f",
+      "standalone_sha256": "665e479ea3f055dd525b923d61c5c3e68d602f9d9fea92feb63c51d7fc136548",
+      "standalone_normalized_sha256": "fd0605e4e079b5f8fc238c5a9f61de43a14967ca8c3d53cc87f0e95bd609e58c",
+      "shared_local_staff_rules_app_commit": "01439b4edc002973810e6972b1eb4771273de6d5",
+      "shared_local_staff_rules_review_note": "Uses one local rule scan while retaining the original pixel thresholds and first strongest row selection."
     },
     "StaffMeterCounterInk.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/StaffMeterCounterInk.java",
