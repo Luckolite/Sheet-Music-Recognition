@@ -18,8 +18,8 @@ concurrency:
 
 jobs:
   build:
-    # PyPI already reserves the yanked 0.2.0 wheel; publish this release as 0.2.0.1 by dispatch.
-    if: github.ref == 'refs/heads/main' || (github.event_name == 'release' && github.event.release.tag_name != 'v0.2.0')
+    # PyPI reserves the yanked 0.2.0 and 0.2.1 wheels. Publish their .1 builds by dispatch.
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'release' && github.event.release.tag_name != 'v0.2.0' && github.event.release.tag_name != 'v0.2.1')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
