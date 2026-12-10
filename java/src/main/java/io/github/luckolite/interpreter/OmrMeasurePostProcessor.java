@@ -1630,46 +1630,6 @@ final class OmrMeasurePostProcessor {
         return false;
     }
 
-    private static int contrastedClosingExtent(
-            byte[] gray,
-            int width,
-            int height,
-            int right,
-            int[] rows,
-            float gap,
-            float slope,
-            StaffPitchTrack track) {
-        int last = right, missing = 0;
-        int radius = Math.max(2, Math.round(gap * .30f)),
-                flank = Math.max(2, Math.round(gap * .32f));
-        for (int x = right + 1; x < width; x++) {
-            int matched = 0;
-            float[] frame = track == null ? null : track.at(x);
-            for (int line = 0; line < 5; line++) {
-                int row =
-                        frame == null
-                                ? Math.round(rows[line] + slope * (x - width * .5f))
-                                : Math.round(frame[0] - (4 - line) * frame[1]);
-                for (int y = Math.max(flank, row - radius);
-                        y <= Math.min(height - flank - 1, row + radius);
-                        y++) {
-                    int ink = gray[y * width + x] & 255;
-                    if (ink <= 225
-                            && (gray[(y - flank) * width + x] & 255) >= ink + 20
-                            && (gray[(y + flank) * width + x] & 255) >= ink + 20) {
-                        matched++;
-                        break;
-                    }
-                }
-            }
-            if (matched >= 4) {
-                last = x;
-                missing = 0;
-            } else if (++missing > Math.max(2, Math.round(gap))) break;
-        }
-        return last;
-    }
-
     /** Follow at least four printed rules, bridging short ink interruptions. */
     private static int continuousPrintedRight(int[] columns, int right, float gap) {
         int last = right, missing = 0;

@@ -140,7 +140,7 @@ final class TrackedLedgerMarkOwnership {
             for (int d = near; d <= far; d++) {
                 int at = Math.round(x) + side * d;
                 float[] frame = track.at(at);
-                if (Float.isFinite(narrowAt(image, width, height, at,
+                if (Float.isFinite(ShadedLedgerMarkOwnership.narrowMarkCenterAt(image, width, height, at,
                         frame[0] - step * frame[1] * .5f, frame[1]))) hits++;
             }
         }
@@ -173,7 +173,7 @@ final class TrackedLedgerMarkOwnership {
             for (int offset = near; offset <= far; offset++) {
                 int at = Math.round(x) + side * offset;
                 float[] frame = track.at(at);
-                if (Float.isFinite(narrowAt(image, width, height, at,
+                if (Float.isFinite(ShadedLedgerMarkOwnership.narrowMarkCenterAt(image, width, height, at,
                         frame[0] - step * frame[1] * .5f + verticalOffset, frame[1]))) hits++;
             }
             if (hits < minimum) return false;
@@ -192,7 +192,8 @@ final class TrackedLedgerMarkOwnership {
         if (x - span < 1 || x + span >= w - 1) return false;
         for (int xx = x - span; xx <= x + span; xx++) {
             float[] f = track.at(xx);
-            if (Float.isFinite(narrowAt(gray, w, h, xx, f[0] - step * f[1] * .5f + verticalOffset, f[1]))) hits++;
+            float seed = f[0] - step * f[1] * .5f + verticalOffset;
+            if (Float.isFinite(ShadedLedgerMarkOwnership.narrowMarkCenterAt(gray, w, h, xx, seed, f[1]))) hits++;
         }
         return hits >= (span * 2 + 1) * .8f;
     }
@@ -216,7 +217,7 @@ final class TrackedLedgerMarkOwnership {
                 int xx = x + side * d;
                 float[] f = track.at(xx);
                 float seed = f[0] - step * f[1] * .5f;
-                float row = narrowAt(gray, w, h, xx, seed, f[1]);
+                float row = ShadedLedgerMarkOwnership.narrowMarkCenterAt(gray, w, h, xx, seed, f[1]);
                 if (Float.isFinite(row)) {
                     residuals[n++] = (row - seed) / f[1];
                     hits++;
@@ -229,30 +230,5 @@ final class TrackedLedgerMarkOwnership {
         int agreement = 0;
         for (int i = 0; i < n; i++) if (Math.abs(residuals[i] - center) <= .15f) agreement++;
         return agreement >= n * .8f;
-    }
-
-    private static float narrowAt(byte[] gray, int w, int h, int x, float seed, float gap) {
-        int flank = Math.max(3, Math.round(gap * .45f)), reach = Math.max(2, Math.round(gap * .2f));
-        int lo = Math.round(seed) - reach, hi = Math.round(seed) + reach;
-        if (x < 0 || x >= w || lo - flank < 0 || hi + flank >= h) return Float.NaN;
-        float best = Float.NaN, distance = Float.POSITIVE_INFINITY;
-        for (int y = lo; y <= hi; y++) {
-            int paper = Math.max(gray[(y - flank) * w + x] & 255, gray[(y + flank) * w + x] & 255),
-                    limit = paper - 12;
-            if (paper < 60 || (gray[y * w + x] & 255) >= limit) continue;
-            int first = y, last = y;
-            while (first > y - flank && (gray[(first - 1) * w + x] & 255) < limit) first--;
-            while (last < y + flank && (gray[(last + 1) * w + x] & 255) < limit) last++;
-            float center = (first + last) * .5f;
-            if (first <= y - flank
-                    || last >= y + flank
-                    || last - first + 1 > Math.ceil(gap * .4f)
-                    || Math.abs(center - seed) > gap * .2f) continue;
-            if (Math.abs(center - seed) < distance) {
-                best = center;
-                distance = Math.abs(center - seed);
-            }
-        }
-        return best;
     }
 }

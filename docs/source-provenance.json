@@ -10981,13 +10981,16 @@
     },
     "ShadedLedgerMarkOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedLedgerMarkOwnership.java",
-      "source_sha256": "e30c6828a9c89dccdc9ca2d7b83d4bdf658565e6329225474990c4b6af3f3290",
-      "source_normalized_sha256": "b9564495e884d705fe10772e6642fc7b246c3d87d9f890631d9f38e93535ac9b",
+      "source_sha256": "9c90d2c5bc2e26ca194968afb09fd97916166d4a8dfd85106d6d70611686342d",
+      "source_normalized_sha256": "9c90d2c5bc2e26ca194968afb09fd97916166d4a8dfd85106d6d70611686342d",
       "reviewed_app_commit": "3a104874af915151d58da2af6e50b1c557b74eef",
       "reviewed_source_state": "Committed reviewed source; exact raw and normalized app bytes pinned.",
       "review_note": "Recover all five independent thin staff rules, fit their physical spacing and prove note phase, candidate alignment and every intervening short ledger. Preserve old shaded-paper proof and existing center/phase caps.",
       "scoped_reviewed_app_commit": "3a104874af915151d58da2af6e50b1c557b74eef",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedLedgerMarkOwnership.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ShadedLedgerMarkOwnership.java",
+      "standalone_sha256": "0ed1c88596a8345bf6203146b94d11c58bde0c722f416044bf4fe1a4c93ff154",
+      "shared_narrow_ledger_scan_app_commit": "cb51312a0a1aa67a38ae986abeb9cedc8ebffb08",
+      "shared_narrow_ledger_scan_review_note": "Shares the identical narrow ledger mark column scan while preserving the geometry of both callers."
     },
     "ShadedLedgerRule.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ShadedLedgerRule.java",

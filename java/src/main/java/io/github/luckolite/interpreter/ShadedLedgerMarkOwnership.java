@@ -181,7 +181,7 @@ final class ShadedLedgerMarkOwnership {
         int x = Math.round(cx), span = Math.round(gap * .75f), hits = 0;
         if (x - span < 1 || x + span >= w - 1) return false;
         for (int xx = x - span; xx <= x + span; xx++)
-            if (Float.isFinite(narrowAt(gray, w, h, xx, seed, gap))) hits++;
+            if (Float.isFinite(narrowMarkCenterAt(gray, w, h, xx, seed, gap))) hits++;
         return hits >= (span * 2 + 1) * .8f;
     }
 
@@ -194,7 +194,7 @@ final class ShadedLedgerMarkOwnership {
         for (int side : new int[] {-1, 1}) {
             int hits = 0;
             for (int d = near; d <= far; d++) {
-                float row = narrowAt(gray, w, h, x + side * d, seed, gap);
+                float row = narrowMarkCenterAt(gray, w, h, x + side * d, seed, gap);
                 if (Float.isFinite(row)) {
                     rows[n++] = row;
                     hits++;
@@ -209,7 +209,7 @@ final class ShadedLedgerMarkOwnership {
         return agreement >= n * .8f ? center : Float.NaN;
     }
 
-    private static float narrowAt(byte[] gray, int w, int h, int x, float seed, float gap) {
+    static float narrowMarkCenterAt(byte[] gray, int w, int h, int x, float seed, float gap) {
         int flank = Math.max(3, Math.round(gap * .45f)), reach = Math.max(2, Math.round(gap * .2f));
         int lo = Math.round(seed) - reach, hi = Math.round(seed) + reach;
         if (x < 0 || x >= w || lo - flank < 0 || hi + flank >= h) return Float.NaN;
