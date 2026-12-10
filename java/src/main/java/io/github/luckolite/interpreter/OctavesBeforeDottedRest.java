@@ -174,7 +174,7 @@ final class OctavesBeforeDottedRest {
         var frame = PrintedDirectionStaff.printedRules(ink, width, height, x, bottom, gap);
         if (frame == null) return false;
         var staff = new SixteenthRestDetector.Staff(frame[0] - 4 * frame[1], frame[0], frame[1], 0, 2);
-        var dots = SixteenthRestDetector.augmentationDots(ink, width, height, staff, Math.round(x + .55f * gap),
+        var dots = PrintedRestDotEvidence.augmentationDots(ink, width, height, staff, Math.round(x + .55f * gap),
                 bar, notes, run.measure());
         return dots.size() == 1 && Math.abs(dots.get(0).y() - (y - .4f * gap)) < .24f * gap;
     }
