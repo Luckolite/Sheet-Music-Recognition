@@ -99,7 +99,7 @@ final class ClosedStaffBarPhase {
                     float barBottom = bar.bottom + dy;
                     if (spacing < gap * .9f
                             || spacing > gap * 1.1f
-                            || !closing(gray, w, h, bar.x, barBottom, spacing)) continue;
+                            || !provesClosingRule(gray, w, h, bar.x, barBottom, spacing)) continue;
                     if (!joinedRules(gray, w, h, bar.x, barBottom, spacing, flank)) continue;
                     for (int ss = -16; ss <= 16; ss++) {
                         float slope = ss * .02f, local = barBottom + slope * (x - bar.x);
@@ -252,46 +252,51 @@ final class ClosedStaffBarPhase {
         for (int line = 0; line < 5; line++) {
             int hits = 0;
             int row = Math.round(bottom - line * gap);
-            for (int xx = from; xx <= to; xx++) if (thin(gray, w, h, xx, row, flank)) hits++;
+            for (int xx = from; xx <= to; xx++)
+                if (thin(gray, w, h, xx, row, flank)) hits++;
             if (hits < (to - from + 1) * .65f) return false;
         }
         // A sixth rule joined to the same stroke leaves the group ambiguous.
         for (int line : OuterRules.VALUES) {
             int hits = 0;
             int row = Math.round(bottom - line * gap);
-            for (int xx = from; xx <= to; xx++) if (thin(gray, w, h, xx, row, flank)) hits++;
+            for (int xx = from; xx <= to; xx++)
+                if (thin(gray, w, h, xx, row, flank)) hits++;
             if (hits > (to - from + 1) * .4f) return false;
         }
         return true;
     }
 
-    private static boolean closing(byte[] gray, int w, int h, int x, float bottom, float gap) {
+    static boolean provesClosingRule(byte[] gray, int w, int h, int x, float bottom, float gap) {
         int top = Math.round(bottom - 4 * gap), last = Math.round(bottom), hit = 0, spaces = 0;
         int radius = Math.max(1, Math.round(gap * .20f)), flank = radius + 3;
         if (top - gap < 0 || last + gap >= h || x < flank || x + flank >= w) return false;
+        // Even if every staff row were sampled, this many misses cannot reach 90 percent.
+        int rows = last - top + 1;
+        int remainingMisses = rows <= 4096 ? (rows + 9) / 10 : Integer.MAX_VALUE;
         for (int y = top; y <= last; y++) {
             float phase = (bottom - y) / gap;
             if (Math.abs(phase - Math.round(phase)) < .22f) continue;
             spaces++;
-            int ink = 255;
-            for (int dx = -radius; dx <= radius; dx++)
-                ink = Math.min(ink, gray[y * w + x + dx] & 255);
-            if (ink < 170
-                    && (gray[y * w + x - flank] & 255) > ink + 16
-                    && (gray[y * w + x + flank] & 255) > ink + 16) hit++;
+            if (contrastedInk(gray, w, x, y, radius, flank)) hit++;
+            else if (--remainingMisses < 0) return false;
         }
         if (spaces < 8 || hit < spaces * .9f) return false;
         int outside = 0, samples = 0;
-        for (int d = Math.max(3, Math.round(gap * .35f)); d <= gap; d++)
-            for (int y : new int[] {top - d, last + d}) {
-                samples++;
-                int ink = 255;
-                for (int dx = -radius; dx <= radius; dx++)
-                    ink = Math.min(ink, gray[y * w + x + dx] & 255);
-                if (ink < 170
-                        && (gray[y * w + x - flank] & 255) > ink + 16
-                        && (gray[y * w + x + flank] & 255) > ink + 16) outside++;
-            }
+        for (int d = Math.max(3, Math.round(gap * .35f)); d <= gap; d++) {
+            samples += 2;
+            if (contrastedInk(gray, w, x, top - d, radius, flank)) outside++;
+            if (contrastedInk(gray, w, x, last + d, radius, flank)) outside++;
+        }
         return outside <= samples * .15f;
+    }
+
+    private static boolean contrastedInk(byte[] gray, int w, int x, int y, int radius, int flank) {
+        int row = y * w + x;
+        int ink = 255;
+        for (int dx = -radius; dx <= radius; dx++) ink = Math.min(ink, gray[row + dx] & 255);
+        return ink < 170
+                && (gray[row - flank] & 255) > ink + 16
+                && (gray[row + flank] & 255) > ink + 16;
     }
 }

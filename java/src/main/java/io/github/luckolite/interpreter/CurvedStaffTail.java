@@ -55,7 +55,7 @@ final class CurvedStaffTail {
                 for (int bx = x - 1; bx <= x + 1; bx++) {
                     boolean bar = false;
                     for (int dy = -3; dy <= 3 && !bar; dy++)
-                        bar = closingRule(gray, width, height, bx, tracked + dy, spacing);
+                        bar = ClosedStaffBarPhase.provesClosingRule(gray, width, height, bx, tracked + dy, spacing);
                     if (bar) {
                         boolean curved =
                                 Math.abs(tracked - initial - slope * (bx - start)) > gap * .65f;
@@ -139,7 +139,7 @@ final class CurvedStaffTail {
         for (float scale : new float[] {.96f, 1, 1.04f, 1.08f}) {
             float spacing = gap * scale;
             for (int y = firstPhase; y <= bottom + gap * (extended ? 2.4f : 1.55f); y++) {
-                if (!closingRule(gray, w, h, bar, y, spacing)
+                if (!ClosedStaffBarPhase.provesClosingRule(gray, w, h, bar, y, spacing)
                         || shoulderRules(gray, w, h, outside, y, spacing, 0) > 1) continue;
                 for (float slope : new float[] {0, .04f, -.04f, .08f, -.08f, .12f, -.12f}) {
                     if (shoulderRules(gray, w, h, near, y + slope * (near - bar), spacing, 0) != 5
@@ -162,7 +162,7 @@ final class CurvedStaffTail {
     private static boolean clearBeamedSpan(byte[] gray, int width, int height,
             int start, int end, int bar, float bottom, float gap, float slope) {
         for (int x = start; x < end; x++)
-            if (closingRule(gray, width, height, x, bottom + slope * (x - bar), gap))
+            if (ClosedStaffBarPhase.provesClosingRule(gray, width, height, x, bottom + slope * (x - bar), gap))
                 return false;
         return true;
     }
@@ -215,34 +215,6 @@ final class CurvedStaffTail {
         return count * 1000 + total;
     }
 
-    private static boolean closingRule(byte[] gray, int w, int h, int x, float bottom, float gap) {
-        int top = Math.round(bottom - 4 * gap), last = Math.round(bottom), hit = 0, spaces = 0;
-        int radius = Math.max(1, Math.round(gap * .20f)), flank = radius + 3;
-        if (top - gap < 0 || last + gap >= h || x < flank || x + flank >= w) return false;
-        int rows = last - top + 1;
-        int remainingMisses = rows <= 4096 ? (rows + 9) / 10 : Integer.MAX_VALUE;
-        for (int y = top, at = top * w + x; y <= last; y++, at += w) {
-            float phase = (bottom - y) / gap;
-            if (Math.abs(phase - Math.round(phase)) < .22f) continue;
-            spaces++;
-            if (contrastedRuleInk(gray, at, radius, flank)) hit++;
-            else if (--remainingMisses < 0) return false;
-        }
-        if (spaces < 8 || hit < spaces * .9f) return false;
-        int outside = 0, samples = 0;
-        for (int d = Math.max(3, Math.round(gap * .35f)); d <= gap; d++) {
-            samples += 2;
-            if (contrastedRuleInk(gray, (top - d) * w + x, radius, flank)) outside++;
-            if (contrastedRuleInk(gray, (last + d) * w + x, radius, flank)) outside++;
-        }
-        return outside <= samples * .15f;
-    }
 
-    private static boolean contrastedRuleInk(byte[] gray, int center, int radius, int flank) {
-        int ink = 255;
-        for (int at = center - radius, end = center + radius; at <= end; at++)
-            ink = Math.min(ink, gray[at] & 255);
-        return ink < 170 && (gray[center - flank] & 255) > ink + 16
-                && (gray[center + flank] & 255) > ink + 16;
-    }
+
 }

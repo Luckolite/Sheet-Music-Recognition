@@ -2914,13 +2914,16 @@
     },
     "ClosedStaffBarPhase.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedStaffBarPhase.java",
-      "source_sha256": "60abe50457cb7564fabf96f485c445804718f8e31325f8284e368c928511914f",
-      "source_normalized_sha256": "f1b9dedd0b0e9deba1cc84601bbaead43b56dc53fbb96b23aa9b951904ec40f3",
+      "source_sha256": "b7c9b20871b7d55fa1107177a8d422fefbb6e4fafded937603e4511d3a9fa800",
+      "source_normalized_sha256": "b7c9b20871b7d55fa1107177a8d422fefbb6e4fafded937603e4511d3a9fa800",
       "reviewed_app_commit": "650d1b3a312dcd7eb58f83945a6a3be321c9b4dd",
       "review_note": "Original pure-JDK raw five-rule phase proof at an isolated staff-height closing bar. Both sides of the head must supply every thin rule, five rules must join the bar, outside stroke extension and a sixth joined rule reject ambiguous groups. Local line centers refine spacing and slope; near-best fits must agree on pitch. Package-only app parity. Original procedural positive, rejection, real decoder path, bounds and pixel preservation tests; no score imagery, dependencies, model or wire changes. Private held global ClosedStaff rule-row reuse candidate; exact paired source/inverse and existing model-free functional receipt retained. No elapsed or complete page/Score/guide claim for these17 families. Final901 source/commit merge and normal mandatory gates remain required. Batch902 reuses invariant geometry, ordered visits, regular-expression patterns and call-local query masks; original generic regression fixtures verify output preservation. Weights, thresholds, record layouts and dependencies unchanged.",
       "reviewed_app_state": "Reviewed uncommitted app902 source on released app901; origin app commit retained.",
       "reviewed_source_state": "Reviewed output-preserving fixed-work reuse batch902 on public751e894.",
-      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClosedStaffBarPhase.java"
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ClosedStaffBarPhase.java",
+      "standalone_sha256": "f8a4353abac59c84593a0bf8d35316d4db84823b56d7534bcf9e4b5aa80fa8ad",
+      "shared_closing_rule_app_commit": "94d31f55460e0155750acb6aea27ea1563761b3d",
+      "shared_closing_rule_review_note": "Reuses one strict closing-rule scan with the standalone early-rejection bound. Fixture and raster parity checks preserve the decision rule."
     },
     "ClosedWrittenHeadPocket.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ClosedWrittenHeadPocket.java",
