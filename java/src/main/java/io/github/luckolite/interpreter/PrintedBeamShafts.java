@@ -83,6 +83,31 @@ final class PrintedBeamShafts {
         }
     }
 
+    /** Proves that the lower head's downstem also passes the upper head. */
+    static Shaft sharedDownwardDyadShaft(
+            byte[] gray, int width, int height, float upperX, float upperY, float lowerX,
+            float lowerY, float gap, Budget budget) {
+        var shafts = at(gray, width, height, lowerX, lowerY, gap, budget);
+        if (shafts.size() != 1 || shafts.get(0).direction() != 1) return null;
+        var lower = shafts.get(0);
+        int first = Math.round(upperY + gap * .24f);
+        int last = Math.round(lowerY - gap * .30f);
+        if (last - first < 2 * gap
+                || first < 0
+                || last >= height
+                || lower.left() < 2 * gap
+                || lower.right() >= width - gap
+                || lower.endY() < 4 * gap
+                || lower.endY() >= height - gap) return null;
+        for (int x = lower.left(); x <= lower.right(); x++) {
+            if (upperX - x < .38f * gap || upperX - x > .92f * gap) continue;
+            int inkRows = 0;
+            for (int y = first; y <= last; y++) if ((gray[y * width + x] & 255) < 165) inkRows++;
+            if (inkRows >= .90f * (last - first + 1)) return lower;
+        }
+        return null;
+    }
+
     static List<Shaft> atAll(
             byte[] raw,
             int width,

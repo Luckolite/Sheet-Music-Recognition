@@ -335,34 +335,12 @@ final class ClosedOctaveBeamSource {
 
     private static Axis sharedAxis(
             Ink ink, Attack attack, float gap, PrintedBeamShafts.Budget budget) {
-        var shafts =
-                PrintedBeamShafts.at(
-                        ink.gray, ink.width, ink.height, attack.lowerX, attack.lowerY, gap, budget);
-        if (shafts.size() != 1 || shafts.get(0).direction() != 1) return null;
-        var lower = shafts.get(0);
-        int first = Math.round(attack.upperY + gap * .24f);
-        int last = Math.round(attack.lowerY - gap * .30f);
-        if (last - first < 2 * gap
-                || first < 0
-                || last >= ink.height
-                || lower.left() < 2 * gap
-                || lower.right() >= ink.width - gap
-                || lower.endY() < 4 * gap
-                || lower.endY() >= ink.height - gap) return null;
-        boolean owned = false;
-        for (int x = lower.left(); x <= lower.right(); x++) {
-            if (attack.upperX - x < .38f * gap || attack.upperX - x > .92f * gap) continue;
-            int inkRows = 0;
-            for (int y = first; y <= last; y++) if (ink.dark(x, y)) inkRows++;
-            if (inkRows >= .90f * (last - first + 1)) owned = true;
-        }
-        return owned
-                ? new Axis(
-                        Math.round((lower.left() + lower.right()) * .5f),
-                        lower.endY(),
-                        lower.left(),
-                        lower.right())
-                : null;
+        var lower = PrintedBeamShafts.sharedDownwardDyadShaft(
+                ink.gray, ink.width, ink.height, attack.upperX, attack.upperY,
+                attack.lowerX, attack.lowerY, gap, budget);
+        return lower == null ? null : new Axis(
+                Math.round((lower.left() + lower.right()) * .5f),
+                lower.endY(), lower.left(), lower.right());
     }
 
     private static boolean closedRibbon(Ink ink, List<Axis> axes, float gap, Fragment fragment) {

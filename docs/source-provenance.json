@@ -7754,9 +7754,9 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/PrintedBeamShafts.java",
       "license": "Apache-2.0",
       "review_note": "Reviewed beam-only relative-paper enclosure, unchanged legacy predicates, higher prepaid work under existing caps; original synthetic regressions and paired recognition122 cache invalidation.",
-      "source_sha256": "ab5874f4438bb882b75def3e80984cbf117bbd2e91ed661eef7d255d214cdcad",
-      "source_normalized_sha256": "ab5874f4438bb882b75def3e80984cbf117bbd2e91ed661eef7d255d214cdcad",
-      "standalone_sha256": "22e2bf4455087213dafdb3a4d591fa664e2c24e4bf85f5595c67e8699667505d",
+      "source_sha256": "fd875cf205c871575a135c8acb794a5259447e9ed2fe4af487c33dd9b4316b47",
+      "source_normalized_sha256": "fd875cf205c871575a135c8acb794a5259447e9ed2fe4af487c33dd9b4316b47",
+      "standalone_sha256": "04566a458cec6f73eaf524db41bb0256ee1b504f4fde682b8eb2aa92d2b9638c",
       "reviewed_app_commit": "54e1de6887bbdff3133306abbae55b89b9dc5c33",
       "faint_literal_pixel_review": {
         "documentation": "docs/faint-beam-pixel-evidence.md",
@@ -7786,7 +7786,9 @@
         "app_lf_sha256": "ab5874f4438bb882b75def3e80984cbf117bbd2e91ed661eef7d255d214cdcad",
         "standalone_lf_sha256": "1cf35927263ca6cafb10da235f8012e6ab4fe61ef15710b756f84267df9783de",
         "scope": "The shaft scan budget accepts a bounded 16M operation request; existing callers retain their supplied limits."
-      }
+      },
+      "shared_downward_shaft_app_commit": "8a9a03fcd5345c1f61d6f2e3a6f9b62cb452d901",
+      "shared_downward_shaft_review_note": "Shares the exact closing dyad shaft proof, with matching shaft bounds and budget results in parity checks."
     },
     "PrintedBeamSource.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/PrintedBeamSource.java",
