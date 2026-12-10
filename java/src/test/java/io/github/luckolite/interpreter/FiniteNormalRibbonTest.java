@@ -68,7 +68,7 @@ public class FiniteNormalRibbonTest {
     }
 
     @Test
-    public void axisExtentsCanBothExceedTheExistingNormalBudget() throws Exception {
+    public void axisExtentsCanBothExceedTheExistingNormalBudget() {
         byte[] g = ribbon(RADIUS, false, false);
         int x = 115, cy = (int) Math.round(y(x));
         int t = cy, b = cy, l = x, r = x;
@@ -78,19 +78,9 @@ public class FiniteNormalRibbonTest {
         while ((g[cy * W + r + 1] & 255) == 0) r++;
         assertTrue("Euclidean5.6px ribbon vertical projection", b - t + 1 > 6);
         assertTrue("Euclidean5.6px ribbon horizontal projection", r - l + 1 > 6);
-        var method =
-                PrintedSlurContours.class.getDeclaredMethod(
-                        "thinAcross",
-                        byte[].class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class,
-                        int.class);
-        method.setAccessible(true);
         assertFalse(
                 "Published fallback uses horizontal width, not the true normal width",
-                (Boolean) method.invoke(null, g, W, H, x, (t + b) / 2, 6));
+                PrintedContourGeometry.thinAcross(g, W, H, x, (t + b) / 2, 6));
     }
 
     @Test

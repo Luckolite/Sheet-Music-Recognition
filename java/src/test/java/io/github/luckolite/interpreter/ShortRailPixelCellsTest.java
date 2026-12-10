@@ -19,29 +19,15 @@ public class ShortRailPixelCellsTest {
             throws Exception {
         int w = 360, h = 320;
         float base = 240, gap = 16;
-        Class<?> run = Class.forName(PrintedSlurContours.class.getName() + "$Run"),
-                frames = Class.forName(PrintedSlurContours.class.getName() + "$Frames");
-        var ctor = run.getDeclaredConstructors()[0];
-        ctor.setAccessible(true);
-        Object
-                first =
-                        ctor.newInstance(
-                                300,
-                                a,
-                                (a - base) / gap,
-                                gap,
-                                (a - base) / gap,
-                                (a - base) / gap,
-                                List.of()),
-                last =
-                        ctor.newInstance(
-                                302,
-                                b,
-                                (b - base) / gap,
-                                gap,
-                                (b - base) / gap,
-                                (b - base) / gap,
-                                List.of());
+        Class<?> frames = Class.forName(PrintedSlurContours.class.getName() + "$Frames");
+        var first =
+                new PrintedContourGeometry.Run(
+                        300, a, (a - base) / gap, gap, (a - base) / gap, (a - base) / gap,
+                        List.of());
+        var last =
+                new PrintedContourGeometry.Run(
+                        302, b, (b - base) / gap, gap, (b - base) / gap, (b - base) / gap,
+                        List.of());
         float[] bottoms = new float[w], gaps = new float[w];
         Arrays.fill(bottoms, base);
         Arrays.fill(gaps, gap);
@@ -54,8 +40,8 @@ public class ShortRailPixelCellsTest {
         Method m =
                 PrintedSlurContours.class.getDeclaredMethod(
                         "rawRuleGap",
-                        run,
-                        run,
+                        PrintedContourGeometry.Run.class,
+                        PrintedContourGeometry.Run.class,
                         byte[].class,
                         byte[].class,
                         int.class,
