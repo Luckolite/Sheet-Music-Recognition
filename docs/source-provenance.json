@@ -3814,15 +3814,17 @@
     },
     "DownFlagBranchOwnership.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DownFlagBranchOwnership.java",
-      "source_sha256": "9f16e86a9481608d153f1dae76006ea2a08019df97303d80964a02c04ed6dec2",
-      "source_normalized_sha256": "9f16e86a9481608d153f1dae76006ea2a08019df97303d80964a02c04ed6dec2",
+      "source_sha256": "ab46c0b0de3e9e9d6b89bd49671a9dca1e4cde5dfa44a24e110eef4d19822146",
+      "source_normalized_sha256": "ab46c0b0de3e9e9d6b89bd49671a9dca1e4cde5dfa44a24e110eef4d19822146",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/DownFlagBranchOwnership.java",
-      "standalone_sha256": "7e4c834a9f0d17207e9e867f080744c4335ff51b58d3f057b6b925e58017fa17",
+      "standalone_sha256": "059ad8222a7739ce55c993ccca37b91d347be8b60d8d8bf1ff4cc18e46409ba8",
       "license": "Apache-2.0",
       "review_note": "Down-flag branches require complete bounded raw subtree ownership, unique branch/head pairing, and preserved unknown-branch refusal; source-free procedural controls only.",
       "reviewed_app_commit": "25343f1f42a608809159f7f69caa418c96659f39",
       "standalone_normalized_sha256": "7e4c834a9f0d17207e9e867f080744c4335ff51b58d3f057b6b925e58017fa17",
-      "historical_piano_meter_and_beam_review": "Uses the same paired returning-flag proof for the opposed bass eighth."
+      "historical_piano_meter_and_beam_review": "Uses the same paired returning-flag proof for the opposed bass eighth.",
+      "shared_downward_flag_profile_app_commit": "90a3923ae2cc1aa5c3959ee8ddb0047381a5c19e",
+      "shared_downward_flag_profile_review_note": "Shares the identical downward flag profile scan across flag and scoop ownership."
     },
     "DynamicBarlineCrop.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/DynamicBarlineCrop.java",
@@ -9562,11 +9564,13 @@
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoopAttachmentRoles.java",
       "license": "Apache-2.0",
       "review_note": "Reviewed global source-bound interpretation helper with namespace-equivalent standalone code and original procedural regressions. Unknown or conflicting evidence is retained; no score-specific rules, private fixtures or model changes.",
-      "source_sha256": "f18f4a6c673584da3d2ee6284e2e07476d7257feb05373a47091a84f48fbd7fc",
-      "source_normalized_sha256": "f18f4a6c673584da3d2ee6284e2e07476d7257feb05373a47091a84f48fbd7fc",
-      "standalone_sha256": "b909fa24a5772cb13aa2bd83f4a499bf3ccd2da2ca1c3317283ad2b909d51fab",
+      "source_sha256": "3e709e4a84a826e437eb276110b0f954ad093a14d53be65a34dbf95905534d12",
+      "source_normalized_sha256": "3e709e4a84a826e437eb276110b0f954ad093a14d53be65a34dbf95905534d12",
+      "standalone_sha256": "21926b178d88d3ee0239951be87d8e10cf93d27035f7bc8ed17b685734e3fdc6",
       "standalone_normalized_sha256": "b909fa24a5772cb13aa2bd83f4a499bf3ccd2da2ca1c3317283ad2b909d51fab",
-      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority."
+      "current_source_review": "Reviewed current source and standalone counterpart for the cumulative source-bound beam, notation, key, articulation and bounded context batch. Original procedural regressions only; physical source observations and model facts do not establish complete musical authority.",
+      "shared_downward_flag_profile_app_commit": "90a3923ae2cc1aa5c3959ee8ddb0047381a5c19e",
+      "shared_downward_flag_profile_review_note": "Shares the identical downward flag profile scan across flag and scoop ownership."
     },
     "ScoreAnchor.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreAnchor.java",

@@ -119,7 +119,7 @@ final class ScoopAttachmentRoles {
             if (!complete) continue;
             // Same conservative profile-work envelope as DownFlagBranchOwnership.leaves.
             if (!budget.take((long) Math.ceil(g * g * (g * 16 + 32)))) return false;
-            if (!flagProfile(raw, w, h, head, shaft[0], shaft[1], g)) continue;
+            if (!DownFlagBranchOwnership.matchesFlagProfile(raw, w, h, head, shaft[0], shaft[1], g)) continue;
             if (owner >= 0) return false;
             owner = candidate;
         }
@@ -127,35 +127,6 @@ final class ScoopAttachmentRoles {
     }
 
     /** Identical raw returning-flag profile to DownFlagBranchOwnership; no curve threshold. */
-    private static boolean flagProfile(
-            byte[] raw, int w, int h, NoteSlideDetector.Head head, int sx, int end, float gap) {
-        int left = Math.max(0, (int) Math.floor(sx + gap * .25f)),
-                right = Math.min(w - 1, Math.round(sx + gap * 1.5f));
-        int rows = 0, near = 0, bulge = 0, exterior = 0, roots = 0;
-        for (int y = Math.max(0, Math.round(end - gap * 2.3f)); y <= end && y < h; y++) {
-            if (Math.abs(y - head.y()) < gap * .65f
-                    || FlagRootStaffRule.matches(raw, w, h, y, sx, gap, 150)) continue;
-            int first = right + 1, last = left - 1;
-            for (int x = left; x <= right; x++)
-                if ((raw[y * w + x] & 255) < 150) {
-                    if (last >= left && x - last > 2) break;
-                    first = Math.min(first, x);
-                    last = x;
-                }
-            if (last < first || Math.abs(y - end) < gap * .5f && first - sx > gap * .6f) continue;
-            rows++;
-            if (end - y <= gap * 1.45f) near++;
-            if (end - y <= gap * 1.45f && first - sx <= gap * .5f) roots++;
-            if (last - sx >= gap * .55f) bulge++;
-            if (last >= right - 1) exterior++;
-        }
-        return roots >= Math.max(2, Math.round(gap * .16f))
-                && rows >= Math.max(4, Math.round(gap * .65f))
-                && near >= Math.max(2, Math.round(gap * .16f))
-                && bulge >= Math.max(3, Math.round(gap * .3f))
-                && exterior <= Math.max(1, Math.round(rows * .15f));
-    }
-
     static boolean barlinePath(
             byte[] raw,
             int w,

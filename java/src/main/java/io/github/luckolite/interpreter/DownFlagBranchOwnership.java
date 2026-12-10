@@ -54,7 +54,7 @@ final class DownFlagBranchOwnership {
             if (!budget.take(
                     (long) nodes.size() * 32 + (long) Math.ceil(gap * gap * (gap * 16 + 32))))
                 return Set.of();
-            if (!profile(raw, w, h, head, sx, end, gap)) continue;
+            if (!matchesFlagProfile(raw, w, h, head, sx, end, gap)) continue;
             var seeds = new HashSet<Integer>();
             for (int node : nodes) {
                 int at = original.applyAsInt(node), x = at % w, y = at / w;
@@ -143,14 +143,14 @@ final class DownFlagBranchOwnership {
 
     static boolean provesDownFlag(byte[] raw, int width, int height, NoteSlideDetector.Head head) {
         var cap = shaft(raw, width, height, head);
-        return cap != null && profile(raw, width, height, head, cap[0], cap[1], head.gap());
+        return cap != null && matchesFlagProfile(raw, width, height, head, cap[0], cap[1], head.gap());
     }
 
     /** Use an independently traced downstem when a staff crossing interrupted its strict cap scan. */
     static boolean provesDownFlag(byte[] raw, int width, int height, NoteSlideDetector.Head head,
             PrintedBeamShafts.Shaft shaft) {
         return shaft.direction() == 1 && shaft.columns().stream()
-                .anyMatch(column -> profile(raw, width, height, head, column.x(), column.endY(), head.gap()));
+                .anyMatch(column -> matchesFlagProfile(raw, width, height, head, column.x(), column.endY(), head.gap()));
     }
 
     /** A line crossing may interrupt the strict shaft without obscuring its returning flag. */
@@ -164,12 +164,12 @@ final class DownFlagBranchOwnership {
         return prepared != null && original != null
                 && Math.abs(prepared.x() - original.x()) <= gap * .15f
                 && Math.abs(prepared.endY() - original.endY()) <= gap * .20f
-                && profile(gray, width, height, head, prepared.x(), prepared.endY(), gap)
-                && profile(raw, width, height, head, original.x(), original.endY(), gap);
+                && matchesFlagProfile(gray, width, height, head, prepared.x(), prepared.endY(), gap)
+                && matchesFlagProfile(raw, width, height, head, original.x(), original.endY(), gap);
     }
 
     /** Raw counterpart of the existing narrow curved-flag profile, without invented labels. */
-    private static boolean profile(
+    static boolean matchesFlagProfile(
             byte[] raw, int w, int h, NoteSlideDetector.Head head, int sx, int end, float gap) {
         int left = Math.max(0, (int) Math.floor(sx + gap * .25f)),
                 right = Math.min(w - 1, Math.round(sx + gap * 1.5f));
