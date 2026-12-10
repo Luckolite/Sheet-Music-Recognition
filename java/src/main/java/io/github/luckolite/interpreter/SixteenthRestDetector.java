@@ -4509,38 +4509,7 @@ final class SixteenthRestDetector {
                 0, staffCount, dotted ? .75 : .5);
     }
 
-    /** One isolated retained pixel cannot extend an otherwise provable quarter-rest contour. */
-    static int quarterTailWithoutSpeck(int[] ink, int top, int minY, int maxY, float gap) {
-        return quarterTailWithoutSpeck(ink, top, minY, maxY, gap, null);
-    }
 
-    static int quarterTailWithoutSpeck(
-            int[] ink,
-            int top,
-            int minY,
-            int maxY,
-            float gap,
-            FaintQuarterRestInk.Budget quarterBudget) {
-        if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-
-        if (ink == null
-                || !Float.isFinite(gap)
-                || gap < 4
-                || minY < top
-                || maxY - top >= ink.length
-                || maxY < minY
-                || ink[maxY - top] != 1) return maxY;
-        int tail = maxY - 1;
-        {
-            if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-            while (tail >= minY && ink[tail - top] == 0) {
-                if (quarterBudget != null) FaintQuarterRestInk.charge(quarterBudget, 1, 0);
-                tail--;
-            }
-        }
-
-        return tail - minY + 1 >= gap * 2.1f && maxY - tail >= Math.ceil(gap * .25f) ? tail : maxY;
-    }
 
     /** Quarter rests have a narrow zigzag above a left-facing lower hook. */
     private static boolean quarterRest(

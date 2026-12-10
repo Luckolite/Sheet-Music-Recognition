@@ -20,7 +20,7 @@ final class OwnedTertiaryBeamlets {
         }
     }
 
-    private record Axis(int x, int tip, int direction) {}
+    record Axis(int x, int tip, int direction) {}
 
     static List<Integer> recover(byte[] gray, int w, int h, List<Head> heads, List<MeasureRegion> measures) {
         if (gray == null || gray.length != (long) w * h || heads.size() < 4) return List.of();
@@ -538,16 +538,24 @@ final class OwnedTertiaryBeamlets {
 
     private static List<Axis> axes(
             byte[] gray, int w, int h, Column c, float gap, PrintedBeamShafts.Budget budget) {
-        var a = PrintedBeamShafts.at(gray,w,h,c.first.x,c.first.y,gap,budget);
-        var b = PrintedBeamShafts.at(gray,w,h,c.second.x,c.second.y,gap,budget);
+        return pairedAxes(gray, w, h, c.first.x, c.first.y, c.first.note,
+                c.second.x, c.second.y, c.second.note, gap, budget);
+    }
+
+    static List<Axis> pairedAxes(
+            byte[] gray, int w, int h, float firstX, float firstY, ScoreNoteEvent first,
+            float secondX, float secondY, ScoreNoteEvent second,
+            float gap, PrintedBeamShafts.Budget budget) {
+        var a = PrintedBeamShafts.at(gray,w,h,firstX,firstY,gap,budget);
+        var b = PrintedBeamShafts.at(gray,w,h,secondX,secondY,gap,budget);
         if (a.size() != 1 || b.size() != 1) return List.of();
         var sa = a.get(0);
         var sb = b.get(0);
         int direction=sa.direction();
         if (direction != sb.direction()
                 || Math.abs(sa.endY()-sb.endY()) > gap * .22f
-                || c.first.note.stemDirection() != 0 && c.first.note.stemDirection() != -direction
-                || c.second.note.stemDirection() != 0 && c.second.note.stemDirection() != -direction)
+                || first.stemDirection() != 0 && first.stemDirection() != -direction
+                || second.stemDirection() != 0 && second.stemDirection() != -direction)
             return List.of();
         var result = new ArrayList<Axis>();
         for (int x = Math.max(sa.left(), sb.left()); x <= Math.min(sa.right(),sb.right()); x++) {
@@ -1378,7 +1386,7 @@ final class OwnedTertiaryBeamlets {
         return true;
     }
 
-    private static boolean proveSide(
+    static boolean proveSide(
             byte[] gray, int w, int h, List<Axis> owners, List<Axis> peers, float gap,int side) {
         return proveSide(gray, w, h, owners, peers, gap, side, false);
     }
@@ -1406,7 +1414,7 @@ final class OwnedTertiaryBeamlets {
         return false;
     }
 
-    private static boolean doubleRails(
+    static boolean doubleRails(
             byte[] gray,
             int w,
             int h,
@@ -1499,7 +1507,7 @@ final class OwnedTertiaryBeamlets {
         return false;
     }
 
-    private static boolean hook(byte[] gray,int w,int h,Axis own,float gap,int side) {
+    static boolean hook(byte[] gray,int w,int h,Axis own,float gap,int side) {
         int edge=Math.round(gap*.8f),near=Math.round(gap*.27f),radius=Math.round(gap*.36f);
         for (int d=Math.round(gap*1.65f); d<=Math.round(gap*2.24f); d++) {
             int bands=0, exposed=0;

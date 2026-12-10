@@ -1652,49 +1652,6 @@ final class OmrMeasurePostProcessor {
         return counts.length - 1;
     }
 
-    /** Recheck an existing closing edge with ordinary bar and attached-head guards. */
-    static boolean verifiedClosingBoundary(
-            byte[] labels,
-            byte[] gray,
-            int width,
-            int height,
-            int edge,
-            int[] rows,
-            float gap,
-            float slope,
-            StaffPitchTrack track) {
-        if (labels == null
-                || gray == null
-                || width < 1
-                || height < 1
-                || labels.length != (long) width * height
-                || gray.length != labels.length
-                || rows == null
-                || rows.length != 5
-                || !Float.isFinite(gap)
-                || gap < 6
-                || !Float.isFinite(slope)
-                || edge < gap * 4
-                || edge + gap * 4 >= width) return false;
-        // A nearby false candidate can suppress a real closing bar through minimum
-        // measure width. Center this independent check on the previously proved edge.
-        var boundaries =
-                findBoundaries(
-                        labels,
-                        gray,
-                        width,
-                        height,
-                        rows,
-                        gap,
-                        Math.round(edge - gap * 4),
-                        Math.round(edge + gap * 4),
-                        slope,
-                        track);
-        for (int i = 1; i + 1 < boundaries.size(); i++)
-            if (Math.abs(boundaries.get(i) - edge) <= 2) return true;
-        return false;
-    }
-
     private static List<Integer> findBoundaries(
             byte[] labels,
             byte[] gray,

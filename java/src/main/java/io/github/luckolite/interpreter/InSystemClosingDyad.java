@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import io.github.luckolite.interpreter.OwnedTertiaryBeamlets.Axis;
+
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -16,7 +18,6 @@ final class InSystemClosingDyad {
     private record Column(Head first, Head second) {
         float x() { return (first.x + second.x) * .5f; }
     }
-    private record Axis(int x, int tip, int direction) {}
 
     static ScorePageInterpretation apply(ScorePageInterpretation score, byte[] gray, int width, int height) {
         if (gray == null || gray.length != (long) width * height || score.measures().size() < 3) return score;
@@ -102,8 +103,10 @@ final class InSystemClosingDyad {
                 boolean attached = onTwoRails(gray, w, h, axes.get(i), axes.get(i - 1), gap);
                 if (attached != (i != 4)) return;
             }
-            if (dots == 1 && axes.get(i).stream().anyMatch(a -> hook(gray, w, h, a, gap, -1))) return;
-            if (dots == 0 && !proveSide(gray, w, h, axes.get(i), axes.get(i - 1), gap, -1)) return;
+            if (dots == 1 && axes.get(i).stream().anyMatch(
+                    axis -> OwnedTertiaryBeamlets.hook(gray, w, h, axis, gap, -1))) return;
+            if (dots == 0 && !OwnedTertiaryBeamlets.proveSide(
+                    gray, w, h, axes.get(i), axes.get(i - 1), gap, -1)) return;
         }
         if (onTwoRails(gray, w, h, axes.get(8), axes.get(7), gap)
                 || !openOval(gray, w, h, terminal.first, gap) || !openOval(gray, w, h, terminal.second, gap)) return;
@@ -232,9 +235,9 @@ final class InSystemClosingDyad {
         if (shafts.size() != 1 || shafts.get(0).direction() != -1) return false;
         var shaft = shafts.get(0);
         for (var c : shaft.columns())
-            if (owners.stream().noneMatch(a -> a.x == c.x() && a.direction == 1
-                    && a.x - rival.x >= gap * .24f && a.x - rival.x <= gap * .66f
-                    && a.tip - rival.y >= gap * 1.35f && a.tip - rival.y <= gap * 1.95f)) return false;
+            if (owners.stream().noneMatch(a -> a.x() == c.x() && a.direction() == 1
+                    && a.x() - rival.x >= gap * .24f && a.x() - rival.x <= gap * .66f
+                    && a.tip() - rival.y >= gap * 1.35f && a.tip() - rival.y <= gap * 1.95f)) return false;
         int x = Math.round(rival.x), y = Math.round(rival.y), span = Math.round(gap * .2f);
         for (int c = x - span; c <= x + span; c++)
             if (!ink(gray, w, h, c, y - 1) || !ink(gray, w, h, c, y + 1)) return false;
@@ -243,9 +246,10 @@ final class InSystemClosingDyad {
 
     private static boolean onTwoRails(byte[] gray, int w, int h, List<Axis> first, List<Axis> second, float gap) {
         for (var a : first) for (var b : second) {
-            float slope = (b.tip - a.tip) / (float) (b.x - a.x);
-            if (Math.abs(b.x - a.x) >= gap * 1.4f && Math.abs(slope) < .4f
-                    && a.direction == b.direction && doubleRails(gray, w, h, a, b, slope, gap)) return true;
+            float slope = (b.tip() - a.tip()) / (float) (b.x() - a.x());
+            if (Math.abs(b.x() - a.x()) >= gap * 1.4f && Math.abs(slope) < .4f
+                    && a.direction() == b.direction()
+                    && OwnedTertiaryBeamlets.doubleRails(gray, w, h, a, b, slope, gap, false)) return true;
         }
         return false;
     }
@@ -260,96 +264,8 @@ final class InSystemClosingDyad {
     }
     private static List<Axis> axes(
             byte[] gray, int w, int h, Column c, float gap, PrintedBeamShafts.Budget budget) {
-        var a = PrintedBeamShafts.at(gray,w,h,c.first.x,c.first.y,gap,budget);
-        var b = PrintedBeamShafts.at(gray,w,h,c.second.x,c.second.y,gap,budget);
-        if (a.size() != 1 || b.size() != 1) return List.of();
-        var sa = a.get(0);
-        var sb = b.get(0);
-        int direction=sa.direction();
-        if (direction != sb.direction()
-                || Math.abs(sa.endY()-sb.endY()) > gap * .22f
-                || c.first.note.stemDirection() != 0 && c.first.note.stemDirection() != -direction
-                || c.second.note.stemDirection() != 0 && c.second.note.stemDirection() != -direction)
-            return List.of();
-        var result = new ArrayList<Axis>();
-        for (int x = Math.max(sa.left(), sb.left()); x <= Math.min(sa.right(),sb.right()); x++) {
-            result.add(new Axis(x,sa.endY(),direction));
-            if (sa.endY() != sb.endY()) result.add(new Axis(x,sb.endY(),direction));
-        }
-        return result;
-    }
-
-    private static boolean proveSide(
-            byte[] gray, int w, int h, List<Axis> owners, List<Axis> peers, float gap,int side) {
-        for (var own : owners)
-            for (var peer : peers) {
-                float slope = (peer.tip-own.tip)/(float)(peer.x-own.x);
-                if (own.direction != peer.direction || (peer.x-own.x)*side < gap * 1.7f
-                        || (peer.x-own.x)*side > gap * 4.2f || Math.abs(slope) > .4f
-                        || !doubleRails(gray,w,h,own,peer,slope,gap)) continue;
-                if (hook(gray,w,h,own,gap,side)) return true;
-            }
-        return false;
-    }
-
-    private static boolean doubleRails(
-            byte[] gray,int w,int h,Axis own,Axis peer,float slope,float gap) {
-        int margin = Math.max(2,Math.round(gap*.28f));
-        int start=Math.min(own.x,peer.x)+margin,end=Math.max(own.x,peer.x)-margin;
-        for (int a=Math.round(gap*.18f); a<=Math.round(gap*.4f); a++) {
-            if (!rail(gray,w,h,own,slope,start,end,a)) continue;
-            for (int b=Math.round(gap*.94f); b<=Math.round(gap*1.3f); b++) {
-                if (!rail(gray,w,h,own,slope,start,end,b)) continue;
-                int exposed=0,seam=(a+b)/2;
-                for (int x=start; x<=end; x++)
-                    if (!ink(gray,w,h,x,center(own,slope,x,seam))) exposed++;
-                if (exposed>=(end-start+1)*.28f) return true;
-            }
-        }
-        return false;
-    }
-
-    private static boolean rail(byte[] gray,int w,int h,Axis own,float slope,int a,int b,int depth) {
-        int blanks=0;
-        for (int x=a; x<=b; x++) {
-            int center=center(own,slope,x,depth);
-            boolean dark=true;
-            for (int row=center-2; row<=center+2; row++) dark &= ink(gray,w,h,x,row);
-            if (!dark && ++blanks > 1) return false;
-        }
-        return true;
-    }
-
-    private static int center(Axis own,float slope,int x,int depth) {
-        return Math.round(own.tip+(x-own.x)*slope)-own.direction*depth;
-    }
-
-    private static boolean hook(byte[] gray,int w,int h,Axis own,float gap,int side) {
-        int edge=Math.round(gap*.8f),near=Math.round(gap*.27f),radius=Math.round(gap*.36f);
-        for (int d=Math.round(gap*1.65f); d<=Math.round(gap*2.24f); d++) {
-            int bands=0, exposed=0;
-            for (int dx=near; dx<=edge; dx++) {
-                int x=own.x+side*dx;
-                if (vertical(gray,w,h,own,x,d,radius)<gap*.44f
-                        || vertical(gray,w,h,own,x,Math.round(gap*.32f),Math.round(gap*.43f))<gap*.35f
-                        || vertical(gray,w,h,own,x,Math.round(gap*1.03f),Math.round(gap*.38f))<gap*.28f)
-                    continue;
-                bands++;
-                if (!ink(gray,w,h,x,own.tip-own.direction*(d-Math.round(gap*.5f)))) exposed++;
-            }
-            if (bands<4 || exposed==0
-                    || vertical(gray,w,h,own,own.x+side*(edge+Math.round(gap*.35f)),d,radius)>=gap*.31f)
-                continue;
-            if (vertical(gray,w,h,own,own.x+side,d,radius)>=gap*.55f) return true;
-        }
-        return false;
-    }
-
-    private static int vertical(byte[] gray,int w,int h,Axis shaft,int x,int d,int radius) {
-        int count=0;
-        for (int j=d-radius; j<=d+radius; j++)
-            if (ink(gray,w,h,x,shaft.tip-shaft.direction*j)) count++;
-        return count;
+        return OwnedTertiaryBeamlets.pairedAxes(gray, w, h, c.first.x, c.first.y, c.first.note,
+                c.second.x, c.second.y, c.second.note, gap, budget);
     }
 
     private static boolean ink(byte[] gray,int w,int h,int x,int y) {
