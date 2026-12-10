@@ -1642,16 +1642,6 @@ final class OmrMeasurePostProcessor {
         return last;
     }
 
-    private static int percentileColumn(int[] counts, int total, float percentile) {
-        if (total <= 0) return percentile < 0.5f ? 0 : Math.max(0, counts.length - 1);
-        int target = Math.max(1, Math.round(total * percentile)), accumulated = 0;
-        for (int x = 0; x < counts.length; x++) {
-            accumulated += counts[x];
-            if (accumulated >= target) return x;
-        }
-        return counts.length - 1;
-    }
-
     private static List<Integer> findBoundaries(
             byte[] labels,
             byte[] gray,

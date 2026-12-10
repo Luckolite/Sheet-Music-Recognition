@@ -41,7 +41,14 @@ final class ClosedOctaveBeamSource {
         }
 
         boolean core(int x, int y, int radius) {
-            for (int dy = -radius; dy <= radius; dy++) if (!dark(x, y + dy)) return false;
+            if (radius < 0) return true;
+            int top = y - radius, bottom = y + radius;
+            if (x < 0 || x >= width || top < 0 || bottom >= height) return false;
+            int row = inverted ? height - 1 - top : top;
+            int rowStep = inverted ? -width : width;
+            int at = row * width + x;
+            for (int sample = top; sample <= bottom; sample++, at += rowStep)
+                if ((gray[at] & 255) >= 165) return false;
             return true;
         }
     }
