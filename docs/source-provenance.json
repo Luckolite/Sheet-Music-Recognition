@@ -3570,17 +3570,29 @@
       "reviewed_app_commit": "bcc029d88d122ff3e4e0c33c83442e0c015cf30a",
       "review_note": "Reviewed package translation and required AOSP formatting only; parent exact-format comparison passed. Shared full-Current literal rest clocks/target ownership and opt-in binary64 frame semantics; original JDK-only procedural regressions, no score/model/app-history material."
     },
+    "CreditInkComponents.java": {
+      "source_path": "app/src/main/java/com/musicsheets/app/data/CreditInkComponents.java",
+      "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CreditInkComponents.java",
+      "license": "Apache-2.0",
+      "source_sha256": "5c2b09522839be1938cb60f90347ce52969aa4112eb2ab0d4c39d65db2744147",
+      "source_normalized_sha256": "5c2b09522839be1938cb60f90347ce52969aa4112eb2ab0d4c39d65db2744147",
+      "standalone_sha256": "510ec62f4a300362398897f088a698b1d380c09a15438ea22af0f02a1383ac99",
+      "credit_consolidation_app_commit": "89cddd4da237f3386648f1895203fb681f11a2fc",
+      "credit_consolidation_review_note": "Shared OCR line bounds and connected ink components with namespace-only adaptation. Existing text and glyph decisions retain their original conditions."
+    },
     "CurvedCoverCreditReview.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/CurvedCoverCreditReview.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CurvedCoverCreditReview.java",
       "license": "Apache-2.0",
-      "source_sha256": "f40fba752d74225acb248733a53538dc68f529a1e6be14d184e781f5be8a4c8e",
-      "source_normalized_sha256": "e43cc6f5c5efa089bb9e6bc7f9d3ac6f6e01f5b20f21399ffc6a266fbe832bc0",
-      "standalone_sha256": "8c14e5d8c108310864eef3f6b7ca6c9713031989af0a043434194ed7611d4143",
+      "source_sha256": "c15d8be4de2410fe524ded6458115eda31fee749954f09fb64b21cfa0a88428a",
+      "source_normalized_sha256": "c15d8be4de2410fe524ded6458115eda31fee749954f09fb64b21cfa0a88428a",
+      "standalone_sha256": "83cafe24a3e453411e3326260a0c6d119956f11c3cc737c53b02c60dca472fc2",
       "reviewed_app_base_commit": "43f461637b3a621fd7468c5dc13c1412d723cee2",
       "reviewed_source_state": "Committed app960 reviewed opt-in manual curved-cover credit batch. Assigned fields, ordinary recognition, guide/audio layouts and models unchanged.",
       "review_note": " One separately printed curved cover name may be retained as unresolved manual review only after the existing title selection. Two readers and three scales, bounded same-row geometry, full-document contributors, unchanged raw OCR and four assigned fields are mandatory. No role inference or note/audio/cache/model/guide-layout changes; original fictional geometry controls.",
-      "reviewed_app_commit": "560be1ba88ecd830e05d32eee05cbbc2e4374fab"
+      "reviewed_app_commit": "560be1ba88ecd830e05d32eee05cbbc2e4374fab",
+      "credit_consolidation_app_commit": "89cddd4da237f3386648f1895203fb681f11a2fc",
+      "credit_consolidation_review_note": "Shared OCR line bounds and connected ink components with namespace-only adaptation. Existing text and glyph decisions retain their original conditions."
     },
     "CurvedCoverRows.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/CurvedCoverRows.java",
@@ -3611,11 +3623,14 @@
       "source_path": "app/src/main/java/com/musicsheets/app/data/CurvedTitleCompletion.java",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/CurvedTitleCompletion.java",
       "license": "Apache-2.0",
-      "source_sha256": "6038f6b5c42627e2a488136570a2e6e2695729f09ee41b8cd486d39041fdd9c9",
-      "source_normalized_sha256": "96b6f95e0c9ec3214a21d5d11601a1309c9180623423a8c1a08b4433e432c9ec",
+      "source_sha256": "7b0112badbf4144c226d171cd562f810f9f40a1fe4d68d53349aa0a845bae6c3",
+      "source_normalized_sha256": "7b0112badbf4144c226d171cd562f810f9f40a1fe4d68d53349aa0a845bae6c3",
       "review_note": "Pure-JDK literal title completion using matching two-reader, three-scale evidence, same physical row and full-document contributor preservation; fictional original controls. Exact package/import-adapted executable parity reviewed. Prior mapped origins retained in ledger_heading_curved_cover_review and Git history.",
       "reviewed_app_commit": "69870c1b27ced793375df1a11a06c7e6014eb37b",
-      "reviewed_source_state": "Committed app958 reviewed ledger-heading and curved-title batch. Models, dependencies and guide/audio record layouts unchanged."
+      "reviewed_source_state": "Committed app958 reviewed ledger-heading and curved-title batch. Models, dependencies and guide/audio record layouts unchanged.",
+      "standalone_sha256": "324cd5f11346456fdb72e92e7cfe117c2b862186b1f23c6acae75bbb196139b9",
+      "credit_consolidation_app_commit": "89cddd4da237f3386648f1895203fb681f11a2fc",
+      "credit_consolidation_review_note": "Shared OCR line bounds and connected ink components with namespace-only adaptation. Existing text and glyph decisions retain their original conditions."
     },
     "DeepTwoBulbRestTest.java": {
       "source_path": "app/src/test/java/com/musicsheets/app/pdf/DeepTwoBulbRestTest.java",
@@ -9818,16 +9833,18 @@
     },
     "ScoreCreditsDetector.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/ScoreCreditsDetector.java",
-      "source_sha256": "33aa7f35d5c058452d8fca1dd978647ea7d235a90226f1269e052936b6f00ab4",
-      "source_normalized_sha256": "978c62197aff2bf27c07e1407ed208b6880c882d3af88b7926da4dc87b437867",
+      "source_sha256": "4e6a2c659b97a01526075d93af0657196d6896169655562a1f7d3572d7d98025",
+      "source_normalized_sha256": "4e6a2c659b97a01526075d93af0657196d6896169655562a1f7d3572d7d98025",
       "reviewed_app_base_commit": "5af2069088f9e8b963452aaf4ad15a7d959c4335",
       "reviewed_source_state": "Merged instrument/title continuations excluded from generic credits. Repeated same-work cover credits corroborate unsupported accents only with complete independent views; printed alternatives and assigned roles preserved. Title apostrophe/exclamation swaps require pixel-specific evidence. 913 related Java tests passed; native and paired deployment pending.",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/ScoreCreditsDetector.java",
-      "standalone_sha256": "991600687bf38a5485e94ba91446099acdae1c70ee08df771ed179d38345736b",
+      "standalone_sha256": "681614e7a69255f6c2add9f5591bc3ded9ed93d9eb126dcd6f14bcd82e6e1184",
       "license": "Apache-2.0",
       "review_note": "Exact namespace-only port. Three original synthetic regression classes cover38 controls; no score scans, personal metadata, known-name lookup, models or format changes.",
       "reviewed_app_commit": "64d1ce1d1ef82644089d13eff8cc8e8eeb54f5cd",
-      "scoped_reviewed_app_commit": "64d1ce1d1ef82644089d13eff8cc8e8eeb54f5cd"
+      "scoped_reviewed_app_commit": "64d1ce1d1ef82644089d13eff8cc8e8eeb54f5cd",
+      "credit_consolidation_app_commit": "89cddd4da237f3386648f1895203fb681f11a2fc",
+      "credit_consolidation_review_note": "Shared OCR line bounds and connected ink components with namespace-only adaptation. Existing text and glyph decisions retain their original conditions."
     },
     "ScoreDynamicCaption.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/ScoreDynamicCaption.java",
@@ -12150,14 +12167,16 @@
     },
     "TerminalCreditStroke.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/data/TerminalCreditStroke.java",
-      "source_sha256": "1b2de81a2a21709b7cd484f12d80e77a0261fb7b52f8157f6652169d9636ad16",
-      "source_normalized_sha256": "1b2de81a2a21709b7cd484f12d80e77a0261fb7b52f8157f6652169d9636ad16",
+      "source_sha256": "9f4f3c60fb5399ad90eb69a799770e690679783e5b7650293e50974852ff53bf",
+      "source_normalized_sha256": "9f4f3c60fb5399ad90eb69a799770e690679783e5b7650293e50974852ff53bf",
       "standalone_path": "java/src/main/java/io/github/luckolite/interpreter/TerminalCreditStroke.java",
-      "standalone_sha256": "1f0dc60720dd29f6fbdf6f6ed7486bce45d80b11ed6173999c5fc805f54156a6",
+      "standalone_sha256": "aacfe5e1ee459d4e13d2c458806c417e1d287228a822dc5523f12e4486cca1dc",
       "license": "Apache-2.0",
       "reviewed_app_commit": "302bd5f4c9a44da317961b9ba3f1e9fd5cced236",
       "reviewed_source_state": "Exact package-only port. Three confident exact terminal-I readings required across three or four distinct original-PDF scales. Every view requires ink proof; confident dissent rejected. Original synthetic regressions and actual Android crop parity verified. Full scanner APK and paired deployment pending.",
-      "review_note": "Retain supported same-work printed composer variants with review conflicts; preserve conflict evidence through title/edition recovery. Bounded local contrast restores faint terminal strokes only with existing three-reading consensus. Repeated-imprint collection artwork is excluded from unclassified reviews. Original synthetic controls only; no private score assets, name dictionary, model or native wire changes. Four-scale fallback tolerates one low-confidence abstention only; no known-name lookup or score-specific production rules."
+      "review_note": "Retain supported same-work printed composer variants with review conflicts; preserve conflict evidence through title/edition recovery. Bounded local contrast restores faint terminal strokes only with existing three-reading consensus. Repeated-imprint collection artwork is excluded from unclassified reviews. Original synthetic controls only; no private score assets, name dictionary, model or native wire changes. Four-scale fallback tolerates one low-confidence abstention only; no known-name lookup or score-specific production rules.",
+      "credit_consolidation_app_commit": "89cddd4da237f3386648f1895203fb681f11a2fc",
+      "credit_consolidation_review_note": "Shared OCR line bounds and connected ink components with namespace-only adaptation. Existing text and glyph decisions retain their original conditions."
     },
     "TerminalDirectionRails.java": {
       "source_path": "app/src/main/java/com/musicsheets/app/pdf/TerminalDirectionRails.java",

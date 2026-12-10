@@ -170,16 +170,7 @@ public final class CurvedTitleCompletion {
             ScoreCreditsDetector.Line line, ScoreCreditsDetector.Page page) {
         return line != null
                 && oneLine(line.text())
-                && Float.isFinite(line.left())
-                && Float.isFinite(line.top())
-                && Float.isFinite(line.right())
-                && Float.isFinite(line.bottom())
-                && line.left() >= 0
-                && line.top() >= 0
-                && line.right() <= page.width()
-                && line.bottom() <= page.height()
-                && line.right() > line.left()
-                && line.bottom() > line.top();
+                && line.isWithin(page.width(), page.height());
     }
 
     private static boolean sameContributors(
@@ -252,7 +243,7 @@ public final class CurvedTitleCompletion {
         var nativeLine = r.nativeLines().get(0);
         if (nativeLine == null) return false;
         var line = nativeLine.line();
-        if (!bounds(line, r)
+        if (line == null || !line.isWithin(r.width(), r.height())
                 || !oneLine(line.text())
                 || !key(line.text()).equals(key(r.portable()))
                 || nativeLine.words() == null
@@ -260,7 +251,7 @@ public final class CurvedTitleCompletion {
         var words = new StringBuilder();
         double end = -1;
         for (var word : nativeLine.words()) {
-            if (!bounds(word, r)
+            if (word == null || !word.isWithin(r.width(), r.height())
                     || word.left() < line.left()
                     || word.top() < line.top()
                     || word.right() > line.right()
@@ -275,20 +266,6 @@ public final class CurvedTitleCompletion {
         }
         return key(words.toString()).equals(key(line.text()))
                 && line.right() - line.left() >= r.width() * .6;
-    }
-
-    private static boolean bounds(ScoreCreditsDetector.Line line, Reading r) {
-        return line != null
-                && Float.isFinite(line.left())
-                && Float.isFinite(line.top())
-                && Float.isFinite(line.right())
-                && Float.isFinite(line.bottom())
-                && line.left() >= 0
-                && line.top() >= 0
-                && line.right() <= r.width()
-                && line.bottom() <= r.height()
-                && line.right() > line.left()
-                && line.bottom() > line.top();
     }
 
     static boolean sameRow(Reading a, Reading b) {

@@ -185,16 +185,7 @@ public final class CurvedCoverCreditReview {
                 || !name(credit.value())
                 || !credit.value().equals(credit.line().text())) return "";
         var line = credit.line();
-        if (!Float.isFinite(line.left())
-                || !Float.isFinite(line.top())
-                || !Float.isFinite(line.right())
-                || !Float.isFinite(line.bottom())
-                || line.left() < 0
-                || line.top() < 0
-                || line.right() > page.width()
-                || line.bottom() > page.height() / 2
-                || line.bottom() <= line.top()
-                || line.right() <= line.left()
+        if (!line.isWithin(page.width(), page.height() / 2)
                 || line.height() < page.width() * .025
                 || line.height() > page.width() * .2
                 || line.right() - line.left() < page.width() * .2
@@ -244,7 +235,8 @@ public final class CurvedCoverCreditReview {
     private static String nativeText(CurvedTitleCompletion.Reading r) {
         var nativeLine = r.nativeLines().get(0);
         if (nativeLine == null
-                || !bounds(nativeLine.line(), r)
+                || nativeLine.line() == null
+                || !nativeLine.line().isWithin(r.width(), r.height())
                 || !literal(nativeLine.line().text())
                 || nativeLine.words() == null
                 || nativeLine.words().isEmpty()) return null;
@@ -253,7 +245,7 @@ public final class CurvedCoverCreditReview {
         double end = -1;
         var words = new StringBuilder();
         for (var word : nativeLine.words()) {
-            if (!bounds(word, r)
+            if (word == null || !word.isWithin(r.width(), r.height())
                     || !literal(word.text())
                     || key(word.text()).contains(" ")
                     || word.left() < end
@@ -331,20 +323,6 @@ public final class CurvedCoverCreditReview {
                 && b[3] < r.sourceHeight()
                 && b[2] > b[0]
                 && b[3] > b[1];
-    }
-
-    private static boolean bounds(ScoreCreditsDetector.Line line, CurvedTitleCompletion.Reading r) {
-        return line != null
-                && Float.isFinite(line.left())
-                && Float.isFinite(line.top())
-                && Float.isFinite(line.right())
-                && Float.isFinite(line.bottom())
-                && line.left() >= 0
-                && line.top() >= 0
-                && line.right() <= r.width()
-                && line.bottom() <= r.height()
-                && line.right() > line.left()
-                && line.bottom() > line.top();
     }
 
     private static boolean name(String value) {

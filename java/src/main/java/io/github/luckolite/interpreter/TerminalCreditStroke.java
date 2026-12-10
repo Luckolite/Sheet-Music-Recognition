@@ -2,6 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import static io.github.luckolite.interpreter.CreditInkComponents.components;
+import static io.github.luckolite.interpreter.CreditInkComponents.dark;
+import static io.github.luckolite.interpreter.CreditInkComponents.visit;
+
+import io.github.luckolite.interpreter.CreditInkComponents.Ink;
+
 import java.util.List;
 import java.util.ArrayList;
 import java.util.ArrayDeque;
@@ -169,16 +175,6 @@ public final class TerminalCreditStroke {
                 : value.trim().replaceFirst("^[-–—]\\h*", "").replaceAll("\\h+", " ");
     }
 
-    private record Ink(int left, int top, int right, int bottom, int count) {
-        int width() {
-            return right - left + 1;
-        }
-
-        int height() {
-            return bottom - top + 1;
-        }
-    }
-
     public static boolean hasTerminalShortStem(int[] pixels, int width, int height) {
         if (pixels == null
                 || width < 20
@@ -200,57 +196,20 @@ public final class TerminalCreditStroke {
         if (letters.size() < 5) return false;
         Ink end = letters.get(letters.size() - 1), prior = letters.get(letters.size() - 2);
         if (end.width() > end.height() * .55f
-                || end.count < end.width() * end.height() * .3f
+                || end.count() < end.width() * end.height() * .3f
                 || prior.width() < tallest * .55f
-                || end.left <= prior.right
-                || end.left - prior.right > tallest * .6f
-                || Math.abs(end.bottom - prior.bottom) > tallest * .2f) return false;
+                || end.left() <= prior.right()
+                || end.left() - prior.right() > tallest * .6f
+                || Math.abs(end.bottom() - prior.bottom()) > tallest * .2f) return false;
         for (Ink p : parts) {
             if (p == end) continue;
             if (p.width() < tallest * .5f
-                    && p.bottom < end.top
-                    && p.right >= end.left
-                    && p.left <= end.right) return false;
-            if (p.left > end.right && p.height() > tallest * .25f) return false;
+                    && p.bottom() < end.top()
+                    && p.right() >= end.left()
+                    && p.left() <= end.right()) return false;
+            if (p.left() > end.right() && p.height() > tallest * .25f) return false;
         }
         return true;
     }
 
-    private static ArrayList<Ink> components(int[] pixels, int width, int height) {
-        boolean[] seen = new boolean[pixels.length];
-        var parts = new ArrayList<Ink>();
-        for (int start = 0; start < pixels.length; start++) {
-            if (seen[start] || !dark(pixels[start])) continue;
-            var pending = new ArrayDeque<Integer>();
-            pending.add(start);
-            seen[start] = true;
-            int left = width, top = height, right = -1, bottom = -1, count = 0;
-            while (!pending.isEmpty()) {
-                int at = pending.removeFirst(), x = at % width, y = at / width;
-                left = Math.min(left, x);
-                right = Math.max(right, x);
-                top = Math.min(top, y);
-                bottom = Math.max(bottom, y);
-                count++;
-                if (x > 0) visit(at - 1, pixels, seen, pending);
-                if (x + 1 < width) visit(at + 1, pixels, seen, pending);
-                if (y > 0) visit(at - width, pixels, seen, pending);
-                if (y + 1 < height) visit(at + width, pixels, seen, pending);
-            }
-            if (count >= 3) parts.add(new Ink(left, top, right, bottom, count));
-        }
-        return parts;
-    }
-
-    private static void visit(int at, int[] pixels, boolean[] seen, ArrayDeque<Integer> pending) {
-        if (!seen[at] && dark(pixels[at])) {
-            seen[at] = true;
-            pending.add(at);
-        }
-    }
-
-    private static boolean dark(int color) {
-        return ((color >> 16 & 255) * 30 + (color >> 8 & 255) * 59 + (color & 255) * 11) / 100
-                < 135;
-    }
 }

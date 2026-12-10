@@ -24,6 +24,19 @@ public final class ScoreCreditsDetector {
     private static final Pattern FROM_SUBTITLE = Pattern.compile("(?iu)^from\\h+.+");
 
     public record Line(String text, float left, float top, float right, float bottom) {
+        boolean isWithin(float width, float height) {
+            return Float.isFinite(left)
+                    && Float.isFinite(top)
+                    && Float.isFinite(right)
+                    && Float.isFinite(bottom)
+                    && left >= 0
+                    && top >= 0
+                    && right <= width
+                    && bottom <= height
+                    && right > left
+                    && bottom > top;
+        }
+
         float height() {
             return Math.max(1, bottom - top);
         }
@@ -657,17 +670,7 @@ public final class ScoreCreditsDetector {
     }
 
     private static boolean validCoverLine(Page page, Line line) {
-        return line.text != null
-                && Float.isFinite(line.left)
-                && Float.isFinite(line.top)
-                && Float.isFinite(line.right)
-                && Float.isFinite(line.bottom)
-                && line.left >= 0
-                && line.top >= 0
-                && line.right > line.left
-                && line.bottom > line.top
-                && line.right <= page.width
-                && line.bottom <= page.height;
+        return line.text != null && line.isWithin(page.width, page.height);
     }
 
     private static boolean sameCoverBox(Line first, Line second) {
