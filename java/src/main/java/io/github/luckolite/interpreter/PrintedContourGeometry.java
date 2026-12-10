@@ -169,6 +169,21 @@ final class PrintedContourGeometry {
         return null;
     }
 
+    static double localSlope(List<Run> runs, double left, double span, boolean first) {
+        double n = 0, x = 0, y = 0, xx = 0, xy = 0;
+        for (var run : runs) {
+            double t = 2.0 * (run.x() - left) / span - 1;
+            if (first ? t > -.4 : t < .4) continue;
+            n++;
+            x += t;
+            y += run.rectified();
+            xx += t * t;
+            xy += t * run.rectified();
+        }
+        double denominator = n * xx - x * x;
+        return n < 3 || denominator <= 1e-8 ? Double.NaN : (n * xy - x * y) / denominator;
+    }
+
     static void accumulate(double[][] matrix, double[] basis, double value) {
         for (int row = 0; row < 3; row++) {
             for (int col = 0; col < 3; col++) matrix[row][col] += basis[row] * basis[col];

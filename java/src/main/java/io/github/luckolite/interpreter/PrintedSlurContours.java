@@ -2021,8 +2021,8 @@ final class PrintedSlurContours {
             rms = asymmetricRms;
         }
         // Require the returning curvature over both outer quarters, not just a hooked tail.
-        double leftSlope = localSlope(chosen, physicalLeft, physicalSpan, true);
-        double rightSlope = localSlope(chosen, physicalLeft, physicalSpan, false);
+        double leftSlope = PrintedContourGeometry.localSlope(chosen, physicalLeft, physicalSpan, true);
+        double rightSlope = PrintedContourGeometry.localSlope(chosen, physicalLeft, physicalSpan, false);
         if (!Double.isFinite(leftSlope + rightSlope)
                 || Math.signum(rightSlope - leftSlope) != Math.signum(bend)
                 || Math.abs(rightSlope - leftSlope) < Math.abs(bend) * 1.6)
@@ -2104,20 +2104,5 @@ final class PrintedSlurContours {
             result += error * error;
         }
         return result;
-    }
-
-    private static double localSlope(List<Run> runs, double left, double span, boolean first) {
-        double n = 0, x = 0, y = 0, xx = 0, xy = 0;
-        for (var run : runs) {
-            double t = 2.0 * (run.x() - left) / span - 1;
-            if (first ? t > -.4 : t < .4) continue;
-            n++;
-            x += t;
-            y += run.rectified();
-            xx += t * t;
-            xy += t * run.rectified();
-        }
-        double denominator = n * xx - x * x;
-        return n < 3 || denominator <= 1e-8 ? Double.NaN : (n * xy - x * y) / denominator;
     }
 }

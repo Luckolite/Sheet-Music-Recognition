@@ -897,8 +897,8 @@ final class JoinedNumeralCurves {
                 || errors.get((int) ((errors.size() - 1) * .95)) > .27
                 || hinged < squared * .45) return reject(component, "fit-or-sharp-hinge", audit);
         // Require the returning curvature over both outer quarters, not just a hooked tail.
-        double leftSlope = localSlope(chosen, left, span, true);
-        double rightSlope = localSlope(chosen, left, span, false);
+        double leftSlope = PrintedContourGeometry.localSlope(chosen, left, span, true);
+        double rightSlope = PrintedContourGeometry.localSlope(chosen, left, span, false);
         if (!Double.isFinite(leftSlope + rightSlope)
                 || Math.signum(rightSlope - leftSlope) != Math.signum(bend)
                 || Math.abs(rightSlope - leftSlope) < Math.abs(bend) * 1.6)
@@ -924,20 +924,5 @@ final class JoinedNumeralCurves {
             result += error * error;
         }
         return result;
-    }
-
-    private static double localSlope(List<Run> runs, int left, int span, boolean first) {
-        double n = 0, x = 0, y = 0, xx = 0, xy = 0;
-        for (var run : runs) {
-            double t = 2.0 * (run.x() - left) / span - 1;
-            if (first ? t > -.4 : t < .4) continue;
-            n++;
-            x += t;
-            y += run.rectified();
-            xx += t * t;
-            xy += t * run.rectified();
-        }
-        double denominator = n * xx - x * x;
-        return n < 3 || denominator <= 1e-8 ? Double.NaN : (n * xy - x * y) / denominator;
     }
 }
