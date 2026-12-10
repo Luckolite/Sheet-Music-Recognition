@@ -137,7 +137,7 @@ final class DottedDyadMeasureSeparator {
     static boolean continuesBeyondStaff(
             byte[] gray, int width, int height, int x, int top, int bottom, float gap) {
         int first = Math.round(gap * .32f), last = Math.round(gap * .95f);
-        for (int side : new int[]{-1, 1}) {
+        for (int side = -1; side <= 1; side += 2) {
             int edge = side < 0 ? top : bottom, dark = 0;
             for (int d = first; d <= last; d++) {
                 int y = edge + side * d;
