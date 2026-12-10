@@ -2,6 +2,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package io.github.luckolite.interpreter;
 
+import io.github.luckolite.interpreter.PrintedContourGeometry.Run;
+import io.github.luckolite.interpreter.PrintedSlurContours.RawBand;
+
 import java.util.*;
 import java.lang.reflect.*;
 import org.junit.Test;
@@ -145,20 +148,7 @@ public class RailGapClosureSafetyOriginalTest {
             samples.sort(Comparator.comparingInt((Sample s) -> s.x).thenComparingInt(s -> s.first));
             parents = new int[samples.size()];
             roots = new HashMap<>();
-            var rc =
-                    nested("Run")
-                            .getDeclaredConstructor(
-                                    int.class,
-                                    float.class,
-                                    float.class,
-                                    float.class,
-                                    float.class,
-                                    float.class,
-                                    List.class);
-            rc.setAccessible(true);
-            var bc = nested("RawBand").getDeclaredConstructor(int.class, int.class);
-            bc.setAccessible(true);
-            var rows = new ArrayList<Object>();
+            var rows = new ArrayList<Run>();
             for (int i = 0; i < samples.size(); i++) {
                 var s = samples.get(i);
                 roots.putIfAbsent(s.group, i);
@@ -166,14 +156,14 @@ public class RailGapClosureSafetyOriginalTest {
                 float y = (s.first + s.last) * .5f;
                 float[] local = track.at(s.x);
                 rows.add(
-                        rc.newInstance(
+                        new Run(
                                 s.x,
                                 y,
                                 (y - local[0]) / local[1],
                                 local[1],
                                 (s.first - local[0]) / local[1],
                                 (s.last - local[0]) / local[1],
-                                List.of(bc.newInstance(s.first, s.last))));
+                                List.of(new RawBand(s.first, s.last))));
             }
             var method =
                     PrintedSlurContours.class.getDeclaredMethod(
